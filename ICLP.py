@@ -1,3 +1,10 @@
+'''
+USEFUL SITES
+https://www.tutorialspoint.com/python3/tk_button.htm
+https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-in-a-window-in-python
+'''
+
+
 import tkinter as tk
 import tkinter.messagebox 
 
