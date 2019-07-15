@@ -3,8 +3,8 @@ import tkinter.messagebox
 
 ROOT_WIDTH = 1300
 ROOT_HEIGHT = 800
-FILLED_COLOR_BG = "white"
-FILLED_COLOR_BORDER = "black"
+FILLED_COLOUR_BG = "white"
+FILLED_COLOUR_BORDER = "black"
 BUTTON_COLOUR = "grey"
 BUTTON_BORDER_SIZE = 5
 
@@ -22,8 +22,8 @@ class Cell():
 	def draw(self):
 		""" order to the cell to draw its representation on the canvas """
 		if self.master != None :
-			fill = FILLED_COLOR_BG
-			outline = FILLED_COLOR_BORDER
+			fill = FILLED_COLOUR_BG
+			outline = FILLED_COLOUR_BORDER
 
 			xmin = self.abs * self.size
 			xmax = xmin + self.size
@@ -106,8 +106,8 @@ class WindowEditor:
 		testButton4.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
 	def ChangeDrawColour(colour):
-		global FILLED_COLOR_BG 
-		FILLED_COLOR_BG = colour
+		global FILLED_COLOUR_BG 
+		FILLED_COLOUR_BG = colour
 
 def MenuSetup():
 	# creating a root menu to insert all the sub menus
