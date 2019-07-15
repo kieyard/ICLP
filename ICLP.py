@@ -1,6 +1,7 @@
 import tkinter as tk
 import tkinter.messagebox 
 
+#some basic settings (to later be loaded from txt doc and changed from setup menu later on)
 ROOT_WIDTH = 1300
 ROOT_HEIGHT = 800
 FILLED_COLOUR_BG = "white"
@@ -8,6 +9,15 @@ FILLED_COLOUR_BORDER = "black"
 BUTTON_COLOUR = "grey"
 BUTTON_BORDER_SIZE = 5
 
+#is a list of events that have occured so they can be undone with 'Undo' later on 
+def AppendHistoryLog():
+	pass
+
+#goes through HistoryLog and undos the last event appended 
+def Undo():
+	pass
+
+#creates the indervidual cells for the grid buy drawing rectangles of the new colour where the old ones were 
 class Cell():
 
 	def __init__(self, master, x, y, size):
@@ -32,6 +42,8 @@ class Cell():
 
 			self.master.create_rectangle(xmin, ymin, xmax, ymax, fill = fill, outline = outline)
 
+
+#used to set up the original cells and to detect mouse click and movement to change cell colours(works with class cell)
 class CellGrid(tk.Canvas):
 	def __init__(self,master, rowNumber, columnNumber, cellSize, *args, **kwargs):
 		tk.Canvas.__init__(self, master, width = cellSize * columnNumber , height = cellSize * rowNumber, *args, **kwargs)
@@ -85,9 +97,12 @@ class CellGrid(tk.Canvas):
 			self.switched.append(cell)
 
 
+#temp function for file and edit menu buttons
 def function():
 	pass
 
+
+#used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor:
 
 	def CreateFrame(colour):
@@ -95,6 +110,7 @@ class WindowEditor:
 		ToolsFrame = tk.Frame(root, bg = colour)
 		ToolsFrame.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 1)
 
+	#colour changing buttons
 	def CreateButton():
 		testButton1 = tk.Button(ToolsFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("red"))
 		testButton1.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
@@ -105,10 +121,12 @@ class WindowEditor:
 		testButton4 = tk.Button(ToolsFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("white"))
 		testButton4.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
+	#changes the colour the cell is changed to depending on what button has been clicked
 	def ChangeDrawColour(colour):
 		global FILLED_COLOUR_BG 
 		FILLED_COLOUR_BG = colour
 
+#sets up file and edit menus at the top of window as well as drop down options (undo and redo needs to be functioning at some point, probs better sooner than later)
 def MenuSetup():
 	# creating a root menu to insert all the sub menus
 	root_menu = tk.Menu(root)
@@ -128,6 +146,8 @@ def MenuSetup():
 	edit_menu.add_command(label = "Undo", command = function)
 	edit_menu.add_command(label = "Redo", command = function)
 
+
+#runs the functions and sets up the program
 if (__name__=="__main__"):
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
