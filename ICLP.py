@@ -8,6 +8,8 @@ https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-
 import tkinter as tk
 import tkinter.messagebox 
 
+#BUSH DID 9/11
+
 #some basic settings (to later be loaded from txt doc and changed from setup menu later on)
 ROOT_WIDTH = 1300
 ROOT_HEIGHT = 800
