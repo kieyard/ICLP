@@ -19,8 +19,15 @@ BUTTON_COLOUR = "grey"
 BUTTON_BORDER_SIZE = 5
 
 #is a list of events that have occured so they can be undone with 'Undo' later on 
-def AppendHistoryLog():
-	pass
+#test setup for ChangeDrawColour
+def AppendHistoryLog(func):
+	#########################################################################################################################
+	HistoryLog = open('C:/Users/kyard/OneDrive/Documents/GitHub/ICLP/HistoryLog.txt','a')#need to change to your local folder
+	#########################################################################################################################
+	HistoryLog.write(func + '\n')
+	HistoryLog.close()
+	print("entry has been added")
+	
 
 #goes through HistoryLog and undos the last event appended 
 def Undo():
@@ -133,7 +140,9 @@ class WindowEditor:
 	#changes the colour the cell is changed to depending on what button has been clicked
 	def ChangeDrawColour(colour):
 		global FILLED_COLOUR_BG 
+		AppendHistoryLog("ChangeDrawColour(" + FILLED_COLOUR_BG +")")
 		FILLED_COLOUR_BG = colour
+
 
 #sets up file and edit menus at the top of window as well as drop down options (undo and redo needs to be functioning at some point, probs better sooner than later)
 def MenuSetup():
