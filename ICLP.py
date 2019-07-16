@@ -1,14 +1,12 @@
 '''
 USEFUL SITES
-https://www.tutorialspoint.com/python3/tk_button.htm
+https://www.tutorialspoint.com/python3/python_gui_programming.htm
 https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-in-a-window-in-python
 '''
-
 
 import tkinter as tk
 import tkinter.messagebox 
 
-#BUSH DID 9/11
 
 #some basic settings (to later be loaded from txt doc and changed from setup menu later on)
 ROOT_WIDTH = 1300
@@ -121,21 +119,50 @@ def function():
 #used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor:
 
-	def CreateFrame(colour):
-		global ToolsFrame
-		ToolsFrame = tk.Frame(root, bg = colour)
-		ToolsFrame.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 1)
+	def CreateToolsFrame():
+		ToolsFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
 
-	#colour changing buttons
-	def CreateButton():
-		testButton1 = tk.Button(ToolsFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("red"))
-		testButton1.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
-		testButton2 = tk.Button(ToolsFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("blue"))
-		testButton2.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
-		testButton3 = tk.Button(ToolsFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: WindowEditor.ChangeDrawColour("green"))
-		testButton3.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
-		testButton4 = tk.Button(ToolsFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("white"))
-		testButton4.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
+		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
+		SelectColourButton.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 0.5)
+
+		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
+		BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
+
+	def CreateBlankFrame():
+		BlankFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)		
+
+	def CreateColourFrame():
+		ColourFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
+		
+		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("red"))
+		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
+		
+		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("blue"))
+		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
+		
+		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: WindowEditor.ChangeDrawColour("green"))
+		GreenButton.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
+		
+		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("white"))
+		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
+
+	def CreateLayerFrame():
+		LayerFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)	
+		##################################################################################################
+		################################### your shit here charlie boi ###################################
+		##################################################################################################
+
+	def CreateLogFrame():
+		LogFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.8, relheight = 0.1)	
+
+		Log = tk.Label(LogFrame)
+		Log.place(relx = 0, rely = 0, relwidth = 1, relheight =1)
+		Log["text"] = "hello world"
 
 	#changes the colour the cell is changed to depending on what button has been clicked
 	def ChangeDrawColour(colour):
@@ -170,11 +197,14 @@ if (__name__=="__main__"):
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
 	MenuSetup()
-	WindowEditor.CreateFrame("grey")
-	WindowEditor.CreateButton()
+	WindowEditor.CreateToolsFrame()
+	WindowEditor.CreateColourFrame()
 
 	grid = CellGrid(root, 45, 65, 20, cursor = "dotbox")
-	grid.place(relx = 0.1, rely=0)
+	grid.place(relx = 0.1, rely=0.1)
+
+	WindowEditor.CreateLayerFrame()
+	WindowEditor.CreateLogFrame()
 
 	root.mainloop()
 
