@@ -15,6 +15,8 @@ FILLED_COLOUR_BG = "white"
 FILLED_COLOUR_BORDER = "black"
 BUTTON_COLOUR = "grey"
 BUTTON_BORDER_SIZE = 5
+FRAME_COLOUR = "grey"
+FRAME_BORDER_COLOUR = "black"
 
 #is a list of events that have occured so they can be undone with 'Undo' later on 
 #test setup for ChangeDrawColour
@@ -101,6 +103,8 @@ class CellGrid(tk.Canvas):
 		cell.draw()
 		#add the cell to the list of cell switched during the click
 		self.switched.append(cell)
+		WindowEditor.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + FILLED_COLOUR_BG)
+
 
 	def handleMouseMotion(self, event):
 		row, column = self._eventCoords(event)
@@ -109,6 +113,7 @@ class CellGrid(tk.Canvas):
 		if cell not in self.switched:
 			cell.draw()
 			self.switched.append(cell)
+			WindowEditor.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + FILLED_COLOUR_BG)
 
 
 #temp function for file and edit menu buttons
@@ -119,8 +124,13 @@ def function():
 #used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor:
 
+	def CreateCanvas():
+		WindowEditor.ChangeDrawColour("white")
+		grid = CellGrid(root, 45, 65, 20, cursor = "dotbox")
+		grid.place(relx = 0.1, rely=0.1, relwidth = 0.8, relheight = 0.8)
+
 	def CreateToolsFrame():
-		ToolsFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		ToolsFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
 
 		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
@@ -129,12 +139,19 @@ class WindowEditor:
 		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
 		BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
 
+		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateCanvas())
+		ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
+
+		WindowEditor.OutputToLog("Tools Frame Opened")
+
 	def CreateBlankFrame():
-		BlankFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		BlankFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)		
+		
+		WindowEditor.OutputToLog("Blank Frame Opened")
 
 	def CreateColourFrame():
-		ColourFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		ColourFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
 		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("red"))
@@ -149,26 +166,47 @@ class WindowEditor:
 		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("white"))
 		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
+		WindowEditor.OutputToLog("Colour Frame Opened")
+
 	def CreateLayerFrame():
-		LayerFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		LayerFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)	
 		##################################################################################################
 		################################### your shit here charlie boi ###################################
 		##################################################################################################
 
 	def CreateLogFrame():
-		LogFrame = tk.Frame(root, bg = "grey", highlightbackground="black", highlightthickness=5)
+		LogFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.8, relheight = 0.1)	
 
-		Log = tk.Label(LogFrame)
+		global Log 
+		Log = tk.Label(LogFrame, justify = tk.LEFT, anchor = "w")
 		Log.place(relx = 0, rely = 0, relwidth = 1, relheight =1)
-		Log["text"] = "hello world"
+		#Log["text"] = "hello world"
+		global LogOutput 
+		LogOutput = ["Log Created \n"]
+
+	def OutputToLog(LogEntry):
+		if (len(LogOutput) >= 5):
+			del LogOutput[0]
+			LogOutput.append(LogEntry + "\n")
+		else:
+			LogOutput.append(LogEntry + "\n")
+
+		LogText = ""
+		for i in range(len(LogOutput)):
+			LogText = LogText + LogOutput[i]
+
+		Log["text"] = LogText
+
+
 
 	#changes the colour the cell is changed to depending on what button has been clicked
 	def ChangeDrawColour(colour):
 		global FILLED_COLOUR_BG 
 		AppendHistoryLog("ChangeDrawColour(" + FILLED_COLOUR_BG +")")
 		FILLED_COLOUR_BG = colour
+		WindowEditor.OutputToLog("Colour changed to " + colour)
 
 
 #sets up file and edit menus at the top of window as well as drop down options (undo and redo needs to be functioning at some point, probs better sooner than later)
@@ -197,14 +235,13 @@ if (__name__=="__main__"):
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
 	MenuSetup()
-	WindowEditor.CreateToolsFrame()
-	WindowEditor.CreateColourFrame()
 
-	grid = CellGrid(root, 45, 65, 20, cursor = "dotbox")
-	grid.place(relx = 0.1, rely=0.1)
-
+	
 	WindowEditor.CreateLayerFrame()
 	WindowEditor.CreateLogFrame()
+	WindowEditor.CreateToolsFrame()
+	WindowEditor.CreateColourFrame()
+	WindowEditor.CreateCanvas()
 
 	root.mainloop()
 
