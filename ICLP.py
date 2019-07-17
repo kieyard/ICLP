@@ -7,22 +7,42 @@ https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-
 import tkinter as tk
 import tkinter.messagebox 
 
+Settings = {}
 
-#some basic settings (to later be loaded from txt doc and changed from setup menu later on)
-ROOT_WIDTH = 1300
-ROOT_HEIGHT = 800
-FILLED_COLOUR_BG = "white"
-FILLED_COLOUR_BORDER = "black"
-BUTTON_COLOUR = "grey"
-BUTTON_BORDER_SIZE = 5
-FRAME_COLOUR = "grey"
-FRAME_BORDER_COLOUR = "black"
+def AssignSettings():
+	#some basic settings (to later be loaded from txt doc and changed from setup menu later on)
+	global ROOT_WIDTH
+	ROOT_WIDTH = Settings.get('ROOT_WIDTH')
+	global ROOT_HEIGHT
+	ROOT_HEIGHT = Settings.get('ROOT_HEIGHT')
+	global FILLED_COLOUR_BG 
+	FILLED_COLOUR_BG = Settings.get('FILLED_COLOUR_BG')
+	global FILLED_COLOUR_BORDER 
+	FILLED_COLOUR_BORDER = Settings.get('FILLED_COLOUR_BORDER')
+	global BUTTON_COLOUR 
+	BUTTON_COLOUR = Settings.get('BUTTON_COLOUR')
+	global BUTTON_BORDER_SIZE 
+	BUTTON_BORDER_SIZE = Settings.get('BUTTON_BORDER_SIZE')
+	global FRAME_COLOUR 
+	FRAME_COLOUR = Settings.get('FRAME_COLOUR')
+	global FRAME_BORDER_COLOUR 
+	FRAME_BORDER_COLOUR = Settings.get('FRAME_BORDER_COLOUR')
+	
+
+
+def OpenSettings():
+	SettingsDoc = open("C:/Users/kyard/OneDrive/Documents/GitHub/ICLP/Settings.txt","r")
+	for setting in SettingsDoc:
+		print (setting)
+		(key, value) = setting.split("\t")
+		Settings[key] = value[:-1]
+	print (Settings) 
 
 #is a list of events that have occured so they can be undone with 'Undo' later on 
 #test setup for ChangeDrawColour
 def AppendHistoryLog(func):
 	#########################################################################################################################
-	HistoryLog = open('C:/Users/kyard/OneDrive/Documents/GitHub/ICLP/HistoryLog.txt','a')#need to change to your local folder
+	HistoryLog = open('HistoryLog.txt','a')#need to change to your local folder
 	#########################################################################################################################
 	HistoryLog.write(func + '\n')
 	HistoryLog.close()
@@ -204,7 +224,7 @@ class WindowEditor:
 	#changes the colour the cell is changed to depending on what button has been clicked
 	def ChangeDrawColour(colour):
 		global FILLED_COLOUR_BG 
-		AppendHistoryLog("ChangeDrawColour(" + FILLED_COLOUR_BG +")")
+		#AppendHistoryLog("ChangeDrawColour(" + FILLED_COLOUR_BG +")")
 		FILLED_COLOUR_BG = colour
 		WindowEditor.OutputToLog("Colour changed to " + colour)
 
@@ -232,6 +252,9 @@ def MenuSetup():
 
 #runs the functions and sets up the program
 if (__name__=="__main__"):
+	OpenSettings()
+	AssignSettings()
+
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
 	MenuSetup()
