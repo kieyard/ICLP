@@ -18,11 +18,13 @@ BUTTON_BORDER_SIZE = 5
 FRAME_COLOUR = "grey"
 FRAME_BORDER_COLOUR = "black"
 
+Scale = 1
+
 #is a list of events that have occured so they can be undone with 'Undo' later on 
 #test setup for ChangeDrawColour
 def AppendHistoryLog(func):
 	#########################################################################################################################
-	HistoryLog = open('C:/Users/kyard/OneDrive/Documents/GitHub/ICLP/HistoryLog.txt','a')#need to change to your local folder
+	HistoryLog = open('historylog.txt','a')#need to change to your local folder
 	#########################################################################################################################
 	HistoryLog.write(func + '\n')
 	HistoryLog.close()
@@ -126,7 +128,7 @@ class WindowEditor:
 
 	def CreateCanvas():
 		WindowEditor.ChangeDrawColour("white")
-		grid = CellGrid(root, 45, 65, 20, cursor = "dotbox")
+		grid = CellGrid(root, 45, 65, int(20*Scale), cursor = "dotbox")
 		grid.place(relx = 0.1, rely=0.1, relwidth = 0.8, relheight = 0.8)
 
 	def CreateToolsFrame():
@@ -141,6 +143,12 @@ class WindowEditor:
 
 		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateCanvas())
 		ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
+
+		ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
+		ZoomInButton.place(relx = 0.1, rely = 0.5, relwidth = 0.05, relheight = 0.5)
+
+		ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
+		ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
 		WindowEditor.OutputToLog("Tools Frame Opened")
 
@@ -168,9 +176,23 @@ class WindowEditor:
 
 		WindowEditor.OutputToLog("Colour Frame Opened")
 
+	def RefreshCanvas():
+		
+		
+	def zoom(dir):
+		global Scale
+		Scale = Scale*(1.2**dir)
+		WindowEditor.CreateCanvas()
+		if dir == 1:
+			WindowEditor.OutputToLog("Zoom In")
+		else:
+			WindowEditor.OutputToLog("Zoom Out")
+
 	def CreateLayerFrame():
 		LayerFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
-		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)	
+		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)
+		
+		
 		##################################################################################################
 		################################### your shit here charlie boi ###################################
 		##################################################################################################
