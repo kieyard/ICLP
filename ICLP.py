@@ -3,10 +3,15 @@ USEFUL SITES
 https://www.tutorialspoint.com/python3/python_gui_programming.htm
 https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-in-a-window-in-python
 '''
+'''
+CMD funtion for kieran to call to run program:
+python c:/users/kyard/onedrive/documents/GitHub/ICLP/ICLP.py
+'''
 
 import tkinter as tk
 import tkinter.messagebox 
 import ICLP_Canvas
+import Save_and_Open
 
 Settings = {}
 
@@ -86,6 +91,9 @@ class WindowEditor:
 		ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
 		ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
+		LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
+		LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
+
 		WindowEditor.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
@@ -98,16 +106,16 @@ class WindowEditor:
 		ColourFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
-		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(2))
+		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
 		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(1))
+		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(1))
 		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(3))
+		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(3))
 		GreenButton.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 		
-		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(0))
+		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
 		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
 		WindowEditor.OutputToLog("Colour Frame Opened")

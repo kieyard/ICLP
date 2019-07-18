@@ -1,5 +1,6 @@
 import tkinter as tk
 import ICLP
+import Save_and_Open
 
 Layer_0_Cell_Locations = []
 Layer_1_Cell_Locations = []
@@ -14,7 +15,7 @@ Current_Layer = 0
 Current_Layer_Colour = ""
 Cell_Border_Colour = "black"
 
-def Get_Current_Layer_Colour(Layer_Num):
+def Set_Current_Layer_Colour(Layer_Num):
   global Current_Layer_Colour
   global Current_Layer
   if (Layer_Num == 0):
@@ -34,20 +35,25 @@ def Get_Current_Layer_Colour(Layer_Num):
 
 def Append_Cell_To_Layer_Locations(column, row):
   if (Current_Layer == 0):
-    Add_To_Layer(column, row, Layer_0_Cell_Locations)
+    Add_To_Layer(column, row, Layer_0_Cell_Locations, "Layer_0_Cell_Locations")
   elif (Current_Layer == 1):
-    Add_To_Layer(column, row, Layer_1_Cell_Locations)
+    Add_To_Layer(column, row, Layer_1_Cell_Locations, "Layer_1_Cell_Locations")
   elif (Current_Layer == 2):
-    Add_To_Layer(column, row, Layer_2_Cell_Locations)
+    Add_To_Layer(column, row, Layer_2_Cell_Locations, "Layer_2_Cell_Locations")
   elif (Current_Layer == 3):
-    Add_To_Layer(column, row, Layer_3_Cell_Locations)
+    Add_To_Layer(column, row, Layer_3_Cell_Locations, "Layer_3_Cell_Locations")
   else:
     print ("Error: Append_Cell_To_Layer_Locations Function Not Working")
 
-def Add_To_Layer(column, row, layer):
+def Add_To_Layer(column, row, layer, layerName):
   ##### need to add checking func so duplicates dont get added ######
-  layer.append(str(column) + "," + str(row))
-  print (layer)
+  CellData = [str(column) + "," + str(row)]
+  if CellData not in layer:
+    layer.append(CellData)
+    print (layer)
+    Save_and_Open.SaveFile("testfile", layerName, layer)
+  else:
+    print("This Cell Has Already Been Added to Layer")
 
 
 class Cell():
@@ -135,6 +141,6 @@ class CellGrid(tk.Canvas):
 
 #if (__name__=="__main__"):
 def CreateCanvas(root, scale=1): 
-  Get_Current_Layer_Colour(0)
+  Set_Current_Layer_Colour(0)
   grid = CellGrid(root, 10, 10, 20*scale)
   grid.place(relx = 0.1, rely=0.1, relwidth = 0.8, relheight = 0.8)
