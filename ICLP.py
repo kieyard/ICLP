@@ -39,7 +39,7 @@ def AssignSettings():
 
 
 def OpenSettings():
-	SettingsDoc = open("C:/Users/kyard/OneDrive/Documents/GitHub/ICLP/Settings.txt","r")
+	SettingsDoc = open("Settings.txt","r")
 	for setting in SettingsDoc:
 		print (setting)
 		(key, value) = setting.split("\t")
