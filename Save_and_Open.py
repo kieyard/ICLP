@@ -1,9 +1,3 @@
-'''def SaveFile(File_Name, Layer_name, Layer_Data):
-	File = open("/files/" + File_Name + "/" + Layer_name + "txt","w")
-	File.write(Layer_Data)
-	File.close()
-'''
-
 import os, sys
 
 def SaveFile(File_Name, Layer_name, Layer_Data):
@@ -33,7 +27,7 @@ def LoadFile(File_Name, Layer_name):
 	File = open(dir_path + "/files/" + File_Name + "/" + Layer_name + ".txt","r")
 	#print ("file open")
 	for data in File:
-		Layer_Data.append(data)
+		Layer_Data.append(data.split(","))
 	print (Layer_Data)
 	File.close()
 	#print("file closed")

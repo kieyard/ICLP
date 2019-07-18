@@ -12,6 +12,8 @@ import tkinter as tk
 import tkinter.messagebox 
 import ICLP_Canvas
 import Save_and_Open
+import Menus
+import Log
 
 Settings = {}
 
@@ -67,11 +69,6 @@ def function():
 #used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor:
 
-	def CreateCanvas():
-		WindowEditor.ChangeDrawColour("white")
-		grid = CellGrid(root, 45, 65, int(20*Scale), cursor = "dotbox")
-		grid.place(relx = 0.1, rely=0.1, relwidth = 0.8, relheight = 0.8)
-
 	def CreateToolsFrame():
 		ToolsFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
@@ -94,7 +91,7 @@ class WindowEditor:
 		LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
 		LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
 
-		WindowEditor.OutputToLog("Tools Frame Opened")
+		Log.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
 		BlankFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
@@ -118,9 +115,8 @@ class WindowEditor:
 		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
 		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
-		WindowEditor.OutputToLog("Colour Frame Opened")
+		Log.OutputToLog("Colour Frame Opened")
 
-	#def RefreshCanvas():
 		
 		
 	def zoom(dir):
@@ -141,59 +137,6 @@ class WindowEditor:
 		################################### your shit here charlie boi ###################################
 		##################################################################################################
 
-	def CreateLogFrame():
-		LogFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
-		LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.8, relheight = 0.1)	
-
-		global Log 
-		Log = tk.Label(LogFrame, justify = tk.LEFT, anchor = "w")
-		Log.place(relx = 0, rely = 0, relwidth = 1, relheight =1)
-		#Log["text"] = "hello world"
-		global LogOutput 
-		LogOutput = ["Log Created \n"]
-
-	def OutputToLog(LogEntry):
-		if (len(LogOutput) >= 5):
-			del LogOutput[0]
-			LogOutput.append(LogEntry + "\n")
-		else:
-			LogOutput.append(LogEntry + "\n")
-
-		LogText = ""
-		for i in range(len(LogOutput)):
-			LogText = LogText + LogOutput[i]
-
-		Log["text"] = LogText
-
-
-
-	#changes the colour the cell is changed to depending on what button has been clicked
-	def ChangeDrawColour(colour):
-		global FILLED_COLOUR_BG 
-		#AppendHistoryLog("ChangeDrawColour(" + FILLED_COLOUR_BG +")")
-		FILLED_COLOUR_BG = colour
-		WindowEditor.OutputToLog("Colour changed to " + colour)
-
-
-#sets up file and edit menus at the top of window as well as drop down options (undo and redo needs to be functioning at some point, probs better sooner than later)
-def MenuSetup():
-	# creating a root menu to insert all the sub menus
-	root_menu = tk.Menu(root)
-	root.config(menu = root_menu, width = ROOT_WIDTH, height = ROOT_HEIGHT)
-
-	# creating sub menus in the root menu
-	file_menu = tk.Menu(root_menu) # it intializes a new su menu in the root menu
-	root_menu.add_cascade(label = "File", menu = file_menu) # it creates the name of the sub menu
-	file_menu.add_command(label = "New file.....", command = function) # it adds a option to the sub menu 'command' parameter is used to do some action
-	file_menu.add_command(label = "Open files", command = function)
-	file_menu.add_separator() # it adds a line after the 'Open files' option
-	file_menu.add_command(label = "Exit", command = root.quit)
-
-	# creting another sub menu
-	edit_menu = tk.Menu(root_menu)
-	root_menu.add_cascade(label = "Edit", menu = edit_menu)
-	edit_menu.add_command(label = "Undo", command = function)
-	edit_menu.add_command(label = "Redo", command = function)
 
 
 #runs the functions and sets up the program
@@ -203,11 +146,12 @@ if (__name__=="__main__"):
 
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
-	MenuSetup()
+	root.config(width = ROOT_WIDTH, height = ROOT_HEIGHT)
+	Menus.MenuSetup(root)
 
 	
 	WindowEditor.CreateLayerFrame()
-	WindowEditor.CreateLogFrame()
+	Log.CreateLogFrame(root)
 	WindowEditor.CreateToolsFrame()
 	WindowEditor.CreateColourFrame()
 

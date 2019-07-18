@@ -1,12 +1,14 @@
 import tkinter as tk
 import ICLP
 import Save_and_Open
+import Log
 
 Layer_0_Cell_Locations = []
 Layer_1_Cell_Locations = []
 Layer_2_Cell_Locations = []
 Layer_3_Cell_Locations = []
 
+Layer_0_Colour = "white"
 Layer_1_Colour = "blue"
 Layer_2_Colour = "red"
 Layer_3_Colour = "green"
@@ -19,16 +21,20 @@ def Set_Current_Layer_Colour(Layer_Num):
   global Current_Layer_Colour
   global Current_Layer
   if (Layer_Num == 0):
-    Current_Layer_Colour = "white"
+    Current_Layer_Colour = Layer_0_Colour
+    Log.OutputToLog("Colour Changed To " + str(Layer_0_Colour))
     Current_Layer = 0
   elif (Layer_Num == 1):
     Current_Layer_Colour = Layer_1_Colour
+    Log.OutputToLog("Colour Changed To " + str(Layer_1_Colour))
     Current_Layer = 1
   elif (Layer_Num == 2):
     Current_Layer_Colour = Layer_2_Colour
+    Log.OutputToLog("Colour Changed To " + str(Layer_2_Colour))
     Current_Layer = 2
   elif (Layer_Num == 3):
     Current_Layer_Colour = Layer_3_Colour
+    Log.OutputToLog("Colour Changed To " + str(Layer_3_Colour))
     Current_Layer = 3
   else:
     print ("Error: Current_Layer_Colour Function Not Working")
@@ -46,7 +52,6 @@ def Append_Cell_To_Layer_Locations(column, row):
     print ("Error: Append_Cell_To_Layer_Locations Function Not Working")
 
 def Add_To_Layer(column, row, layer, layerName):
-  ##### need to add checking func so duplicates dont get added ######
   CellData = [str(column) + "," + str(row)]
   if CellData not in layer:
     layer.append(CellData)
@@ -124,9 +129,7 @@ class CellGrid(tk.Canvas):
     #add the cell to the list of cell switched during the click
     self.switched.append(cell)
     Append_Cell_To_Layer_Locations(column, row)
-
-    ###below code runs error as tries to make new log instead of add to existing one running in other script.
-    #ICLP.WindowEditor.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + Current_Layer_Colour)
+    Log.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + Current_Layer_Colour)
 
   def handleMouseMotion(self, event):
     row, column = self._eventCoords(event)
@@ -136,6 +139,7 @@ class CellGrid(tk.Canvas):
       cell.draw()
       self.switched.append(cell)
       Append_Cell_To_Layer_Locations(column, row)
+      Log.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + Current_Layer_Colour)
 
 
 
