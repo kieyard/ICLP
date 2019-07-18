@@ -6,6 +6,7 @@ https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-
 
 import tkinter as tk
 import tkinter.messagebox 
+import ICLP_Canvas
 
 Settings = {}
 
@@ -53,89 +54,6 @@ def AppendHistoryLog(func):
 def Undo():
 	pass
 
-#creates the indervidual cells for the grid buy drawing rectangles of the new colour where the old ones were 
-class Cell():
-
-	def __init__(self, master, x, y, size):
-		""" Constructor of the object called by Cell(...) """
-		self.master = master
-		self.abs = x
-		self.ord = y
-		self.size= size
-		self.fill= True
-
-
-	def draw(self):
-		""" order to the cell to draw its representation on the canvas """
-		if self.master != None :
-			fill = FILLED_COLOUR_BG
-			outline = FILLED_COLOUR_BORDER
-
-			xmin = self.abs * self.size
-			xmax = xmin + self.size
-			ymin = self.ord * self.size
-			ymax = ymin + self.size
-
-			self.master.create_rectangle(xmin, ymin, xmax, ymax, fill = fill, outline = outline)
-
-
-#used to set up the original cells and to detect mouse click and movement to change cell colours(works with class cell)
-class CellGrid(tk.Canvas):
-	def __init__(self,master, rowNumber, columnNumber, cellSize, *args, **kwargs):
-		tk.Canvas.__init__(self, master, width = cellSize * columnNumber , height = cellSize * rowNumber, *args, **kwargs)
-
-		self.cellSize = cellSize
-
-		self.grid = []
-		for row in range(rowNumber):
-
-			line = []
-			for column in range(columnNumber):
-				line.append(Cell(self, column, row, cellSize))
-
-			self.grid.append(line)
-
-		#memorize the cells that have been modified to avoid many switching of state during mouse motion.
-		self.switched = []
-
-		#bind click action
-		self.bind("<Button-1>", self.handleMouseClick)  
-		#bind moving while clicking
-		self.bind("<B1-Motion>", self.handleMouseMotion)
-		#bind release button action - clear the memory of midified cells.
-		self.bind("<ButtonRelease-1>", lambda event: self.switched.clear())
-
-		self.draw()
-
-	def draw(self):
-		for row in self.grid:
-			for cell in row:
-				cell.draw()
-
-	def _eventCoords(self, event):
-		row = int(event.y / self.cellSize)
-		column = int(event.x / self.cellSize)
-		return row, column
-
-	def handleMouseClick(self, event):
-		row, column = self._eventCoords(event)
-		cell = self.grid[row][column]
-		cell.draw()
-		#add the cell to the list of cell switched during the click
-		self.switched.append(cell)
-		WindowEditor.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + FILLED_COLOUR_BG)
-
-
-	def handleMouseMotion(self, event):
-		row, column = self._eventCoords(event)
-		cell = self.grid[row][column]
-
-		if cell not in self.switched:
-			cell.draw()
-			self.switched.append(cell)
-			WindowEditor.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + FILLED_COLOUR_BG)
-
-
 #temp function for file and edit menu buttons
 def function():
 	pass
@@ -159,7 +77,7 @@ class WindowEditor:
 		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
 		BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
 
-		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateCanvas())
+		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
 		ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
 
 		ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
@@ -180,27 +98,27 @@ class WindowEditor:
 		ColourFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
 		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
-		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("red"))
+		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(2))
 		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("blue"))
+		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(1))
 		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: WindowEditor.ChangeDrawColour("green"))
+		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(3))
 		GreenButton.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 		
-		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.ChangeDrawColour("white"))
+		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Get_Current_Layer_Colour(0))
 		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
 		WindowEditor.OutputToLog("Colour Frame Opened")
 
-	def RefreshCanvas():
+	#def RefreshCanvas():
 		
 		
 	def zoom(dir):
 		global Scale
 		Scale = Scale*(1.2**dir)
-		WindowEditor.CreateCanvas()
+		ICLP_Canvas.CreateCanvas(root, Scale)
 		if dir == 1:
 			WindowEditor.OutputToLog("Zoom In")
 		else:
@@ -284,7 +202,8 @@ if (__name__=="__main__"):
 	WindowEditor.CreateLogFrame()
 	WindowEditor.CreateToolsFrame()
 	WindowEditor.CreateColourFrame()
-	WindowEditor.CreateCanvas()
+
+	ICLP_Canvas.CreateCanvas(root)
 
 	root.mainloop()
 
