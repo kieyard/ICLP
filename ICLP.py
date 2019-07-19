@@ -14,37 +14,8 @@ import ICLP_Canvas
 import Save_and_Open
 import Menus
 import Log
+import Setup_Palette
 
-Settings = {}
-
-def AssignSettings():
-	#some basic settings (to later be loaded from txt doc and changed from setup menu later on)
-	global ROOT_WIDTH
-	ROOT_WIDTH = Settings.get('ROOT_WIDTH')
-	global ROOT_HEIGHT
-	ROOT_HEIGHT = Settings.get('ROOT_HEIGHT')
-	global FILLED_COLOUR_BG 
-	FILLED_COLOUR_BG = Settings.get('FILLED_COLOUR_BG')
-	global FILLED_COLOUR_BORDER 
-	FILLED_COLOUR_BORDER = Settings.get('FILLED_COLOUR_BORDER')
-	global BUTTON_COLOUR 
-	BUTTON_COLOUR = Settings.get('BUTTON_COLOUR')
-	global BUTTON_BORDER_SIZE 
-	BUTTON_BORDER_SIZE = Settings.get('BUTTON_BORDER_SIZE')
-	global FRAME_COLOUR 
-	FRAME_COLOUR = Settings.get('FRAME_COLOUR')
-	global FRAME_BORDER_COLOUR 
-	FRAME_BORDER_COLOUR = Settings.get('FRAME_BORDER_COLOUR')
-	
-
-
-def OpenSettings():
-	SettingsDoc = open("Settings.txt","r")
-	for setting in SettingsDoc:
-		print (setting)
-		(key, value) = setting.split("\t")
-		Settings[key] = value[:-1]
-	print (Settings) 
 
 Scale = 1
 
@@ -67,55 +38,58 @@ def function():
 
 
 #used to setup toolFrame and Buttons in ToolFrame
-class WindowEditor:
+class WindowEditor():
 
 	def CreateToolsFrame():
-		ToolsFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
+		ToolsFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
 
-		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
+		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
 		SelectColourButton.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 0.5)
 
-		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
+		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
 		BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
 
-		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
+		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
 		ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
 
-		ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
+		ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
 		ZoomInButton.place(relx = 0.1, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
-		ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
+		ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
 		ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
-		LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
+		LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
 		LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
 
 		Log.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
-		BlankFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
+		BlankFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)		
 		
 		WindowEditor.OutputToLog("Blank Frame Opened")
 
 	def CreateColourFrame():
-		ColourFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
+		global root
+		global ColourFrame
+		ColourFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
-		RedButton = tk.Button(ColourFrame, text="Red", bg = BUTTON_COLOUR, fg = "red", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
+		RedButton = tk.Button(ColourFrame, text="Red", bg = Setup_Palette.BUTTON_COLOUR, fg = "red", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
 		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		BlueButton = tk.Button(ColourFrame, text="Blue", bg = BUTTON_COLOUR, fg = "blue", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(1))
+		BlueButton = tk.Button(ColourFrame, text="Blue", bg = Setup_Palette.BUTTON_COLOUR, fg = "blue", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(1))
 		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
 		
-		GreenButton = tk.Button(ColourFrame, text="Green", bg = BUTTON_COLOUR, fg = "green", bd = BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(3))
+		GreenButton = tk.Button(ColourFrame, text="Green", bg = Setup_Palette.BUTTON_COLOUR, fg = "green", bd = Setup_Palette.BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(3))
 		GreenButton.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 		
-		WhiteButton = tk.Button(ColourFrame, text="White", bg = BUTTON_COLOUR, fg = "white", bd = BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
+		WhiteButton = tk.Button(ColourFrame, text="White", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
 		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
 
 		Log.OutputToLog("Colour Frame Opened")
+	
 
 		
 		
@@ -129,7 +103,7 @@ class WindowEditor:
 			WindowEditor.OutputToLog("Zoom Out")
 
 	def CreateLayerFrame():
-		LayerFrame = tk.Frame(root, bg = FRAME_COLOUR, highlightbackground = FRAME_BORDER_COLOUR, highlightthickness=5)
+		LayerFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
 		
@@ -137,16 +111,17 @@ class WindowEditor:
 		################################### your shit here charlie boi ###################################
 		##################################################################################################
 
-
+def CreateFrames():
+	WindowEditor.CreateColourFrame()
 
 #runs the functions and sets up the program
 if (__name__=="__main__"):
-	OpenSettings()
-	AssignSettings()
-
+	Setup_Palette.OpenSettings()
+	Setup_Palette.AssignSettings()
+	global root
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
-	root.config(width = ROOT_WIDTH, height = ROOT_HEIGHT)
+	root.config(width = Setup_Palette.ROOT_WIDTH, height = Setup_Palette.ROOT_HEIGHT)
 	Menus.MenuSetup(root)
 
 	

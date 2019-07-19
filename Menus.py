@@ -1,4 +1,5 @@
 import tkinter as tk
+import Setup_Palette
 
 def function():
 	pass
@@ -163,7 +164,7 @@ def MenuSetup(root):
 	setup_menu = tk.Menu(root_menu)
 	root_menu.add_cascade(label = "Setup", menu = setup_menu)
 
-	setup_menu.add_command(label = "Palette", command = function)
+	setup_menu.add_command(label = "Palette", command = lambda: Setup_Palette.ChangePalette())
 	setup_menu.add_command(label = "Application", command = function)
 	setup_menu.add_command(label = "Design", command = function)
 	setup_menu.add_command(label = "Layers", command = function)
