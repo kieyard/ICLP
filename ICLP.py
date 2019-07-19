@@ -15,6 +15,7 @@ import Save_and_Open
 import Menus
 import Log
 import Setup_Palette
+import DragAndDropFrames as DnDF
 
 
 Scale = 1
@@ -41,7 +42,7 @@ def function():
 class WindowEditor():
 
 	def CreateToolsFrame():
-		ToolsFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
+		ToolsFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
 
 		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
@@ -65,15 +66,15 @@ class WindowEditor():
 		Log.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
-		BlankFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)		
+		BlankFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
+		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)	
 		
 		WindowEditor.OutputToLog("Blank Frame Opened")
 
 	def CreateColourFrame():
 		global root
 		global ColourFrame
-		ColourFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
+		ColourFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
 		RedButton = tk.Button(ColourFrame, text="Red", bg = Setup_Palette.BUTTON_COLOUR, fg = "red", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
@@ -103,7 +104,7 @@ class WindowEditor():
 			WindowEditor.OutputToLog("Zoom Out")
 
 	def CreateLayerFrame():
-		LayerFrame = tk.Frame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
+		LayerFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
 		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)
 		
 		
