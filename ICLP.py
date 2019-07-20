@@ -16,6 +16,7 @@ import Menus
 import Log
 import Setup_Palette
 import DragAndDropFrames as DnDF
+import Layer_Management as LM 
 
 
 Scale = 1
@@ -103,16 +104,9 @@ class WindowEditor():
 		else:
 			WindowEditor.OutputToLog("Zoom Out")
 
-	def CreateLayerFrame():
-		LayerFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 1)
-		
-		
-		##################################################################################################
-		################################### your shit here charlie boi ###################################
-		##################################################################################################
 
-def CreateFrames():
+
+def RefreshFrames():
 	WindowEditor.CreateColourFrame()
 
 #runs the functions and sets up the program
@@ -126,7 +120,8 @@ if (__name__=="__main__"):
 	Menus.MenuSetup(root)
 
 	
-	WindowEditor.CreateLayerFrame()
+	LayerFrame = LM.CreateLayerFrame(root)
+	#LM.CreateLayerList(LayerFrame)
 	Log.CreateLogFrame(root)
 	WindowEditor.CreateToolsFrame()
 	WindowEditor.CreateColourFrame()

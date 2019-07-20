@@ -49,34 +49,47 @@ def SaveSettings():
 	print("setting saved")
 
 
+def Apply():
+    print ("frameColour is:" + frameColour.get())
+    Settings["FRAME_COLOUR"] = frameColour.get()
+
+    print ("frameBorderColour is:" + frameColour.get())
+    Settings["FRAME_BORDER_COLOUR"] = frameBorderColour.get()
+
+    SaveSettings()
+    ICLP.RefreshFrames()
+
 
 
 def ChangePalette():
 	SetupPaletteMenu = tk.Tk()
 	SetupPaletteMenu.title("Setup Palette")
-	SetupPaletteMenu.config(width = 250, height = 300)
+	SetupPaletteMenu.config(width = 300, height = 500, bg = "white")
 
 
-	FRAME_COLOUR_LIST = [
-	"grey",
-	"pink",
-	"green"
-	] 
+	FRAME_COLOUR_LIST = ["grey", "pink", "green"] 
 
-	variable = tk.StringVar(SetupPaletteMenu)
-	variable.set(FRAME_COLOUR_LIST[0]) # default value
+	global frameColour
+	frameColour = tk.StringVar(SetupPaletteMenu)
+	frameColour.set(FRAME_COLOUR_LIST[0]) # default value
 
-	w = tk.OptionMenu(SetupPaletteMenu, variable, *FRAME_COLOUR_LIST)
-	w.pack()
+	frameColourMenu = tk.OptionMenu(SetupPaletteMenu, frameColour, *FRAME_COLOUR_LIST)
+	frameColourMenu.place(relx = 0.35, rely =0.1, relwidth = 0.3, relheight = 0.1)
 
-	def Apply():
-	    print ("value is:" + variable.get())
-	    Settings["FRAME_COLOUR"] = variable.get()
-	    SaveSettings()
-	    ICLP.CreateFrames()
+
+
+	FRAME_BORDER_COLOUR_LIST = ["black", "white", "blue"]
+
+	global frameBorderColour 
+	frameBorderColour = tk.StringVar(SetupPaletteMenu)
+	frameBorderColour.set(FRAME_BORDER_COLOUR_LIST[0])
+
+	frameColourMenu = tk.OptionMenu(SetupPaletteMenu, frameBorderColour, *FRAME_BORDER_COLOUR_LIST)
+	frameColourMenu.place(relx = 0.35, rely =0.3, relwidth = 0.3, relheight = 0.1)
+
 
 
 	button = tk.Button(SetupPaletteMenu, text="Apply", command= Apply)
-	button.pack()
+	button.place(relx = 0.35, rely = 0.85, relwidth = 0.3, relheight = 0.1)
 
 	SetupPaletteMenu.mainloop()
