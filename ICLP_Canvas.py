@@ -146,5 +146,5 @@ class CellGrid(tk.Canvas):
 #if (__name__=="__main__"):
 def CreateCanvas(root, scale=1): 
   Set_Current_Layer_Colour(0)
-  grid = CellGrid(root, 10, 10, 20*scale)
-  grid.place(relx = 0.1, rely=0.1, relwidth = 0.8, relheight = 0.8)
+  grid = CellGrid(root, 35, 65, 20*scale)
+  grid.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)

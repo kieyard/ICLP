@@ -76,19 +76,19 @@ class WindowEditor():
 		global root
 		global ColourFrame
 		ColourFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)
+		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 0.4)
 		
 		RedButton = tk.Button(ColourFrame, text="Red", bg = Setup_Palette.BUTTON_COLOUR, fg = "red", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
-		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.05)
+		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.1)
 		
 		BlueButton = tk.Button(ColourFrame, text="Blue", bg = Setup_Palette.BUTTON_COLOUR, fg = "blue", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(1))
-		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.05)
+		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.1)
 		
 		GreenButton = tk.Button(ColourFrame, text="Green", bg = Setup_Palette.BUTTON_COLOUR, fg = "green", bd = Setup_Palette.BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(3))
-		GreenButton.place(relx = 0, rely = 0.05, relwidth = 0.5, relheight = 0.05)
+		GreenButton.place(relx = 0, rely = 0.1, relwidth = 0.5, relheight = 0.1)
 		
 		WhiteButton = tk.Button(ColourFrame, text="White", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
-		WhiteButton.place(relx = 0.5, rely = 0.05, relwidth = 0.5, relheight = 0.05)
+		WhiteButton.place(relx = 0.5, rely = 0.1, relwidth = 0.5, relheight = 0.1)
 
 		Log.OutputToLog("Colour Frame Opened")
 	

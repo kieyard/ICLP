@@ -4,7 +4,7 @@ import DragAndDropFrames as DnDF
 
 def CreateLogFrame(root):
 	LogFrame = DnDF.DnDFrame(root, bg = "grey", highlightbackground = "black", highlightthickness=5)
-	LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.8, relheight = 0.1)	
+	LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.9, relheight = 0.1)	
 
 	global Log 
 	Log = tk.Label(LogFrame, justify = tk.LEFT, anchor = "w")

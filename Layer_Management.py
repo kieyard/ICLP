@@ -3,62 +3,53 @@ import DragAndDropFrames as DnDF
 import Setup_Palette
 
 
-def CreateLayerFrame(root):
+class MakeCanvasLayerAndButtons():
+	def __init__ (self, master, grandMaster, text, relx, rely, relheight, *args, **kwargs):
+		self.master = master
+		self.grandMaster = grandMaster
+		self.relx = relx
+		self.rely = rely
+		self.text = text
+		self.relheight = relheight
+		self.MakeButtons()
+
+
+	def MakeButtons(self):
+		LayerButton = tk.Button(self.master, text = self.text , bg = "grey" , fg = "white")
+		LayerButton.place(relx = self.relx, rely = self.rely, relwidth = 0.6, relheight = self.relheight)
+
+		isVisableButton = tk.Button(self.master, text = "Vis", bg = "grey", fg = "white")
+		isVisableButton.place(relx = self.relx + 0.6, rely = self.rely, relwidth = 0.2, relheight = self.relheight)
+
+		isLockedButton = tk.Button(self.master, text = "Lock", bg = "grey", fg = "white")
+		isLockedButton.place(relx = self.relx + 0.8, rely = self.rely, relwidth = 0.2, relheight = self.relheight)
+
+
+def CreateLayerFrame(master):
+	global LayerFrame
+	global root
+	root = master
 	LayerFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-	LayerFrame.place(relx = 0.9, rely = 0.1, relwidth = 0.1, relheight = 0.9)
+	LayerFrame.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
 
-	listbox = Drag_and_Drop_Listbox(LayerFrame)
-	listbox.place(relx = 0, rely =0 , relwidth = 1, relheight = 0.5)
+	global layersmade
+	layersmade = 0
 
-	for i,name in enumerate(['Layer '+str(i) for i in range(10)]):
-	  listbox.insert(tk.END, name)
-	  if i % 2 == 0:
-	    listbox.selection_set(i)
-		
-		
-class Drag_and_Drop_Listbox(tk.Listbox):
-  """ A tk listbox with drag'n'drop reordering of entries. """
-  def __init__(self, master, **kw):
-    kw['selectmode'] = tk.MULTIPLE
-    kw['activestyle'] = 'none'
-    tk.Listbox.__init__(self, master, kw)
-    self.bind('<Button-1>', self.getState, add='+')
-    self.bind('<Button-1>', self.setCurrent, add='+')
-    self.bind('<B1-Motion>', self.shiftSelection)
-    self.curIndex = None
-    self.curState = None
-  def setCurrent(self, event):
-    ''' gets the current index of the clicked item in the listbox '''
-    self.curIndex = self.nearest(event.y)
-  def getState(self, event):
-    ''' checks if the clicked item in listbox is selected '''
-    i = self.nearest(event.y)
-    self.curState = self.selection_includes(i)
-  def shiftSelection(self, event):
-    ''' shifts item up or down in listbox '''
-    i = self.nearest(event.y)
-    if self.curState == 1:
-      self.selection_set(self.curIndex)
-    else:
-      self.selection_clear(self.curIndex)
-    if i < self.curIndex:
-      # Moves up
-      x = self.get(i)
-      selected = self.selection_includes(i)
-      self.delete(i)
-      self.insert(i+1, x)
-      if selected:
-        self.selection_set(i+1)
-      self.curIndex = i
-    elif i > self.curIndex:
-      # Moves down
-      x = self.get(i)
-      selected = self.selection_includes(i)
-      self.delete(i)
-      self.insert(i-1, x)
-      if selected:
-        self.selection_set(i-1)
-      self.curIndex = i
+
+	global LayerNameBox
+	LayerNameBox = tk.Entry(LayerFrame)
+	LayerNameBox.place(relx = 0, rely = 0.9, relwidth = 1, relheight = 0.05)
+	LayerNameBox.focus_set()
+
+
+	AddLayerButton = tk.Button(LayerFrame, text = "ADD LAYER", command = CreateLayer)
+	AddLayerButton.place(relx = 0, rely = 0.95, relwidth = 1, relheight = 0.05)
 
 
 
+
+def CreateLayer():
+	name = LayerNameBox.get()
+	global layersmade
+	MakeCanvasLayerAndButtons(LayerFrame, root, name, 0, 0.05 * layersmade, 0.05 )
+	layersmade = layersmade + 1

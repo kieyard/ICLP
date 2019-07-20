@@ -1,0 +1,14 @@
+
+L-Edit KeyBoard ShortCuts
+http://mmc.mpe.ntu.edu.sg/Manual/34SOP.pdf
+
+
+L-Edit 2012 User Guide
+https://rwhite07.pages.tufts.edu/PRESENTATIONS_REPORTS/ledit.pdf
+
+
+Ledit 2005 user guide
+http://scale.engin.brown.edu/classes/EN1600S08/tutorials/ledit_tutorial.htm
+
+tkinter key bindings
+https://effbot.org/tkinterbook/tkinter-events-and-bindings.htm
