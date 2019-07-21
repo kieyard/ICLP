@@ -60,7 +60,7 @@ def Add_To_Layer(column, row, layer, layerName):
   else:
     print("This Cell Has Already Been Added to Layer")
 
-
+'''
 class Cell():
 
   def __init__(self, master, x, y, size):
@@ -141,10 +141,52 @@ class CellGrid(tk.Canvas):
       Append_Cell_To_Layer_Locations(column, row)
       Log.OutputToLog("Cell " + str(row) + "," + str(column) + " has been coloured in " + Current_Layer_Colour)
 
+'''
 
+#import tkinter as tk 
+
+class ExampleApp(tk.Tk):
+    def __init__(self, master):
+        
+        self.x = self.y = 0
+        self.canvas = tk.Canvas(master, width=512, height=512, cursor="cross")
+        self.canvas.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
+        self.canvas.bind("<ButtonPress-1>", self.on_button_press)
+        self.canvas.bind("<B1-Motion>", self.on_move_press)
+        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)
+        self.rect = None
+        self.start_x = None
+        self.start_y = None
+
+
+    def on_button_press(self, event):
+        # save mouse drag start position
+        self.start_x = event.x
+        self.start_y = event.y
+
+        # create rectangle if not yet exist
+        #if not self.rect:
+        self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill="black")
+
+    def on_move_press(self, event):
+        curX, curY = (event.x, event.y)
+
+        # expand rectangle as you drag the mouse
+        self.canvas.coords(self.rect, self.start_x, self.start_y, curX, curY)
+
+
+
+    def on_button_release(self, event):
+        pass
+
+
+'''if __name__ == "__main__":
+    app = ExampleApp()
+    app.mainloop()'''
 
 #if (__name__=="__main__"):
 def CreateCanvas(root, scale=1): 
   Set_Current_Layer_Colour(0)
-  grid = CellGrid(root, 35, 65, 20*scale)
-  grid.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
+  #grid = CellGrid(root, 35, 65, 20*scale)
+  grid = ExampleApp(root)
+  #grid.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
