@@ -2,6 +2,7 @@ import tkinter as tk
 import ICLP
 import Save_and_Open
 import Log
+import tempfile
 
 Layer_0_Cell_Locations = []
 Layer_1_Cell_Locations = []
@@ -16,6 +17,13 @@ Layer_3_Colour = "green"
 Current_Layer = 0
 Current_Layer_Colour = ""
 Cell_Border_Colour = "black"
+
+objCount = 0
+
+Layer_0_List = []
+Layer_1_List = []
+Layer_2_List = []
+Layer_3_List = []
 
 def Set_Current_Layer_Colour(Layer_Num):
   global Current_Layer_Colour
@@ -157,6 +165,8 @@ class ExampleApp(tk.Tk):
         self.rect = None
         self.start_x = None
         self.start_y = None
+        self.curX = 0
+        self.curY = 0
 
 
     def on_button_press(self, event):
@@ -169,15 +179,29 @@ class ExampleApp(tk.Tk):
         self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill=Current_Layer_Colour)
 
     def on_move_press(self, event):
-        curX, curY = (event.x, event.y)
+        self.curX, self.curY = (event.x, event.y)
 
         # expand rectangle as you drag the mouse
-        self.canvas.coords(self.rect, self.start_x, self.start_y, curX, curY)
+        self.canvas.coords(self.rect, self.start_x, self.start_y, self.curX, self.curY)
 
 
 
     def on_button_release(self, event):
-        pass
+        global objCount
+        obj_data = [objCount , self.start_x , self.start_y , self.curX , self.curY , Current_Layer]
+        objCount = objCount + 1
+        print(obj_data)
+        print(objCount)
+        if Current_Layer == 0:
+          Layer_0_List.append(obj_data)
+        elif Current_Layer == 1:
+          Layer_1_List.append(obj_data)
+        elif Current_Layer == 2:
+          Layer_2_List.append(obj_data)
+        elif Current_Layer == 3:
+          Layer_3_List.append(obj_data)
+        else:
+          return
 
 
 '''if __name__ == "__main__":
