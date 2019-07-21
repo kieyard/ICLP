@@ -18,6 +18,7 @@ def SaveFile(File_Name, Layer_name, Layer_Data):
 	#	file_to_write.write(str(Layer_Data))
 
 def LoadFile(File_Name, Layer_name):
+	print("file loaded")
 	Layer_Data = []
 	dir_path = os.path.dirname(os.path.realpath(__file__))
 

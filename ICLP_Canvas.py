@@ -149,7 +149,7 @@ class ExampleApp(tk.Tk):
     def __init__(self, master):
         
         self.x = self.y = 0
-        self.canvas = tk.Canvas(master, width=512, height=512, cursor="cross")
+        self.canvas = tk.Canvas(master,  cursor="cross")
         self.canvas.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
         self.canvas.bind("<ButtonPress-1>", self.on_button_press)
         self.canvas.bind("<B1-Motion>", self.on_move_press)
@@ -166,7 +166,7 @@ class ExampleApp(tk.Tk):
 
         # create rectangle if not yet exist
         #if not self.rect:
-        self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill="black")
+        self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill=Current_Layer_Colour)
 
     def on_move_press(self, event):
         curX, curY = (event.x, event.y)

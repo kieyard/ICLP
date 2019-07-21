@@ -17,6 +17,7 @@ import Log
 import Setup_Palette
 import DragAndDropFrames as DnDF
 import Layer_Management as LM 
+import FrameMaker as FM
 
 
 Scale = 1
@@ -36,41 +37,42 @@ def Undo():
 
 #temp function for file and edit menu buttons
 def function():
-	pass
+	print("i did a function")
+
 
 
 #used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor():
 
-	def CreateToolsFrame():
-		ToolsFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
+	#def CreateToolsFrame():
+	#	ToolsFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
+	#	ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
 
-		SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
-		SelectColourButton.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 0.5)
+	#	SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
+	#	SelectColourButton.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 0.5)
 
-		BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
-		BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
+	#	BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
+	#	BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
 
-		ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
-		ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
+	#	ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
+	#	ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
 
-		ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
-		ZoomInButton.place(relx = 0.1, rely = 0.5, relwidth = 0.05, relheight = 0.5)
+	#	ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
+	#	ZoomInButton.place(relx = 0.1, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
-		ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
-		ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
+	#	ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
+	#	ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
 
-		LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
-		LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
+	#	LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
+	#	LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
 
-		Log.OutputToLog("Tools Frame Opened")
+	#	Log.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
 		BlankFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 1)	
+		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 0.4)	
 		
-		WindowEditor.OutputToLog("Blank Frame Opened")
+		Log.OutputToLog("Blank Frame Opened")
 
 	def CreateColourFrame():
 		global root
@@ -109,6 +111,17 @@ class WindowEditor():
 def RefreshFrames():
 	WindowEditor.CreateColourFrame()
 
+#this dict is passed into the FrameMaker script to make the tool frame which has been commented out of the WindowEditor class
+#this dict has errors when the corret corisponding functions are used as it wont allow variables to be passed in :'(
+ToolFrameButtonDict = {
+"Colour Frame" : (WindowEditor.CreateColourFrame,0,0),
+"Blank Frame" : (WindowEditor.CreateBlankFrame,0,1),
+"Clear Canvas" : (function,1,0),############################ IM BROKEN :'(   ################
+"+" : (WindowEditor.zoom,1,1),############################ IM BROKEN :'(   ################
+"-" : (WindowEditor.zoom,2,1),########################### IM BROKEN :'(   ################
+"load file" : (function,2,0)########################### IM BROKEN :'(   ################
+}
+
 #runs the functions and sets up the program
 if (__name__=="__main__"):
 	Setup_Palette.OpenSettings()
@@ -123,7 +136,8 @@ if (__name__=="__main__"):
 	LayerFrame = LM.CreateLayerFrame(root)
 	#LM.CreateLayerList(LayerFrame)
 	Log.CreateLogFrame(root)
-	WindowEditor.CreateToolsFrame()
+	#WindowEditor.CreateToolsFrame()
+	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.1,2,10,ToolFrameButtonDict)
 	WindowEditor.CreateColourFrame()
 
 	ICLP_Canvas.CreateCanvas(root)
