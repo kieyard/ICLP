@@ -1,3 +1,13 @@
+USEFUL SITES
+
+
+tkinter guide
+https://www.tutorialspoint.com/python3/python_gui_programming.htm
+
+
+2d grid change colour logic
+https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-in-a-window-in-python
+
 
 L-Edit KeyBoard ShortCuts
 http://mmc.mpe.ntu.edu.sg/Manual/34SOP.pdf

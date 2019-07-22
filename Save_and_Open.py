@@ -1,5 +1,7 @@
+#imports necasery scripts
 import os, sys
 
+#saves canvas data to file 
 def SaveFile(File_Name, Layer_name, Layer_Data):
 	dir_path = os.path.dirname(os.path.realpath(__file__))
 	#print (dir_path)
@@ -17,6 +19,8 @@ def SaveFile(File_Name, Layer_name, Layer_Data):
 	#with open("/files/" + File_Name + "/" + Layer_name + ".txt", 'w') as file_to_write:
 	#	file_to_write.write(str(Layer_Data))
 
+
+#loads file data to canvas 
 def LoadFile(File_Name, Layer_name):
 	print("file loaded")
 	Layer_Data = []

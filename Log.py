@@ -1,7 +1,9 @@
+#imports necassary scripts
 import tkinter as tk
 import ICLP
 import DragAndDropFrames as DnDF 
 
+#cretes frame for log
 def CreateLogFrame(root):
 	LogFrame = DnDF.DnDFrame(root, bg = "grey", highlightbackground = "black", highlightthickness=5)
 	LogFrame.place(relx = 0.1, rely = 0.9, relwidth = 0.9, relheight = 0.1)	
@@ -13,6 +15,7 @@ def CreateLogFrame(root):
 	global LogOutput 
 	LogOutput = ["Log Created \n"]
 
+#prints passed in entry to log
 def OutputToLog(LogEntry):
 	if (len(LogOutput) >= 5):
 		del LogOutput[0]

@@ -1,12 +1,13 @@
+#imports necassary scripts
 import os
 import tkinter as tk
 import ICLP
 
-
+#creates setting dictionary
 Settings = {}
 
+#assigns loaded settings from dictionary to local vars
 def AssignSettings():
-	#some basic settings (to later be loaded from txt doc and changed from setup menu later on)
 	global ROOT_WIDTH
 	ROOT_WIDTH = Settings.get('ROOT_WIDTH')
 	global ROOT_HEIGHT
@@ -27,7 +28,7 @@ def AssignSettings():
 	FRAME_BORDER_COLOUR = Settings.get('FRAME_BORDER_COLOUR')
 	
 
-
+#opens settings file and loads them to local dictionary
 def OpenSettings():
 	dir_path = os.path.dirname(os.path.realpath(__file__))
 
@@ -39,7 +40,7 @@ def OpenSettings():
 	print (Settings) 
 
 
-
+#saves local settings to settings file
 def SaveSettings():
 	dir_path = os.path.dirname(os.path.realpath(__file__))
 
@@ -50,7 +51,7 @@ def SaveSettings():
 
 	print("setting saved")
 
-
+#assigns changes to local versions of settign and then saves them to settings file
 def Apply():
     print ("frameColour is:" + frameColour.get())
     Settings["FRAME_COLOUR"] = frameColour.get()

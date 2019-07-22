@@ -1,6 +1,8 @@
+#imports necassary scipts
 import tkinter as tk
 import Setup_Palette
 
+#temp function for menus to call until other fucntions are created
 def function():
 	pass
 

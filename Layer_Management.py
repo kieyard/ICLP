@@ -1,8 +1,9 @@
+#imports necassary scripts
 import tkinter as tk 
 import DragAndDropFrames as DnDF 
 import Setup_Palette
 
-
+#make layer/vis/lock button with passed in layer name
 class MakeCanvasLayerAndButtons():
 	def __init__ (self, master, grandMaster, text, relx, rely, relheight, *args, **kwargs):
 		self.master = master
@@ -24,7 +25,7 @@ class MakeCanvasLayerAndButtons():
 		isLockedButton = tk.Button(self.master, text = "Lock", bg = "grey", fg = "white")
 		isLockedButton.place(relx = self.relx + 0.8, rely = self.rely, relwidth = 0.2, relheight = self.relheight)
 
-
+#makes text box and "add layer" button that calls the CreateLayer function
 def CreateLayerFrame(master):
 	global LayerFrame
 	global root
@@ -47,7 +48,7 @@ def CreateLayerFrame(master):
 
 
 
-
+#calls the MakeCanvasLayerAndButtons with passed in layer name from text box
 def CreateLayer():
 	name = LayerNameBox.get()
 	global layersmade

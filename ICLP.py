@@ -1,13 +1,9 @@
 '''
-USEFUL SITES
-https://www.tutorialspoint.com/python3/python_gui_programming.htm
-https://stackoverflow.com/questions/30023763/how-to-make-an-interactive-2d-grid-in-a-window-in-python
-'''
-'''
 CMD funtion for kieran to call to run program:
 python c:/users/kyard/onedrive/documents/GitHub/ICLP/ICLP.py
 '''
 
+#imports necassary scripts
 import tkinter as tk
 import tkinter.messagebox 
 import ICLP_Canvas
@@ -20,12 +16,12 @@ import Layer_Management as LM
 import FrameMaker as FM
 
 
+#used to zoom in and out on the canvas
 Scale = 1
 
-#is a list of events that have occured so they can be undone with 'Undo' later on 
-#test setup for ChangeDrawColour
+#appends event to a list of events that have occured so they can be undone with 'Undo' later on 
 def AppendHistoryLog(func):
-	HistoryLog = open('HistoryLog.txt','a')#need to change to your local folder
+	HistoryLog = open('HistoryLog.txt','a')
 	HistoryLog.write(func + '\n')
 	HistoryLog.close()
 	print("entry has been added")
@@ -35,7 +31,7 @@ def AppendHistoryLog(func):
 def Undo():
 	pass
 
-#temp function for file and edit menu buttons
+#temp function for file and edit menu buttons. used to test if buttons are working if specific function isnt setup yet
 def function():
 	print("i did a function")
 
@@ -43,30 +39,6 @@ def function():
 
 #used to setup toolFrame and Buttons in ToolFrame
 class WindowEditor():
-
-	#def CreateToolsFrame():
-	#	ToolsFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-	#	ToolsFrame.place(relx = 0, rely = 0, relwidth = 1, relheight = 0.1)
-
-	#	SelectColourButton = tk.Button(ToolsFrame, text = "Colour Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateColourFrame())
-	#	SelectColourButton.place(relx = 0, rely = 0, relwidth = 0.1, relheight = 0.5)
-
-	#	BlankButton = tk.Button(ToolsFrame, text = "Blank Frame", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.CreateBlankFrame())
-	#	BlankButton.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
-
-	#	ClearCanvasButton = tk.Button(ToolsFrame, text = "Clear Canvas", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.CreateCanvas(root, Scale))
-	#	ClearCanvasButton.place(relx = 0.1, rely = 0, relwidth = 0.1, relheight = 0.5)		
-
-	#	ZoomInButton = tk.Button(ToolsFrame, text = "+", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(1))
-	#	ZoomInButton.place(relx = 0.1, rely = 0.5, relwidth = 0.05, relheight = 0.5)
-
-	#	ZoomOutButton = tk.Button(ToolsFrame, text = "-", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: WindowEditor.zoom(-1))
-	#	ZoomOutButton.place(relx = 0.15, rely = 0.5, relwidth = 0.05, relheight = 0.5)
-
-	#	LoadFileButton = tk.Button(ToolsFrame, text = "load file", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"))
-	#	LoadFileButton.place(relx = 0.2, rely = 0, relwidth = 0.1, relheight = 0.5)	
-
-	#	Log.OutputToLog("Tools Frame Opened")
 
 	def CreateBlankFrame():
 		BlankFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
@@ -96,18 +68,18 @@ class WindowEditor():
 	
 
 		
-		
+	#used to zoom in and out of canvas 
 	def zoom(dir):
 		global Scale
 		Scale = Scale*(1.2**dir)
 		ICLP_Canvas.CreateCanvas(root, Scale)
 		if dir == 1:
-			WindowEditor.OutputToLog("Zoom In")
+			Log.OutputToLog("Zoom In")
 		else:
-			WindowEditor.OutputToLog("Zoom Out")
+			Log.OutputToLog("Zoom Out")
 
 
-
+#used to update frame colours when chnaged in menu>setup>palette
 def RefreshFrames():
 	WindowEditor.CreateColourFrame()
 
@@ -116,32 +88,35 @@ def RefreshFrames():
 ToolFrameButtonDict = {
 "Colour Frame" : (WindowEditor.CreateColourFrame,0,0),
 "Blank Frame" : (WindowEditor.CreateBlankFrame,0,1),
-"Clear Canvas" : (function,1,0),############################ IM BROKEN :'(   ################
-"+" : (WindowEditor.zoom,1,1),############################ IM BROKEN :'(   ################
-"-" : (WindowEditor.zoom,2,1),########################### IM BROKEN :'(   ################
-"load file" : (function,2,0)########################### IM BROKEN :'(   ################
+"Clear Canvas" : (function,1,0),####################### IM BROKEN :'(   ################## ICLP_Canvas.CreateCanvas(root, Scale)
+"+" : (WindowEditor.zoom,1,1),######################### IM BROKEN :'(   ################## WindowEditor.zoom(1)
+"-" : (WindowEditor.zoom,2,1),######################### IM BROKEN :'(   ################## WindowEditor.zoom(-1)
+"load file" : (function,2,0)########################### IM BROKEN :'(   ################## Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations")
 }
 
 #runs the functions and sets up the program
 if (__name__=="__main__"):
+	#gets frame size and colour info from setup file
 	Setup_Palette.OpenSettings()
 	Setup_Palette.AssignSettings()
+
+	#creates program window
 	global root
 	root = tk.Tk()
 	root.title("Intergrated Circuit Layout Program")
 	root.config(width = Setup_Palette.ROOT_WIDTH, height = Setup_Palette.ROOT_HEIGHT)
 	Menus.MenuSetup(root)
 
-	
+	#calls functions from all the scripts to create all the necassary frames 
 	LayerFrame = LM.CreateLayerFrame(root)
-	#LM.CreateLayerList(LayerFrame)
 	Log.CreateLogFrame(root)
-	#WindowEditor.CreateToolsFrame()
 	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.1,2,10,ToolFrameButtonDict)
 	WindowEditor.CreateColourFrame()
 
+	#creates the main canvas for the program
 	ICLP_Canvas.CreateCanvas(root)
 
+	#keeps the window open and the program running
 	root.mainloop()
 
 
