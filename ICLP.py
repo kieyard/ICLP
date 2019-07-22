@@ -37,6 +37,7 @@ def zoom(dir):
 	global Scale
 	Scale = Scale*(1.2**dir)
 	ICLP_Canvas.CreateCanvas(root, Scale)
+	ICLP_Canvas.drawCanvas(scale = Scale, userX = 0, userY = 0)
 	if dir == 1:
 		Log.OutputToLog("Zoom In")
 	else:

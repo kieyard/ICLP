@@ -76,10 +76,7 @@ class CanvasMaker(tk.Tk):
         self.curX = 0
         self.curY = 0
 
-    # Draws canvas from current values
-    def drawCanvas(self, scale, userX, userY):
-        for line in objList:
-            self.rect = self.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = line[1])
+
 
     #starts creating rectangle
     def on_button_press(self, event):
@@ -112,7 +109,14 @@ class CanvasMaker(tk.Tk):
 #creates canvas
 def CreateCanvas(root, scale=1):
   Set_Current_Layer_Colour(0)
+  global grid
   grid = CanvasMaker(root)
+
+
+    # Draws canvas from current values
+def drawCanvas(scale, userX, userY):
+    for line in objList:
+        grid.rect = grid.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = "white")
 
 
 
