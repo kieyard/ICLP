@@ -5,13 +5,6 @@ import Save_and_Open
 import Log
 import tempfile
 
-#creates list of drawing coordinates for each layer
-Layer_0_Cell_Locations = []
-Layer_1_Cell_Locations = []
-Layer_2_Cell_Locations = []
-Layer_3_Cell_Locations = []
-
-
 #assigns colours to layers
 Layer_0_Colour = "white"
 Layer_1_Colour = "blue"
@@ -26,11 +19,9 @@ Cell_Border_Colour = "black"
 #used to count the number of the object drawn
 objCount = 0
 
-#list of coords for objects drawn
-Layer_0_List = []
-Layer_1_List = []
-Layer_2_List = []
-Layer_3_List = []
+#List of objects
+objList = []
+
 
 
 #used to change layer colour depening on passed in number
@@ -56,19 +47,6 @@ def Set_Current_Layer_Colour(Layer_Num):
   else:
     print ("Error: Current_Layer_Colour Function Not Working")
 
-#calls Add_To_Layer function for the layer thats currently active
-def Append_Cell_To_Layer_Locations(column, row):
-  if (Current_Layer == 0):
-    Add_To_Layer(column, row, Layer_0_Cell_Locations, "Layer_0_Cell_Locations")
-  elif (Current_Layer == 1):
-    Add_To_Layer(column, row, Layer_1_Cell_Locations, "Layer_1_Cell_Locations")
-  elif (Current_Layer == 2):
-    Add_To_Layer(column, row, Layer_2_Cell_Locations, "Layer_2_Cell_Locations")
-  elif (Current_Layer == 3):
-    Add_To_Layer(column, row, Layer_3_Cell_Locations, "Layer_3_Cell_Locations")
-  else:
-    print ("Error: Append_Cell_To_Layer_Locations Function Not Working")
-
 
 #save layer info to file
 def Add_To_Layer(column, row, layer, layerName):
@@ -79,6 +57,7 @@ def Add_To_Layer(column, row, layer, layerName):
     Save_and_Open.SaveFile("testfile", layerName, layer)
   else:
     print("This Cell Has Already Been Added to Layer")
+
 
 
 #makes canvas
@@ -97,6 +76,11 @@ class CanvasMaker(tk.Tk):
         self.curX = 0
         self.curY = 0
 
+    # Draws canvas from current values
+    def drawCanvas(self, scale, userX, userY):
+        for line in objList:
+            self.rect = self.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = line[1])
+
     #starts creating rectangle
     def on_button_press(self, event):
         # save mouse drag start position
@@ -107,7 +91,7 @@ class CanvasMaker(tk.Tk):
         #if not self.rect:
         self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill=Current_Layer_Colour)
 
-    #continually draws frames while mouse is beung dragged
+    #continually draws frames while mouse is being dragged
     def on_move_press(self, event):
         self.curX, self.curY = (event.x, event.y)
 
@@ -118,23 +102,17 @@ class CanvasMaker(tk.Tk):
     #gets start and final coords of rectangle drawn and saves to list
     def on_button_release(self, event):
         global objCount
-        obj_data = [objCount , self.start_x , self.start_y , self.curX , self.curY , Current_Layer]
+        obj_data = [objCount , Current_Layer , self.start_x , self.start_y , self.curX , self.curY ]
         objCount = objCount + 1
         print(obj_data)
         print(objCount)
-        if Current_Layer == 0:
-          Layer_0_List.append(obj_data)
-        elif Current_Layer == 1:
-          Layer_1_List.append(obj_data)
-        elif Current_Layer == 2:
-          Layer_2_List.append(obj_data)
-        elif Current_Layer == 3:
-          Layer_3_List.append(obj_data)
-        else:
-          return
+        objList.append(obj_data)
+
 
 #creates canvas
-def CreateCanvas(root, scale=1): 
+def CreateCanvas(root, scale=1):
   Set_Current_Layer_Colour(0)
   grid = CanvasMaker(root)
+
+
 

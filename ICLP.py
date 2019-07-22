@@ -116,6 +116,9 @@ if (__name__=="__main__"):
 	#creates the main canvas for the program
 	ICLP_Canvas.CreateCanvas(root)
 
+	#Loads File
+	#Save_and_Open.loadFile()
+
 	#keeps the window open and the program running
 	root.mainloop()
 
