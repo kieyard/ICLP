@@ -1,8 +1,25 @@
 #imports necasery scripts
 import os, sys
+from tkinter import filedialog
+from tkinter import *
 
-#saves canvas data to file 
-def SaveFile(File_Name, Layer_name, Layer_Data):
+
+
+#saves canvas data to file
+def saveFile(File_Name, Layer_name, Layer_Data):
+	global objList
+	root = Tk()
+	root.filename = filedialog.asksaveasfilename(initialdir="/", title="Select file", filetypes=(("txt files", "*.txt"), ("all files", "*.*")))
+
+	fileSave = open(root.filename, "w")
+	for line in objList:
+		for value in line:
+			fileSave.write(value + ",")
+	fileSave.close()
+
+	print(root.filename + " has been saved")
+
+	'''
 	dir_path = os.path.dirname(os.path.realpath(__file__))
 	#print (dir_path)
 
@@ -18,10 +35,23 @@ def SaveFile(File_Name, Layer_name, Layer_Data):
 
 	#with open("/files/" + File_Name + "/" + Layer_name + ".txt", 'w') as file_to_write:
 	#	file_to_write.write(str(Layer_Data))
-
+	'''
 
 #loads file data to canvas 
-def LoadFile(File_Name, Layer_name):
+def loadFile():
+	global objList
+	root = Tk()
+	root.filename = filedialog.askopenfilename(initialdir="/", title="Select file", filetypes=(("txt files", "*.txt"), ("all files", "*.*")))
+	fileOpenedName = root.filename
+	print(fileOpenedName + " has been opened")
+
+	curFile = open(fileOpenedName, "r")
+	objList = []
+	for line in curFile:
+		objList.append(line.split(","))
+	curFile.close()
+
+	'''
 	print("file loaded")
 	Layer_Data = []
 	dir_path = os.path.dirname(os.path.realpath(__file__))
@@ -35,4 +65,4 @@ def LoadFile(File_Name, Layer_name):
 		Layer_Data.append(data.split(","))
 	print (Layer_Data)
 	File.close()
-	#print("file closed")
+	#print("file closed")'''
