@@ -1,8 +1,3 @@
-'''
-CMD funtion for kieran to call to run program:
-python c:/users/kyard/onedrive/documents/GitHub/ICLP/ICLP.py
-'''
-
 #imports necassary scripts
 import tkinter as tk
 import tkinter.messagebox 
@@ -36,63 +31,64 @@ def function():
 	print("i did a function")
 
 
-
-#used to setup toolFrame and Buttons in ToolFrame
-class WindowEditor():
-
-	def CreateBlankFrame():
-		BlankFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		BlankFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 0.4)	
 		
-		Log.OutputToLog("Blank Frame Opened")
-
-	def CreateColourFrame():
-		global root
-		global ColourFrame
-		ColourFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-		ColourFrame.place(relx = 0, rely = 0.1, relwidth = 0.1, relheight = 0.4)
-		
-		RedButton = tk.Button(ColourFrame, text="Red", bg = Setup_Palette.BUTTON_COLOUR, fg = "red", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(2))
-		RedButton.place(relx = 0 , rely = 0, relwidth = 0.5, relheight = 0.1)
-		
-		BlueButton = tk.Button(ColourFrame, text="Blue", bg = Setup_Palette.BUTTON_COLOUR, fg = "blue", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(1))
-		BlueButton.place(relx = 0.5, rely = 0, relwidth = 0.5, relheight = 0.1)
-		
-		GreenButton = tk.Button(ColourFrame, text="Green", bg = Setup_Palette.BUTTON_COLOUR, fg = "green", bd = Setup_Palette.BUTTON_BORDER_SIZE,command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(3))
-		GreenButton.place(relx = 0, rely = 0.1, relwidth = 0.5, relheight = 0.1)
-		
-		WhiteButton = tk.Button(ColourFrame, text="White", bg = Setup_Palette.BUTTON_COLOUR, fg = "white", bd = Setup_Palette.BUTTON_BORDER_SIZE, command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(0))
-		WhiteButton.place(relx = 0.5, rely = 0.1, relwidth = 0.5, relheight = 0.1)
-
-		Log.OutputToLog("Colour Frame Opened")
-	
-
-		
-	#used to zoom in and out of canvas 
-	def zoom(dir):
-		global Scale
-		Scale = Scale*(1.2**dir)
-		ICLP_Canvas.CreateCanvas(root, Scale)
-		if dir == 1:
-			Log.OutputToLog("Zoom In")
-		else:
-			Log.OutputToLog("Zoom Out")
+#used to zoom in and out of canvas 
+def zoom(dir):
+	global Scale
+	Scale = Scale*(1.2**dir)
+	ICLP_Canvas.CreateCanvas(root, Scale)
+	if dir == 1:
+		Log.OutputToLog("Zoom In")
+	else:
+		Log.OutputToLog("Zoom Out")
 
 
 #used to update frame colours when chnaged in menu>setup>palette
 def RefreshFrames():
-	WindowEditor.CreateColourFrame()
+	CreateColourFrame()
 
-#this dict is passed into the FrameMaker script to make the tool frame which has been commented out of the WindowEditor class
-#this dict has errors when the corret corisponding functions are used as it wont allow variables to be passed in :'(
-ToolFrameButtonDict = {
-"Colour Frame" : (WindowEditor.CreateColourFrame,0,0),
-"Blank Frame" : (WindowEditor.CreateBlankFrame,0,1),
-"Clear Canvas" : (function,1,0),####################### IM BROKEN :'(   ################## ICLP_Canvas.CreateCanvas(root, Scale)
-"+" : (WindowEditor.zoom,1,1),######################### IM BROKEN :'(   ################## WindowEditor.zoom(1)
-"-" : (WindowEditor.zoom,2,1),######################### IM BROKEN :'(   ################## WindowEditor.zoom(-1)
-"load file" : (function,2,0)########################### IM BROKEN :'(   ################## Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations")
+
+#this dict is passed into the FrameMaker script via the 'createBlankFrame' Function so the Blank frame and all its buttons gets created
+BlankFrameButtonDict = {}
+
+def CreateBlankFrame():
+	FM.MakeFrameAndButtons(root, "BlankFrame", 0, 0.1, 0.1,0.4,1,1,BlankFrameButtonDict)
+	Log.OutputToLog("Blank Frame Created")
+
+
+
+#this dict is passed into the FrameMaker script via the 'createColourFrame' Function so the colour frame and all its buttons gets created
+ColourFrameButtonDict = {
+	"Red" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(2),0,0),
+	"blue" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(1),1,0),
+	"green" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(3),0,1),
+	"white" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(0),1,1)
 }
+
+def CreateColourFrame():
+	FM.MakeFrameAndButtons(root, "ColourFrame", 0, 0.1, 0.1,0.4,8,2,ColourFrameButtonDict)
+	Log.OutputToLog("Colour Frame Created")
+	
+
+
+#this dict is passed into the FrameMaker script via the 'createToolsFrame' Function so the tool frame and all its buttons gets created
+ToolFrameButtonDict = {
+"Colour Frame" : (CreateColourFrame,0,0),
+"Blank Frame" : (CreateBlankFrame,0,1),
+"Clear Canvas" : (lambda: ICLP_Canvas.CreateCanvas(root, Scale),1,0),
+"+" : (lambda: zoom(1),1,1),
+"-" : (lambda: zoom(-1),2,1),
+"load file" : (lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"),2,0)
+}
+
+def createToolsFrame():
+	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.1,2,10,ToolFrameButtonDict)
+	Log.OutputToLog("Tools Frame Created")
+
+
+
+
+
 
 #runs the functions and sets up the program
 if (__name__=="__main__"):
@@ -110,8 +106,8 @@ if (__name__=="__main__"):
 	#calls functions from all the scripts to create all the necassary frames 
 	LayerFrame = LM.CreateLayerFrame(root)
 	Log.CreateLogFrame(root)
-	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.1,2,10,ToolFrameButtonDict)
-	WindowEditor.CreateColourFrame()
+	createToolsFrame()
+	CreateColourFrame()
 
 	#creates the main canvas for the program
 	ICLP_Canvas.CreateCanvas(root)
