@@ -2,21 +2,23 @@
 import tkinter as tk 
 import DragAndDropFrames as DnDF 
 import Setup_Palette
+import ICLP_Canvas
 
 #make layer/vis/lock button with passed in layer name
 class MakeCanvasLayerAndButtons():
-	def __init__ (self, master, grandMaster, text, relx, rely, relheight, *args, **kwargs):
+	def __init__ (self, master, grandMaster, text, relx, rely, relheight, colour, *args, **kwargs):
 		self.master = master
 		self.grandMaster = grandMaster
 		self.relx = relx
 		self.rely = rely
 		self.text = text
 		self.relheight = relheight
+		self.colour = colour
 		self.MakeButtons()
 
 
 	def MakeButtons(self):
-		LayerButton = tk.Button(self.master, text = self.text , bg = "grey" , fg = "white")
+		LayerButton = tk.Button(self.master, text = self.text , bg = "grey" , fg = "white", command = lambda: ICLP_Canvas.Set_Current_Layer_Colour(self.colour))
 		LayerButton.place(relx = self.relx, rely = self.rely, relwidth = 0.6, relheight = self.relheight)
 
 		isVisableButton = tk.Button(self.master, text = "Vis", bg = "grey", fg = "white")
@@ -27,6 +29,7 @@ class MakeCanvasLayerAndButtons():
 
 #makes text box and "add layer" button that calls the CreateLayer function
 def CreateLayerFrame(master):
+	#creates frame fro layers to go into
 	global LayerFrame
 	global root
 	root = master
@@ -36,21 +39,27 @@ def CreateLayerFrame(master):
 	global layersmade
 	layersmade = 0
 
-
+	#text box to label new layers
 	global LayerNameBox
 	LayerNameBox = tk.Entry(LayerFrame)
 	LayerNameBox.place(relx = 0, rely = 0.9, relwidth = 1, relheight = 0.05)
 	LayerNameBox.focus_set()
 
-
+	#calls function to make new layer
 	AddLayerButton = tk.Button(LayerFrame, text = "ADD LAYER", command = CreateLayer)
 	AddLayerButton.place(relx = 0, rely = 0.95, relwidth = 1, relheight = 0.05)
 
+	CreateLayer(name = "Red", colour = "red")
+	CreateLayer(name = "Blue", colour = "blue")
+	CreateLayer(name = "Green", colour = "green")
+	CreateLayer(name = "White", colour = "white")
 
 
 #calls the MakeCanvasLayerAndButtons with passed in layer name from text box
-def CreateLayer():
-	name = LayerNameBox.get()
+def CreateLayer(**kwargs):
+	name = kwargs.get("name", LayerNameBox.get())
+	colour = kwargs.get("colour", "pink")
+
 	global layersmade
-	MakeCanvasLayerAndButtons(LayerFrame, root, name, 0, 0.05 * layersmade, 0.05 )
+	MakeCanvasLayerAndButtons(LayerFrame, root, name, 0, 0.05 * layersmade, 0.05, colour )
 	layersmade = layersmade + 1

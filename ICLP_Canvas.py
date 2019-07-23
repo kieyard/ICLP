@@ -4,12 +4,8 @@ import ICLP
 import Save_and_Open
 import Log
 import tempfile
+#from ICLP import root
 
-#assigns colours to layers
-Layer_0_Colour = "white"
-Layer_1_Colour = "blue"
-Layer_2_Colour = "red"
-Layer_3_Colour = "green"
 
 #sets current layer up
 Current_Layer = 0
@@ -22,30 +18,29 @@ objCount = 0
 #List of objects
 objList = []
 
+#used to zoom in and out on the canvas
+Scale = 1
+userX = 0
+userY = 0
+
+#used to zoom in and out of canvas 
+def zoom(dir):
+  global Scale
+  Scale = Scale*(1.2**dir)
+  grid.canvas.delete("all")
+  drawCanvas(scale = Scale, userX = userX, userY = userY)
+  if dir == 1:
+    Log.OutputToLog("Zoom In")
+  else:
+    Log.OutputToLog("Zoom Out")
 
 
 #used to change layer colour depening on passed in number
-def Set_Current_Layer_Colour(Layer_Num):
+def Set_Current_Layer_Colour(colour):
   global Current_Layer_Colour
-  global Current_Layer
-  if (Layer_Num == 0):
-    Current_Layer_Colour = Layer_0_Colour
-    Log.OutputToLog("Colour Changed To " + str(Layer_0_Colour))
-    Current_Layer = 0
-  elif (Layer_Num == 1):
-    Current_Layer_Colour = Layer_1_Colour
-    Log.OutputToLog("Colour Changed To " + str(Layer_1_Colour))
-    Current_Layer = 1
-  elif (Layer_Num == 2):
-    Current_Layer_Colour = Layer_2_Colour
-    Log.OutputToLog("Colour Changed To " + str(Layer_2_Colour))
-    Current_Layer = 2
-  elif (Layer_Num == 3):
-    Current_Layer_Colour = Layer_3_Colour
-    Log.OutputToLog("Colour Changed To " + str(Layer_3_Colour))
-    Current_Layer = 3
-  else:
-    print ("Error: Current_Layer_Colour Function Not Working")
+  Current_Layer_Colour = colour
+  Log.OutputToLog("Colour is now " + str(colour))
+  return Current_Layer_Colour
 
 
 #save layer info to file
@@ -59,6 +54,20 @@ def Add_To_Layer(column, row, layer, layerName):
     print("This Cell Has Already Been Added to Layer")
 
 
+def setMode(mode):
+  global Draw
+  Draw = False
+  global Select
+  Select = False
+  if (mode == "Draw"):
+    Draw = True
+    print("set to draw mode")
+  elif (mode == "Select"):
+    Select = True
+    print("set to select mode")
+  else:
+    print("error setting mode")
+
 
 #makes canvas
 class CanvasMaker(tk.Tk):
@@ -67,9 +76,17 @@ class CanvasMaker(tk.Tk):
         self.x = self.y = 0
         self.canvas = tk.Canvas(master,  cursor="cross")
         self.canvas.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
-        self.canvas.bind("<ButtonPress-1>", self.on_button_press)
-        self.canvas.bind("<B1-Motion>", self.on_move_press)
-        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)
+        
+        if (Draw == True):
+          self.canvas.bind("<ButtonPress-1>", self.on_button_press_draw)
+          self.canvas.bind("<B1-Motion>", self.on_move_press_draw)
+          self.canvas.bind("<ButtonRelease-1>", self.on_button_release_draw)
+        elif (Select == True):
+          self.canvas.bind("<ButtonPress-1>", self.on_button_press_select)
+          self.canvas.bind("<B1-Motion>", self.on_move_press_select)
+          self.canvas.bind("<ButtonRelease-1>", self.on_button_release_select)          
+      
+
         self.rect = None
         self.start_x = None
         self.start_y = None
@@ -79,7 +96,7 @@ class CanvasMaker(tk.Tk):
 
 
     #starts creating rectangle
-    def on_button_press(self, event):
+    def on_button_press_draw(self, event):
         # save mouse drag start position
         self.start_x = event.x
         self.start_y = event.y
@@ -89,7 +106,7 @@ class CanvasMaker(tk.Tk):
         self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill=Current_Layer_Colour)
 
     #continually draws frames while mouse is being dragged
-    def on_move_press(self, event):
+    def on_move_press_draw(self, event):
         self.curX, self.curY = (event.x, event.y)
 
         # expand rectangle as you drag the mouse
@@ -97,18 +114,33 @@ class CanvasMaker(tk.Tk):
 
 
     #gets start and final coords of rectangle drawn and saves to list
-    def on_button_release(self, event):
-        global objCount
-        obj_data = [objCount , Current_Layer , self.start_x , self.start_y , self.curX , self.curY ]
-        objCount = objCount + 1
-        print(obj_data)
-        print(objCount)
-        objList.append(obj_data)
+    def on_button_release_draw(self, event):
+        SaveObjectData(Current_Layer , self.start_x , self.start_y , self.curX , self.curY )
+        print (self.rect)
 
+    def on_button_press_select():
+      print("left button press")
+
+    def on_move_press_select():
+      print("mouse moved")
+
+    def on_button_release_select():
+      print("mouse released")
+
+
+def SaveObjectData(Current_Layer , start_x , start_y , curX , curY):
+  global objCount
+  obj_data = [objCount , Current_Layer_Colour , (start_x+userX)/Scale , (start_y+userY)/Scale , (curX+userX)/Scale , (curY+userY)/Scale ]
+  objCount = objCount + 1
+  #print(obj_data)
+  #print(objCount)
+  objList.append(obj_data)
 
 #creates canvas
 def CreateCanvas(root, scale=1):
-  Set_Current_Layer_Colour(0)
+  global objList
+  objList = []
+  Set_Current_Layer_Colour("white")
   global grid
   grid = CanvasMaker(root)
 
@@ -116,7 +148,9 @@ def CreateCanvas(root, scale=1):
     # Draws canvas from current values
 def drawCanvas(scale, userX, userY):
     for line in objList:
-        grid.rect = grid.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = "white")
+        grid.rect = grid.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = line[1])
 
 
 
+def TestFunctionToDeleteRect3():
+  grid.canvas.delete(3)

@@ -22,3 +22,6 @@ http://scale.engin.brown.edu/classes/EN1600S08/tutorials/ledit_tutorial.htm
 
 tkinter key bindings
 https://effbot.org/tkinterbook/tkinter-events-and-bindings.htm
+
+deleteing objects/ celaring canvas 
+https://stackoverflow.com/questions/15839491/how-to-clear-tkinter-canvas#15840231

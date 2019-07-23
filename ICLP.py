@@ -11,8 +11,7 @@ import Layer_Management as LM
 import FrameMaker as FM
 
 
-#used to zoom in and out on the canvas
-Scale = 1
+
 
 #appends event to a list of events that have occured so they can be undone with 'Undo' later on 
 def AppendHistoryLog(func):
@@ -60,10 +59,9 @@ def CreateBlankFrame():
 
 #this dict is passed into the FrameMaker script via the 'createColourFrame' Function so the colour frame and all its buttons gets created
 ColourFrameButtonDict = {
-	"Red" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(2),0,0),
-	"blue" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(1),1,0),
-	"green" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(3),0,1),
-	"white" : (lambda: ICLP_Canvas.Set_Current_Layer_Colour(0),1,1)
+	"Draw" : (lambda: ICLP_Canvas.setMode("Draw"), 0,0),
+	"Select" : (lambda: ICLP_Canvas.setMode("Select"),1,0),
+	"delete rect 3" : (lambda: ICLP_Canvas.TestFunctionToDeleteRect3(),1,1)
 }
 
 def CreateColourFrame():
@@ -76,9 +74,9 @@ def CreateColourFrame():
 ToolFrameButtonDict = {
 "Colour Frame" : (CreateColourFrame,0,0),
 "Blank Frame" : (CreateBlankFrame,0,1),
-"Clear Canvas" : (lambda: ICLP_Canvas.CreateCanvas(root, Scale),1,0),
-"+" : (lambda: zoom(1),1,1),
-"-" : (lambda: zoom(-1),2,1),
+"Clear Canvas" : (lambda: ICLP_Canvas.CreateCanvas(root),1,0),
+"+" : (lambda: ICLP_Canvas.zoom(1),1,1),
+"-" : (lambda: ICLP_Canvas.zoom(-1),2,1),
 "load file" : (lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"),2,0)
 }
 
@@ -87,7 +85,9 @@ def createToolsFrame():
 	Log.OutputToLog("Tools Frame Created")
 
 
-
+def returnRoot():
+	global root
+	return root
 
 
 
@@ -111,6 +111,7 @@ if (__name__=="__main__"):
 	CreateColourFrame()
 
 	#creates the main canvas for the program
+	ICLP_Canvas.setMode("Draw")
 	ICLP_Canvas.CreateCanvas(root)
 
 	#Loads File
