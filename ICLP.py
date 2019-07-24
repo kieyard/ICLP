@@ -31,18 +31,6 @@ def function():
 
 
 		
-#used to zoom in and out of canvas 
-def zoom(dir):
-	global Scale
-	Scale = Scale*(1.2**dir)
-	ICLP_Canvas.CreateCanvas(root, Scale)
-	ICLP_Canvas.drawCanvas(scale = Scale, userX = 0, userY = 0)
-	if dir == 1:
-		Log.OutputToLog("Zoom In")
-	else:
-		Log.OutputToLog("Zoom Out")
-
-
 #used to update frame colours when chnaged in menu>setup>palette
 def RefreshFrames():
 	CreateColourFrame()
@@ -61,7 +49,7 @@ def CreateBlankFrame():
 ColourFrameButtonDict = {
 	"Draw" : (lambda: ICLP_Canvas.setMode("Draw"), 0,0),
 	"Select" : (lambda: ICLP_Canvas.setMode("Select"),1,0),
-	"delete rect 3" : (lambda: ICLP_Canvas.TestFunctionToDeleteRect3(),1,1)
+	"Delete" : (lambda: ICLP_Canvas.DeleteRect(),0,1)
 }
 
 def CreateColourFrame():
@@ -75,8 +63,8 @@ ToolFrameButtonDict = {
 "Colour Frame" : (CreateColourFrame,0,0),
 "Blank Frame" : (CreateBlankFrame,0,1),
 "Clear Canvas" : (lambda: ICLP_Canvas.CreateCanvas(root),1,0),
-"+" : (lambda: ICLP_Canvas.zoom(1),1,1),
-"-" : (lambda: ICLP_Canvas.zoom(-1),2,1),
+"+" : (lambda: ICLP_Canvas.zoom(1.2),1,1),
+"-" : (lambda: ICLP_Canvas.zoom(1/1.2),2,1),
 "load file" : (lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"),2,0)
 }
 

@@ -6,6 +6,8 @@ import Log
 import tempfile
 #from ICLP import root
 
+global currentlySelected
+currentlySelected = 0
 
 #sets current layer up
 Current_Layer_Colour = ""
@@ -24,10 +26,11 @@ userY = 0
 #used to zoom in and out of canvas 
 def zoom(dir):
   global Scale
-  Scale = Scale*(1.2**dir)
-  grid.canvas.delete("all")
-  drawCanvas(scale = Scale, userX = userX, userY = userY)
-  if dir == 1:
+  Scale = Scale*dir
+  #grid.canvas.delete("all")
+  #drawCanvas(scale = Scale, userX = userX, userY = userY)
+  grid.canvas.scale("all", 0,0,dir,dir)
+  if dir >= 1:
     Log.OutputToLog("Zoomed In. Scale is now " + str(Scale))
   else:
     Log.OutputToLog("Zoom Out. Scale is now " + str(Scale))
@@ -98,6 +101,7 @@ class CanvasMaker(tk.Tk):
           #find closest rectangle to mouse click if in select mode
           self.item = self.canvas.find_closest(event.x, event.y)
           print(self.item)
+          
 
     #continually draws frames while mouse is being dragged
     def on_move_press(self, event):
@@ -120,9 +124,8 @@ class CanvasMaker(tk.Tk):
           SaveObjectData(self.rect, self.start_x , self.start_y , self.curX , self.curY)
           print (self.rect)
         elif(Select==True):
-          SaveObjectData(self.rect, self.curX, self.curY, self.curX + self.width, self.curY + self.height)
-          print("button relesed in select mode")
-          print(self.rect)
+          SaveObjectData(self.item[0], self.curX, self.curY, self.curX + self.width, self.curY + self.height)
+          Log.OutputToLog("rectangle " + str(self.item[0]) + " has been moved")
 
 
     def checkTags(self, rect):
@@ -137,6 +140,10 @@ def SaveObjectData(rect, start_x , start_y , curX , curY):
   for line in objList:
     if (line[0] == rect):
       objList.remove(line)
+      #grid.canvas.delete(line[0])
+  global currentlySelected
+  currentlySelected = rect
+  print("rect " + str(currentlySelected) + " is currently selected")
 
   obj_data = [rect , Current_Layer_Colour , (start_x+userX)/Scale , (start_y+userY)/Scale , (curX+userX)/Scale , (curY+userY)/Scale ]
   objCount = objCount + 1
@@ -162,5 +169,6 @@ def drawCanvas(scale, userX, userY):
 
 
 
-def TestFunctionToDeleteRect3():
-  grid.canvas.delete(3)
+def DeleteRect():
+  global currentlySelected
+  grid.canvas.delete(currentlySelected)
