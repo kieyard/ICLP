@@ -50,7 +50,7 @@ def CreateLayerFrame(master):
 	AddLayerButton.place(relx = 0, rely = 0.95, relwidth = 1, relheight = 0.05)
 
 	CreateLayer(name = "Red", colour = "red")
-	CreateLayer(name = "Blue", colour = "blue")
+	CreateLayer(name = "Blue", colour = "#5d8aa8")
 	CreateLayer(name = "Green", colour = "green")
 	CreateLayer(name = "White", colour = "white")
 

@@ -20,8 +20,26 @@ https://rwhite07.pages.tufts.edu/PRESENTATIONS_REPORTS/ledit.pdf
 Ledit 2005 user guide
 http://scale.engin.brown.edu/classes/EN1600S08/tutorials/ledit_tutorial.htm
 
+
 tkinter key bindings
 https://effbot.org/tkinterbook/tkinter-events-and-bindings.htm
 
+
 deleteing objects/ celaring canvas 
 https://stackoverflow.com/questions/15839491/how-to-clear-tkinter-canvas#15840231
+
+
+scroll bars
+https://stackoverflow.com/questions/29789554/tkinter-draw-rectangle-using-a-mouse#29797178
+
+
+clicking objects 
+https://stackoverflow.com/questions/38982313/python-tkinter-identify-object-on-click
+
+
+moving drawn objects 
+https://stackoverflow.com/questions/24755322/how-to-move-a-rectangle-to-the-position-of-another-rectangle-of-different-size#24763653
+
+
+how cells and layer vis is going to work
+https://stackoverflow.com/questions/50732085/difference-between-id-and-tag-with-tkinter-objects#50732333
