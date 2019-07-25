@@ -73,11 +73,6 @@ def createToolsFrame():
 	Log.OutputToLog("Tools Frame Created")
 
 
-def returnRoot():
-	global root
-	return root
-
-
 
 #runs the functions and sets up the program
 if (__name__=="__main__"):

@@ -30,6 +30,7 @@ def zoom(dir):
   #grid.canvas.delete("all")
   #drawCanvas(scale = Scale, userX = userX, userY = userY)
   grid.canvas.scale("all", 0,0,dir,dir)
+  grid.canvas.config(scrollregion=(0,0,Scale *5000,Scale *5000))
   if dir >= 1:
     Log.OutputToLog("Zoomed In. Scale is now " + str(Scale))
   else:
@@ -52,10 +53,10 @@ def setMode(mode):
   Select = False
   if (mode == "Draw"):
     Draw = True
-    print("set to draw mode")
+    Log.OutputToLog("set to draw mode")
   elif (mode == "Select"):
     Select = True
-    print("set to select mode")
+    Log.OutputToLog("set to select mode")
   else:
     print("error setting mode")
 
@@ -65,14 +66,21 @@ class CanvasMaker(tk.Tk):
     def __init__(self, master):
         
         self.x = self.y = 0
-        self.canvas = tk.Canvas(master,  cursor="cross")
-        self.canvas.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.8)
+        self.canvas = tk.Canvas(master,  cursor="cross",   scrollregion=(0,0,Scale *5000,Scale *5000))
+        self.canvas.place(relx = 0, rely=0, relwidth = 1, relheight = 1)
         
 
         self.canvas.bind("<ButtonPress-1>", self.on_button_press)
         self.canvas.bind("<B1-Motion>", self.on_move_press)
-        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)      
-      
+        self.canvas.bind("<ButtonRelease-1>", self.on_button_release)
+
+        self.canvas.bind("<Left>",  lambda event: self.canvas.xview_scroll(-1, "units"))
+        self.canvas.bind("<Right>", lambda event: self.canvas.xview_scroll( 1, "units"))
+        self.canvas.bind("<Up>",    lambda event: self.canvas.yview_scroll(-1, "units"))
+        self.canvas.bind("<Down>",  lambda event: self.canvas.yview_scroll( 1, "units"))      
+        self.canvas.focus_set()
+
+        self.canvas.bind('<MouseWheel>', self.scrollWheel)
 
         self.rect = None
         self.start_x = None
@@ -83,12 +91,18 @@ class CanvasMaker(tk.Tk):
         self.height = 0
 
 
+    def scrollWheel(self,event):
+      if (event.delta == -120):
+        zoom(1.2)
+      elif (event.delta == 120):
+        zoom(1/1.2)
 
     #starts creating rectangle
     def on_button_press(self, event):
         # save mouse drag start position
-        self.start_x = event.x
-        self.start_y = event.y
+        self.start_x = self.canvas.canvasx(event.x)
+        self.start_y = self.canvas.canvasy(event.y)
+        self.canvas.focus_set()
 
         if (Draw == True):
           # create rectangle if not yet exist and if in draw mode
@@ -99,21 +113,24 @@ class CanvasMaker(tk.Tk):
 
         elif(Select==True):
           #find closest rectangle to mouse click if in select mode
-          self.item = self.canvas.find_closest(event.x, event.y)
+          self.item = self.canvas.find_closest(self.start_x, self.start_y)
           print(self.item)
           
 
     #continually draws frames while mouse is being dragged
     def on_move_press(self, event):
-        self.curX, self.curY = (event.x, event.y)
+        self.curX = self.canvas.canvasx(event.x)
+        self.curY = self.canvas.canvasy(event.y)
         if (Draw == True):
           # expand rectangle as you drag the mouse
           self.canvas.coords(self.rect, self.start_x, self.start_y, self.curX, self.curY)
+          Log.OutputToDimmensions(self.rect, self.start_x, self.start_y, self.curX - self.start_x, self.curY - self.start_y)
         elif(Select==True):
           x0,y0,x1,y1 = self.canvas.coords(self.item)
           self.width = x1 - x0
           self.height = y1 - y0
           self.canvas.coords(self.item, self.curX, self.curY, self.curX + self.width, self.curY + self.height)
+          Log.OutputToDimmensions(self.item[0], self.curX, self.curY, int(self.width), int(self.height))
           
       
 
@@ -156,10 +173,23 @@ def CreateCanvas(root, scale=1):
   global objList
   objList = []
   Set_Current_Layer_Colour("white")
-  global grid
+  
+  canvasFrame = tk.Frame(root)
+  canvasFrame.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.78)
 
-  grid = CanvasMaker(root)
+  global grid
+  grid = CanvasMaker(canvasFrame)
   grid.canvas.delete("all")
+
+  hbar=tk.Scrollbar(canvasFrame,orient="horizontal")
+  hbar.pack(side="bottom",fill= "x")
+  hbar.config(command=grid.canvas.xview)
+  vbar=tk.Scrollbar(canvasFrame,orient="vertical")
+  vbar.pack(side="right",fill="y")
+  vbar.config(command=grid.canvas.yview)
+  grid.canvas.config(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
+
+
 
 
     # Draws canvas from current values
@@ -172,3 +202,4 @@ def drawCanvas(scale, userX, userY):
 def DeleteRect():
   global currentlySelected
   grid.canvas.delete(currentlySelected)
+  log.OutputToLog("rectangle " + str(currentlySelected) + " has been deleted")
