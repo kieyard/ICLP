@@ -34,10 +34,10 @@ def OpenSettings():
 
 	SettingsDoc = open(dir_path + "/Settings.txt","r")
 	for setting in SettingsDoc:
-		print (setting)
+		#print (setting)
 		(key, value) = setting.split("\t")
 		Settings[key] = value[:-1]
-	print (Settings) 
+	#print (Settings) 
 
 
 #saves local settings to settings file

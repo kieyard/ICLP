@@ -6,8 +6,7 @@ import Log
 import tempfile
 #from ICLP import root
 
-global currentlySelected
-currentlySelected = 0
+CurrentlySelected = ()
 
 #sets current layer up
 Current_Layer_Colour = ""
@@ -24,14 +23,14 @@ userX = 0
 userY = 0
 
 #used to zoom in and out of canvas 
-def zoom(dir):
+def zoom(zoomVal):
   global Scale
-  Scale = Scale*dir
+  Scale = Scale*zoomVal
   #grid.canvas.delete("all")
   #drawCanvas(scale = Scale, userX = userX, userY = userY)
-  grid.canvas.scale("all", 0,0,dir,dir)
+  grid.canvas.scale("all", 0,0,zoomVal,zoomVal)
   grid.canvas.config(scrollregion=(0,0,Scale *5000,Scale *5000))
-  if dir >= 1:
+  if zoomVal >= 1:
     Log.OutputToLog("Zoomed In. Scale is now " + str(Scale))
   else:
     Log.OutputToLog("Zoom Out. Scale is now " + str(Scale))
@@ -51,12 +50,17 @@ def setMode(mode):
   Draw = False
   global Select
   Select = False
+  global BoxSelect
+  BoxSelect = False
   if (mode == "Draw"):
     Draw = True
     Log.OutputToLog("set to draw mode")
   elif (mode == "Select"):
     Select = True
     Log.OutputToLog("set to select mode")
+  elif (mode == "BoxSelect"):
+    BoxSelect = True
+    Log.OutputToLog("set to box select mode")
   else:
     print("error setting mode")
 
@@ -82,6 +86,8 @@ class CanvasMaker(tk.Tk):
 
         self.canvas.bind('<MouseWheel>', self.scrollWheel)
 
+        self.canvas.bind("<Delete>", lambda event: DeleteRect())
+
         self.rect = None
         self.start_x = None
         self.start_y = None
@@ -89,6 +95,7 @@ class CanvasMaker(tk.Tk):
         self.curY = 0
         self.width = 0
         self.height = 0
+
 
 
     def scrollWheel(self,event):
@@ -104,45 +111,66 @@ class CanvasMaker(tk.Tk):
         self.start_y = self.canvas.canvasy(event.y)
         self.canvas.focus_set()
 
-        if (Draw == True):
+        if (Draw is True):
           # create rectangle if not yet exist and if in draw mode
           #if not self.rect:
           self.rect = self.canvas.create_rectangle(self.x, self.y, 1, 1, fill=Current_Layer_Colour, tags = Current_Layer_Colour)
-          print ( self.canvas.itemcget(self.rect, "tags"))
-          self.checkTags(self.rect)
+          #print ( self.canvas.itemcget(self.rect, "tags"))
+          #self.checkTags(self.rect)
 
-        elif(Select==True):
+        elif(Select is True):
           #find closest rectangle to mouse click if in select mode
-          self.item = self.canvas.find_closest(self.start_x, self.start_y)
-          print(self.item)
+          self.item = self.canvas.find_overlapping(self.start_x, self.start_y, self.start_x+1, self.start_y+1)
+          if (self.item != ()):
+            SetCurrentlySelected(self.item)
+          else:
+            SetCurrentlySelected((0,))
+          
+        elif (BoxSelect is True):
+          self.box = self.canvas.create_rectangle(self.x, self.y,1,1, fill = "" , outline = "red")
+
           
 
     #continually draws frames while mouse is being dragged
     def on_move_press(self, event):
         self.curX = self.canvas.canvasx(event.x)
         self.curY = self.canvas.canvasy(event.y)
-        if (Draw == True):
+        if (Draw is True):
           # expand rectangle as you drag the mouse
           self.canvas.coords(self.rect, self.start_x, self.start_y, self.curX, self.curY)
           Log.OutputToDimmensions(self.rect, self.start_x, self.start_y, self.curX - self.start_x, self.curY - self.start_y)
-        elif(Select==True):
+
+        elif(Select is True and self.item != ()):
           x0,y0,x1,y1 = self.canvas.coords(self.item)
           self.width = x1 - x0
           self.height = y1 - y0
           self.canvas.coords(self.item, self.curX, self.curY, self.curX + self.width, self.curY + self.height)
           Log.OutputToDimmensions(self.item[0], self.curX, self.curY, int(self.width), int(self.height))
+
+        elif (BoxSelect is True):
+          self.canvas.coords(self.box, self.start_x, self.start_y, self.curX, self.curY)
           
       
 
 
     #gets start and final coords of rectangle drawn and saves to list
     def on_button_release(self, event):
-        if(Draw == True):
+        if(Draw is True):
           SaveObjectData(self.rect, self.start_x , self.start_y , self.curX , self.curY)
-          print (self.rect)
-        elif(Select==True):
+          #print (self.rect)
+
+        elif(Select is True and self.item != ()):
           SaveObjectData(self.item[0], self.curX, self.curY, self.curX + self.width, self.curY + self.height)
           Log.OutputToLog("rectangle " + str(self.item[0]) + " has been moved")
+
+        elif (BoxSelect is True):
+          self.canvas.delete(self.box)
+          Selected = self.canvas.find_overlapping(self.start_x, self.start_y, self.curX, self.curY)
+          Log.OutputToLog("rectangles " + str(Selected) + " have been selected.")
+          SetCurrentlySelected(Selected)
+
+
+
 
 
     def checkTags(self, rect):
@@ -150,7 +178,14 @@ class CanvasMaker(tk.Tk):
         print ( "item " + str(i) + " is " + self.canvas.itemcget(i, "tags"))
 
 
-
+def SetCurrentlySelected(values):
+  global CurrentlySelected
+  CurrentlySelected = values
+  for i in objList:
+    if i[0] in CurrentlySelected:
+      grid.canvas.itemconfig(i[0], outline = "red")
+    else:
+      grid.canvas.itemconfig(i[0], outline = "black")
 
 def SaveObjectData(rect, start_x , start_y , curX , curY):
   global objCount
@@ -158,13 +193,13 @@ def SaveObjectData(rect, start_x , start_y , curX , curY):
     if (line[0] == rect):
       objList.remove(line)
       #grid.canvas.delete(line[0])
-  global currentlySelected
-  currentlySelected = rect
-  print("rect " + str(currentlySelected) + " is currently selected")
+  global CurrentlySelected
+  CurrentlySelected = (rect)
+  
 
   obj_data = [rect , Current_Layer_Colour , (start_x+userX)/Scale , (start_y+userY)/Scale , (curX+userX)/Scale , (curY+userY)/Scale ]
   objCount = objCount + 1
-  print(obj_data)
+  #print(obj_data)
   #print(objCount)
   objList.append(obj_data)
 
@@ -191,7 +226,6 @@ def CreateCanvas(root, scale=1):
 
 
 
-
     # Draws canvas from current values
 def drawCanvas(scale, userX, userY):
     for line in objList:
@@ -200,6 +234,9 @@ def drawCanvas(scale, userX, userY):
 
 
 def DeleteRect():
-  global currentlySelected
-  grid.canvas.delete(currentlySelected)
-  log.OutputToLog("rectangle " + str(currentlySelected) + " has been deleted")
+  if type(CurrentlySelected) is tuple:
+    for i in CurrentlySelected:
+      grid.canvas.delete(i)
+      Log.OutputToLog("rectangle " + str(CurrentlySelected) + " has been deleted")
+  else:
+    grid.canvas.delete(CurrentlySelected)

@@ -1,5 +1,5 @@
 #imports necasery scripts
-import os, sys
+import os
 from tkinter import filedialog
 from tkinter import *
 
@@ -66,3 +66,4 @@ def loadFile():
 	print (Layer_Data)
 	File.close()
 	#print("file closed")'''
+	

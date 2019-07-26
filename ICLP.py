@@ -49,7 +49,8 @@ def CreateBlankFrame():
 ColourFrameButtonDict = {
 	"Draw" : (lambda: ICLP_Canvas.setMode("Draw"), 0,0),
 	"Select" : (lambda: ICLP_Canvas.setMode("Select"),1,0),
-	"Delete" : (lambda: ICLP_Canvas.DeleteRect(),0,1)
+	"Delete" : (lambda: ICLP_Canvas.DeleteRect(),0,1),
+	"Box Select" : (lambda: ICLP_Canvas.setMode("BoxSelect"),1,1)
 }
 
 def CreateColourFrame():
@@ -102,6 +103,3 @@ if (__name__=="__main__"):
 
 	#keeps the window open and the program running
 	root.mainloop()
-
-
-
