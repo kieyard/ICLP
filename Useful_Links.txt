@@ -1,5 +1,8 @@
 USEFUL SITES
 
+the holy grail to tkinter 
+effbot.org/tkinterbook/
+
 
 tkinter guide
 https://www.tutorialspoint.com/python3/python_gui_programming.htm
@@ -43,3 +46,6 @@ https://stackoverflow.com/questions/24755322/how-to-move-a-rectangle-to-the-posi
 
 how cells and layer vis is going to work
 https://stackoverflow.com/questions/50732085/difference-between-id-and-tag-with-tkinter-objects#50732333
+
+L-edit Guide
+http://ce.sharif.edu/courses/90-91/2/ce353-1/resources/root/Tools/LEDIT/LEDIT-New.pdf
