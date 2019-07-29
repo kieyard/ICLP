@@ -4,7 +4,13 @@ import ICLP
 import Save_and_Open
 import Log
 import tempfile
-#from ICLP import root
+
+
+
+
+
+
+
 
 
 #sets current layer up
@@ -18,30 +24,42 @@ objList = []
 
 #used to zoom in and out on the canvas
 Scale = 1
+
+#User's current position, changes when the user pans around the canvas
 userX = 0
 userY = 0
 
+
+
+
+
+
+
+
+
 #used to zoom in and out of canvas 
-def zoom(dir):
-  global Scale
-  Scale = Scale*(1.2**dir)
-  grid.canvas.delete("all")
-  drawCanvas(scale = Scale, userX = userX, userY = userY)
+def zoom(dir):  #dir is direction of zoom (-1 is zoom out/1 is zoom in)
+  global Scale  #Scale is variable for zoom scale
+  Scale = Scale*(1.2**dir)  #scale is changed depending on zoom command
+  grid.canvas.delete("all") #clears the canvas
+  drawCanvas(scale = Scale, userX = userX, userY = userY) #redraws the canvas using the new scale value and user's pan position for correct drawing
+  #if statement to determine correct output to log (for either zoom in/out)
   if dir == 1:
     Log.OutputToLog("Zoomed In. Scale is now " + str(Scale))
   else:
     Log.OutputToLog("Zoom Out. Scale is now " + str(Scale))
 
 
-#used to change layer colour depening on passed in number
+
+#changes layer colour depending on number passed in
 def Set_Current_Layer_Colour(colour):
   global Current_Layer_Colour
   Current_Layer_Colour = colour
   Log.OutputToLog("Colour is now " + str(colour))
-  return Current_Layer_Colour
 
 
 
+#sets the user mode (draw, select etc.)
 def setMode(mode):
   global Draw
   Draw = False
@@ -55,6 +73,7 @@ def setMode(mode):
     print("set to select mode")
   else:
     print("error setting mode")
+
 
 
 #makes canvas
