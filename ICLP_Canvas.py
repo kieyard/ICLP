@@ -210,7 +210,7 @@ def CreateCanvas(root, scale=1):
   Set_Current_Layer_Colour("white")
   
   canvasFrame = tk.Frame(root)
-  canvasFrame.place(relx = 0.1, rely=0.1, relwidth = 0.9, relheight = 0.78)
+  canvasFrame.place(relx = 0.1, rely=0.15, relwidth = 0.9, relheight = 0.73)
 
   global grid
   grid = CanvasMaker(canvasFrame)

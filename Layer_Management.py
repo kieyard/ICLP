@@ -34,7 +34,7 @@ def CreateLayerFrame(master):
 	global root
 	root = master
 	LayerFrame = DnDF.DnDFrame(root, bg = Setup_Palette.FRAME_COLOUR, highlightbackground = Setup_Palette.FRAME_BORDER_COLOUR, highlightthickness=5)
-	LayerFrame.place(relx = 0, rely = 0.5, relwidth = 0.1, relheight = 0.5)
+	LayerFrame.place(relx = 0, rely = 0.15, relwidth = 0.1, relheight = 0.85)
 
 	global layersmade
 	layersmade = 0

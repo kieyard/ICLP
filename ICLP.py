@@ -26,51 +26,89 @@ def Undo():
 	pass
 
 #temp function for file and edit menu buttons. used to test if buttons are working if specific function isnt setup yet
-def function():
-	print("i did a function")
+def Function():
+	Log.OutputToLog("This Function Is Still Being Setup")
 
 
 		
 #used to update frame colours when chnaged in menu>setup>palette
 def RefreshFrames():
 	CreateColourFrame()
-
-
-#this dict is passed into the FrameMaker script via the 'createBlankFrame' Function so the Blank frame and all its buttons gets created
-BlankFrameButtonDict = {}
-
-def CreateBlankFrame():
-	FM.MakeFrameAndButtons(root, "BlankFrame", 0, 0.1, 0.1,0.4,1,1,BlankFrameButtonDict)
-	Log.OutputToLog("Blank Frame Created")
-
-
-
-#this dict is passed into the FrameMaker script via the 'createColourFrame' Function so the colour frame and all its buttons gets created
-ColourFrameButtonDict = {
-	"Draw" : (lambda: ICLP_Canvas.setMode("Draw"), 0,0),
-	"Select" : (lambda: ICLP_Canvas.setMode("Select"),1,0),
-	"Delete" : (lambda: ICLP_Canvas.DeleteRect(),0,1),
-	"Box Select" : (lambda: ICLP_Canvas.setMode("BoxSelect"),1,1)
-}
-
-def CreateColourFrame():
-	FM.MakeFrameAndButtons(root, "ColourFrame", 0, 0.1, 0.1,0.4,8,2,ColourFrameButtonDict)
-	Log.OutputToLog("Colour Frame Created")
 	
 
 
 #this dict is passed into the FrameMaker script via the 'createToolsFrame' Function so the tool frame and all its buttons gets created
 ToolFrameButtonDict = {
-"Colour Frame" : (CreateColourFrame,0,0),
-"Blank Frame" : (CreateBlankFrame,0,1),
-"Clear Canvas" : (lambda: ICLP_Canvas.CreateCanvas(root),1,0),
-"+" : (lambda: ICLP_Canvas.zoom(1.2),1,1),
-"-" : (lambda: ICLP_Canvas.zoom(1/1.2),2,1),
-"load file" : (lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"),2,0)
+"#New#" : (lambda: ICLP_Canvas.CreateCanvas(root),0,0),
+"#Open#" : (lambda: Save_and_Open.LoadFile("testfile", "Layer_2_Cell_Locations"),1,0),
+"Save" : (lambda: Function(), 2,0),
+"Print" : (lambda: Function(), 3,0),
+
+"Cut" : (lambda: Function(), 4,0),
+"Copy" : (lambda: Function(), 5,0),
+"Paste" : (lambda: Function(), 6,0),
+
+"Undo" : (lambda: Function(), 7,0),
+"Redo" : (lambda: Function(), 8,0),
+
+"Duplicate" : (lambda: Function(), 9,0),
+"Rotate" : (lambda: Function(), 10,0),
+"Flip H" : (lambda: Function(), 11,0),
+"Flip V" : (lambda: Function(), 12,0),
+"Nibble" : (lambda: Function(), 13,0),
+"Slice H" : (lambda: Function(), 14,0),
+"Slice V" : (lambda: Function(), 15,0),
+
+
+"Edit Object" : (lambda: Function(), 0,1),
+"Push Into" : (lambda: Function(), 1,1),
+"Pop Out" : (lambda: Function(), 2,1),
+"Find" : (lambda: Function(), 3,1),
+
+"Cell Browser" : (lambda: Function(), 4,1),
+"#Zoom In#" : (lambda: ICLP_Canvas.zoom(1.2),5,1),
+"#Zoom Out#" : (lambda: ICLP_Canvas.zoom(1/1.2),6,1),
+"Show/Hide Insides" : (lambda: Function(), 7,1),
+
+"Open Cell" : (lambda: Function(), 8,1),
+"Copy Cell" : (lambda: Function(), 9,1),
+
+"DRC" : (lambda: Function(), 10,1),
+"DRC Box" : (lambda: Function(), 11,1),
+"SPR" : (lambda: Function(), 12,1),
+"Extract" : (lambda: Function(), 13,1),
+"Cross Section" : (lambda: Function(), 14,1),
+
+"User Guide" : (lambda: Function(), 15,1),
+
+
+"#Select#" : (lambda: ICLP_Canvas.setMode("Select"), 0,2),
+"#BoxSelect#" : (lambda: ICLP_Canvas.setMode("BoxSelect"), 1,2),
+
+"#Rectangle#" : (lambda: ICLP_Canvas.setMode("Draw"), 2,2),
+"Poly 90 Deg" : (lambda: Function(), 3,2), 
+"Poly 45 Deg" : (lambda: Function(), 4,2),
+"Poly All Angle" : (lambda: Function(), 5,2),
+
+"Wire 90 Deg" : (lambda: Function(), 6,2),
+"Wire 45 Deg" : (lambda: Function(), 7,2),
+"Wire All Angle" : (lambda: Function(), 8,2),
+
+"Circle" : (lambda: Function(), 9,2),
+"Arc" : (lambda: Function(), 10,2),
+"Torus" : (lambda: Function(), 11,2),
+
+"Port" : (lambda: Function(), 12,2),
+
+"Ruler 90 Deg" : (lambda: Function(), 13,2),
+"Ruler 45 Deg" : (lambda: Function(), 14,2),
+"Ruler All Angle" : (lambda: Function(), 15,2),
+
+"Instance" : (lambda: Function(), 16,2)
 }
 
 def createToolsFrame():
-	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.1,2,10,ToolFrameButtonDict)
+	FM.MakeFrameAndButtons(root, "ToolsFrame", 0,0,1,0.15,3,17,ToolFrameButtonDict)
 	Log.OutputToLog("Tools Frame Created")
 
 
@@ -92,7 +130,6 @@ if (__name__=="__main__"):
 	LayerFrame = LM.CreateLayerFrame(root)
 	Log.CreateLogFrame(root)
 	createToolsFrame()
-	CreateColourFrame()
 
 	#creates the main canvas for the program
 	ICLP_Canvas.setMode("Draw")
