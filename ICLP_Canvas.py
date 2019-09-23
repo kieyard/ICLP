@@ -200,10 +200,15 @@ class Rect (tk.Tk):
       x0,y0,x1,y1 = grid.canvas.coords(i)
       #Rect = i
 
+      print(grid.canvas.coords(i))
+      print(Rect)
+      print(" ")
+
       global isMoving
       if isMoving == False:
         Rect.x_offset = start_x - x0
         Rect.y_offset = start_y - y0
+        print("MOOOOVED")
      
       width = x1 - x0
       height = y1 - y0
