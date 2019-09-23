@@ -82,10 +82,10 @@ ToolFrameButtonDict = {
 "User Guide" : (lambda: Function(), 15,1),
 
 
-"#Select#" : (lambda: ICLP_Canvas.setMode("Select"), 0,2),
-"#BoxSelect#" : (lambda: ICLP_Canvas.setMode("BoxSelect"), 1,2),
+"#Move#" : (lambda: ICLP_Canvas.setMode("Move"), 0,2),
+"#Select#" : (lambda: ICLP_Canvas.setMode("Select"), 1,2),
 
-"#Rectangle#" : (lambda: ICLP_Canvas.setMode("Draw"), 2,2),
+"#Draw#" : (lambda: ICLP_Canvas.setMode("Draw"), 2,2),
 "Poly 90 Deg" : (lambda: Function(), 3,2), 
 "Poly 45 Deg" : (lambda: Function(), 4,2),
 "Poly All Angle" : (lambda: Function(), 5,2),
