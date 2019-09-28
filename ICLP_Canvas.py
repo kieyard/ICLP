@@ -31,8 +31,8 @@ isMoving = True
 def zoom(zoomVal):
   global Scale
   Scale = Scale*zoomVal
-  grid.canvas.scale("all", 0,0,zoomVal,zoomVal)
-  grid.canvas.config(scrollregion=(0,0,Scale *5000,Scale *5000))
+  canvas.scale("all", 0,0,zoomVal,zoomVal)
+  canvas.config(scrollregion=(0,0,Scale *5000,Scale *5000))
   if zoomVal >= 1:
     Log.OutputToLog("Zoomed In. Scale is now " + str(Scale))
   else:
@@ -79,18 +79,20 @@ def CreateCanvas(root, scale=1):
   canvas = tk.Canvas(canvasFrame,  cursor="cross",   scrollregion=(0,0,Scale *5000,Scale *5000))
   canvas.place(relx = 0, rely=0, relwidth = 1, relheight = 1)
   
-
+  canvas.focus_set()
+  
   canvas.bind("<ButtonPress-1>", lambda event: onButton(event))
   canvas.bind("<B1-Motion>", lambda event: onMove(event))
   canvas.bind("<ButtonRelease-1>", lambda event: onRelease(event))
 
-  canvas.bind("<Left>",  lambda event: self.canvas.xview_scroll(-1, "units"))
-  canvas.bind("<Right>", lambda event: self.canvas.xview_scroll( 1, "units"))
-  canvas.bind("<Up>",    lambda event: self.canvas.yview_scroll(-1, "units"))
-  canvas.bind("<Down>",  lambda event: self.canvas.yview_scroll( 1, "units"))      
-  canvas.focus_set()
+  canvas.bind('<Left>',  lambda event: canvas.xview_scroll(-1, "units"))
+  canvas.bind('<Right>', lambda event: canvas.xview_scroll( 1, "units"))
+  canvas.bind('<Up>',    lambda event: canvas.yview_scroll(-1, "units"))
+  canvas.bind('<Down>',  lambda event: canvas.yview_scroll( 1, "units"))      
+  
 
-  canvas.bind('<MouseWheel>', scrollWheel)
+  canvas.bind('<Control-MouseWheel>', lambda event: scrollWheel(event))
+  canvas.bind('<MouseWheel>',lambda event: canvas.yview_scroll(int(-1*(event.delta/120)), "units"))
 
   canvas.bind("<Delete>", lambda event: DeleteRect())
 
@@ -107,7 +109,7 @@ def CreateCanvas(root, scale=1):
 
   canvas.config(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
 
-def scrollWheel(self,event):
+def scrollWheel(event):
   if (event.delta == -120):
     zoom(1.2)
   elif (event.delta == 120):
