@@ -4,6 +4,7 @@ import ICLP
 import Save_and_Open
 import Log
 import tempfile
+import Menus
 
 
 CurrentlySelected = ()
@@ -80,22 +81,7 @@ def CreateCanvas(root, scale=1):
   canvas.place(relx = 0, rely=0, relwidth = 1, relheight = 1)
   
   canvas.focus_set()
-  
-  canvas.bind("<ButtonPress-1>", lambda event: onButton(event))
-  canvas.bind("<B1-Motion>", lambda event: onMove(event))
-  canvas.bind("<ButtonRelease-1>", lambda event: onRelease(event))
-
-  canvas.bind('<Left>',  lambda event: canvas.xview_scroll(-1, "units"))
-  canvas.bind('<Right>', lambda event: canvas.xview_scroll( 1, "units"))
-  canvas.bind('<Up>',    lambda event: canvas.yview_scroll(-1, "units"))
-  canvas.bind('<Down>',  lambda event: canvas.yview_scroll( 1, "units"))      
-  
-
-  canvas.bind('<Control-MouseWheel>', lambda event: scrollWheel(event))
-  canvas.bind('<MouseWheel>',lambda event: canvas.yview_scroll(int(-1*(event.delta/120)), "units"))
-
-  canvas.bind("<Delete>", lambda event: DeleteRect())
-
+  Menus.setupKeyBindings(canvas)
   
 
   #set canvas scroll bars
@@ -229,12 +215,12 @@ def SaveObjectData(rect, start_x , start_y , curX , curY):
 
 def drawCanvas(scale, userX, userY):
     for line in objList:
-        grid.rect = grid.canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = line[1])
+        rect = canvas.create_rectangle((line[2] + userX)*scale, (line[3] + userY)*scale, (line[4] + userX)*scale, (line[5] + userY)*scale, fill = line[1])
 
 def DeleteRect():
   if type(CurrentlySelected) is tuple:
     for i in CurrentlySelected:
-      grid.canvas.delete(i)
+      canvas.delete(i)
       Log.OutputToLog("rectangle " + str(CurrentlySelected) + " has been deleted")
   else:
-    grid.canvas.delete(CurrentlySelected)
+    canvas.delete(CurrentlySelected)

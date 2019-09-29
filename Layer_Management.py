@@ -43,7 +43,7 @@ def CreateLayerFrame(master):
 	global LayerNameBox
 	LayerNameBox = tk.Entry(LayerFrame)
 	LayerNameBox.place(relx = 0, rely = 0.9, relwidth = 1, relheight = 0.05)
-	LayerNameBox.focus_set()
+	#LayerNameBox.focus_set()
 
 	#calls function to make new layer
 	AddLayerButton = tk.Button(LayerFrame, text = "ADD LAYER", command = CreateLayer)

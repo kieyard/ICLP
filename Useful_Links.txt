@@ -52,3 +52,17 @@ http://ce.sharif.edu/courses/90-91/2/ce353-1/resources/root/Tools/LEDIT/LEDIT-Ne
 
 file formats
 https://www.uta.edu/rfmems/050710-Mexico/tools/all_files/L-Edit%20Student%20v7.12/docs/le11.pdf
+
+
+multithreading
+
+-threads
+https://www.geeksforgeeks.org/multithreading-python-set-1/
+https://www.tutorialspoint.com/python/python_multithreading.htm
+
+-pools
+https://stackoverflow.com/questions/2846653/how-to-use-threading-in-python#28463266
+https://docs.python.org/2/library/multiprocessing.html
+
+
+

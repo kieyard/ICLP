@@ -1,10 +1,12 @@
 #imports necassary scipts
 import tkinter as tk
 import Setup_Palette
+import ICLP_Canvas
+import Log
 
 #temp function for menus to call until other fucntions are created
 def function():
-	pass
+	Log.OutputToLog("This Function Is Still Being Setup")
 
 
 #sets up file and edit menus at the top of window as well as drop down options (undo and redo needs to be functioning at some point, probs better sooner than later)
@@ -203,6 +205,24 @@ def MenuSetup(root):
 
 	help_menu.add_separator()
 	help_menu.add_command(label = "Support", command = function)
+
+
+
+
+def setupKeyBindings(canvas):
+	canvas.bind("<ButtonPress-1>", lambda event: ICLP_Canvas.onButton(event))
+	canvas.bind("<B1-Motion>", lambda event: ICLP_Canvas.onMove(event))
+	canvas.bind("<ButtonRelease-1>", lambda event: ICLP_Canvas.onRelease(event))
+
+	canvas.bind('<Left>',  lambda event: canvas.xview_scroll(-1, "units"))
+	canvas.bind('<Right>', lambda event: canvas.xview_scroll( 1, "units"))
+	canvas.bind('<Up>',    lambda event: canvas.yview_scroll(-1, "units"))
+	canvas.bind('<Down>',  lambda event: canvas.yview_scroll( 1, "units")) 
+
+	canvas.bind('<Control-MouseWheel>', lambda event: ICLP_Canvas.scrollWheel(event))
+	canvas.bind('<MouseWheel>',lambda event: canvas.yview_scroll(int(-1*(event.delta/120)), "units"))
+
+	canvas.bind("<Delete>", lambda event: ICLP_Canvas.DeleteRect())
 
 '''
 File>New 				Ctrl+N

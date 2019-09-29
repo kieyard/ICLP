@@ -60,7 +60,6 @@ def Apply():
     Settings["FRAME_BORDER_COLOUR"] = frameBorderColour.get()
 
     SaveSettings()
-    ICLP.RefreshFrames()
 
 
 
