@@ -1,0 +1,157 @@
+from tkinter import *
+from tkinter.colorchooser import askcolor
+
+class start(object):
+
+	DEFAULT_PEN_SIZE = 5.0
+	DEFAULT_COLOR = 'black'
+
+	def __init__(self):
+		self.root = Tk()
+		self.root.title('Intergrated Circuit Layout Program')
+
+		self.select_button = Button(self.root, text = 'select', command = self.use_select)
+		self.select_button.grid(row=0, column=0)
+
+		self.box_select_button = Button(self.root, text = 'box select', command = self.use_box_select)
+		self.box_select_button.grid(row=0, column=1)
+
+		self.color_button = Button(self.root, text = 'color', command = self.choose_color)
+		self.color_button.grid(row=0, column=2)
+
+		self.rect_button = Button(self.root, text = 'rect', command = self.use_rect)
+		self.rect_button.grid(row=0, column=3)
+
+		self.line_button = Button(self.root, text = 'line', command = self.use_line)
+		self.line_button.grid(row=0, column = 4)
+
+		self.move_button = Button(self.root, text = 'move', command = self.use_move)
+		self.move_button.grid(row=0, column=5)
+
+		self.choose_size_button = Scale(self.root, from_=1, to=50, orient=HORIZONTAL)
+		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
+		self.choose_size_button.grid(row=0, column=6)
+
+		self.c = Canvas(self.root, bg='white', width=600, height=600, cursor='cross')
+		self.c.grid(row=1, columnspan=7)
+
+		self.setup()
+		self.root.mainloop()
+
+	def setup(self):
+		self.start_x = None
+		self.start_y = None
+		self.line_width = self.choose_size_button.get()
+		self.color = self.DEFAULT_COLOR
+		self.select_on = False
+		self.box_select_on = False
+		self.rect_on = False
+		self.line_on = False
+		self.move_on = False
+		self.active_button = self.select_button
+		self.c.bind('<Button-1>', self.click)
+		self.c.bind('<B1-Motion>', self.motion)
+		self.c.bind('<ButtonRelease-1>',self.release)
+		self.activate_button(self.rect_button, rect_mode = True)
+
+	def use_select(self):
+		self.activate_button(self.select_button, select_mode = True)
+		self.c.config(cursor = 'arrow')
+
+	def use_box_select(self):
+		self.activate_button(self.box_select_button, box_select_mode = True)
+		self.c.config(cursor = 'cross')
+
+	def choose_color(self):
+		self.eraser_on = False
+		self.color = askcolor(color=self.color)[1]
+
+	def use_rect(self):
+		self.activate_button(self.rect_button, rect_mode = True)
+		self.c.config(cursor = 'cross')
+
+	def use_line(self):
+		self.activate_button(self.line_button, line_mode = True)
+		self.c.config(cursor = 'cross')
+
+	def use_move(self):
+		self.activate_button(self.move_button, move_mode = True)
+		self.c.config(cursor = 'hand2')
+
+	def activate_button(self, some_button, select_mode = False, box_select_mode = False, rect_mode = False, line_mode = False, move_mode = False):
+		self.active_button.config(relief=RAISED)
+		some_button.config(relief=SUNKEN)
+		self.active_button = some_button
+		self.select_on = select_mode
+		self.box_select_on = box_select_mode
+		self.rect_on = rect_mode
+		self.line_on = line_mode
+		self.move_on = move_mode
+
+	def click(self, event):
+		if self.select_on:
+			self.select(self.c.find_withtag(CURRENT))
+
+		elif self.box_select_on:
+			self.selected = self.c.create_rectangle(event.x, event.y, event.x+1, event.y+1, fill='', outline = 'red')
+			self.start_x = event.x
+			self.start_y = event.y
+
+		elif self.rect_on:
+			self.c.create_rectangle(event.x, event.y, event.x+1, event.y+1, fill=self.color)
+			self.start_x = event.x
+			self.start_y = event.y
+
+		elif self.line_on:
+			self.c.create_line(event.x, event.y, event.x + 1, event.y + 1, fill=self.color, width=self.choose_size_button.get())
+			self.start_x = event.x
+			self.start_y = event.y
+			
+		elif self.move_on:
+			for i in self.c.find_withtag('selected'):
+				self.selected = self.c.coords(i)
+				self.c.itemconfig(i, tags=('selected', str(event.x - self.selected[0]), str(event.y - self.selected[1]), str(self.selected[2] - event.x), str(self.selected[3] - event.y)))
+
+			
+	def select(self, selected_list = []):
+			for i in self.c.find_all():
+				if self.c.type(i) == 'rectangle':
+					self.c.itemconfig(i, outline = 'black')
+				else:
+					self.c.itemconfig(i, fill = self.color)
+
+			for i in self.c.find_withtag('selected'):
+				self.c.dtag(i, 'selected')
+
+			for i in selected_list:
+				if self.c.type(i) == 'rectangle':
+					self.c.itemconfig(i, outline = 'red')
+				elif self.c.type(i) == 'line':
+					self.c.itemconfig(i, fill = 'red')
+				self.c.itemconfig(i, tags=('selected'))
+
+	def motion(self, event):
+		
+		if self.rect_on:
+			self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+
+		elif self.box_select_on:
+			self.c.coords(self.selected, self.start_x, self.start_y, event.x, event.y)
+		
+		elif self.line_on:
+			self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+
+		elif self.move_on:
+			for i in self.c.find_withtag('selected'):
+				self.c.coords(i, event.x - float(self.c.gettags(i)[1]), event.y - float(self.c.gettags(i)[2]), event.x + float(self.c.gettags(i)[3]), event.y + float(self.c.gettags(i)[4]))
+
+
+	def release(self, event):
+		if self.box_select_on:
+			self.select(selected_list = self.c.find_overlapping(self.start_x, self.start_y, event.x, event.y))
+			self.c.delete(self.selected)
+		self.start_x, self.start_y = None, None
+		
+
+if __name__ == '__main__':
+	start()
