@@ -28,12 +28,20 @@ class start(object):
 		self.move_button = Button(self.root, text = 'move', command = self.use_move)
 		self.move_button.grid(row=0, column=5)
 
+		self.group_button = Button(self.root, text = 'group', command = self.group)
+		self.group_button.grid(row=0, column=6)
+
 		self.choose_size_button = Scale(self.root, from_=1, to=50, orient=HORIZONTAL)
 		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
-		self.choose_size_button.grid(row=0, column=6)
+		self.choose_size_button.grid(row=0, column=7)
+
+		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 200, height = 600)
+		self.layer_frame.grid(row=1, column = 8)
+		self.layer_frame.grid_propagate(False)
+		self.layer_frame.grid_columnconfigure(0, weight = 1)
 
 		self.c = Canvas(self.root, bg='white', width=600, height=600, cursor='cross')
-		self.c.grid(row=1, columnspan=7)
+		self.c.grid(row=1, columnspan=8)
 
 		self.setup()
 		self.root.mainloop()
@@ -110,8 +118,8 @@ class start(object):
 		elif self.move_on:
 			for i in self.c.find_withtag('selected'):
 				self.selected = self.c.coords(i)
-				self.c.itemconfig(i, tags=('selected', str(event.x - self.selected[0]), str(event.y - self.selected[1]), str(self.selected[2] - event.x), str(self.selected[3] - event.y)))
-
+				self.tag_manager([i], 'selected', str(event.x - self.selected[0]), str(event.y - self.selected[1]), str(self.selected[2] - event.x), str(self.selected[3] - event.y))
+				
 			
 	def select(self, selected_list = []):
 			for i in self.c.find_all():
@@ -121,14 +129,24 @@ class start(object):
 					self.c.itemconfig(i, fill = self.color)
 
 			for i in self.c.find_withtag('selected'):
-				self.c.dtag(i, 'selected')
+				self.tag_manager([i])
 
 			for i in selected_list:
 				if self.c.type(i) == 'rectangle':
 					self.c.itemconfig(i, outline = 'red')
 				elif self.c.type(i) == 'line':
 					self.c.itemconfig(i, fill = 'red')
-				self.c.itemconfig(i, tags=('selected'))
+				self.tag_manager([i], 'selected')
+
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', group_tags = []):
+		for i in item_list:
+			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset )
+			tag_list = tag_list + self.c.gettags(i)[5:]
+			for j in range(len(group_tags)):
+				tag_list = tag_list + (group_tags[j],)
+			self.c.itemconfig(i, tags = tag_list)
+			print(self.c.gettags(i))
+
 
 	def motion(self, event):
 		
@@ -151,6 +169,24 @@ class start(object):
 			self.select(selected_list = self.c.find_overlapping(self.start_x, self.start_y, event.x, event.y))
 			self.c.delete(self.selected)
 		self.start_x, self.start_y = None, None
+
+	def group(self):
+		self.group_window = Toplevel(self.root)
+		self.group_window.title('group')
+		self.text = Label(self.group_window, text = 'Group Name: ')
+		self.text.grid(row=0, column=0)
+		self.group_name = Entry(self.group_window, bd=5)
+		self.group_name.grid(row = 0, column=1, columnspan=2)
+		self.create_group_button = Button(self.group_window, text = 'Create Group', command = self.create_group)
+		self.create_group_button.grid(row=1, column=1)
+
+	def create_group(self):
+		self.name_of_group = self.group_name.get()
+		self.tag_manager(self.c.find_withtag('selected'), 'selected', group_tags = [self.name_of_group])
+		select_group_button = Button(self.layer_frame, text = str(self.name_of_group) , command = lambda: self.select(self.c.find_withtag(select_group_button['text'])))
+		select_group_button.grid(sticky = 'we')
+		self.group_window.destroy()
+
 		
 
 if __name__ == '__main__':
