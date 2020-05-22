@@ -5,6 +5,9 @@ class start(object):
 
 	DEFAULT_PEN_SIZE = 5.0
 	DEFAULT_COLOR = 'black'
+	DEFAULT_GRID_SIZE = 20.0
+	DEFAULT_CANVAS_WIDTH = 600
+	DEFAULT_CANVAS_HEIGHT = 600
 
 	def __init__(self):
 		self.root = Tk()
@@ -31,17 +34,20 @@ class start(object):
 		self.group_button = Button(self.root, text = 'group', command = self.group)
 		self.group_button.grid(row=0, column=6)
 
+		self.snap_to_grid_button = Button(self.root, text = 'snap to grid', command = self.snap_to_grid)
+		self.snap_to_grid_button.grid(row=0, column=7)
+
 		self.choose_size_button = Scale(self.root, from_=1, to=50, orient=HORIZONTAL)
 		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
-		self.choose_size_button.grid(row=0, column=7)
+		self.choose_size_button.grid(row=0, column=8)
 
 		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 200, height = 600)
-		self.layer_frame.grid(row=1, column = 8)
+		self.layer_frame.grid(row=1, column = 9)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
 
-		self.c = Canvas(self.root, bg='white', width=600, height=600, cursor='cross')
-		self.c.grid(row=1, columnspan=8)
+		self.c = Canvas(self.root, bg='white', width=self.DEFAULT_CANVAS_WIDTH, height=self.DEFAULT_CANVAS_HEIGHT, cursor='cross')
+		self.c.grid(row=1, columnspan=9)
 
 		self.setup()
 		self.root.mainloop()
@@ -56,11 +62,17 @@ class start(object):
 		self.rect_on = False
 		self.line_on = False
 		self.move_on = False
+		self.snap_to_grid_on = False
 		self.active_button = self.select_button
 		self.c.bind('<Button-1>', self.click)
 		self.c.bind('<B1-Motion>', self.motion)
 		self.c.bind('<ButtonRelease-1>',self.release)
 		self.activate_button(self.rect_button, rect_mode = True)
+		for i in range(self.DEFAULT_CANVAS_WIDTH):
+			self.c.create_line(i*self.DEFAULT_GRID_SIZE, 0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_HEIGHT,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
+		for i in range(self.DEFAULT_CANVAS_HEIGHT):
+			self.c.create_line(0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_WIDTH, i*self.DEFAULT_GRID_SIZE, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
+			
 
 	def use_select(self):
 		self.activate_button(self.select_button, select_mode = True)
@@ -95,6 +107,14 @@ class start(object):
 		self.rect_on = rect_mode
 		self.line_on = line_mode
 		self.move_on = move_mode
+
+	def snap_to_grid(self):
+		if self.snap_to_grid_on == False:
+			self.snap_to_grid_button.config(relief=SUNKEN)
+			self.snap_to_grid_on = True
+		else:
+			self.snap_to_grid_button.config(relief=RAISED)
+			self.snap_to_grid_on = False			
 
 	def click(self, event):
 		if self.select_on:
@@ -145,28 +165,49 @@ class start(object):
 			for j in range(len(group_tags)):
 				tag_list = tag_list + (group_tags[j],)
 			self.c.itemconfig(i, tags = tag_list)
-			print(self.c.gettags(i))
+			#print(self.c.gettags(i))
 
 
 	def motion(self, event):
 		
-		if self.rect_on:
-			self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+		if self.snap_to_grid_on == True:
+			if self.rect_on:
+				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
 
-		elif self.box_select_on:
-			self.c.coords(self.selected, self.start_x, self.start_y, event.x, event.y)
-		
-		elif self.line_on:
-			self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+			elif self.box_select_on:
+				self.c.coords(self.selected, self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
+			
+			elif self.line_on:
+				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
 
-		elif self.move_on:
-			for i in self.c.find_withtag('selected'):
-				self.c.coords(i, event.x - float(self.c.gettags(i)[1]), event.y - float(self.c.gettags(i)[2]), event.x + float(self.c.gettags(i)[3]), event.y + float(self.c.gettags(i)[4]))
+			elif self.move_on:
+				for i in self.c.find_withtag('selected'):
+					self.c.coords(i, self.DEFAULT_GRID_SIZE * round((event.x - float(self.c.gettags(i)[1]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y - float(self.c.gettags(i)[2]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.x + float(self.c.gettags(i)[3]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y + float(self.c.gettags(i)[4]))/ self.DEFAULT_GRID_SIZE))
+
+		else:
+			if self.rect_on:
+				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+
+			elif self.box_select_on:
+				self.c.coords(self.selected, self.start_x, self.start_y, event.x, event.y)
+			
+			elif self.line_on:
+				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+
+			elif self.move_on:
+				for i in self.c.find_withtag('selected'):
+					self.c.coords(i, event.x - float(self.c.gettags(i)[1]), event.y - float(self.c.gettags(i)[2]), event.x + float(self.c.gettags(i)[3]), event.y + float(self.c.gettags(i)[4]))
 
 
 	def release(self, event):
 		if self.box_select_on:
-			self.select(selected_list = self.c.find_overlapping(self.start_x, self.start_y, event.x, event.y))
+			box_selected = []
+			for i in self.c.find_overlapping(self.start_x, self.start_y, event.x, event.y):
+				if not self.c.gettags(i):
+					box_selected.append(i)
+				elif  self.c.gettags(i)[0] != 'grid':
+					box_selected.append(i)
+			self.select(selected_list = box_selected)
 			self.c.delete(self.selected)
 		self.start_x, self.start_y = None, None
 
@@ -186,6 +227,8 @@ class start(object):
 		select_group_button = Button(self.layer_frame, text = str(self.name_of_group) , command = lambda: self.select(self.c.find_withtag(select_group_button['text'])))
 		select_group_button.grid(sticky = 'we')
 		self.group_window.destroy()
+
+
 
 		
 
