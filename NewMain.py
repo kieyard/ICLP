@@ -75,6 +75,7 @@ class start(object):
 		self.line_on = False
 		self.move_on = False
 		self.snap_to_grid_on = False
+		self.current_grid_size = self.DEFAULT_GRID_SIZE
 		self.active_button = self.select_button
 		self.c.bind('<Button-1>', self.click)
 		self.c.bind('<B1-Motion>', self.motion)
@@ -113,17 +114,17 @@ class start(object):
 		
 		if self.snap_to_grid_on == True:
 			if self.rect_on:
-				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
 
 			elif self.box_select_on:
-				self.c.coords(self.selected, self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.selected, self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
 			
 			elif self.line_on:
-				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(event.y/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
 
 			elif self.move_on:
 				for i in self.c.find_withtag('selected'):
-					self.c.coords(i, self.DEFAULT_GRID_SIZE * round((event.x - float(self.c.gettags(i)[1]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y - float(self.c.gettags(i)[2]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.x + float(self.c.gettags(i)[3]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y + float(self.c.gettags(i)[4]))/ self.DEFAULT_GRID_SIZE))
+					self.c.coords(i, self.current_grid_size * round((event.x - float(self.c.gettags(i)[1]))/ self.current_grid_size), self.current_grid_size * round((event.y - float(self.c.gettags(i)[2]))/ self.current_grid_size), self.current_grid_size * round((event.x + float(self.c.gettags(i)[3]))/ self.current_grid_size), self.current_grid_size * round((event.y + float(self.c.gettags(i)[4]))/ self.current_grid_size))
 
 		else:
 			if self.rect_on:
@@ -157,6 +158,7 @@ class start(object):
 
 #creates grid, also resizes canvas and redraws grid when called from settings menu
 	def create_grid(self, canvas_width = DEFAULT_CANVAS_WIDTH, canvas_height = DEFAULT_CANVAS_HEIGHT, canvas_grid_size = DEFAULT_GRID_SIZE):
+		self.current_grid_size = canvas_grid_size
 		for i in self.c.find_withtag('grid'):
 			self.c.delete(i)
 		self.c.config(width = canvas_width, height = canvas_height)
@@ -215,26 +217,42 @@ class start(object):
 				if self.c.type(i) == 'rectangle':
 					self.c.itemconfig(i, outline = 'black')
 				else:
-					self.c.itemconfig(i, fill = self.color)
+					if self.c.gettags(i)[0] != 'grid':
+						self.c.itemconfig(i, fill = self.color)
 
 			for i in self.c.find_withtag('selected'):
 				self.tag_manager([i])
 
 			for i in selected_list:
-				if self.c.type(i) == 'rectangle':
-					self.c.itemconfig(i, outline = 'red')
-				elif self.c.type(i) == 'line':
-					self.c.itemconfig(i, fill = 'red')
-				self.tag_manager([i], 'selected')
+				self.tag_manager([i])
+				if self.c.gettags(i)[5] != 'locked':
+					if self.c.type(i) == 'rectangle':
+						self.c.itemconfig(i, outline = 'red')
+					elif self.c.type(i) == 'line':
+						self.c.itemconfig(i, fill = 'red')
+					self.tag_manager([i], 'selected')
 
-	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', group_tags = []):
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', locked_tag = '', group_tags = []):
 		for i in item_list:
+			if self.c.gettags(i)[0] == 'current':
+				self.c.itemconfig(i, tags = ('','','','','',''))
+				
+
 			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset )
-			tag_list = tag_list + self.c.gettags(i)[5:]
+			if locked_tag == 'locked':
+				if self.c.gettags(i)[5] == 'locked':
+					tag_list = tag_list + ('',)
+				else:
+					tag_list = tag_list + ('locked',)
+			else:
+				tag_list = tag_list + (self.c.gettags(i)[5],)
+
+			tag_list = tag_list + self.c.gettags(i)[6:]
 			for j in range(len(group_tags)):
 				tag_list = tag_list + (group_tags[j],)
 			self.c.itemconfig(i, tags = tag_list)
-			#print(self.c.gettags(i))
+			print(self.c.gettags(i))
+
 
 	def group(self):
 		self.group_window = Toplevel(self.root)
@@ -251,6 +269,8 @@ class start(object):
 		self.tag_manager(self.c.find_withtag('selected'), 'selected', group_tags = [self.name_of_group])
 		select_group_button = Button(self.layer_frame, text = str(self.name_of_group) , command = lambda: self.select(self.c.find_withtag(select_group_button['text'])))
 		select_group_button.grid(sticky = 'we')
+		lock_group_button = Button(self.layer_frame, text = 'lock', command = lambda: self.tag_manager(self.c.find_withtag(select_group_button['text']),locked_tag = 'locked'))
+		lock_group_button.grid(sticky = 'we')
 		self.group_window.destroy()
 
 #calls above function to redraw canvas and grid with inputed values
