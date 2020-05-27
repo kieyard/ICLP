@@ -1,5 +1,7 @@
 from tkinter import *
 from tkinter.colorchooser import askcolor
+from tkinter.filedialog import asksaveasfilename
+from tkinter.filedialog import askopenfilename
 
 class start(object):
 
@@ -44,10 +46,15 @@ class start(object):
 		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
 		self.choose_size_button.grid(row=0, column=8)
 
-		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 200, height = 600)
+		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 600)
 		self.layer_frame.grid(row=1, column = 9)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
+
+		self.layer_lock_frame = Frame(self.root, bg = 'darkgray', width = 50, height = 600)
+		self.layer_lock_frame.grid(row=1, column = 10)
+		self.layer_lock_frame.grid_propagate(False)
+		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)		
 
 		self.c = Canvas(self.root, bg='white', width=self.DEFAULT_CANVAS_WIDTH, height=self.DEFAULT_CANVAS_HEIGHT, cursor='cross')
 		self.c.grid(row=1, columnspan=9)
@@ -55,10 +62,16 @@ class start(object):
 		self.root_menu = Menu(self.root)
 		self.root.config(menu = self.root_menu)
 
+		self.file_menu = Menu(self.root_menu)
+		self.root_menu.add_cascade(label = 'file', menu = self.file_menu)
+		self.file_menu.add_command(label = 'new', command = self.new_file)
+		self.file_menu.add_command(label = 'save', command = self.save_file)
+		self.file_menu.add_command(label = 'open', command = self.open_file)
+
+
 		self.settings_menu = Menu(self.root_menu) 
 		self.root_menu.add_cascade(label = 'settings', menu = self.settings_menu)
 		self.settings_menu.add_command(label = 'canvas settings', command = self.resize_canvas)
-
 
 		self.setup()
 		self.root.mainloop()
@@ -83,6 +96,8 @@ class start(object):
 		self.root.bind('<Delete>', self.delete_selected)
 		self.activate_button(self.rect_button, rect_mode = True)
 		self.create_grid()
+		self.group_window = None
+		self.list_of_groups = []
 
 #key binded functions (mouse click, mouse move, mouse release and delete key)
 	def click(self, event):
@@ -96,6 +111,7 @@ class start(object):
 
 		elif self.rect_on:
 			self.c.create_rectangle(event.x, event.y, event.x+1, event.y+1, fill=self.color, stipple = 'gray50')
+			self.tag_manager([self.c.find_all()[-1]], color_tag = str(self.color))
 			self.start_x = event.x
 			self.start_y = event.y
 
@@ -148,8 +164,10 @@ class start(object):
 					box_selected.append(i)
 				elif  self.c.gettags(i)[0] != 'grid':
 					box_selected.append(i)
-			self.select(selected_list = box_selected)
 			self.c.delete(self.selected)
+			del box_selected[-1]
+			self.select(selected_list = box_selected)
+			
 		self.start_x, self.start_y = None, None
 
 	def delete_selected(self, _event = None):
@@ -224,34 +242,40 @@ class start(object):
 				self.tag_manager([i])
 
 			for i in selected_list:
-				self.tag_manager([i])
-				if self.c.gettags(i)[5] != 'locked':
+				
+				if self.c.gettags(i)[6] != 'locked':
 					if self.c.type(i) == 'rectangle':
 						self.c.itemconfig(i, outline = 'red')
 					elif self.c.type(i) == 'line':
 						self.c.itemconfig(i, fill = 'red')
 					self.tag_manager([i], 'selected')
 
-	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', locked_tag = '', group_tags = []):
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', color_tag = '' , locked_tag = '', group_tags = []):
 		for i in item_list:
-			if self.c.gettags(i)[0] == 'current':
-				self.c.itemconfig(i, tags = ('','','','','',''))
+			if self.c.gettags(i) == ():
+				self.c.itemconfig(i, tags = ('','','','','','',''))
 				
 
-			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset )
+			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset)
+
+			if self.c.gettags(i)[5] == '':
+				tag_list = tag_list + (color_tag,)
+			else:
+				tag_list = tag_list + (self.c.gettags(i)[5],)
+
 			if locked_tag == 'locked':
-				if self.c.gettags(i)[5] == 'locked':
+				if self.c.gettags(i)[6] == 'locked':
 					tag_list = tag_list + ('',)
 				else:
 					tag_list = tag_list + ('locked',)
 			else:
-				tag_list = tag_list + (self.c.gettags(i)[5],)
+				tag_list = tag_list + (self.c.gettags(i)[6],)
 
-			tag_list = tag_list + self.c.gettags(i)[6:]
+			tag_list = tag_list + self.c.gettags(i)[7:]
 			for j in range(len(group_tags)):
 				tag_list = tag_list + (group_tags[j],)
 			self.c.itemconfig(i, tags = tag_list)
-			print(self.c.gettags(i))
+			#print(self.c.gettags(i))
 
 
 	def group(self):
@@ -261,17 +285,20 @@ class start(object):
 		self.text.grid(row=0, column=0)
 		self.group_name = Entry(self.group_window, bd=5)
 		self.group_name.grid(row = 0, column=1, columnspan=2)
-		self.create_group_button = Button(self.group_window, text = 'Create Group', command = self.create_group)
+		self.create_group_button = Button(self.group_window, text = 'Create Group', command = lambda: self.create_group(self.group_name.get()))
 		self.create_group_button.grid(row=1, column=1)
 
-	def create_group(self):
-		self.name_of_group = self.group_name.get()
-		self.tag_manager(self.c.find_withtag('selected'), 'selected', group_tags = [self.name_of_group])
-		select_group_button = Button(self.layer_frame, text = str(self.name_of_group) , command = lambda: self.select(self.c.find_withtag(select_group_button['text'])))
-		select_group_button.grid(sticky = 'we')
-		lock_group_button = Button(self.layer_frame, text = 'lock', command = lambda: self.tag_manager(self.c.find_withtag(select_group_button['text']),locked_tag = 'locked'))
-		lock_group_button.grid(sticky = 'we')
-		self.group_window.destroy()
+	def create_group(self, groupname):
+		if groupname not in self.list_of_groups:
+			self.name_of_group = groupname
+			self.tag_manager(self.c.find_withtag('selected'), 'selected', group_tags = [self.name_of_group])
+			select_group_button = Button(self.layer_frame, text = str(self.name_of_group) , command = lambda: self.select(self.c.find_withtag(select_group_button['text'])))
+			select_group_button.grid(sticky = 'we')
+			lock_group_button = Button(self.layer_lock_frame, text = 'lock', command = lambda: self.tag_manager(self.c.find_withtag(select_group_button['text']),locked_tag = 'locked'))
+			lock_group_button.grid(sticky = 'we')
+			if self.group_window:
+				self.group_window.destroy()
+			self.list_of_groups.append(self.name_of_group)
 
 #calls above function to redraw canvas and grid with inputed values
 	def  resize_canvas(self):
@@ -298,6 +325,48 @@ class start(object):
 
 		self.resize_canvas_button = Button(self.group_window, text = 'resize canvas', command = lambda: self.create_grid(float(self.width_value.get()), float(self.height_value.get()), float(self.grid_size_value.get())))
 		self.resize_canvas_button.grid(row=3, column=1)
+
+	def new_file(self):
+		start()
+
+	def save_file(self):
+		self.filename = asksaveasfilename(defaultextension = '.txt', filetypes = [('text(.txt)','.txt')])
+
+		if self.filename:
+			f = open(self.filename, 'w')
+			
+			for i in self.c.find_all():
+				if self.c.gettags(i)[0] != 'grid':
+					f.write(str(self.c.coords(i)))
+					f.write(str(self.c.gettags(i)[5:]))
+					f.write('\n')
+			f.close()
+
+	def open_file(self):
+		self.filename = askopenfilename()
+
+		if self.filename:
+			f = open(self.filename, 'r')
+
+			content = f.readlines()
+			content = [x.strip() for x in content]
+
+			for i in content:
+				coordsss = i.split('[',1)[1]
+				coordsss = coordsss.split(']',1)[0]
+				coordsss = coordsss.split(', ')
+
+				tagsss = i.split("('",1)[1]
+				tagsss = tagsss.split("')",1)[0]
+				tagsss = tagsss.split("', '")
+				
+				
+
+				self.c.create_rectangle(coordsss[0], coordsss[1], coordsss[2], coordsss[3], fill = tagsss[0], stipple = 'gray50')
+				self.tag_manager([self.c.find_all()[-1]], color_tag = tagsss[0], locked_tag = tagsss[1], group_tags = tagsss[2:])
+				for i in range(len(tagsss[2:])):
+					self.create_group(tagsss[i+2])
+				
 
 
 if __name__ == '__main__':
