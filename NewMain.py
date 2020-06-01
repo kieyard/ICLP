@@ -10,8 +10,8 @@ class start(object):
 	DEFAULT_PEN_SIZE = 5.0
 	DEFAULT_COLOR = 'black'
 	DEFAULT_GRID_SIZE = 20.0
-	DEFAULT_CANVAS_WIDTH = 600
-	DEFAULT_CANVAS_HEIGHT = 600
+	DEFAULT_CANVAS_WIDTH = 1200
+	DEFAULT_CANVAS_HEIGHT = 800
 
 #setting up buttons, frames, menus and canvas
 	def __init__(self):
@@ -53,11 +53,25 @@ class start(object):
 
 		self.layer_lock_frame = Frame(self.root, bg = 'darkgray', width = 50, height = 600)
 		self.layer_lock_frame.grid(row=1, column = 10)
-		self.layer_lock_frame.grid_propagate(False)
-		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)		
+		self.layer_lock_frame.grid_propagate(0)
+		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)
 
-		self.c = Canvas(self.root, bg='white', width=self.DEFAULT_CANVAS_WIDTH, height=self.DEFAULT_CANVAS_HEIGHT, cursor='cross')
-		self.c.grid(row=1, columnspan=9)
+		self.c_frame = Frame(self.root, width = 600, height =600)		
+		self.c_frame.grid(row =1, columnspan = 9)
+		self.c_frame.pack_propagate(0)
+
+		self.c = Canvas(self.c_frame, bg='white', cursor='cross', scrollregion=(0,0,self.DEFAULT_CANVAS_WIDTH,self.DEFAULT_CANVAS_HEIGHT))
+		
+		hbar=Scrollbar(self.c_frame,orient=HORIZONTAL)
+		hbar.pack(side=BOTTOM,fill=X)
+		hbar.config(command=self.c.xview)
+
+		vbar=Scrollbar(self.c_frame,orient=VERTICAL)
+		vbar.pack(side=RIGHT,fill=Y)
+		vbar.config(command=self.c.yview)
+
+		self.c.config(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
+		self.c.pack(side=LEFT,expand=True,fill=BOTH)
 
 		self.root_menu = Menu(self.root)
 		self.root.config(menu = self.root_menu)
@@ -105,20 +119,21 @@ class start(object):
 			self.select(self.c.find_withtag(CURRENT))
 
 		elif self.box_select_on:
-			self.selected = self.c.create_rectangle(event.x, event.y, event.x+1, event.y+1, fill='', outline = 'red')
-			self.start_x = event.x
-			self.start_y = event.y
+			self.selected = self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill='', outline = 'red')
+			self.start_x = self.c.canvasx(event.x)
+			self.start_y = self.c.canvasy(event.y)
 
 		elif self.rect_on:
-			self.c.create_rectangle(event.x, event.y, event.x+1, event.y+1, fill=self.color, stipple = 'gray50')
+			self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill=self.color, stipple = 'gray50')
 			self.tag_manager([self.c.find_all()[-1]], color_tag = str(self.color))
-			self.start_x = event.x
-			self.start_y = event.y
+			self.start_x = self.c.canvasx(event.x)
+			self.start_y = self.c.canvasy(event.y)
 
 		elif self.line_on:
-			self.c.create_line(event.x, event.y, event.x + 1, event.y + 1, fill=self.color, width=self.choose_size_button.get())
-			self.start_x = event.x
-			self.start_y = event.y
+			self.c.create_line(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill=self.color, width=self.choose_size_button.get())
+			self.tag_manager([self.c.find_all()[-1]], color_tag = str(self.color))
+			self.start_x = self.c.canvasx(event.x)
+			self.start_y = self.c.canvasy(event.y)
 			
 		elif self.move_on:
 			for i in self.c.find_withtag('selected'):
@@ -130,13 +145,13 @@ class start(object):
 		
 		if self.snap_to_grid_on == True:
 			if self.rect_on:
-				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
+				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
 
 			elif self.box_select_on:
-				self.c.coords(self.selected, self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
+				self.c.coords(self.selected, self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
 			
 			elif self.line_on:
-				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(event.x/ self.current_grid_size), self.current_grid_size * round(event.y/ self.current_grid_size))
+				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
 
 			elif self.move_on:
 				for i in self.c.find_withtag('selected'):
@@ -144,13 +159,13 @@ class start(object):
 
 		else:
 			if self.rect_on:
-				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))
 
 			elif self.box_select_on:
-				self.c.coords(self.selected, self.start_x, self.start_y, event.x, event.y)
+				self.c.coords(self.selected, self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))
 			
 			elif self.line_on:
-				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
+				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))
 
 			elif self.move_on:
 				for i in self.c.find_withtag('selected'):
@@ -159,7 +174,7 @@ class start(object):
 	def release(self, event):
 		if self.box_select_on:
 			box_selected = []
-			for i in self.c.find_overlapping(self.start_x, self.start_y, event.x, event.y):
+			for i in self.c.find_overlapping(self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y)):
 				if not self.c.gettags(i):
 					box_selected.append(i)
 				elif  self.c.gettags(i)[0] != 'grid':
@@ -179,7 +194,7 @@ class start(object):
 		self.current_grid_size = canvas_grid_size
 		for i in self.c.find_withtag('grid'):
 			self.c.delete(i)
-		self.c.config(width = canvas_width, height = canvas_height)
+		self.c.config(width = canvas_width, height = canvas_height, scrollregion = (0,0, canvas_width, canvas_height))
 		for i in range(int(canvas_width/canvas_grid_size)):
 			self.c.create_line(i*canvas_grid_size, 0, i*canvas_grid_size, canvas_height,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
 		for i in range(int(canvas_height/canvas_grid_size)):
