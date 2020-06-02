@@ -10,54 +10,58 @@ class start(object):
 	DEFAULT_PEN_SIZE = 5.0
 	DEFAULT_COLOR = 'black'
 	DEFAULT_GRID_SIZE = 20.0
-	DEFAULT_CANVAS_WIDTH = 1200
-	DEFAULT_CANVAS_HEIGHT = 800
+	DEFAULT_CANVAS_WIDTH = 1920
+	DEFAULT_CANVAS_HEIGHT = 1080
+
 
 #setting up buttons, frames, menus and canvas
 	def __init__(self):
 		self.root = Tk()
 		self.root.title('Intergrated Circuit Layout Program')
+		for x in range(10):
+			Grid.columnconfigure(self.root, x, weight =1)
+		Grid.rowconfigure(self.root, 1, weight = 2)
 
 		self.select_button = Button(self.root, text = 'select', command = self.use_select)
-		self.select_button.grid(row=0, column=0)
+		self.select_button.grid(row=0, column=0, sticky = N+E+S+W)
 
 		self.box_select_button = Button(self.root, text = 'box select', command = self.use_box_select)
-		self.box_select_button.grid(row=0, column=1)
+		self.box_select_button.grid(row=0, column=1, sticky = N+E+S+W)
 
 		self.color_button = Button(self.root, text = 'color', command = self.choose_color)
-		self.color_button.grid(row=0, column=2)
+		self.color_button.grid(row=0, column=2, sticky = N+E+S+W)
 
 		self.rect_button = Button(self.root, text = 'rect', command = self.use_rect)
-		self.rect_button.grid(row=0, column=3)
+		self.rect_button.grid(row=0, column=3, sticky = N+E+S+W)
 
 		self.line_button = Button(self.root, text = 'line', command = self.use_line)
-		self.line_button.grid(row=0, column = 4)
+		self.line_button.grid(row=0, column = 4, sticky = N+E+S+W)
 
 		self.move_button = Button(self.root, text = 'move', command = self.use_move)
-		self.move_button.grid(row=0, column=5)
+		self.move_button.grid(row=0, column=5, sticky = N+E+S+W)
 
 		self.group_button = Button(self.root, text = 'group', command = self.group)
-		self.group_button.grid(row=0, column=6)
+		self.group_button.grid(row=0, column=6, sticky = N+E+S+W)
 
 		self.snap_to_grid_button = Button(self.root, text = 'snap to grid', command = self.snap_to_grid)
-		self.snap_to_grid_button.grid(row=0, column=7)
+		self.snap_to_grid_button.grid(row=0, column=7, sticky = N+E+S+W)
 
 		self.choose_size_button = Scale(self.root, from_=1, to=50, orient=HORIZONTAL)
 		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
-		self.choose_size_button.grid(row=0, column=8)
+		self.choose_size_button.grid(row=0, column=8, sticky = N+E+S+W)
 
 		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 600)
-		self.layer_frame.grid(row=1, column = 9)
+		self.layer_frame.grid(row=1, column = 9, sticky = N+E+S+W)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
 
 		self.layer_lock_frame = Frame(self.root, bg = 'darkgray', width = 50, height = 600)
-		self.layer_lock_frame.grid(row=1, column = 10)
+		self.layer_lock_frame.grid(row=1, column = 10, sticky = N+E+S+W)
 		self.layer_lock_frame.grid_propagate(0)
 		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)
 
-		self.c_frame = Frame(self.root, width = 600, height =600)		
-		self.c_frame.grid(row =1, columnspan = 9)
+		self.c_frame = Frame(self.root, width = 600, height = 600)		
+		self.c_frame.grid(row =1, columnspan = 9, sticky = N+E+S+W)
 		self.c_frame.pack_propagate(0)
 
 		self.c = Canvas(self.c_frame, bg='white', cursor='cross', scrollregion=(0,0,self.DEFAULT_CANVAS_WIDTH,self.DEFAULT_CANVAS_HEIGHT))
@@ -89,6 +93,8 @@ class start(object):
 
 		self.setup()
 		self.root.mainloop()
+
+
 
 #setting bool values and key bindings 
 	def setup(self):
