@@ -18,50 +18,66 @@ class start(object):
 	def __init__(self):
 		self.root = Tk()
 		self.root.title('Intergrated Circuit Layout Program')
-		for x in range(10):
-			Grid.columnconfigure(self.root, x, weight =1)
-		Grid.rowconfigure(self.root, 1, weight = 2)
 
-		self.select_button = Button(self.root, text = 'select', command = self.use_select)
+		for x in range(4):
+			Grid.columnconfigure(self.root, x, weight = 1)
+		Grid.rowconfigure(self.root, 1, weight = 1)	
+
+		self.button_frame = Frame(self.root)
+		self.button_frame.grid(row = 0, column = 0, columnspan = 4, sticky = N+E+S+W)
+
+		for x in range(9):
+			Grid.columnconfigure(self.button_frame, x, weight =1)
+			
+
+		self.select_button = Button(self.button_frame, text = 'select', command = self.use_select)
 		self.select_button.grid(row=0, column=0, sticky = N+E+S+W)
 
-		self.box_select_button = Button(self.root, text = 'box select', command = self.use_box_select)
+		self.box_select_button = Button(self.button_frame, text = 'box select', command = self.use_box_select)
 		self.box_select_button.grid(row=0, column=1, sticky = N+E+S+W)
 
-		self.color_button = Button(self.root, text = 'color', command = self.choose_color)
+		self.color_button = Button(self.button_frame, text = 'color', command = self.choose_color)
 		self.color_button.grid(row=0, column=2, sticky = N+E+S+W)
 
-		self.rect_button = Button(self.root, text = 'rect', command = self.use_rect)
+		self.rect_button = Button(self.button_frame, text = 'rect', command = self.use_rect)
 		self.rect_button.grid(row=0, column=3, sticky = N+E+S+W)
 
-		self.line_button = Button(self.root, text = 'line', command = self.use_line)
+		self.line_button = Button(self.button_frame, text = 'line', command = self.use_line)
 		self.line_button.grid(row=0, column = 4, sticky = N+E+S+W)
 
-		self.move_button = Button(self.root, text = 'move', command = self.use_move)
+		self.move_button = Button(self.button_frame, text = 'move', command = self.use_move)
 		self.move_button.grid(row=0, column=5, sticky = N+E+S+W)
 
-		self.group_button = Button(self.root, text = 'group', command = self.group)
+		self.group_button = Button(self.button_frame, text = 'group', command = self.group)
 		self.group_button.grid(row=0, column=6, sticky = N+E+S+W)
 
-		self.snap_to_grid_button = Button(self.root, text = 'snap to grid', command = self.snap_to_grid)
+		self.snap_to_grid_button = Button(self.button_frame, text = 'snap to grid', command = self.snap_to_grid)
 		self.snap_to_grid_button.grid(row=0, column=7, sticky = N+E+S+W)
 
-		self.choose_size_button = Scale(self.root, from_=1, to=50, orient=HORIZONTAL)
+		self.choose_size_button = Scale(self.button_frame, from_=1, to=50, orient=HORIZONTAL)
 		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
 		self.choose_size_button.grid(row=0, column=8, sticky = N+E+S+W)
 
+		self.material_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
+		self.material_frame.grid(row = 1, column = 0, sticky = N+E+S+W)
+		self.material_frame.grid_propagate(False)
+
+		self.instance_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
+		self.instance_frame.grid(row = 2, column = 0, sticky = N+E+S+W)
+		self.instance_frame.grid_propagate(False)
+
 		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 600)
-		self.layer_frame.grid(row=1, column = 9, sticky = N+E+S+W)
+		self.layer_frame.grid(row=1, rowspan = 2, column = 2, sticky = N+E+S+W)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
 
 		self.layer_lock_frame = Frame(self.root, bg = 'darkgray', width = 50, height = 600)
-		self.layer_lock_frame.grid(row=1, column = 10, sticky = N+E+S+W)
+		self.layer_lock_frame.grid(row=1, rowspan = 2, column = 3, sticky = N+E+S+W)
 		self.layer_lock_frame.grid_propagate(0)
 		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)
 
 		self.c_frame = Frame(self.root, width = 600, height = 600)		
-		self.c_frame.grid(row =1, columnspan = 9, sticky = N+E+S+W)
+		self.c_frame.grid(row =1, rowspan = 2, column = 1, sticky = N+E+S+W)
 		self.c_frame.pack_propagate(0)
 
 		self.c = Canvas(self.c_frame, bg='white', cursor='cross', scrollregion=(0,0,self.DEFAULT_CANVAS_WIDTH,self.DEFAULT_CANVAS_HEIGHT))
@@ -85,6 +101,7 @@ class start(object):
 		self.file_menu.add_command(label = 'new', command = self.new_file)
 		self.file_menu.add_command(label = 'save', command = self.save_file)
 		self.file_menu.add_command(label = 'open', command = self.open_file)
+		self.file_menu.add_command(label = 'import', command = self.import_file)
 
 
 		self.settings_menu = Menu(self.root_menu) 
@@ -118,6 +135,7 @@ class start(object):
 		self.create_grid()
 		self.group_window = None
 		self.list_of_groups = []
+		self.list_of_instances = []
 
 #key binded functions (mouse click, mouse move, mouse release and delete key)
 	def click(self, event):
@@ -187,7 +205,7 @@ class start(object):
 					box_selected.append(i)
 			self.c.delete(self.selected)
 			del box_selected[-1]
-			self.select(selected_list = box_selected)
+			self.select(selected_list = tuple(box_selected))
 			
 		self.start_x, self.start_y = None, None
 
@@ -251,7 +269,7 @@ class start(object):
 
 
 #item organisation for selecting items and adding tags
-	def select(self, selected_list = []):
+	def select(self, selected_list = ()):
 			for i in self.c.find_all():
 				if self.c.type(i) == 'rectangle':
 					self.c.itemconfig(i, outline = 'black')
@@ -263,7 +281,12 @@ class start(object):
 				self.tag_manager([i])
 
 			for i in selected_list:
-				
+				if self.c.gettags(i)[7] != '':
+					for i in self.c.find_withtag(self.c.gettags(i)[7]):
+						selected_list = selected_list + (i,)
+					
+
+			for i in selected_list:
 				if self.c.gettags(i)[6] != 'locked':
 					if self.c.type(i) == 'rectangle':
 						self.c.itemconfig(i, outline = 'red')
@@ -271,10 +294,10 @@ class start(object):
 						self.c.itemconfig(i, fill = 'red')
 					self.tag_manager([i], 'selected')
 
-	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', color_tag = '' , locked_tag = '', group_tags = []):
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', color_tag = '' , locked_tag = '', instance_tag = '', group_tags = []):
 		for i in item_list:
 			if self.c.gettags(i) == ():
-				self.c.itemconfig(i, tags = ('','','','','','',''))
+				self.c.itemconfig(i, tags = ('','','','','','','',''))
 				
 
 			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset)
@@ -292,7 +315,12 @@ class start(object):
 			else:
 				tag_list = tag_list + (self.c.gettags(i)[6],)
 
-			tag_list = tag_list + self.c.gettags(i)[7:]
+			if self.c.gettags(i)[7] == '':
+				tag_list = tag_list + (instance_tag,)
+			else:
+				tag_list = tag_list + (self.c.gettags(i)[7],)
+
+			tag_list = tag_list + self.c.gettags(i)[8:]
 			for j in range(len(group_tags)):
 				tag_list = tag_list + (group_tags[j],)
 			self.c.itemconfig(i, tags = tag_list)
@@ -320,6 +348,7 @@ class start(object):
 			if self.group_window:
 				self.group_window.destroy()
 			self.list_of_groups.append(self.name_of_group)
+
 
 #calls above function to redraw canvas and grid with inputed values
 	def  resize_canvas(self):
@@ -366,6 +395,10 @@ class start(object):
 	def open_file(self):
 		self.filename = askopenfilename()
 
+		for i in self.c.find_all():
+			if self.c.gettags(i)[0] != 'grid': 
+				self.c.delete(i)
+
 		if self.filename:
 			f = open(self.filename, 'r')
 
@@ -388,6 +421,49 @@ class start(object):
 				for i in range(len(tagsss[2:])):
 					self.create_group(tagsss[i+2])
 				
+
+	def import_file(self):
+		self.filename = askopenfilename()
+
+		if self.filename:
+			f = open(self.filename, 'r')
+
+			filenameee = str(self.filename).split('/')[-1]
+			filenameee = filenameee.split('.')[0]
+
+			if filenameee not in self.list_of_instances:
+
+				self.list_of_instances.append(filenameee)
+				self.list_of_instances.append(0)
+				setattr(self, filenameee, [])		
+
+				content = f.readlines()
+				content = [x.strip() for x in content]
+
+				for i in content:
+					coordsss = i.split('[',1)[1]
+					coordsss = coordsss.split(']',1)[0]
+					coordsss = coordsss.split(', ')
+
+					tagsss = i.split("('",1)[1]
+					tagsss = tagsss.split("')",1)[0]
+					tagsss = tagsss.split("', '")
+
+					getattr(self, filenameee).append([coordsss, tagsss])
+
+				instance_button = Button(self.instance_frame, text = filenameee , command = lambda: self.create_instance(filenameee))
+				instance_button.grid(sticky = 'we')
+
+
+
+	def create_instance(self, instancename):
+		if instancename in self.list_of_instances:
+			instance_number = self.list_of_instances[self.list_of_instances.index(instancename) + 1]
+			self.list_of_instances[self.list_of_instances.index(instancename) + 1] += 1
+			data = getattr(self,instancename)
+			for i in range(len(data)):
+				self.c.create_rectangle(data[i][0][0], data[i][0][1], data[i][0][2], data[i][0][3], fill = data[i][1][0], stipple = 'gray50')
+				self.tag_manager([self.c.find_all()[-1]], color_tag = data[i][1][0], instance_tag = instancename + str(instance_number))
 
 
 if __name__ == '__main__':
