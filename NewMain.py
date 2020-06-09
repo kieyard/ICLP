@@ -18,11 +18,13 @@ class start(object):
 	def __init__(self):
 		self.root = Tk()
 		self.root.title('Intergrated Circuit Layout Program')
-
+#config settigs for grid to scale when window scales
 		for x in range(4):
 			Grid.columnconfigure(self.root, x, weight = 1)
-		Grid.rowconfigure(self.root, 1, weight = 1)	
-
+		for y in range(1, 3):
+			Grid.rowconfigure(self.root, y, weight = 1)	
+		Grid.columnconfigure(self.root, 1, weight = 15)
+		
 		self.button_frame = Frame(self.root)
 		self.button_frame.grid(row = 0, column = 0, columnspan = 4, sticky = N+E+S+W)
 
@@ -61,12 +63,33 @@ class start(object):
 		self.material_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
 		self.material_frame.grid(row = 1, column = 0, sticky = N+E+S+W)
 		self.material_frame.grid_propagate(False)
+		self.material_frame.rowconfigure(0, weight = 1)
+		self.material_frame.columnconfigure(0, weight = 1)
+
+		self.material_scrollbar = Scrollbar(self.material_frame)
+		self.material_scrollbar.grid(row =0, column =1, sticky = N+S)
+
+		self.material_list = Listbox(self.material_frame, yscrollcommand = self.material_scrollbar.set)
+		self.material_list.insert(END, 'Ploy (red)')
+		self.material_list.insert(END, 'Metal 1 (blue)')
+		self.material_list.insert(END, 'Contact (black)')
+		self.material_list.insert(END, 'P-substrate (lightYellow)')
+		self.material_list.insert(END, 'n-Well (lightGreen')
+		self.material_list.insert(END, 'n+ (green)')
+		self.material_list.insert(END, 'p+ (yellow)')
+
+
+		self.material_list.bind('<<ListboxSelect>>', self.set_color)
+		self.material_list.grid(row = 0, column = 0, sticky = N+E+S+W)
+		self.material_list.grid_propagate(False)
+		self.material_scrollbar.config(command = self.material_list.yview)
 
 		self.instance_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
 		self.instance_frame.grid(row = 2, column = 0, sticky = N+E+S+W)
 		self.instance_frame.grid_propagate(False)
+		self.instance_frame.grid_columnconfigure(0, weight = 1)
 
-		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 600)
+		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 100, height = 600)
 		self.layer_frame.grid(row=1, rowspan = 2, column = 2, sticky = N+E+S+W)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
@@ -112,6 +135,14 @@ class start(object):
 		self.root.mainloop()
 
 
+	def set_color(self,event):
+		widget = event.widget
+		selection = int(widget.curselection()[0])
+		value = widget.get(selection)
+		value = value.split('(')[1]
+		value = value.split(')')[0]
+		print(value)
+		self.color = value
 
 #setting bool values and key bindings 
 	def setup(self):
@@ -452,7 +483,7 @@ class start(object):
 					getattr(self, filenameee).append([coordsss, tagsss])
 
 				instance_button = Button(self.instance_frame, text = filenameee , command = lambda: self.create_instance(filenameee))
-				instance_button.grid(sticky = 'we')
+				instance_button.grid(sticky = W + E)
 
 
 
