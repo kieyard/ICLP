@@ -1,5 +1,4 @@
 from tkinter import *
-from tkinter.colorchooser import askcolor
 from tkinter.filedialog import asksaveasfilename
 from tkinter.filedialog import askopenfilename
 
@@ -7,12 +6,20 @@ class start(object):
 
 
 #setting initial values
-	DEFAULT_PEN_SIZE = 5.0
-	DEFAULT_COLOR = 'black'
+	DEFAULT_MATERIAL = 'Poly'
 	DEFAULT_GRID_SIZE = 20.0
 	DEFAULT_CANVAS_WIDTH = 1920
 	DEFAULT_CANVAS_HEIGHT = 1080
 
+	MATERIALS = {
+	'Poly' : 'red',
+	'Metal 1' : 'blue',
+	'Contact':  'black',
+	'P-substrate':  'lightYellow',
+	'n-Well' : 'lightGreen',
+	'n+' : 'green',
+	'p+' : 'yellow'
+	}
 
 #setting up buttons, frames, menus and canvas
 	def __init__(self):
@@ -28,7 +35,7 @@ class start(object):
 		self.button_frame = Frame(self.root)
 		self.button_frame.grid(row = 0, column = 0, columnspan = 4, sticky = N+E+S+W)
 
-		for x in range(9):
+		for x in range(7):
 			Grid.columnconfigure(self.button_frame, x, weight =1)
 			
 
@@ -38,29 +45,22 @@ class start(object):
 		self.box_select_button = Button(self.button_frame, text = 'box select', command = self.use_box_select)
 		self.box_select_button.grid(row=0, column=1, sticky = N+E+S+W)
 
-		self.color_button = Button(self.button_frame, text = 'color', command = self.choose_color)
-		self.color_button.grid(row=0, column=2, sticky = N+E+S+W)
-
 		self.rect_button = Button(self.button_frame, text = 'rect', command = self.use_rect)
-		self.rect_button.grid(row=0, column=3, sticky = N+E+S+W)
+		self.rect_button.grid(row=0, column=2, sticky = N+E+S+W)
 
-		self.line_button = Button(self.button_frame, text = 'line', command = self.use_line)
-		self.line_button.grid(row=0, column = 4, sticky = N+E+S+W)
+		self.ruler_button = Button(self.button_frame, text = 'ruler', command = self.use_ruler)
+		self.ruler_button.grid(row=0, column = 3, sticky = N+E+S+W)
 
 		self.move_button = Button(self.button_frame, text = 'move', command = self.use_move)
-		self.move_button.grid(row=0, column=5, sticky = N+E+S+W)
+		self.move_button.grid(row=0, column=4, sticky = N+E+S+W)
 
 		self.group_button = Button(self.button_frame, text = 'group', command = self.group)
-		self.group_button.grid(row=0, column=6, sticky = N+E+S+W)
+		self.group_button.grid(row=0, column=5, sticky = N+E+S+W)
 
 		self.snap_to_grid_button = Button(self.button_frame, text = 'snap to grid', command = self.snap_to_grid)
-		self.snap_to_grid_button.grid(row=0, column=7, sticky = N+E+S+W)
+		self.snap_to_grid_button.grid(row=0, column=6, sticky = N+E+S+W)
 
-		self.choose_size_button = Scale(self.button_frame, from_=1, to=50, orient=HORIZONTAL)
-		self.choose_size_button.set(self.DEFAULT_PEN_SIZE)
-		self.choose_size_button.grid(row=0, column=8, sticky = N+E+S+W)
-
-		self.material_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
+		self.material_frame = LabelFrame(self.root, bg = 'darkgray', width = 150, height = 300, text = 'Materials')
 		self.material_frame.grid(row = 1, column = 0, sticky = N+E+S+W)
 		self.material_frame.grid_propagate(False)
 		self.material_frame.rowconfigure(0, weight = 1)
@@ -70,31 +70,31 @@ class start(object):
 		self.material_scrollbar.grid(row =0, column =1, sticky = N+S)
 
 		self.material_list = Listbox(self.material_frame, yscrollcommand = self.material_scrollbar.set)
-		self.material_list.insert(END, 'Ploy (red)')
-		self.material_list.insert(END, 'Metal 1 (blue)')
-		self.material_list.insert(END, 'Contact (black)')
-		self.material_list.insert(END, 'P-substrate (lightYellow)')
-		self.material_list.insert(END, 'n-Well (lightGreen')
-		self.material_list.insert(END, 'n+ (green)')
-		self.material_list.insert(END, 'p+ (yellow)')
+		self.material_list.insert(END, 'Poly')
+		self.material_list.insert(END, 'Metal 1')
+		self.material_list.insert(END, 'Contact')
+		self.material_list.insert(END, 'P-substrate')
+		self.material_list.insert(END, 'n-Well')
+		self.material_list.insert(END, 'n+')
+		self.material_list.insert(END, 'p+')
 
 
-		self.material_list.bind('<<ListboxSelect>>', self.set_color)
+		self.material_list.bind('<<ListboxSelect>>', self.select_material)
 		self.material_list.grid(row = 0, column = 0, sticky = N+E+S+W)
 		self.material_list.grid_propagate(False)
 		self.material_scrollbar.config(command = self.material_list.yview)
 
-		self.instance_frame = Frame(self.root, bg = 'darkgray', width = 150, height = 300)
+		self.instance_frame = LabelFrame(self.root, bg = 'darkgray', width = 150, height = 300, text = 'Instance')
 		self.instance_frame.grid(row = 2, column = 0, sticky = N+E+S+W)
 		self.instance_frame.grid_propagate(False)
 		self.instance_frame.grid_columnconfigure(0, weight = 1)
 
-		self.layer_frame = Frame(self.root, bg = 'darkgray', width = 100, height = 600)
+		self.layer_frame = LabelFrame(self.root, bg = 'darkgray', width = 100, height = 600, text = 'Groups')
 		self.layer_frame.grid(row=1, rowspan = 2, column = 2, sticky = N+E+S+W)
 		self.layer_frame.grid_propagate(False)
 		self.layer_frame.grid_columnconfigure(0, weight = 1)
 
-		self.layer_lock_frame = Frame(self.root, bg = 'darkgray', width = 50, height = 600)
+		self.layer_lock_frame = LabelFrame(self.root, bg = 'darkgray', width = 50, height = 600, text = 'Lock')
 		self.layer_lock_frame.grid(row=1, rowspan = 2, column = 3, sticky = N+E+S+W)
 		self.layer_lock_frame.grid_propagate(0)
 		self.layer_lock_frame.grid_columnconfigure(0, weight = 1)
@@ -135,25 +135,26 @@ class start(object):
 		self.root.mainloop()
 
 
-	def set_color(self,event):
+	def select_material(self,event):
 		widget = event.widget
 		selection = int(widget.curselection()[0])
 		value = widget.get(selection)
-		value = value.split('(')[1]
-		value = value.split(')')[0]
-		print(value)
-		self.color = value
+		self.material = value
+
+	def set_color(self, value = ''):
+		if value != '':
+			return (self.MATERIALS[value])
+
 
 #setting bool values and key bindings 
 	def setup(self):
 		self.start_x = None
 		self.start_y = None
-		self.line_width = self.choose_size_button.get()
-		self.color = self.DEFAULT_COLOR
+		self.material = self.DEFAULT_MATERIAL
 		self.select_on = False
 		self.box_select_on = False
 		self.rect_on = False
-		self.line_on = False
+		self.ruler_on = False
 		self.move_on = False
 		self.snap_to_grid_on = False
 		self.current_grid_size = self.DEFAULT_GRID_SIZE
@@ -179,14 +180,14 @@ class start(object):
 			self.start_y = self.c.canvasy(event.y)
 
 		elif self.rect_on:
-			self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill=self.color, stipple = 'gray50')
-			self.tag_manager([self.c.find_all()[-1]], color_tag = str(self.color))
+			self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill= self.set_color(self.material))
+			self.tag_manager([self.c.find_all()[-1]], material_tag = str(self.material))
 			self.start_x = self.c.canvasx(event.x)
 			self.start_y = self.c.canvasy(event.y)
 
-		elif self.line_on:
-			self.c.create_line(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill=self.color, width=self.choose_size_button.get())
-			self.tag_manager([self.c.find_all()[-1]], color_tag = str(self.color))
+		elif self.ruler_on:
+			self.c.create_line(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill= 'black', width= 5)
+			self.tag_manager([self.c.find_all()[-1]], material_tag = str(self.material))
 			self.start_x = self.c.canvasx(event.x)
 			self.start_y = self.c.canvasy(event.y)
 			
@@ -205,7 +206,7 @@ class start(object):
 			elif self.box_select_on:
 				self.c.coords(self.selected, self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
 			
-			elif self.line_on:
+			elif self.ruler_on:
 				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
 
 			elif self.move_on:
@@ -219,7 +220,7 @@ class start(object):
 			elif self.box_select_on:
 				self.c.coords(self.selected, self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))
 			
-			elif self.line_on:
+			elif self.ruler_on:
 				self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))
 
 			elif self.move_on:
@@ -239,6 +240,7 @@ class start(object):
 			self.select(selected_list = tuple(box_selected))
 			
 		self.start_x, self.start_y = None, None
+		self.sort_layers()
 
 	def delete_selected(self, _event = None):
 		for i in self.c.find_withtag('selected'):
@@ -264,30 +266,26 @@ class start(object):
 		self.activate_button(self.box_select_button, box_select_mode = True)
 		self.c.config(cursor = 'cross')
 
-	def choose_color(self):
-		self.eraser_on = False
-		self.color = askcolor(color=self.color)[1]
-
 	def use_rect(self):
 		self.activate_button(self.rect_button, rect_mode = True)
 		self.c.config(cursor = 'cross')
 
-	def use_line(self):
-		self.activate_button(self.line_button, line_mode = True)
+	def use_ruler(self):
+		self.activate_button(self.ruler_button, ruler_mode = True)
 		self.c.config(cursor = 'cross')
 
 	def use_move(self):
 		self.activate_button(self.move_button, move_mode = True)
 		self.c.config(cursor = 'hand2')
 
-	def activate_button(self, some_button, select_mode = False, box_select_mode = False, rect_mode = False, line_mode = False, move_mode = False):
+	def activate_button(self, some_button, select_mode = False, box_select_mode = False, rect_mode = False, ruler_mode = False, move_mode = False):
 		self.active_button.config(relief=RAISED)
 		some_button.config(relief=SUNKEN)
 		self.active_button = some_button
 		self.select_on = select_mode
 		self.box_select_on = box_select_mode
 		self.rect_on = rect_mode
-		self.line_on = line_mode
+		self.ruler_on = ruler_mode
 		self.move_on = move_mode
 
 	def snap_to_grid(self):
@@ -306,7 +304,7 @@ class start(object):
 					self.c.itemconfig(i, outline = 'black')
 				else:
 					if self.c.gettags(i)[0] != 'grid':
-						self.c.itemconfig(i, fill = self.color)
+						self.c.itemconfig(i, fill = 'black')
 
 			for i in self.c.find_withtag('selected'):
 				self.tag_manager([i])
@@ -325,7 +323,7 @@ class start(object):
 						self.c.itemconfig(i, fill = 'red')
 					self.tag_manager([i], 'selected')
 
-	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', color_tag = '' , locked_tag = '', instance_tag = '', group_tags = []):
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', material_tag = '' , locked_tag = '', instance_tag = '', group_tags = []):
 		for i in item_list:
 			if self.c.gettags(i) == ():
 				self.c.itemconfig(i, tags = ('','','','','','','',''))
@@ -334,7 +332,7 @@ class start(object):
 			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset)
 
 			if self.c.gettags(i)[5] == '':
-				tag_list = tag_list + (color_tag,)
+				tag_list = tag_list + (material_tag,)
 			else:
 				tag_list = tag_list + (self.c.gettags(i)[5],)
 
@@ -351,12 +349,21 @@ class start(object):
 			else:
 				tag_list = tag_list + (self.c.gettags(i)[7],)
 
+
 			tag_list = tag_list + self.c.gettags(i)[8:]
 			for j in range(len(group_tags)):
 				tag_list = tag_list + (group_tags[j],)
 			self.c.itemconfig(i, tags = tag_list)
 			#print(self.c.gettags(i))
 
+	def sort_layers(self):
+		self.c.tag_raise('P-substrate')
+		self.c.tag_raise('n-Well')
+		self.c.tag_raise('n+')
+		self.c.tag_raise('p+')
+		self.c.tag_raise('Metal 1')
+		self.c.tag_raise('Poly')
+		self.c.tag_raise('Contact')
 
 	def group(self):
 		self.group_window = Toplevel(self.root)
@@ -447,11 +454,12 @@ class start(object):
 				
 				
 
-				self.c.create_rectangle(coordsss[0], coordsss[1], coordsss[2], coordsss[3], fill = tagsss[0], stipple = 'gray50')
-				self.tag_manager([self.c.find_all()[-1]], color_tag = tagsss[0], locked_tag = tagsss[1], group_tags = tagsss[2:])
+				self.c.create_rectangle(coordsss[0], coordsss[1], coordsss[2], coordsss[3], fill = self.set_color(value = tagsss[0]))
+				self.tag_manager([self.c.find_all()[-1]], material_tag = tagsss[0], locked_tag = tagsss[1], group_tags = tagsss[2:])
 				for i in range(len(tagsss[2:])):
 					self.create_group(tagsss[i+2])
-				
+		self.sort_layers()
+
 
 	def import_file(self):
 		self.filename = askopenfilename()
@@ -493,9 +501,9 @@ class start(object):
 			self.list_of_instances[self.list_of_instances.index(instancename) + 1] += 1
 			data = getattr(self,instancename)
 			for i in range(len(data)):
-				self.c.create_rectangle(data[i][0][0], data[i][0][1], data[i][0][2], data[i][0][3], fill = data[i][1][0], stipple = 'gray50')
-				self.tag_manager([self.c.find_all()[-1]], color_tag = data[i][1][0], instance_tag = instancename + str(instance_number))
-
+				self.c.create_rectangle(data[i][0][0], data[i][0][1], data[i][0][2], data[i][0][3], fill = self.set_color(data[i][1][0]))
+				self.tag_manager([self.c.find_all()[-1]], material_tag = data[i][1][0], instance_tag = instancename + str(instance_number))
+		self.sort_layers()
 
 if __name__ == '__main__':
 	start()
