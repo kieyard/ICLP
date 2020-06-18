@@ -164,10 +164,12 @@ class start(object):
 		self.root.bind('<Delete>', self.delete_selected)
 		self.c.bind('<Control-MouseWheel>', self.zoom)
 		self.activate_button(self.rect_button, rect_mode = True)
+		self.scale = 1
 		self.create_grid()
 		self.group_window = None
 		self.list_of_groups = []
 		self.list_of_instances = []
+		
 
 #key binded functions (mouse click, mouse move, mouse release and delete key)
 	def click(self, event):
@@ -201,17 +203,17 @@ class start(object):
 		
 		if self.snap_to_grid_on == True:
 			if self.rect_on:
-				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.c.find_all()[-1], (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_x/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_y/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasx(event.x)/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasy(event.y)/ (self.DEFAULT_GRID_SIZE * self.scale)))
 
 			elif self.box_select_on:
-				self.c.coords(self.selected, self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.selected, (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_x/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_y/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasx(event.x)/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasy(event.y)/ (self.DEFAULT_GRID_SIZE * self.scale)))
 			
 			elif self.ruler_on:
-				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
+				self.c.coords(self.c.find_all()[-1], (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_x/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.start_y/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasx(event.x)/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round(self.c.canvasy(event.y)/ (self.DEFAULT_GRID_SIZE * self.scale)))
 
 			elif self.move_on:
 				for i in self.c.find_withtag('selected'):
-					self.c.coords(i, self.DEFAULT_GRID_SIZE * round((event.x - float(self.c.gettags(i)[1]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y - float(self.c.gettags(i)[2]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.x + float(self.c.gettags(i)[3]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y + float(self.c.gettags(i)[4]))/ self.DEFAULT_GRID_SIZE))
+					self.c.coords(i, (self.DEFAULT_GRID_SIZE * self.scale) * round((event.x - float(self.c.gettags(i)[1]))/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round((event.y - float(self.c.gettags(i)[2]))/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round((event.x + float(self.c.gettags(i)[3]))/ (self.DEFAULT_GRID_SIZE * self.scale)), (self.DEFAULT_GRID_SIZE * self.scale) * round((event.y + float(self.c.gettags(i)[4]))/ (self.DEFAULT_GRID_SIZE * self.scale)))
 
 		else:
 			if self.rect_on:
@@ -248,17 +250,13 @@ class start(object):
 
 	def zoom (self, event):
 		if (event.delta == -120):
-			self.DEFAULT_CANVAS_WIDTH *= 1/1.1 
-			self.DEFAULT_CANVAS_HEIGHT *= 1/1.1
-			self.DEFAULT_GRID_SIZE *= 1/1.1
+			self.scale *= 1/1.1
 			self.create_grid() 
 			for i in self.c.find_all():
 				if self.c.gettags(i)[0] != 'grid': 
 					self.c.scale(i, 0,0,1/1.1,1/1.1)
 		elif (event.delta == 120):
-			self.DEFAULT_CANVAS_WIDTH *= 1.1 
-			self.DEFAULT_CANVAS_HEIGHT *= 1.1
-			self.DEFAULT_GRID_SIZE *= 1.1
+			self.scale *= 1.1
 			self.create_grid()
 			for i in self.c.find_all():
 				if self.c.gettags(i)[0] != 'grid': 
@@ -269,11 +267,11 @@ class start(object):
 	def create_grid(self):
 		for i in self.c.find_withtag('grid'):
 			self.c.delete(i)
-		self.c.config(width = self.DEFAULT_CANVAS_WIDTH, height = self.DEFAULT_CANVAS_HEIGHT, scrollregion = (0,0, self.DEFAULT_CANVAS_WIDTH, self.DEFAULT_CANVAS_HEIGHT))
-		for i in range(int(self.DEFAULT_CANVAS_WIDTH/self.DEFAULT_GRID_SIZE)):
-			self.c.create_line(i*self.DEFAULT_GRID_SIZE, 0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_HEIGHT,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
-		for i in range(int(self.DEFAULT_CANVAS_HEIGHT/self.DEFAULT_GRID_SIZE)):
-			self.c.create_line(0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_WIDTH, i*self.DEFAULT_GRID_SIZE, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
+		self.c.config(width = self.DEFAULT_CANVAS_WIDTH * self.scale, height = self.DEFAULT_CANVAS_HEIGHT * self.scale, scrollregion = (0,0, self.DEFAULT_CANVAS_WIDTH * self.scale, self.DEFAULT_CANVAS_HEIGHT * self.scale))
+		for i in range(int(self.DEFAULT_CANVAS_WIDTH / self.DEFAULT_GRID_SIZE)):
+			self.c.create_line(i*self.DEFAULT_GRID_SIZE * self.scale, 0, i*self.DEFAULT_GRID_SIZE * self.scale, self.DEFAULT_CANVAS_HEIGHT * self.scale,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
+		for i in range(int(self.DEFAULT_CANVAS_HEIGHT / self.DEFAULT_GRID_SIZE)):
+			self.c.create_line(0, i*self.DEFAULT_GRID_SIZE * self.scale, self.DEFAULT_CANVAS_WIDTH * self.scale, i*self.DEFAULT_GRID_SIZE * self.scale, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
 
 #setting up button functions
 	def use_select(self):
@@ -447,9 +445,20 @@ class start(object):
 		if self.filename:
 			f = open(self.filename, 'w')
 			
+			f.write(str(self.DEFAULT_CANVAS_HEIGHT))
+			f.write('\n')
+			f.write(str(self.DEFAULT_CANVAS_WIDTH))
+			f.write('\n')
+			f.write(str(self.DEFAULT_GRID_SIZE))
+			f.write('\n')
+			f.write(str(self.scale))
+			f.write('\n')
+
 			for i in self.c.find_all():
 				if self.c.gettags(i)[0] != 'grid':
-					f.write(str(self.c.coords(i)))
+					coordsss = self.c.coords(i)
+					coordsss =[ i/self.scale for i in coordsss]
+					f.write(str(coordsss))
 					f.write(str(self.c.gettags(i)[5:]))
 					f.write('\n')
 			f.close()
@@ -467,7 +476,14 @@ class start(object):
 			content = f.readlines()
 			content = [x.strip() for x in content]
 
-			for i in content:
+			self.DEFAULT_CANVAS_HEIGHT = float(content[0])
+			self.DEFAULT_CANVAS_WIDTH = float(content[1])
+			self.DEFAULT_GRID_SIZE = float(content[2])
+			self.scale = float(content[3])
+
+			self.create_grid()
+
+			for i in content[4:]:
 				coordsss = i.split('[',1)[1]
 				coordsss = coordsss.split(']',1)[0]
 				coordsss = coordsss.split(', ')
@@ -478,7 +494,7 @@ class start(object):
 				
 				
 
-				self.c.create_rectangle(coordsss[0], coordsss[1], coordsss[2], coordsss[3], fill = self.set_color(value = tagsss[0]))
+				self.c.create_rectangle(float(coordsss[0]) * self.scale, float(coordsss[1]) * self.scale, float(coordsss[2]) * self.scale, float(coordsss[3]) * self.scale, fill = self.set_color(value = tagsss[0]))
 				self.tag_manager([self.c.find_all()[-1]], material_tag = tagsss[0], locked_tag = tagsss[1], group_tags = tagsss[2:])
 				for i in range(len(tagsss[2:])):
 					self.create_group(tagsss[i+2])
@@ -503,7 +519,7 @@ class start(object):
 				content = f.readlines()
 				content = [x.strip() for x in content]
 
-				for i in content:
+				for i in content[4:]:
 					coordsss = i.split('[',1)[1]
 					coordsss = coordsss.split(']',1)[0]
 					coordsss = coordsss.split(', ')
@@ -525,7 +541,7 @@ class start(object):
 			self.list_of_instances[self.list_of_instances.index(instancename) + 1] += 1
 			data = getattr(self,instancename)
 			for i in range(len(data)):
-				self.c.create_rectangle(data[i][0][0], data[i][0][1], data[i][0][2], data[i][0][3], fill = self.set_color(data[i][1][0]))
+				self.c.create_rectangle(float(data[i][0][0]) * self.scale, float(data[i][0][1]) * self.scale, float(data[i][0][2]) * self.scale, float(data[i][0][3]) * self.scale, fill = self.set_color(data[i][1][0]))
 				self.tag_manager([self.c.find_all()[-1]], material_tag = data[i][1][0], instance_tag = instancename + str(instance_number))
 		self.sort_layers()
 
