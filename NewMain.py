@@ -129,7 +129,7 @@ class start(object):
 
 		self.settings_menu = Menu(self.root_menu) 
 		self.root_menu.add_cascade(label = 'settings', menu = self.settings_menu)
-		self.settings_menu.add_command(label = 'canvas settings', command = self.resize_canvas)
+		self.settings_menu.add_command(label = 'canvas settings', command = self.resize_canvas_menu)
 
 		self.setup()
 		self.root.mainloop()
@@ -157,12 +157,12 @@ class start(object):
 		self.ruler_on = False
 		self.move_on = False
 		self.snap_to_grid_on = False
-		self.current_grid_size = self.DEFAULT_GRID_SIZE
 		self.active_button = self.select_button
 		self.c.bind('<Button-1>', self.click)
 		self.c.bind('<B1-Motion>', self.motion)
 		self.c.bind('<ButtonRelease-1>',self.release)
 		self.root.bind('<Delete>', self.delete_selected)
+		self.c.bind('<Control-MouseWheel>', self.zoom)
 		self.activate_button(self.rect_button, rect_mode = True)
 		self.create_grid()
 		self.group_window = None
@@ -201,17 +201,17 @@ class start(object):
 		
 		if self.snap_to_grid_on == True:
 			if self.rect_on:
-				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
+				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
 
 			elif self.box_select_on:
-				self.c.coords(self.selected, self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
+				self.c.coords(self.selected, self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
 			
 			elif self.ruler_on:
-				self.c.coords(self.c.find_all()[-1], self.current_grid_size * round(self.start_x/ self.current_grid_size), self.current_grid_size * round(self.start_y/ self.current_grid_size), self.current_grid_size * round(self.c.canvasx(event.x)/ self.current_grid_size), self.current_grid_size * round(self.c.canvasy(event.y)/ self.current_grid_size))
+				self.c.coords(self.c.find_all()[-1], self.DEFAULT_GRID_SIZE * round(self.start_x/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.start_y/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasx(event.x)/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round(self.c.canvasy(event.y)/ self.DEFAULT_GRID_SIZE))
 
 			elif self.move_on:
 				for i in self.c.find_withtag('selected'):
-					self.c.coords(i, self.current_grid_size * round((event.x - float(self.c.gettags(i)[1]))/ self.current_grid_size), self.current_grid_size * round((event.y - float(self.c.gettags(i)[2]))/ self.current_grid_size), self.current_grid_size * round((event.x + float(self.c.gettags(i)[3]))/ self.current_grid_size), self.current_grid_size * round((event.y + float(self.c.gettags(i)[4]))/ self.current_grid_size))
+					self.c.coords(i, self.DEFAULT_GRID_SIZE * round((event.x - float(self.c.gettags(i)[1]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y - float(self.c.gettags(i)[2]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.x + float(self.c.gettags(i)[3]))/ self.DEFAULT_GRID_SIZE), self.DEFAULT_GRID_SIZE * round((event.y + float(self.c.gettags(i)[4]))/ self.DEFAULT_GRID_SIZE))
 
 		else:
 			if self.rect_on:
@@ -246,16 +246,34 @@ class start(object):
 		for i in self.c.find_withtag('selected'):
 			self.c.delete(i)
 
+	def zoom (self, event):
+		if (event.delta == -120):
+			self.DEFAULT_CANVAS_WIDTH *= 1/1.1 
+			self.DEFAULT_CANVAS_HEIGHT *= 1/1.1
+			self.DEFAULT_GRID_SIZE *= 1/1.1
+			self.create_grid() 
+			for i in self.c.find_all():
+				if self.c.gettags(i)[0] != 'grid': 
+					self.c.scale(i, 0,0,1/1.1,1/1.1)
+		elif (event.delta == 120):
+			self.DEFAULT_CANVAS_WIDTH *= 1.1 
+			self.DEFAULT_CANVAS_HEIGHT *= 1.1
+			self.DEFAULT_GRID_SIZE *= 1.1
+			self.create_grid()
+			for i in self.c.find_all():
+				if self.c.gettags(i)[0] != 'grid': 
+					self.c.scale(i,0,0,1.1,1.1)
+		self.sort_layers()
+
 #creates grid, also resizes canvas and redraws grid when called from settings menu
-	def create_grid(self, canvas_width = DEFAULT_CANVAS_WIDTH, canvas_height = DEFAULT_CANVAS_HEIGHT, canvas_grid_size = DEFAULT_GRID_SIZE):
-		self.current_grid_size = canvas_grid_size
+	def create_grid(self):
 		for i in self.c.find_withtag('grid'):
 			self.c.delete(i)
-		self.c.config(width = canvas_width, height = canvas_height, scrollregion = (0,0, canvas_width, canvas_height))
-		for i in range(int(canvas_width/canvas_grid_size)):
-			self.c.create_line(i*canvas_grid_size, 0, i*canvas_grid_size, canvas_height,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
-		for i in range(int(canvas_height/canvas_grid_size)):
-			self.c.create_line(0, i*canvas_grid_size, canvas_width, i*canvas_grid_size, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
+		self.c.config(width = self.DEFAULT_CANVAS_WIDTH, height = self.DEFAULT_CANVAS_HEIGHT, scrollregion = (0,0, self.DEFAULT_CANVAS_WIDTH, self.DEFAULT_CANVAS_HEIGHT))
+		for i in range(int(self.DEFAULT_CANVAS_WIDTH/self.DEFAULT_GRID_SIZE)):
+			self.c.create_line(i*self.DEFAULT_GRID_SIZE, 0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_HEIGHT,  width = 1,fill = 'gray', tag = 'grid', state = DISABLED )
+		for i in range(int(self.DEFAULT_CANVAS_HEIGHT/self.DEFAULT_GRID_SIZE)):
+			self.c.create_line(0, i*self.DEFAULT_GRID_SIZE, self.DEFAULT_CANVAS_WIDTH, i*self.DEFAULT_GRID_SIZE, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
 
 #setting up button functions
 	def use_select(self):
@@ -389,7 +407,7 @@ class start(object):
 
 
 #calls above function to redraw canvas and grid with inputed values
-	def  resize_canvas(self):
+	def  resize_canvas_menu(self):
 		self.group_window = Toplevel(self.root)
 		self.group_window.title('canvas size')
 
@@ -411,8 +429,14 @@ class start(object):
 		self.grid_size_value.insert(0,str(self.DEFAULT_GRID_SIZE))
 		self.grid_size_value.grid(row = 2, column=1, columnspan=2)		
 
-		self.resize_canvas_button = Button(self.group_window, text = 'resize canvas', command = lambda: self.create_grid(float(self.width_value.get()), float(self.height_value.get()), float(self.grid_size_value.get())))
+		self.resize_canvas_button = Button(self.group_window, text = 'resize canvas', command = self.resize_canvas)
 		self.resize_canvas_button.grid(row=3, column=1)
+
+	def resize_canvas (self):
+		self.DEFAULT_CANVAS_WIDTH = float(self.width_value.get())
+		self.DEFAULT_CANVAS_HEIGHT = float(self.height_value.get())
+		self.DEFAULT_GRID_SIZE = float(self.grid_size_value.get())
+		self.create_grid()
 
 	def new_file(self):
 		start()
