@@ -18,7 +18,9 @@ class start(object):
 	'p+' : 'yellow',
 	'Metal 1' : 'blue',
 	'Poly' : 'red',
-	'Contact':  'black'
+	'Contact':  'black',
+	'input': 'lightPink',
+	'output': 'Purple'
 	}
 
 #setting up buttons, frames, menus and canvas
@@ -120,6 +122,7 @@ class start(object):
 		self.active_button = self.select_button
 		self.activate_button(self.rect_button, rect_mode = True)
 		self.list_of_instances = []
+		self.clipboard = []
 #setting keybiding up
 	def setup_keybindings(self):
 		self.root.bind('<Button-1>', lambda event: self.c.focus_set())
@@ -133,6 +136,18 @@ class start(object):
 		self.c.bind('<Right>', lambda event: self.c.xview_scroll( 1, "units"))
 		self.c.bind('<Up>',    lambda event: self.c.yview_scroll(-1, "units"))
 		self.c.bind('<Down>',  lambda event: self.c.yview_scroll( 1, "units")) 
+
+		self.root.bind('1', lambda event: self.activate_button(self.select_button, cursor = 'arrow', select_mode = True))
+		self.root.bind('2', lambda event: self.activate_button(self.box_select_button, box_select_mode = True))
+		self.root.bind('3', lambda event: self.activate_button(self.rect_button, rect_mode = True))
+		self.root.bind('4', lambda event: self.activate_button(self.ruler_button, ruler_mode = True))
+		self.root.bind('5', lambda event: self.activate_button(self.move_button, cursor = 'hand2', move_mode = True))
+		self.root.bind('6', lambda event: self.snap_to_grid())
+
+		self.c.bind('<Control-x>', self.cut)
+		self.c.bind('<Control-c>', self.copy)
+		self.c.bind('<Control-v>', self.paste)
+		self.c.bind('<Control-d>', self.duplicate)
 #setup menus at the top of program
 	def setup_menus(self):
 		self.root_menu = Menu(self.root)
@@ -258,6 +273,29 @@ class start(object):
 			if self.c.gettags(i)[0] != 'grid': 
 				self.c.scale(i,0,0,zoomVal,zoomVal)
 		self.sort_layers()
+
+	def copy (self, event):
+		del self.clipboard[:]
+		for i in self.c.find_withtag('selected'):
+			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
+
+	def cut (self, event):
+		del self.clipboard[:]
+		for i in self.c.find_withtag('selected'):
+			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
+			self.c.delete(i)
+
+	def paste (self, event):
+		item_ids = []
+		for i in range(len(self.clipboard)):
+			self.c.create_rectangle(self.clipboard[i][0] + self.grid_size, self.clipboard[i][1] + self.grid_size, self.clipboard[i][2] + self.grid_size, self.clipboard[i][3] + self.grid_size, fill= self.MATERIALS[self.clipboard[i][4]])
+			self.tag_manager([self.c.find_all()[-1]], material_tag = str(self.clipboard[i][4]))
+			item_ids.append(self.c.find_all()[-1])
+		self.select(tuple(item_ids))
+
+	def duplicate (self, event):
+		self.copy(event)
+		self.paste(event)
 
 #creates grid, also resizes canvas and redraws grid when called from settings menu
 	def create_grid(self):
