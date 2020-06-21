@@ -9,6 +9,7 @@ class start(object):
 	grid_size = 20.0
 	canvas_width = 1920
 	canvas_height = 1080
+	scale = 1
 
 	MATERIALS = {
 	'P-substrate':  'lightYellow',
@@ -105,6 +106,35 @@ class start(object):
 		self.c.config(xscrollcommand=hbar.set, yscrollcommand=vbar.set)
 		self.c.pack(side=LEFT,expand=True,fill=BOTH)
 
+		self.setup()
+		self.setup_keybindings()
+		self.setup_menus()
+		self.create_grid()
+		self.root.mainloop()
+
+#setting initial values
+	def setup(self):
+		self.start_x = None
+		self.start_y = None
+		self.select_on, self.box_select_on, self.rect_on, self.ruler_on, self.move_on, self.snap_to_grid_on = False,False,False,False,False,False 
+		self.active_button = self.select_button
+		self.activate_button(self.rect_button, rect_mode = True)
+		self.list_of_instances = []
+#setting keybiding up
+	def setup_keybindings(self):
+		self.root.bind('<Button-1>', lambda event: self.c.focus_set())
+		self.c.bind('<Button-1>', self.click)
+		self.c.bind('<B1-Motion>', self.motion)
+		self.c.bind('<ButtonRelease-1>',self.release)
+		self.c.bind('<Delete>', self.delete_selected)
+		self.c.bind('<Control-MouseWheel>', self.zoom)
+		self.c.bind('<MouseWheel>',lambda event: self.c.yview_scroll(int(-1*(event.delta/120)), "units"))
+		self.c.bind('<Left>',  lambda event: self.c.xview_scroll(-1, "units"))
+		self.c.bind('<Right>', lambda event: self.c.xview_scroll( 1, "units"))
+		self.c.bind('<Up>',    lambda event: self.c.yview_scroll(-1, "units"))
+		self.c.bind('<Down>',  lambda event: self.c.yview_scroll( 1, "units")) 
+#setup menus at the top of program
+	def setup_menus(self):
 		self.root_menu = Menu(self.root)
 		self.root.config(menu = self.root_menu)
 
@@ -120,11 +150,7 @@ class start(object):
 		self.root_menu.add_cascade(label = 'settings', menu = self.settings_menu)
 		self.settings_menu.add_command(label = 'canvas settings', command = self.resize_canvas_menu)
 
-		self.setup()
-		self.root.mainloop()
-
 # button functions
-
 	def activate_button(self, some_button, cursor = 'cross', select_mode = False, box_select_mode = False, rect_mode = False, ruler_mode = False, move_mode = False):
 		self.active_button.config(relief=RAISED)
 		some_button.config(relief=SUNKEN)
@@ -153,52 +179,26 @@ class start(object):
 		for i in self.c.find_all():
 			if (self.c.gettags(i)[0] != 'grid'):
 				if (self.c.gettags(i)[5] == str(self.material_list.get(mat[0]))):
-					self.c.itemconfig(i, state = DISABLED, fill = '') 
-
-
-#setting bool values and key bindings 
-	def setup(self):
-		self.start_x = None
-		self.start_y = None
-		self.select_on = False
-		self.box_select_on = False
-		self.rect_on = False
-		self.ruler_on = False
-		self.move_on = False
-		self.snap_to_grid_on = False
-		self.c.bind('<Button-1>', self.click)
-		self.c.bind('<B1-Motion>', self.motion)
-		self.c.bind('<ButtonRelease-1>',self.release)
-		self.root.bind('<Delete>', self.delete_selected)
-		self.c.bind('<Control-MouseWheel>', self.zoom)
-		self.active_button = self.select_button
-		self.activate_button(self.rect_button, rect_mode = True)
-		self.scale = 1
-		self.create_grid()
-		self.list_of_instances = []
-		
+					self.c.itemconfig(i, state = DISABLED, fill = '') 		
 
 #key binded functions (mouse click, mouse move, mouse release and delete key)
 	def click(self, event):
+		self.start_x = self.c.canvasx(event.x)
+		self.start_y = self.c.canvasy(event.y)
+
 		if self.select_on:
 			self.select(self.c.find_withtag(CURRENT))
 
 		elif self.box_select_on:
 			self.selected = self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill='', outline = 'red')
-			self.start_x = self.c.canvasx(event.x)
-			self.start_y = self.c.canvasy(event.y)
 
 		elif self.rect_on:
 			self.c.create_rectangle(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill= self.MATERIALS[self.material])
 			self.tag_manager([self.c.find_all()[-1]], material_tag = str(self.material))
-			self.start_x = self.c.canvasx(event.x)
-			self.start_y = self.c.canvasy(event.y)
 
 		elif self.ruler_on:
 			self.c.create_line(self.c.canvasx(event.x), self.c.canvasy(event.y), self.c.canvasx(event.x+1), self.c.canvasy(event.y+1), fill= 'black', width= 5)
-			self.tag_manager([self.c.find_all()[-1]], material_tag = str(self.material))
-			self.start_x = self.c.canvasx(event.x)
-			self.start_y = self.c.canvasy(event.y)
+			self.tag_manager([self.c.find_all()[-1]])
 			
 		elif self.move_on:
 			for i in self.c.find_withtag('selected'):
@@ -207,11 +207,10 @@ class start(object):
 				
 
 	def motion(self, event):
+		event.x, event.y = self.c.canvasx(event.x), self.c.canvasy(event.y)
 		if self.snap_to_grid_on == True:
 			[setattr(self, i, (self.grid_size * self.scale) * round(getattr(self, i)/ (self.grid_size * self.scale))) for i in ['start_x', 'start_y']]
 			[setattr(event, i, (self.grid_size * self.scale) * round(getattr(event, i)/ (self.grid_size * self.scale))) for i in ['x','y']]
-		else:
-			event.x, event.y = self.c.canvasx(event.x), self.c.canvasy(event.y)
 
 		if self.rect_on:
 			self.c.coords(self.c.find_all()[-1], self.start_x, self.start_y, event.x, event.y)
@@ -270,8 +269,6 @@ class start(object):
 		for i in range(int(self.canvas_height / self.grid_size)):
 			self.c.create_line(0, i*self.grid_size * self.scale, self.canvas_width * self.scale, i*self.grid_size * self.scale, width =1, fill = 'gray', tag = 'grid', state = DISABLED)
 
-		
-
 
 #item organisation for selecting items and adding tags
 	def select(self, selected_list = ()):
@@ -288,8 +285,7 @@ class start(object):
 			for i in selected_list:
 				if self.c.gettags(i)[6] != '':
 					for i in self.c.find_withtag(self.c.gettags(i)[6]):
-						selected_list = selected_list + (i,)
-					
+						selected_list += (i,)					
 
 			for i in selected_list:
 				if self.c.type(i) == 'rectangle':
@@ -306,21 +302,20 @@ class start(object):
 			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset)
 
 			if self.c.gettags(i)[5] == '':
-				tag_list = tag_list + (material_tag,)
+				tag_list += (material_tag,)
 			else:
-				tag_list = tag_list + (self.c.gettags(i)[5],)
+				tag_list += (self.c.gettags(i)[5],)
 
 			if self.c.gettags(i)[6] == '':
-				tag_list = tag_list + (instance_tag,)
+				tag_list += (instance_tag,)
 			else:
-				tag_list = tag_list + (self.c.gettags(i)[6],)
+				tag_list += (self.c.gettags(i)[6],)
 			
 			self.c.itemconfig(i, tags = tag_list)
 			#print(self.c.gettags(i))
 
 	def sort_layers(self):
-		for key in self.MATERIALS:
-			self.c.tag_raise(key)
+		[self.c.tag_raise(key) for key in self.MATERIALS]			
 
 #calls above function to redraw canvas and grid with inputed values
 	def  resize_canvas_menu(self):
@@ -361,60 +356,31 @@ class start(object):
 		self.filename = asksaveasfilename(defaultextension = '.txt', filetypes = [('text(.txt)','.txt')])
 
 		if self.filename:
-			f = open(self.filename, 'w')
-			
-			f.write(str(self.canvas_height))
-			f.write('\n')
-			f.write(str(self.canvas_width))
-			f.write('\n')
-			f.write(str(self.grid_size))
-			f.write('\n')
-			f.write(str(self.scale))
-			f.write('\n')
+			f = open(self.filename, 'w')			
+			f.write(str(self.canvas_height) + '\n' + str(self.canvas_width) + '\n' + str(self.grid_size) + '\n' + str(self.scale) + '\n')
 
 			for i in self.c.find_all():
 				if self.c.gettags(i)[0] != 'grid':
-					coordsss = self.c.coords(i)
-					coordsss =[ i/self.scale for i in coordsss]
-					f.write(str(coordsss))
-					f.write(str(self.c.gettags(i)[5]))
-					f.write('\n')
+					coordsss =[ round(i/self.scale) for i in self.c.coords(i)]
+					f.write(str(coordsss) + str(self.c.gettags(i)[5]) + '\n')
 			f.close()
 
 	def open_file(self):
 		self.filename = askopenfilename()
-
-		for i in self.c.find_all():
-			if self.c.gettags(i)[0] != 'grid': 
-				self.c.delete(i)
-
+		[self.c.delete(i) for i in self.c.find_all()]
+		
 		if self.filename:
 			f = open(self.filename, 'r')
-
-			content = f.readlines()
-			content = [x.strip() for x in content]
-
-			self.canvas_height = float(content[0])
-			self.canvas_width = float(content[1])
-			self.grid_size = float(content[2])
-			self.scale = float(content[3])
-
+			content = [x.strip() for x in f.readlines()]
+			self.canvas_height, self.canvas_width, self.grid_size, self.scale = [float(i) for i in content[0:4]]
 			self.create_grid()
 
 			for i in content[4:]:
-				coordsss = i.split('[',1)[1]
-				coordsss = coordsss.split(']',1)[0]
-				coordsss = coordsss.split(', ')
+				coordsss = i.split('[',1)[1].split(']',1)[0].split(', ')
+				tagsss = i.split(']',1)[1]				
 
-				tagsss = i.split("('",1)[1]
-				tagsss = tagsss.split("')",1)[0]
-				tagsss = tagsss.split("', '")
-				
-				
-
-				self.c.create_rectangle(float(coordsss[0]) * self.scale, float(coordsss[1]) * self.scale, float(coordsss[2]) * self.scale, float(coordsss[3]) * self.scale, fill = self.MATERIALS[tagsss[0]])
-				self.tag_manager([self.c.find_all()[-1]], material_tag = tagsss[0])
-
+				self.c.create_rectangle(float(coordsss[0]) * self.scale, float(coordsss[1]) * self.scale, float(coordsss[2]) * self.scale, float(coordsss[3]) * self.scale, fill = self.MATERIALS[tagsss])
+				self.tag_manager([self.c.find_all()[-1]], material_tag = tagsss)
 		self.sort_layers()
 
 
@@ -423,9 +389,7 @@ class start(object):
 
 		if self.filename:
 			f = open(self.filename, 'r')
-
-			filenameee = str(self.filename).split('/')[-1]
-			filenameee = filenameee.split('.')[0]
+			filenameee = str(self.filename).split('/')[-1].split('.')[0]
 
 			if filenameee not in self.list_of_instances:
 
@@ -433,23 +397,16 @@ class start(object):
 				self.list_of_instances.append(0)
 				setattr(self, filenameee, [])		
 
-				content = f.readlines()
-				content = [x.strip() for x in content]
+				content = [x.strip() for x in f.readlines()]
 
 				for i in content[4:]:
-					coordsss = i.split('[',1)[1]
-					coordsss = coordsss.split(']',1)[0]
-					coordsss = coordsss.split(', ')
-
-					tagsss = i.split("('",1)[1]
-					tagsss = tagsss.split("')",1)[0]
-					tagsss = tagsss.split("', '")
+					coordsss = i.split('[',1)[1].split(']',1)[0].split(', ')
+					tagsss = i.split(']',1)[1]	
 
 					getattr(self, filenameee).append([coordsss, tagsss])
 
 				instance_button = Button(self.instance_frame, text = filenameee , command = lambda: self.create_instance(filenameee))
 				instance_button.grid(sticky = W + E)
-
 
 
 	def create_instance(self, instancename):
@@ -458,8 +415,8 @@ class start(object):
 			self.list_of_instances[self.list_of_instances.index(instancename) + 1] += 1
 			data = getattr(self,instancename)
 			for i in range(len(data)):
-				self.c.create_rectangle(float(data[i][0][0]) * self.scale, float(data[i][0][1]) * self.scale, float(data[i][0][2]) * self.scale, float(data[i][0][3]) * self.scale, fill = self.MATERIALS[data[i][1][0]])
-				self.tag_manager([self.c.find_all()[-1]], material_tag = data[i][1][0], instance_tag = instancename + str(instance_number))
+				self.c.create_rectangle(float(data[i][0][0]) * self.scale, float(data[i][0][1]) * self.scale, float(data[i][0][2]) * self.scale, float(data[i][0][3]) * self.scale, fill = self.MATERIALS[data[i][1]])
+				self.tag_manager([self.c.find_all()[-1]], material_tag = data[i][1], instance_tag = instancename + str(instance_number))
 		self.sort_layers()
 
 if __name__ == '__main__':
