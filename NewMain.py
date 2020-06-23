@@ -36,28 +36,66 @@ class start(object):
 		self.button_frame = Frame(self.root)
 		self.button_frame.grid(row = 0, column = 0, columnspan = 4, sticky = N+E+S+W)
 
-		for x in range(6):
+		self.file_edit_frame = LabelFrame(self.button_frame, text = 'File / Edit')
+		self.file_edit_frame.grid(row = 0, column = 0, sticky = N+E+S+W)
+
+		self.modes_frame = LabelFrame(self.button_frame, text = 'modes')
+		self.modes_frame.grid(row = 0, column = 1, sticky = N+E+S+W)
+
+		for x in range(2):
 			Grid.columnconfigure(self.button_frame, x, weight =1)
+		for x in range(6):
+			Grid.columnconfigure(self.modes_frame, x, weight = 1)
+		for x in range(9):
+			Grid.columnconfigure(self.file_edit_frame, x, weight = 1)
 			
-#button frame buttons
-		self.select_button = Button(self.button_frame, text = 'select', command = lambda: self.activate_button(self.select_button, cursor = 'arrow', select_mode = True))
+#file/edit
+		self.new_file_button = Button(self.file_edit_frame, text = 'new file', command = self.new_file)
+		self.new_file_button.grid(row = 0, column = 0, sticky = N+E+S+W)
+
+		self.open_file_button = Button(self.file_edit_frame, text = 'open file', command = self.open_file)
+		self.open_file_button.grid(row = 0, column = 1, sticky = N+E+S+W)
+
+		self.save_file_button = Button(self.file_edit_frame ,text = 'save file', command = self.save_file)
+		self.save_file_button.grid(row = 0, column = 2, sticky = N+E+S+W)
+
+		self.import_file_button = Button(self.file_edit_frame, text = 'import_file', command = self.import_file)
+		self.import_file_button.grid(row = 0, column = 3, sticky  = N+E+S+W)
+
+		self.cut_button = Button(self.file_edit_frame, text = 'cut', command = lambda: self.cut('<KeyPress event>'))
+		self.cut_button.grid(row = 0, column = 4, sticky  = N+E+S+W)
+
+		self.copy_button = Button(self.file_edit_frame, text = 'copy', command = lambda: self.copy('<KeyPress event>'))
+		self.copy_button.grid(row = 0, column = 5, sticky  = N+E+S+W)
+
+		self.paste_button = Button(self.file_edit_frame, text = 'paste', command = lambda: self.paste('<KeyPress event>'))
+		self.paste_button.grid(row = 0, column = 6, sticky  = N+E+S+W)
+
+		self.duplicate_button = Button(self.file_edit_frame, text = 'duplicate', command = lambda: self.duplicate('<KeyPress event>'))
+		self.duplicate_button.grid(row = 0, column = 7, sticky  = N+E+S+W)
+
+		self.delete_button = Button(self.file_edit_frame, text = 'delete', command = lambda: self.delete_selected('<KeyPress event>'))
+		self.delete_button.grid(row = 0, column = 8, sticky  = N+E+S+W)
+
+#modes
+		self.select_button = Button(self.modes_frame, text = 'select(1)', command = lambda: self.activate_button(self.select_button, cursor = 'arrow', select_mode = True))
 		self.select_button.grid(row=0, column=0, sticky = N+E+S+W)
 
-		self.box_select_button = Button(self.button_frame, text = 'box select', command = lambda: self.activate_button(self.box_select_button, box_select_mode = True))
+		self.box_select_button = Button(self.modes_frame, text = 'box select(2)', command = lambda: self.activate_button(self.box_select_button, box_select_mode = True))
 		self.box_select_button.grid(row=0, column=1, sticky = N+E+S+W)
 
-		self.rect_button = Button(self.button_frame, text = 'rect', command = lambda: self.activate_button(self.rect_button, rect_mode = True))
+		self.rect_button = Button(self.modes_frame, text = 'rect(3)', command = lambda: self.activate_button(self.rect_button, rect_mode = True))
 		self.rect_button.grid(row=0, column=2, sticky = N+E+S+W)
 
-		self.ruler_button = Button(self.button_frame, text = 'ruler', command = lambda: self.activate_button(self.ruler_button, ruler_mode = True))
+		self.ruler_button = Button(self.modes_frame, text = 'ruler(4)', command = lambda: self.activate_button(self.ruler_button, ruler_mode = True))
 		self.ruler_button.grid(row=0, column = 3, sticky = N+E+S+W)
 
-		self.move_button = Button(self.button_frame, text = 'move', command = lambda: self.activate_button(self.move_button, cursor = 'hand2', move_mode = True))
+		self.move_button = Button(self.modes_frame, text = 'move(5)', command = lambda: self.activate_button(self.move_button, cursor = 'hand2', move_mode = True))
 		self.move_button.grid(row=0, column=4, sticky = N+E+S+W)
 
-		self.snap_to_grid_button = Button(self.button_frame, text = 'snap to grid', command = self.snap_to_grid)
+		self.snap_to_grid_button = Button(self.modes_frame, text = 'snap to grid(6)', command = self.snap_to_grid)
 		self.snap_to_grid_button.grid(row=0, column=5, sticky = N+E+S+W)
-
+#materials
 		self.material_frame = LabelFrame(self.root, bg = 'darkgray', width = 150, height = 300, text = 'Materials')
 		self.material_frame.grid(row = 1, column = 0, sticky = N+E+S+W)
 		self.material_frame.grid_propagate(False)
@@ -85,12 +123,12 @@ class start(object):
 		self.material_list_view_toggle.grid(row = 0, column = 1, sticky = N+E+S+W)
 		self.material_list_view_toggle.grid_propagate(False)
 		self.material_scrollbar.config(command = self.material_list.yview)
-
+#instances
 		self.instance_frame = LabelFrame(self.root, bg = 'darkgray', width = 150, height = 300, text = 'Instance')
 		self.instance_frame.grid(row = 2, column = 0, sticky = N+E+S+W)
 		self.instance_frame.grid_propagate(False)
 		self.instance_frame.grid_columnconfigure(0, weight = 1)
-
+#canvas
 		self.c_frame = Frame(self.root, width = 600, height = 600)		
 		self.c_frame.grid(row =1, rowspan = 2, column = 1, sticky = N+E+S+W)
 		self.c_frame.pack_propagate(0)
@@ -160,6 +198,13 @@ class start(object):
 		self.file_menu.add_command(label = 'open', command = self.open_file)
 		self.file_menu.add_command(label = 'import', command = self.import_file)
 
+		self.edit_menu = Menu(self.root_menu)
+		self.root_menu.add_cascade(label = 'edit', menu = self.edit_menu)
+		self.edit_menu.add_command(label = 'cut (Ctrl + x)', command = lambda: self.cut("<KeyPress event>"))
+		self.edit_menu.add_command(label = 'copy (Ctrl + c)', command = lambda: self.copy("<KeyPress event>"))
+		self.edit_menu.add_command(label = 'paste (Ctrl + v)', command = lambda: self.paste("<KeyPress event>"))
+		self.edit_menu.add_command(label = 'duplicate (Ctrl + d)', command = lambda: self.duplicate("<KeyPress event>"))
+		self.edit_menu.add_command(label = 'delete (Del)', command = lambda: self.delete_selected("<KeyPress event>"))
 
 		self.settings_menu = Menu(self.root_menu) 
 		self.root_menu.add_cascade(label = 'settings', menu = self.settings_menu)
@@ -280,6 +325,7 @@ class start(object):
 			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
 
 	def cut (self, event):
+		print(event)
 		del self.clipboard[:]
 		for i in self.c.find_withtag('selected'):
 			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
