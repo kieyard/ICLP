@@ -1,6 +1,11 @@
+#icons from https://icomoon.io/app/#/select
+
 from tkinter import *
 from tkinter.filedialog import asksaveasfilename
 from tkinter.filedialog import askopenfilename
+import os
+
+cwd = os.getcwd()
 
 class start(object):
 
@@ -46,36 +51,53 @@ class start(object):
 			Grid.columnconfigure(self.button_frame, x, weight =1)
 		for x in range(6):
 			Grid.columnconfigure(self.modes_frame, x, weight = 1)
-		for x in range(9):
+		for x in range(11):
 			Grid.columnconfigure(self.file_edit_frame, x, weight = 1)
 			
 #file/edit
-		self.new_file_button = Button(self.file_edit_frame, text = 'new file', command = self.new_file)
+		new_file_icon = PhotoImage(file = cwd + '/icons/new_file.png')
+		self.new_file_button = Button(self.file_edit_frame, image = new_file_icon, command = self.new_file)
 		self.new_file_button.grid(row = 0, column = 0, sticky = N+E+S+W)
 
-		self.open_file_button = Button(self.file_edit_frame, text = 'open file', command = self.open_file)
+		open_file_icon = PhotoImage(file = cwd + '/icons/open_file.png')
+		self.open_file_button = Button(self.file_edit_frame, image = open_file_icon, command = self.open_file)
 		self.open_file_button.grid(row = 0, column = 1, sticky = N+E+S+W)
 
-		self.save_file_button = Button(self.file_edit_frame ,text = 'save file', command = self.save_file)
+		save_file_icon = PhotoImage(file = cwd +'/icons/save_file.png')
+		self.save_file_button = Button(self.file_edit_frame , image = save_file_icon, command = self.save_file)
 		self.save_file_button.grid(row = 0, column = 2, sticky = N+E+S+W)
 
-		self.import_file_button = Button(self.file_edit_frame, text = 'import_file', command = self.import_file)
+		import_file_icon = PhotoImage(file = cwd + '/icons/import_file.png')
+		self.import_file_button = Button(self.file_edit_frame, image = import_file_icon , command = self.import_file)
 		self.import_file_button.grid(row = 0, column = 3, sticky  = N+E+S+W)
 
-		self.cut_button = Button(self.file_edit_frame, text = 'cut', command = lambda: self.cut('<KeyPress event>'))
+		cut_icon = PhotoImage(file = cwd + '/icons/cut.png')
+		self.cut_button = Button(self.file_edit_frame, image = cut_icon, command = lambda: self.cut('<KeyPress event>'))
 		self.cut_button.grid(row = 0, column = 4, sticky  = N+E+S+W)
 
-		self.copy_button = Button(self.file_edit_frame, text = 'copy', command = lambda: self.copy('<KeyPress event>'))
+		copy_icon = PhotoImage(file = cwd + '/icons/copy.png')
+		self.copy_button = Button(self.file_edit_frame, image = copy_icon, command = lambda: self.copy('<KeyPress event>'))
 		self.copy_button.grid(row = 0, column = 5, sticky  = N+E+S+W)
 
-		self.paste_button = Button(self.file_edit_frame, text = 'paste', command = lambda: self.paste('<KeyPress event>'))
+		paste_icon = PhotoImage(file = cwd + '/icons/paste.png')
+		self.paste_button = Button(self.file_edit_frame, image = paste_icon, command = lambda: self.paste('<KeyPress event>'))
 		self.paste_button.grid(row = 0, column = 6, sticky  = N+E+S+W)
 
-		self.duplicate_button = Button(self.file_edit_frame, text = 'duplicate', command = lambda: self.duplicate('<KeyPress event>'))
+		duplicate_icon = PhotoImage(file = cwd +'/icons/duplicate.png')
+		self.duplicate_button = Button(self.file_edit_frame, image = duplicate_icon, command = lambda: self.duplicate('<KeyPress event>'))
 		self.duplicate_button.grid(row = 0, column = 7, sticky  = N+E+S+W)
 
-		self.delete_button = Button(self.file_edit_frame, text = 'delete', command = lambda: self.delete_selected('<KeyPress event>'))
-		self.delete_button.grid(row = 0, column = 8, sticky  = N+E+S+W)
+		zoom_in_icon = PhotoImage(file = cwd +'/icons/zoom_in.png')
+		self.zoom_in_button = Button(self.file_edit_frame, image = zoom_in_icon, command = lambda: self.zoom(1.1))
+		self.zoom_in_button.grid(row = 0, column = 8, sticky = N+E+S+W)
+
+		zoom_out_icon = PhotoImage(file = cwd +'/icons/zoom_out.png')
+		self.zoom_out_button = Button(self.file_edit_frame, image = zoom_out_icon, command = lambda: self.zoom(1/1.1))
+		self.zoom_out_button.grid(row = 0, column = 9, sticky = N+E+S+W)
+
+		delete_icon = PhotoImage(file = cwd + '/icons/delete.png')
+		self.delete_button = Button(self.file_edit_frame, image = delete_icon, command = lambda: self.delete_selected('<KeyPress event>'))
+		self.delete_button.grid(row = 0, column = 10, sticky  = N+E+S+W)
 
 #modes
 		self.select_button = Button(self.modes_frame, text = 'select(1)', command = lambda: self.activate_button(self.select_button, cursor = 'arrow', select_mode = True))
@@ -168,7 +190,7 @@ class start(object):
 		self.c.bind('<B1-Motion>', self.motion)
 		self.c.bind('<ButtonRelease-1>',self.release)
 		self.c.bind('<Delete>', self.delete_selected)
-		self.c.bind('<Control-MouseWheel>', self.zoom)
+		self.c.bind('<Control-MouseWheel>', self.ctrlScroll)
 		self.c.bind('<MouseWheel>',lambda event: self.c.yview_scroll(int(-1*(event.delta/120)), "units"))
 		self.c.bind('<Left>',  lambda event: self.c.xview_scroll(-1, "units"))
 		self.c.bind('<Right>', lambda event: self.c.xview_scroll( 1, "units"))
@@ -204,6 +226,8 @@ class start(object):
 		self.edit_menu.add_command(label = 'copy (Ctrl + c)', command = lambda: self.copy("<KeyPress event>"))
 		self.edit_menu.add_command(label = 'paste (Ctrl + v)', command = lambda: self.paste("<KeyPress event>"))
 		self.edit_menu.add_command(label = 'duplicate (Ctrl + d)', command = lambda: self.duplicate("<KeyPress event>"))
+		self.edit_menu.add_command(label = 'Zoom in (Crtl + MouseWheel)', command = lambda: self.zoom(1.1))
+		self.edit_menu.add_command(label = 'Zoom out (Ctrl + MouseWheel)', command = lambda: self.zoom(1/1.1))
 		self.edit_menu.add_command(label = 'delete (Del)', command = lambda: self.delete_selected("<KeyPress event>"))
 
 		self.settings_menu = Menu(self.root_menu) 
@@ -305,19 +329,21 @@ class start(object):
 
 	def delete_selected(self, _event = None):
 		[self.c.delete(i) for i in self.c.find_withtag('selected')]
-			
-	def zoom (self, event):
-		if (event.delta == -120):
-			zoomVal = 1/1.1
-		elif (event.delta == 120):
-			zoomVal = 1.1
-
+	
+	def zoom(self, zoomVal):
 		self.scale *= zoomVal
 		self.create_grid()
 		for i in self.c.find_all():
 			if self.c.gettags(i)[0] != 'grid': 
 				self.c.scale(i,0,0,zoomVal,zoomVal)
 		self.sort_layers()
+
+	def ctrlScroll (self, event):
+		if (event.delta == -120):
+			self.zoom(1/1.1)
+		elif (event.delta == 120):
+			self.zoom(1.1)
+
 
 	def copy (self, event):
 		del self.clipboard[:]
