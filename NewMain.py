@@ -263,7 +263,11 @@ class start(object):
 		for i in self.c.find_all():
 			if (self.c.gettags(i)[0] != 'grid'):
 				if (self.c.gettags(i)[5] == str(self.material_list.get(mat[0]))):
-					self.c.itemconfig(i, state = DISABLED, fill = '') 		
+					self.tag_manager([i], locked_tag = 'locked')
+				if (self.c.gettags(i)[7] == 'locked'):
+					self.c.itemconfig(i, fill = '', outline = '', state = DISABLED) 		
+				else:
+					self.c.itemconfig(i, fill = self.MATERIALS[self.c.gettags(i)[5]], outline = 'black', state = NORMAL)
 
 #key binded functions (mouse click, mouse move, mouse release and delete key)
 	def click(self, event):
@@ -315,13 +319,14 @@ class start(object):
 	def release(self, event):
 		if self.box_select_on:
 			box_selected = []
-			for i in self.c.find_overlapping(self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y)):
+			for i in self.c.find_overlapping(self.start_x, self.start_y, self.c.canvasx(event.x), self.c.canvasy(event.y))[0:-1]:
 				if not self.c.gettags(i):
 					box_selected.append(i)
 				elif  self.c.gettags(i)[0] != 'grid':
-					box_selected.append(i)
+					if self.c.gettags(i)[7] != 'locked':
+						box_selected.append(i)
 			self.c.delete(self.selected)
-			del box_selected[-1]
+			#del box_selected[-1]
 			self.select(selected_list = tuple(box_selected))
 			
 		self.start_x, self.start_y = 0,0
@@ -351,7 +356,6 @@ class start(object):
 			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
 
 	def cut (self, event):
-		print(event)
 		del self.clipboard[:]
 		for i in self.c.find_withtag('selected'):
 			self.clipboard.append(self.c.coords(i) + [self.c.gettags(i)[5]])
@@ -383,10 +387,10 @@ class start(object):
 #item organisation for selecting items and adding tags
 	def select(self, selected_list = ()):
 			for i in self.c.find_all():
-				if self.c.type(i) == 'rectangle':
+				if self.c.type(i) == 'rectangle' and self.c.gettags(i)[7] != 'locked':
 					self.c.itemconfig(i, outline = 'black')
 				else:
-					if self.c.gettags(i)[0] != 'grid':
+					if self.c.type(i) != 'rectangle' and self.c.gettags(i)[0] != 'grid':
 						self.c.itemconfig(i, fill = 'black')
 
 			for i in self.c.find_withtag('selected'):
@@ -404,10 +408,10 @@ class start(object):
 					self.c.itemconfig(i, fill = 'red')
 				self.tag_manager([i], selected_tag = 'selected')
 
-	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', material_tag = '', instance_tag = ''):
+	def tag_manager(self, item_list = [], selected_tag = '', x1offest = '', y1offset = '', x2offset = '', y2offset = '', material_tag = '', instance_tag = '', locked_tag = ''):
 		for i in item_list:
 			if self.c.gettags(i) == ():
-				self.c.itemconfig(i, tags = ('','','','','','','',''))
+				self.c.itemconfig(i, tags = ('','','','','','','','',''))
 				
 			tag_list = (selected_tag, x1offest, y1offset, x2offset, y2offset)
 
@@ -420,6 +424,15 @@ class start(object):
 				tag_list += (instance_tag,)
 			else:
 				tag_list += (self.c.gettags(i)[6],)
+
+			if locked_tag == 'locked':
+				if self.c.gettags(i)[7] == 'locked':
+					tag_list = tag_list + ('',)
+				else:
+					tag_list = tag_list + ('locked',)
+			else:
+				tag_list = tag_list + (self.c.gettags(i)[7],)
+
 			
 			self.c.itemconfig(i, tags = tag_list)
 			#print(self.c.gettags(i))
