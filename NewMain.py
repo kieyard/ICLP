@@ -233,6 +233,7 @@ class start(object):
 		self.settings_menu = Menu(self.root_menu) 
 		self.root_menu.add_cascade(label = 'settings', menu = self.settings_menu)
 		self.settings_menu.add_command(label = 'canvas settings', command = self.resize_canvas_menu)
+		self.settings_menu.add_command(label = 'refresh instances', command = self.refresh_instances)
 
 # button functions
 	def activate_button(self, some_button, cursor = 'cross', select_mode = False, box_select_mode = False, rect_mode = False, ruler_mode = False, move_mode = False):
@@ -518,6 +519,8 @@ class start(object):
 
 				self.list_of_instances.append(filenameee)
 				self.list_of_instances.append(0)
+				self.list_of_instances.append(self.filename)
+				
 				setattr(self, filenameee, [])		
 
 				content = [x.strip() for x in f.readlines()]
@@ -541,6 +544,66 @@ class start(object):
 				self.c.create_rectangle(float(data[i][0][0]) * self.scale, float(data[i][0][1]) * self.scale, float(data[i][0][2]) * self.scale, float(data[i][0][3]) * self.scale, fill = self.MATERIALS[data[i][1]])
 				self.tag_manager([self.c.find_all()[-1]], material_tag = data[i][1], instance_tag = instancename + str(instance_number))
 		self.sort_layers()
+
+	def refresh_instances(self):
+		for i in range(int(len(self.list_of_instances)/3)):
+
+			instance_file_location = self.list_of_instances[(3*i)+2]
+			f = open(instance_file_location, 'r')
+			content = [x.strip() for x in f.readlines()]
+
+			instance_name = self.list_of_instances[(3*i)]
+			temp_file = instance_name + '_temp'
+			setattr(self, temp_file, [])
+
+			amount_of_instances = self.list_of_instances[(3*i)+1]
+			
+			for i in content[4:]:
+				coordsss = i.split('[',1)[1].split(']',1)[0].split(', ')
+				tagsss = i.split(']',1)[1]
+
+				getattr(self, temp_file).append([coordsss, tagsss])
+
+			temp_min_x, temp_min_y = self.find_top_left_corner_coords(getattr(self, temp_file))
+
+			for i in range(amount_of_instances):
+				data = []
+				exact_instance = instance_name + str(i)
+				for i in self.c.find_withtag(exact_instance):
+					data.append([self.c.coords(i), self.c.gettags(i)[5]])
+
+				min_x, min_y = self.find_top_left_corner_coords(data)
+
+				for i in self.c.find_withtag(exact_instance):
+					self.c.delete(i)
+
+				new_data = getattr(self, temp_file)
+				for i in range(len(new_data)):
+					self.c.create_rectangle(float(int(new_data[i][0][0]) - temp_min_x + min_x) * self.scale, float(int(new_data[i][0][1]) - temp_min_y + min_y) * self.scale, float(int(new_data[i][0][2]) - temp_min_x + min_x) * self.scale, float(int(new_data[i][0][3]) - temp_min_y + min_y) * self.scale, fill = self.MATERIALS[new_data[i][1]])
+					self.tag_manager([self.c.find_all()[-1]], material_tag = new_data[i][1], instance_tag = exact_instance)
+
+			setattr(self, instance_name, getattr(self, temp_file))
+		self.sort_layers()
+
+
+
+	def find_top_left_corner_coords(self, data):
+		minx = None
+		miny = None
+		for i in range(len(data)):
+
+			if minx == None: minx = int(data[i][0][0])
+			if miny == None: miny = int(data[i][0][1])
+
+			if int(data[i][0][0]) < minx: minx = int(data[i][0][0])
+			if int(data[i][0][2]) < minx: minx = int(data[i][0][2])
+			
+			if int(data[i][0][1]) < miny: miny = int(data[i][0][1])
+			if int(data[i][0][3]) < miny: miny = int(data[i][0][3])
+			
+		return ((minx, miny))
+
+
 
 if __name__ == '__main__':
 	start()
