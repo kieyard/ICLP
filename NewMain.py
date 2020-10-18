@@ -24,6 +24,7 @@ class start(object):
 	'Metal 1' : 'blue',
 	'Poly' : 'red',
 	'Contact':  'black',
+	'cover': 'lightGrey',
 	'input': 'lightPink',
 	'output': 'Purple'
 	}
@@ -329,6 +330,21 @@ class start(object):
 			self.c.delete(self.selected)
 			#del box_selected[-1]
 			self.select(selected_list = tuple(box_selected))
+
+		elif self.rect_on:
+			if self.material == "cover":
+				print("herllo")
+				print(self.c.coords(self.c.find_all()[-1]))
+
+				x1,y1,x2,y2 = self.c.coords(self.c.find_all()[-1])
+				box_center = [x1+(x2-x1)/2,y1+(y2-y1)/2]
+				print(box_center)
+
+				
+				ent1 = Entry(self.root)
+				self.c.create_window(box_center,window=ent1)
+
+
 			
 		self.start_x, self.start_y = 0,0
 		self.sort_layers()
