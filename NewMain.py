@@ -192,7 +192,11 @@ class start(object):
 		self.c.bind('<ButtonRelease-1>',self.release)
 		self.c.bind('<Delete>', self.delete_selected)
 		self.c.bind('<Control-MouseWheel>', self.ctrlScroll)
+		self.c.bind('<Control-Button-4>',self.ctrlScroll)
+		self.c.bind('<Control-Button-5>',self.ctrlScroll)
 		self.c.bind('<MouseWheel>',lambda event: self.c.yview_scroll(int(-1*(event.delta/120)), "units"))
+		self.c.bind('<Button-4>',lambda event: self.c.yview_scroll(int(-1), "units"))
+		self.c.bind('<Button-5>',lambda event: self.c.yview_scroll(int(1), "units"))
 		self.c.bind('<Left>',  lambda event: self.c.xview_scroll(-1, "units"))
 		self.c.bind('<Right>', lambda event: self.c.xview_scroll( 1, "units"))
 		self.c.bind('<Up>',    lambda event: self.c.yview_scroll(-1, "units"))
@@ -361,9 +365,9 @@ class start(object):
 		self.sort_layers()
 
 	def ctrlScroll (self, event):
-		if (event.delta == -120):
+		if (event.delta == -120 or event.num == 4):
 			self.zoom(1/1.1)
-		elif (event.delta == 120):
+		elif (event.delta == 120 or event.num == 5):
 			self.zoom(1.1)
 
 
