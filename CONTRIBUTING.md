@@ -9,7 +9,6 @@ code, lessons, technology files, translations, bug reports and ideas are all wel
   [architecture](planning/01-architecture.md) and [decision records](planning/08-decisions.md).
 - For anything large, open an issue first so we can agree on the approach.
 - Development currently happens on the `rust-rewrite` branch.
-- Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Licensing
 
@@ -49,8 +48,8 @@ fix a commit you've already made, run `git commit --amend -s` (or
 
 - Rust 2024 edition, latest stable toolchain.
 - `cargo fmt` and `cargo clippy -- -D warnings` must pass.
-- Crates below `iclp-app` must also build for `wasm32-unknown-unknown`: no direct
-  `std::fs`, `std::thread` or `std::process` there.
+- Crates below `iclp-app` stay GUI-free (no egui/wgpu dependencies), so they can be
+  used headlessly by `iclp-cli` and in tests.
 - Add tests for new behaviour. Geometry and DRC changes need golden-file tests.
 
 ## Lesson guidelines

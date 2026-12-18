@@ -17,8 +17,8 @@ designs. See the analysis in this branch's history and the preserved code on
 
 **Rationale:** Native performance comparable to C++ (KLayout) and C (Magic);
 memory safety without a garbage collector; safe multi-threading (important for
-DRC/extraction); good cross-platform GUI and GPU options; WebAssembly target for a
-possible browser Academy; Cargo makes building and contributing straightforward.
+DRC/extraction); good cross-platform GUI and GPU options; Cargo makes building
+and contributing straightforward.
 
 **Consequences:** A slower start than Python. Contributors need Rust knowledge.
 Speed comes mainly from architecture (data model, spatial indexing, GPU
@@ -33,7 +33,7 @@ rendering, parallelism), not the language alone. These docs must keep that in fo
 
 | Option | Pros | Cons |
 |--------|------|------|
-| **egui / eframe + custom wgpu canvas** | Pure Rust, fast to iterate, works on desktop + wasm, easy custom painting | Immediate-mode; less native look; complex layouts need care |
+| **egui / eframe + custom wgpu canvas** | Pure Rust, fast to iterate, runs on Windows/macOS/Linux, easy custom painting | Immediate-mode; less native look; complex layouts need care |
 | **iced** | Elm-style architecture, pure Rust, wgpu-based | Smaller widget ecosystem; API still changing |
 | **Slint** | Declarative UI, polished widgets, good tooling | Open-source option is GPLv3, which is **incompatible with GPL-2.0-only** (ADR-006); custom canvas integration less direct |
 | **Tauri (web UI) + Rust core** | Rich HTML/CSS for lesson pages; huge ecosystem | Two languages; heavy canvas rendering through a webview bridge |
@@ -125,17 +125,14 @@ open, and ICLP is credited. See `lessons/LICENSE.md`.
 ---
 
 ## ADR-009: Platforms: desktop and browser from milestone 1
-**Status:** Accepted
+**Status:** Superseded by ADR-015
 
 **Decision:** Ship native desktop builds (Windows, macOS, Linux) **and** a
 WebAssembly browser build from milestone 1.
 
-**Consequences:** All non-GUI crates must compile to `wasm32-unknown-unknown`
-(enforced in CI). Platform-specific behaviour (files, threads, storage,
-external tools) sits behind a `Platform` abstraction (see
-[01-architecture.md](01-architecture.md#platform-abstraction-desktop-vs-browser)).
-Heavy algorithms are written as resumable, time-sliced jobs. Features needing
-external tools are desktop-only and must say so clearly in the UI and lessons.
+**Consequences (no longer apply):** all non-GUI crates would have had to compile
+to `wasm32-unknown-unknown`, heavy algorithms would have needed to run as
+time-sliced jobs, and files/storage would have gone through browser APIs.
 
 ---
 
@@ -177,7 +174,7 @@ are named `iclp-*`; the binary is `iclp`.
 **Status:** Accepted
 
 `master` keeps the Python prototype until the Rust app reaches milestone 1 (draw,
-save, GDS export, desktop + browser). Development happens on `rust-rewrite`, which
+save, GDS export on Windows, macOS and Linux). Development happens on `rust-rewrite`, which
 then merges into `master`. The Python prototype is permanently preserved on
 `archive/python-original`.
 
@@ -189,5 +186,22 @@ then merges into `master`. The Python prototype is permanently preserved on
 Rust **2024 edition**, tracking the **latest stable** compiler. No fixed minimum
 supported Rust version (MSRV) for now; revisit if Linux distributions start
 packaging ICLP. A `rust-toolchain.toml` pins `channel = "stable"` with the
-`wasm32-unknown-unknown` target, `rustfmt` and `clippy` components.
+`rustfmt` and `clippy` components.
+
+---
+
+## ADR-015: Desktop only: Windows, macOS, Linux
+**Status:** Accepted (supersedes ADR-009)
+
+**Decision:** For now, ICLP targets native desktop builds for **Windows, macOS
+and Linux** only. There is no browser build.
+
+**Rationale:** Focus. A browser build adds constraints (no threads by default,
+no direct file access, no external tools) that would slow down the core work.
+
+**Consequences:** Background work uses ordinary threads; files use native
+dialogs; external tools (ngspice, Yosys, OpenLane, KLayout) can be run as
+subprocesses. The existing layering (GUI-free lower crates, `wgpu` rendering,
+egui) keeps a browser build possible later, but nothing is done or enforced to
+support it until a future ADR revisits this.
 

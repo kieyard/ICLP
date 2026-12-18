@@ -58,7 +58,7 @@ iclp/
 │   ├── iclp-edit/          # editing commands, tools, undo/redo, selection
 │   ├── iclp-render/        # GPU renderer for layouts
 │   ├── iclp-academy/       # lesson engine
-│   ├── iclp-app/           # the desktop and browser (wasm) application
+│   ├── iclp-app/           # the desktop application (Windows, macOS, Linux)
 │   └── iclp-cli/           # headless command-line tool: `iclp drc`, `iclp lvs`, ...
 ├── technologies/           # bundled tech files (iclp-edu, sky130, gf180mcu)
 ├── lessons/                # Academy content (Markdown + TOML)
@@ -143,8 +143,8 @@ Design points:
 
 ## iclp-render: rendering
 
-- GPU-accelerated through **`wgpu`**, which runs on Vulkan/Metal/DX12/WebGPU, so the
-  same code works on desktop and in a browser build.
+- GPU-accelerated through **`wgpu`**, which uses Vulkan (Linux/Windows), Metal (macOS)
+  and DX12 (Windows) from one codebase.
 - **Level-of-detail:** when zoomed out, instances below a pixel threshold draw
   as outlines or filled bounding boxes. Very deep hierarchies stay responsive.
 - **Viewport culling** via the R-tree.
@@ -163,27 +163,11 @@ Design points:
   canvas for the layout view. See [ADR-002](08-decisions.md#adr-002-gui-framework).
 - Main areas: layout canvas, layer palette, cell browser/hierarchy tree,
   properties panel, DRC results panel, **Academy panel**, console/log.
-- Ships from milestone 1 as a native desktop app (Windows, macOS, Linux) **and**
-  a WebAssembly browser build (see [ADR-009](08-decisions.md#adr-009-platforms-desktop-and-browser-from-milestone-1)).
-
-### Platform abstraction (desktop vs browser)
-
-The browser imposes constraints, so platform-specific behaviour sits behind a
-small `Platform` trait in `iclp-app`, and the lower crates stay platform-neutral:
-
-| Concern | Desktop | Browser (wasm32) |
-|---------|---------|------------------|
-| Files | Native file dialogs, direct filesystem access | Upload/download via browser APIs; autosave to IndexedDB; File System Access API where supported |
-| Background work | OS threads + `rayon` | Single-threaded by default. DRC must also work incrementally on the main thread within a frame budget; multi-threaded wasm (requires cross-origin isolation headers) is an optimisation, not a requirement |
-| Settings & Academy progress | Config directory file | Browser local storage / IndexedDB, with export/import to a file |
-| External tools (ngspice, Yosys, OpenLane, KLayout) | Run as subprocesses if installed | Not available. Lessons needing them show a "desktop only" badge or use pre-computed results; built-in simulators work everywhere |
-| Rendering | wgpu (Vulkan/Metal/DX12) | wgpu (WebGPU, falling back to WebGL2) |
-
-Rules that follow from this:
-- Every crate below `iclp-app` must compile for `wasm32-unknown-unknown`
-  (CI enforces it). No direct `std::fs`, `std::thread` or `std::process` in those crates.
-- Long-running algorithms (DRC, extraction, simulation) are written as
-  resumable jobs that can run in time slices, not only as blocking functions.
+- Native desktop app for **Windows, macOS and Linux**
+  (see [ADR-015](08-decisions.md#adr-015-desktop-only-windows-macos-linux)).
+- Platform differences (file dialogs, config/progress storage location,
+  finding external tools such as ngspice) are handled in `iclp-app`, so the
+  lower crates stay GUI-free and platform-neutral.
 
 ## iclp-cli: headless use
 
@@ -205,9 +189,8 @@ iclp lesson check lessons/05-first-transistor  # validate a lesson's reference s
 
 ## Concurrency
 
-- On desktop, DRC, extraction and file I/O run on background threads (`rayon`
-  for data parallelism). In the browser they run as time-sliced jobs (see the
-  platform table above). Either way, the UI never blocks.
+- DRC, extraction and file I/O run on background threads (`rayon` for data
+  parallelism). The UI never blocks.
 - The db is shared with background jobs through immutable snapshots
   (copy-on-write or persistent data structures), so jobs never see a half-edited design.
 

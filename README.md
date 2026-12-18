@@ -5,7 +5,7 @@ up for people with **no experience**. It has a built-in **Academy** that takes y
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** planning. This `rust-rewrite` branch is a ground-up rewrite in
-> Rust, for Windows, macOS, Linux and the web browser. No code yet: start with
+> Rust, for Windows, macOS and Linux. No code yet: start with
 > the design documents.
 
 ## What it will be

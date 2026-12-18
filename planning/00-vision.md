@@ -67,9 +67,9 @@ It must be:
   Yosys/OpenLane rather than re-implementing them.
 - **Analog/RF specialism.** Analog layout is supported at the
   transistor level, but advanced analog tooling is not a priority.
-- **Cloud lock-in.** ICLP must work fully offline as a desktop app. The browser
-  build (WebAssembly, shipped from milestone 1) runs entirely client-side: no
-  accounts, no server-side processing of designs.
+- **Browser version (for now).** ICLP targets Windows, macOS and Linux desktops.
+  A browser build may be revisited later.
+- **Cloud lock-in.** ICLP works fully offline: no accounts, no server-side processing of designs.
 
 ## Core principles
 
