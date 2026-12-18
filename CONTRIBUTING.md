@@ -29,20 +29,11 @@ New source files must start with an SPDX header:
 New dependencies must be GPL-2.0-compatible (see
 [ADR-006](planning/08-decisions.md#adr-006-licence)). CI checks this with `cargo-deny`.
 
-## Sign your commits (DCO)
+## Pull requests
 
-Like the Linux kernel, ICLP uses the [Developer Certificate of Origin](DCO).
-Every commit must include a sign-off line certifying that you wrote the change
-or otherwise have the right to submit it:
-
-```
-Signed-off-by: Your Name <you@example.com>
-```
-
-Git adds this for you with `git commit -s`. Use your real name (or the name you
-are publicly known by). Pull requests with unsigned commits can't be merged. To
-fix a commit you've already made, run `git commit --amend -s` (or
-`git rebase --signoff` for several commits).
+All changes go through pull requests. No sign-off line or contributor agreement
+is needed: by opening a pull request you agree your contribution is licensed as
+described above.
 
 ## Code guidelines
 

@@ -137,11 +137,11 @@ time-sliced jobs, and files/storage would have gone through browser APIs.
 ---
 
 ## ADR-010: Contributions use the Developer Certificate of Origin (DCO)
-**Status:** Accepted
+**Status:** Superseded by ADR-016
 
 **Decision:** As in the Linux kernel, every commit in a contribution must carry a
 `Signed-off-by: Name <email>` line (`git commit -s`), certifying the
-[Developer Certificate of Origin 1.1](../DCO). No CLA. Contributors keep their
+Developer Certificate of Origin 1.1. No CLA. Contributors keep their
 copyright; the project's licence (GPL-2.0-only for code, CC BY-SA 4.0 for lessons)
 applies to their contributions. A CI check enforces sign-off on pull requests.
 
@@ -204,4 +204,23 @@ dialogs; external tools (ngspice, Yosys, OpenLane, KLayout) can be run as
 subprocesses. The existing layering (GUI-free lower crates, `wgpu` rendering,
 egui) keeps a browser build possible later, but nothing is done or enforced to
 support it until a future ADR revisits this.
+
+---
+
+## ADR-016: Contributions by pull request, no sign-off required
+**Status:** Accepted (supersedes ADR-010)
+
+**Decision:** Changes are made through pull requests and merged without a
+`Signed-off-by` line, Developer Certificate of Origin or contributor licence
+agreement.
+
+**Rationale:** The DCO is a project policy, not a requirement of the GPL. The GPL
+only places conditions on people who distribute the software. Contributions are
+covered by "inbound = outbound": a contribution to a file is licensed under that
+file's licence (stated by its SPDX header and in `CONTRIBUTING.md`, and also by
+GitHub's terms of service for contributions to licensed repositories). For a
+project of ICLP's size, per-commit sign-off adds friction without real benefit.
+
+**Consequences:** No sign-off check in CI. The `DCO` file is removed. If the
+project grows to many outside contributors, this can be revisited.
 

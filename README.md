@@ -31,9 +31,7 @@ The original Python/Tkinter prototype (2019–2020) is preserved on the
 
 ## Contributing
 
-Contributions are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md). Like the Linux
-kernel, commits must be signed off under the [Developer Certificate of Origin](DCO)
-(`git commit -s`).
+Contributions are welcome via pull request. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Licence
 
