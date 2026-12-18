@@ -1,0 +1,84 @@
+# C06: CMOS Logic Gates
+
+**Part C: Building blocks** · Tech: `iclp-edu` · ~4 hours total
+
+> Goal: from Boolean algebra to verified layouts of INV, NAND2, NOR2, AND2, OR2
+> and XOR2. These gates go into **My Library** and are reused for the rest of the Academy.
+
+---
+
+### C06.1: Boolean logic
+- **Duration:** ~25 min
+- **Learning objectives:** Write truth tables for NOT, AND, OR, NAND, NOR, XOR;
+  use basic Boolean identities, including De Morgan's laws.
+- **Hands-on:** Truth-table playground; "build XOR from NANDs only" puzzle.
+- **Check:** puzzle solved
+- **Where this goes in the CPU:** the decoder that reads RISC-V opcodes is pure Boolean logic.
+
+### C06.2: The CMOS idea: pull-up and pull-down
+- **Duration:** ~20 min
+- **Learning objectives:** Explain the complementary structure: a PMOS
+  pull-up network to VDD and an NMOS pull-down network to VSS, where exactly one conducts
+  for any input, so there's no static current. Series in one network ↔ parallel in the other.
+- **Hands-on:** Switch-level sim of a schematic inverter.
+- **Check:** quiz
+
+### C06.3: The inverter layout
+- **Duration:** ~35 min
+- **Hands-on:** Standard layout style: VDD rail on top, VSS rail on bottom, PMOS in
+  an n-well above, NMOS below, shared poly gate as input A, drains joined as output Y.
+  Add ports A, Y, VDD, VSS.
+- **Planned mistake:** connect the output to VDD by mistake (short when the NMOS
+  is on). Switch-level sim shows the "X" (contention) state.
+- **Check:** DRC clean; switch-level truth table = NOT; saved as `my_inv`
+- **Where this goes in the CPU:** inverters buffer signals across the whole CPU and appear in every flip-flop (E10).
+
+### C06.4: Sizing the inverter
+- **Duration:** ~20 min
+- **Learning objectives:** Explain why PMOS is often about 2× wider than NMOS (hole
+  mobility) for balanced rise/fall; introduce the switching threshold.
+- **Hands-on:** SPICE sim (preview) of a balanced vs unbalanced inverter: compare rise/fall times.
+- **Check:** predict + measure
+
+### C06.5: NAND2
+- **Duration:** ~30 min
+- **Learning objectives:** Derive the NAND network: NMOS in series, PMOS in parallel.
+- **Hands-on:** Lay out NAND2 with shared diffusion between series NMOS.
+- **Planned mistake:** series transistors on separate diffusion islands with a
+  missing connection. LVS-preview shows an open.
+- **Check:** DRC clean; truth table = NAND; saved `my_nand2`
+- **Where this goes in the CPU:** NAND is *universal*. You could build the whole CPU from NANDs alone.
+
+### C06.6: NOR2
+- **Duration:** ~25 min
+- **Hands-on:** NMOS in parallel, PMOS in series; discuss why NOR is slower than NAND in CMOS (series PMOS).
+- **Check:** DRC clean; truth table = NOR; saved `my_nor2`
+
+### C06.7: AND2 and OR2: your first hierarchy
+- **Duration:** ~25 min
+- **Learning objectives:** Build AND = NAND + INV and OR = NOR + INV by
+  **instancing your own cells**, not redrawing transistors.
+- **Hands-on:** Place `my_nand2` and `my_inv` instances, connect with metal, add ports.
+- **Concepts:** the first taste of abstraction (expanded in D08). Why CMOS
+  naturally makes *inverting* gates.
+- **Check:** truth tables; saved `my_and2`, `my_or2`; transistor counter shows 6
+
+### C06.8: XOR2
+- **Duration:** ~30 min
+- **Hands-on:** Choose an implementation (4×NAND hierarchical, or a compact
+  transistor-level XOR); compare transistor counts and area.
+- **Explore step:** "Make your XOR as small as possible while staying DRC clean."
+  Area leaderboard against reference solutions.
+- **Check:** truth table = XOR; saved `my_xor2`
+- **Where this goes in the CPU:** XOR is the heart of the adder's sum bit (D09)
+  and of RISC-V's `xor`/`xori` instructions (E11).
+
+### C06.9: Multiplexer preview
+- **Duration:** ~15 min
+- **Hands-on:** Build a 2:1 mux from your gates (refined with transmission gates in E11).
+- **Check:** truth table
+- **Where this goes in the CPU:** muxes choose between ALU inputs, next PC values and write-back sources.
+
+### C06.10: Recap
+- **You can now:** design, lay out and functionally check CMOS gates, and reuse cells hierarchically.
+  **My Library:** `my_inv`, `my_nand2`, `my_nor2`, `my_and2`, `my_or2`, `my_xor2`, `my_mux2`.

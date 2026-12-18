@@ -1,0 +1,234 @@
+# 02: Technology Files & Design Rule Checking
+
+DRC is central to ICLP's teaching mission. A design rule checker that only says
+`poly.2 violated at (1.20, 3.45)` teaches nothing. ICLP's DRC must say:
+
+1. **What** is wrong ("these two poly shapes are 0.15 µm apart").
+2. **What the rule is** ("poly must be at least 0.21 µm from other poly in SKY130").
+3. **Why the rule exists physically** ("at this spacing, the lithography process can't reliably
+   print the gap, so the shapes may merge into a short circuit").
+4. **How to fix it** ("move one shape at least 0.06 µm away, or merge them if they
+   should be connected").
+
+## Technology files
+
+A technology ("tech") describes a manufacturing process: its layers, how they
+stack, how they're drawn, and the rules for drawing them. ICLP tech files are
+human-readable **TOML** so learners can open them, read them and write their own.
+
+### Bundled technologies
+
+| Tech | Purpose |
+|------|---------|
+| **`iclp-edu`** | A simplified teaching technology. Lambda-based rules (Mead–Conway style), few layers, generous sizes, every rule richly explained. Used in early Academy modules. |
+| **`sky130`** | SkyWater 130 nm open PDK. Real rules, used from the mid-Academy onward and for tape-out. |
+| **`gf180mcu`** | GlobalFoundries 180 nm open PDK. A second real technology, so learners see that rules differ between processes. |
+
+Later: IHP SG13G2, and user/educator-contributed techs.
+
+### Example (illustrative)
+
+```toml
+[technology]
+name        = "iclp-edu"
+description = "Simplified CMOS teaching process (lambda rules)"
+dbu_per_micron = 1000
+lambda_um   = 0.1         # scalable rules: 1 lambda = 0.1 µm here
+
+[[layer]]
+name     = "nwell"
+gds      = { layer = 64, datatype = 20 }
+purpose  = "well"
+style    = { color = "#9ACD32", pattern = "dots", alpha = 0.35 }
+explain  = "lessons/03-fabrication/nwell.md"   # "What is this layer?" link
+
+[[layer]]
+name    = "poly"
+gds     = { layer = 66, datatype = 20 }
+purpose = "gate"
+style   = { color = "#E03030", pattern = "solid", alpha = 0.6 }
+
+[[rule]]
+id       = "poly.width"
+kind     = "width"
+layer    = "poly"
+min      = "2 lambda"
+severity = "error"
+summary  = "Poly must be at least 2λ wide."
+why      = """
+Poly forms transistor gates and short wires. If it's too narrow, the
+lithography process may not print it at all (an open circuit) or print it
+with ragged edges, making transistors that behave unpredictably.
+For a gate, the poly width *is* the channel length: below the minimum,
+short-channel effects (leakage, threshold voltage roll-off and, at extreme
+scales, punch-through) mean the transistor may never turn fully off.
+"""
+fix      = "Widen the shape to at least 2λ."
+demo     = "lessons/04-design-rules/demos/poly-width.toml"  # interactive demo
+references = ["Mead & Conway, Introduction to VLSI Systems (1980)"]
+
+[[rule]]
+id      = "contact.poly.enclosure"
+kind    = "enclosure"
+inner   = "contact"
+outer   = "poly"
+min     = "1 lambda"
+summary = "Poly must surround a contact by at least 1λ on all sides."
+why     = """
+Each mask layer is aligned to the previous one, and alignment is never perfect
+(this is called *overlay error*). If poly only just covers the contact, a slight
+misalignment means the contact lands partly off the poly. The connection then has
+high resistance, or the contact etch punches through to whatever is beneath.
+"""
+```
+
+### Tech file features
+
+- **Units:** absolute (`0.21 um`, `210 nm`) or scalable (`2 lambda`).
+- **Derived layers:** layers computed by boolean ops, e.g.
+  `gate = poly AND diff`, `ndiff = diff AND nimplant`, `pdiff = diff AND pimplant AND nwell`.
+  These are essential for real rules and for device extraction.
+- **Connectivity:** which layers connect through which via/contact layers
+  (`metal1 <-> li1 via mcon`). Used by extraction, LVS and net highlighting.
+- **Device definitions:** how to recognise transistors, resistors, diodes
+  (e.g. `nmos = gate inside ndiff; terminals: g=poly, s/d=ndiff, b=substrate`).
+- **Rule decks:** groups of rules (e.g. `basic`, `full`, `antenna`, `density`)
+  that can be switched on progressively, which the Academy uses.
+- **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.
+  This is how learners make their own variants.
+
+## Rule kinds
+
+| Kind | Checks | Typical physical reason |
+|------|--------|-------------------------|
+| `width` | minimum feature width | lithography resolution; open circuits; channel length; electromigration (metals) |
+| `spacing` | minimum gap between shapes (same or different layers) | lithography can't resolve the gap → shorts; for wells: junction isolation/punch-through |
+| `enclosure` | inner shape surrounded by outer shape by ≥ X | mask overlay (misalignment) tolerance |
+| `extension` | shape extends past another by ≥ X (e.g. poly endcap past diffusion) | corner rounding and misalignment: if the gate doesn't fully cross the channel, source and drain short |
+| `overlap` | layers must overlap by ≥ X | reliable connection |
+| `area` | minimum shape area | tiny shapes can lift off or fail to print |
+| `enclosed_area` | minimum hole area | small holes fill in |
+| `exact_size` | e.g. contacts must be exactly 0.17×0.17 µm | contact/via etch is tuned for one size |
+| `density` | layer coverage within a window between min% and max% | chemical-mechanical polishing (CMP) dishes uneven areas; etch loading |
+| `antenna` | ratio of metal area connected to a gate vs gate area | plasma etching charges long wires, and the charge can blow the thin gate oxide |
+| `latchup` / `tap_distance` | every diffusion within X of a well/substrate tap | parasitic thyristor (PNPN) structure can latch on and short VDD to ground |
+| `connectivity` | e.g. no floating wells, every gate connected | design sanity |
+| `custom` | user expression (see below) | anything |
+
+## Physics behind rules: honesty notes for lesson writers
+
+The Academy promises to explain *why* rules exist. These explanations must be
+accurate. Common pitfalls:
+
+- **Tunnelling.** Quantum tunnelling is a real limit, but mainly on
+  *gate oxide thickness*. Below about 1.5–2 nm of SiO₂, electrons tunnel straight
+  through the gate oxide and leakage current rises steeply. This is why modern processes
+  moved to high-κ dielectrics. Oxide thickness is a *process* parameter, fixed by the
+  foundry, not a layout rule you draw. At extremely short channel lengths (a few nm),
+  direct source-to-drain tunnelling also appears. At the mature nodes ICLP
+  targets (130/180 nm), the layout-level consequences of drawing too short a gate are
+  **short-channel effects**: threshold-voltage roll-off, drain-induced barrier lowering
+  (DIBL) and punch-through. These cause leakage and a transistor that won't switch off.
+  Lessons should teach tunnelling in this accurate context.
+- **Spacing rules** at 130 nm are mostly about lithography/etch resolution
+  (shorts from bridging) and, for wells and diffusions, electrical isolation of junctions.
+  They are not mainly about tunnelling.
+- **Metal width** has two reasons: manufacturability (minimum), and
+  current-carrying capacity (*electromigration*: metal atoms are physically pushed along
+  by electron flow at high current density, eventually opening the wire). That second
+  reason sets *wider* widths for power rails, not the minimum.
+- **Where rules come from.** Foundries design test structures (combs,
+  serpentines, via chains, transistor arrays at varying dimensions), fabricate them,
+  measure yield and electrical behaviour, and set rules where yield and reliability
+  are acceptable, with a safety margin. Rules are statistical: a design that violates
+  a rule *might* work, but too many dies won't. This is a key Academy concept
+  (see lesson module 04).
+
+## The DRC engine
+
+### Approach
+
+- Rules compile into a pipeline of **region operations** on flattened (or
+  hierarchically processed) polygon sets: `size`, `and`, `or`, `not`, `edges`,
+  `width_check`, `space_check`, `enclosing_check`, etc. This is the same model
+  KLayout's DRC uses, which makes it powerful and lets us translate rule decks.
+- **Hierarchical DRC:** check each unique cell once in isolation, then only
+  check interactions at instance boundaries. Essential for large designs
+  (a register file is thousands of identical bit cells).
+- **Incremental DRC:** after an edit, re-check only the region around the
+  changed shapes (bounding box grown by the largest rule distance). This makes
+  **live DRC while drawing** possible, which beginners need.
+- **Multi-threaded** with tiling for full-chip runs.
+
+### Live DRC modes
+
+| Mode | Behaviour | Default for |
+|------|-----------|-------------|
+| **Live** | violations appear as you draw (debounced) | Academy / beginners |
+| **On save** | check when saving | intermediate |
+| **Manual** | only when asked | experts / huge designs |
+
+### Violation presentation
+
+Each violation is an object:
+
+```rust
+pub struct Violation {
+    pub rule: RuleId,
+    pub cell: CellId,
+    pub markers: Vec<Marker>,      // edge pairs / polygons to highlight
+    pub measured: Option<Dbu>,     // e.g. actual spacing 150 nm
+    pub required: Option<Dbu>,     // e.g. required 210 nm
+    pub suggestion: Option<Fix>,   // machine-applicable fix where possible
+}
+```
+
+The UI shows:
+
+- A marker on the canvas, with the measured distance drawn as a dimension line.
+- A panel entry with summary, measured vs required, and buttons:
+  **[Explain]**, **[Show me what happens]**, **[Fix it for me]** (where possible), **[Waive]** (experts only).
+- **Explain** opens the rule's `why` text plus linked lesson.
+- **Show me what happens** plays a short visualisation: e.g. the lithography
+  "blur" making two close shapes merge into a short; the misaligned contact
+  sliding off its poly; a cross-section of a transistor whose gate is too short.
+  These are canned per rule kind and parameterised by the actual geometry.
+
+## Writing your own rules
+
+A core Academy goal: learners write DRC rules for a technology themselves.
+There are three levels of rule authoring:
+
+1. **Declarative (TOML):** the rule kinds above. Covers about 90% of real rules.
+2. **Expression rules:** a small DRC expression language for derived
+   checks, e.g.
+
+   ```
+   rule "gate.min_length" {
+       gate   = poly & diff
+       check  width(gate, along = poly_direction) >= 0.15um
+       why    = "Channel shorter than 0.15 µm: short-channel effects cause leakage."
+   }
+   ```
+3. **Scripted (later):** full scripting via `iclp-script` for exotic checks.
+
+### Rule-authoring workflow in the UI
+
+- A **Rule Editor** panel: pick a kind, set layers and values, write the
+  explanation, then **test it immediately** against example layouts (pass/fail examples
+  that the author draws alongside the rule).
+- **Rule test cases are mandatory** for rules shared in a tech file: each rule
+  should come with at least one layout that must pass and one that must fail.
+- **"Derive this rule" lab** (Academy): a simulated fab experiment. The learner
+  draws a test structure (e.g. a comb of metal lines at decreasing spacing),
+  ICLP "fabricates" it with a statistical model of lithography variation, and
+  shows yield vs spacing. The learner then picks the minimum spacing for their
+  process, trading density against yield. This connects directly to *how rules come
+  from real-world testing*.
+
+## Importing existing rule decks
+
+- **SKY130/GF180:** ship hand-translated ICLP rule decks with full explanations,
+  cross-checked in CI against the official KLayout/Magic decks.
+- **KLayout DRC scripts (Ruby):** a partial translator for the common subset
+  (`width`, `space`, `enclosing`, booleans) is a stretch goal.

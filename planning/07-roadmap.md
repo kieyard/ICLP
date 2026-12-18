@@ -1,0 +1,78 @@
+# 07: Roadmap
+
+Milestones are ordered so that **something useful and teachable exists as early
+as possible**, and the Academy grows alongside the engine. Lessons for a module
+can only ship once the features they need exist.
+
+## M0: Foundations (scaffolding)
+- Cargo workspace, CI (build, test, clippy, fmt), licence decision (see ADR-006).
+- `iclp-geom`: points, rects, transforms, Manhattan booleans, R-tree.
+- `iclp-db`: library/cell/shape/instance model, command-based edits with undo/redo.
+- `iclp-tech`: TOML tech loader; `iclp-edu` tech v0.1.
+- **Exit criteria:** headless tests create a hierarchical design, undo/redo it,
+  and query it spatially.
+
+## M1: First window: draw and save
+- `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
+- `iclp-render` (wgpu) with layer styles and stipples.
+- Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
+- **Exit criteria:** redraw the old `NOT_GATE.txt` test file in ICLP and export
+  GDS that KLayout opens correctly.
+
+## M2: DRC v1 + Academy v0
+- DRC engine: width, spacing, enclosure, extension, area; live incremental mode.
+- Violation panel with Explain text.
+- Academy engine: `read`, `draw`, `planned_mistake`, `quiz` steps; check language v0.
+- CIF import/export; SVG/PNG export.
+- **Lessons shippable:** Modules A00–A02, B03–B04 (foundations, fabrication, design rules).
+- **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").
+
+## M3: Extraction, LVS, switch-level sim
+- Connectivity, net highlighting, device recognition, SPICE export.
+- LVS v1 against SPICE/text netlists, with friendly mismatch reports.
+- Switch-level simulator + truth-table runner + waveform viewer.
+- Polygon and path (wire) tools; ports and labels; edit-in-place hierarchy.
+- **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
+
+## M4: Hierarchy at scale + SKY130
+- Hierarchical DRC; arrays; abstract views; personal component library.
+- SKY130 tech file and rule deck (with explanations), cross-checked against KLayout/Magic.
+- OASIS support. ngspice integration for analog simulation.
+- "Show me what happens" visualisations for core rule kinds.
+- Rule editor + `write_rule` lesson steps + "derive this rule" fab-yield lab.
+- **Lessons shippable:** D08–D09 (abstraction, standard cells, adders), B04 advanced.
+
+## M5: Computing blocks + logic sim + RISC-V tooling
+- Event-driven logic simulator on extracted gate netlists and structural Verilog.
+- RV32I reference ISA simulator; RISC-V assembler for lesson programs; program runner.
+- LEF/DEF and structural Verilog I/O.
+- GF180MCU tech.
+- **Lessons shippable:** E10–E13 (sequential logic, ALU, memory, RISC-V ISA).
+
+## M6: The CPU capstone
+- Integration with Yosys/OpenLane (optional, detected); view/explain their results.
+- Mixed hand-made + automated blocks.
+- Cycle-by-cycle CPU debugger linked to layout (click a signal in the waveform → highlight the net).
+- **Lessons shippable:** F14–F16 (single-cycle RV32I, pipelining, HDL & automated flow).
+
+## M7: Tape-out
+- Tiny Tapeout project template export; full sign-off checklist UI.
+- Antenna, density, latch-up rule kinds complete for SKY130.
+- **Lessons shippable:** G17–G18 (physical verification at scale, tape-out).
+
+## Later / stretch
+- WebAssembly build of the Academy.
+- Scripting (Python via PyO3 and/or embedded Rhai).
+- Schematic editor.
+- 2.5D cross-section view, 3D layer-stack viewer.
+- Educator mode, lesson packs, translations.
+- IHP SG13G2 tech.
+
+## Rough priority if time is short
+
+1. Correct data model + GDSII (without this, nothing else matters)
+2. DRC with explanations (the core teaching tool)
+3. Academy engine (the differentiator)
+4. Extraction/LVS
+5. Simulation
+6. Everything else

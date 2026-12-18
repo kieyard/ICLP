@@ -1,0 +1,79 @@
+# 06: User Experience
+
+## Principles
+
+1. **Progressive disclosure.** Beginners see a small set of tools; more appear
+   as lessons introduce them or as the user switches experience level.
+2. **Everything is explainable.** Every button, layer, rule and error has a
+   hover tooltip and an "Explain" action linking to the Academy.
+3. **Consequences, not codes.** Error messages describe physical consequences in
+   plain language first, with technical detail one click away.
+4. **Undo is fearless.** Unlimited undo/redo. Learners should feel safe to experiment.
+5. **Keyboard for experts, mouse for beginners.** Every action is reachable
+   both ways. Shortcut hints appear in tooltips and menus, and the keymap can be
+   customised (including an L-Edit-like preset).
+
+## Experience levels
+
+A single setting (changeable at any time) that tunes the UI:
+
+| Level | Toolbars | DRC | Explanations | Academy panel |
+|-------|----------|-----|--------------|---------------|
+| **Learner** | Essential tools only, large labelled buttons | Live, with friendly messages | Always expanded | Open |
+| **Intermediate** | Full toolset | Live or on save | Collapsed, one click away | Available |
+| **Expert** | Full + scripting console | Manual/on save | Hidden (hover only) | Hidden |
+
+## Main window layout (draft)
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Menu · Toolbar (select, box, polygon, wire, ruler, instance, label)  │
+├──────────┬───────────────────────────────────────────┬───────────────┤
+│ Layers   │                                           │  Academy      │
+│ (vis/    │                                           │  ───────      │
+│ lock/    │             Layout canvas                 │  Step 3 of 7  │
+│ select)  │                                           │  "Draw poly   │
+│──────────│     (ghost hints, DRC markers,            │   across the  │
+│ Cells /  │      net highlight, rulers)               │   diffusion"  │
+│ hierarchy│                                           │  [Hint] [Next]│
+│ tree     │                                           │───────────────│
+│──────────│                                           │ Properties    │
+│ My       │                                           │ (selected     │
+│ library  │                                           │  shape/inst)  │
+├──────────┴───────────────────────────────────────────┴───────────────┤
+│ DRC / LVS results · Log · Abstraction ladder · Transistor count       │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+## First-run experience
+
+1. Welcome screen: "Never designed a chip? Start the Academy." / "I know what I'm
+   doing: open a project."
+2. The Academy's first lesson starts within seconds: no setup, no PDK download
+   (`iclp-edu` is bundled).
+3. Within 5 minutes the learner has drawn a shape, seen a DRC error and fixed it.
+
+## Canvas interaction details
+
+- Mouse wheel zooms around the cursor. Middle-drag or space-drag pans (familiar from
+  graphics tools).
+- Live dimensions while drawing (width × height in µm and λ).
+- Snapping indicators (grid, edge, vertex, min-width).
+- Hover over any shape: layer name, size, net name (if extracted).
+- **Layer palette** shows each layer's colour/pattern, visibility, lock and selectability,
+  plus an ⓘ for "what is this layer physically?".
+
+## Accessibility
+
+- Colour-blind-safe layer palettes (patterns as well as colours, never colour alone).
+- Scalable UI (HiDPI and user zoom).
+- Full keyboard navigation of panels.
+- Lesson text works with screen readers. Images have alt text. Animations can be paused.
+- Localisation-ready from the start (all strings in resource files). English first.
+
+## Things to avoid (lessons from existing tools)
+
+- Modal dialogs that block the canvas.
+- Cryptic rule IDs as the primary message.
+- Requiring environment variables, PDK installs or command-line setup to start.
+- Hidden state (e.g. "current layer" invisible to the user).
