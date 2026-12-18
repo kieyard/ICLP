@@ -42,7 +42,7 @@ The Academy uses three processes:
 | Process | What it is | Used in |
 |---------|-----------|---------|
 | `iclp-edu` | ICLP's own simplified teaching process: few layers, generous sizes, scalable "lambda" rules, every rule explained in detail. Not a real factory. | A00–D08: learning the basics without real-world complexity |
-| `sky130` | The **SkyWater 130 nm** process: a real, commercially used manufacturing process whose full PDK SkyWater and Google released as open source in 2020. "130 nm" refers to the size of its smallest features, such as the transistor gate length. | D08 onward: everything you design can be made in a real factory (e.g. through Tiny Tapeout) |
+| `sky130` | The **SkyWater 130 nm** process: a real, commercially used manufacturing process whose full PDK SkyWater and Google released as open source in 2020. "130 nm" names the process generation; in practice its shortest transistor gate is 0.15 µm (150 nm). | D08 onward: everything you design can be made in a real factory (e.g. through Tiny Tapeout) |
 | `gf180mcu` | The **GlobalFoundries 180 nm** open-source process. | B04: comparing how rules differ between factories |
 
 Moving from `iclp-edu` to `sky130` in D08 is deliberate: you learn the ideas on
