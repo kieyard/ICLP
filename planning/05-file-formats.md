@@ -8,9 +8,12 @@ the first milestone.
 
 - **Purpose:** keep everything GDSII can't hold: cell metadata and descriptions,
   ports with directions, lesson links, view settings, DRC waivers, notes.
-- **Encoding:** a human-readable, diff-friendly text format (RON or TOML) for
-  small/medium designs, with an optional compact binary encoding for large ones.
-  Text matters because learners and educators will share designs in Git.
+- **Encoding:** **RON** (Rust Object Notation), a human-readable, diff-friendly
+  text format that maps directly onto the Rust data model via `serde`
+  (see [ADR-011](08-decisions.md#adr-011-native-file-format-ron)). An optional compact
+  binary encoding may be added later for very large designs. Text matters because
+  learners and educators will share designs in Git, and learners can open a file
+  to see what a layout really is.
 - **Versioned schema** with forward migration (`format_version = 1`).
 - A project can be one file or a directory (`my_cpu.iclp/` with one file per cell)
   for nicer Git diffs on big projects.

@@ -5,7 +5,8 @@ up for people with **no experience**. It has a built-in **Academy** that takes y
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** planning. This `rust-rewrite` branch is a ground-up rewrite in
-> Rust. No code yet: start with the design documents.
+> Rust, for Windows, macOS, Linux and the web browser. No code yet: start with
+> the design documents.
 
 ## What it will be
 
@@ -28,8 +29,17 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 The original Python/Tkinter prototype (2019–2020) is preserved on the
 [`archive/python-original`](https://github.com/kieyard/ICLP/tree/archive/python-original) branch.
 
+## Contributing
+
+Contributions are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md). Like the Linux
+kernel, commits must be signed off under the [Developer Certificate of Origin](DCO)
+(`git commit -s`).
+
 ## Licence
 
 ICLP is free software, licensed under the **GNU General Public License,
 version 2 only** (`GPL-2.0-only`), the same licence as the Linux kernel. See
 [`LICENSE`](LICENSE).
+
+Academy lesson content in [`lessons/`](lessons/) is licensed under
+[CC BY-SA 4.0](lessons/LICENSE.md).

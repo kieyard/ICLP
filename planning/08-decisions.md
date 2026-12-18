@@ -27,7 +27,7 @@ rendering, parallelism), not the language alone. These docs must keep that in fo
 ---
 
 ## ADR-002: GUI framework
-**Status:** Proposed
+**Status:** Accepted: egui/eframe + custom wgpu canvas
 
 **Options considered:**
 
@@ -39,10 +39,11 @@ rendering, parallelism), not the language alone. These docs must keep that in fo
 | **Tauri (web UI) + Rust core** | Rich HTML/CSS for lesson pages; huge ecosystem | Two languages; heavy canvas rendering through a webview bridge |
 | **Qt via bindings** | Mature and proven (KLayout uses Qt) | Rust bindings are less mature; C++ toolchain dependency |
 
-**Leaning:** egui/eframe for panels and lesson pages, with the layout canvas
-rendered by our own `iclp-render` on wgpu. Revisit after an M1 prototype that
-tests: 1M-shape pan/zoom, rich lesson text rendering (Markdown, images, math) and
-docking panels.
+**Decision:** egui/eframe for panels and lesson pages, with the layout canvas
+rendered by our own `iclp-render` on wgpu. Both are `MIT OR Apache-2.0`, which is
+compatible with GPL-2.0-only. The M1 prototype must prove: 1M-shape pan/zoom, rich lesson
+text rendering (Markdown, images, maths) and docking panels. If any of these fails
+badly, record a superseding ADR rather than working around it silently.
 
 ---
 
@@ -105,3 +106,88 @@ the GPL. That keeps the tool and its improvements free for learners.
 
 Lessons live in `lessons/` and are versioned with the engine. Every lesson has a
 CI-checked reference solution, so engine changes can't silently break content.
+
+---
+
+## ADR-008: Lesson content licence
+**Status:** Accepted
+
+**Decision:** Academy content (lesson text, images, exercises, everything under
+`lessons/` except code) is licensed under **Creative Commons
+Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**. Code in the
+repository, including any code inside `lessons/` such as reference solutions'
+scripts, is GPL-2.0-only.
+
+**Rationale:** CC BY-SA is the standard for open educational material (it is
+Wikipedia's licence). Educators can reuse and adapt lessons, adaptations stay
+open, and ICLP is credited. See `lessons/LICENSE.md`.
+
+---
+
+## ADR-009: Platforms: desktop and browser from milestone 1
+**Status:** Accepted
+
+**Decision:** Ship native desktop builds (Windows, macOS, Linux) **and** a
+WebAssembly browser build from milestone 1.
+
+**Consequences:** All non-GUI crates must compile to `wasm32-unknown-unknown`
+(enforced in CI). Platform-specific behaviour (files, threads, storage,
+external tools) sits behind a `Platform` abstraction (see
+[01-architecture.md](01-architecture.md#platform-abstraction-desktop-vs-browser)).
+Heavy algorithms are written as resumable, time-sliced jobs. Features needing
+external tools are desktop-only and must say so clearly in the UI and lessons.
+
+---
+
+## ADR-010: Contributions use the Developer Certificate of Origin (DCO)
+**Status:** Accepted
+
+**Decision:** As in the Linux kernel, every commit in a contribution must carry a
+`Signed-off-by: Name <email>` line (`git commit -s`), certifying the
+[Developer Certificate of Origin 1.1](../DCO). No CLA. Contributors keep their
+copyright; the project's licence (GPL-2.0-only for code, CC BY-SA 4.0 for lessons)
+applies to their contributions. A CI check enforces sign-off on pull requests.
+
+**Consequence:** Relicensing in future would need every contributor's agreement.
+That is accepted, as it keeps the project firmly free.
+
+---
+
+## ADR-011: Native file format: RON
+**Status:** Accepted
+
+**Decision:** `.iclp` project files are RON (Rust Object Notation), serialised with
+`serde`, with a `format_version` field and forward migrations. A binary encoding
+may be added later for very large designs, but text RON stays the default.
+
+**Rationale:** Readable, diff-friendly in Git, supports comments, and maps
+directly onto Rust types with little code.
+
+---
+
+## ADR-012: Project name stays ICLP
+**Status:** Accepted
+
+The project keeps the name **ICLP (Integrated Circuit Layout Program)**. Crates
+are named `iclp-*`; the binary is `iclp`.
+
+---
+
+## ADR-013: Branching until milestone 1
+**Status:** Accepted
+
+`master` keeps the Python prototype until the Rust app reaches milestone 1 (draw,
+save, GDS export, desktop + browser). Development happens on `rust-rewrite`, which
+then merges into `master`. The Python prototype is permanently preserved on
+`archive/python-original`.
+
+---
+
+## ADR-014: Rust toolchain policy
+**Status:** Accepted
+
+Rust **2024 edition**, tracking the **latest stable** compiler. No fixed minimum
+supported Rust version (MSRV) for now; revisit if Linux distributions start
+packaging ICLP. A `rust-toolchain.toml` pins `channel = "stable"` with the
+`wasm32-unknown-unknown` target, `rustfmt` and `clippy` components.
+

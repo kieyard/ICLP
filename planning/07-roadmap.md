@@ -5,7 +5,9 @@ as possible**, and the Academy grows alongside the engine. Lessons for a module
 can only ship once the features they need exist.
 
 ## M0: Foundations (scaffolding)
-- Cargo workspace, CI (build, test, clippy, fmt, `cargo-deny` licence check), SPDX headers (GPL-2.0-only, see ADR-006).
+- Cargo workspace (Rust 2024 edition, latest stable), CI on Windows, macOS and Linux
+  (build, test, clippy, fmt, `cargo-deny` licence check, **`wasm32` build check**),
+  SPDX headers (GPL-2.0-only, see ADR-006), DCO check on pull requests (ADR-010).
 - `iclp-geom`: points, rects, transforms, Manhattan booleans, R-tree.
 - `iclp-db`: library/cell/shape/instance model, command-based edits with undo/redo.
 - `iclp-tech`: TOML tech loader; `iclp-edu` tech v0.1.
@@ -14,11 +16,14 @@ can only ship once the features they need exist.
 
 ## M1: First window: draw and save
 - `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
+- **Browser build:** the same app compiled to WebAssembly, deployed automatically
+  (e.g. GitHub Pages) from CI; save/load via download/upload and browser storage.
 - `iclp-render` (wgpu) with layer styles and stipples.
 - Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
 - **Exit criteria:** import the old `test_files/NOT_GATE.txt` (from the
   `archive/python-original` branch) into ICLP and export
-  GDS that KLayout opens correctly.
+  GDS that KLayout opens correctly, on desktop and in the browser.
+- **Branching:** at the end of M1, `rust-rewrite` merges into `master` (ADR-013).
 
 ## M2: DRC v1 + Academy v0
 - DRC engine: width, spacing, enclosure, extension, area; live incremental mode.
@@ -62,7 +67,7 @@ can only ship once the features they need exist.
 - **Lessons shippable:** G17–G18 (physical verification at scale, tape-out).
 
 ## Later / stretch
-- WebAssembly build of the Academy.
+- Multi-threaded WebAssembly build (needs cross-origin isolation headers on the host).
 - Scripting (Python via PyO3 and/or embedded Rhai).
 - Schematic editor.
 - 2.5D cross-section view, 3D layer-stack viewer.

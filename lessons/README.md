@@ -109,3 +109,7 @@ These are good references for lesson authors (not required for learners):
 - The RISC-V ISA specification (Unprivileged), riscv.org
 - SkyWater SKY130 PDK documentation
 - Nisan & Schocken, *The Elements of Computing Systems* (Nand2Tetris), for its abstraction-ladder approach
+
+## Licence
+
+Lesson content is licensed under [CC BY-SA 4.0](LICENSE.md). Code is GPL-2.0-only.
