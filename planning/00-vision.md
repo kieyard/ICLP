@@ -36,7 +36,7 @@ It must be:
    From the first inverter, learners are told which part of the CPU it will become.
 6. **Fast and light.** Starts instantly and handles large hierarchical
    layouts smoothly. Written in Rust.
-7. **Free forever.** Open source licence, no paid tiers for learning content.
+7. **Free forever.** GPL-2.0-only (the Linux kernel's licence), no paid tiers for learning content.
 
 ## Who it is for
 

@@ -35,7 +35,7 @@ rendering, parallelism), not the language alone. These docs must keep that in fo
 |--------|------|------|
 | **egui / eframe + custom wgpu canvas** | Pure Rust, fast to iterate, works on desktop + wasm, easy custom painting | Immediate-mode; less native look; complex layouts need care |
 | **iced** | Elm-style architecture, pure Rust, wgpu-based | Smaller widget ecosystem; API still changing |
-| **Slint** | Declarative UI, polished widgets, good tooling | Licensing terms need review for our chosen licence; custom canvas integration less direct |
+| **Slint** | Declarative UI, polished widgets, good tooling | Open-source option is GPLv3, which is **incompatible with GPL-2.0-only** (ADR-006); custom canvas integration less direct |
 | **Tauri (web UI) + Rust core** | Rich HTML/CSS for lesson pages; huge ecosystem | Two languages; heavy canvas rendering through a webview bridge |
 | **Qt via bindings** | Mature and proven (KLayout uses Qt) | Rust bindings are less mature; C++ toolchain dependency |
 
@@ -73,15 +73,30 @@ editing, explanatory DRC/LVS, the Academy, and visualisation.
 ---
 
 ## ADR-006: Licence
-**Status:** Proposed
+**Status:** Accepted (code). Content licence: see ADR-008.
 
-The original repo is **MIT** licensed (see `/LICENSE`). Options for the rewrite:
-- **Keep MIT:** simplest, continuous with the original.
-- **GPL-3.0:** keeps derivatives open (KLayout is GPL).
-- **Apache-2.0 / MIT:** maximises reuse, including embedding in other tools.
-- **Lessons/content:** CC BY-SA 4.0 is the usual choice for educational material.
+**Decision:** The Rust rewrite is licensed under the **GNU General Public
+License, version 2 only (`GPL-2.0-only`)**, the same licence as the Linux kernel.
+The full text is in `/LICENSE`. (The original Python version was MIT licensed and
+remains so on the `archive/python-original` branch.)
 
-Decide before the first code lands, since changing later requires contributor consent.
+**Rationale:** Free and open source, with copyleft: anyone may use, study, modify
+and share ICLP, but distributed modified versions must also be released under
+the GPL. That keeps the tool and its improvements free for learners.
+
+**Consequences:**
+- Every source file carries an SPDX header: `// SPDX-License-Identifier: GPL-2.0-only`.
+- `Cargo.toml` files set `license = "GPL-2.0-only"`.
+- **Dependencies must be GPL-2.0-compatible.** Compatible: MIT, BSD-2/3-Clause,
+  ISC, Zlib, Unlicense/CC0, and dual-licensed `MIT OR Apache-2.0` crates (used
+  under MIT, which covers most of the Rust ecosystem, including `wgpu` and `egui`).
+  **Not compatible:** Apache-2.0-only, GPL-3.0(-only), AGPL-3.0, LGPL-3.0, MPL-2.0
+  without its secondary-licence allowance. Check this in CI with `cargo-deny`.
+- "Only" (not "or later") matches the kernel. It means the project can't move to
+  GPLv3 later without every contributor's agreement, and GPLv3-only libraries
+  can't be used.
+- External tools (ngspice, Yosys, OpenLane, KLayout, Magic) run as separate
+  programs, not linked in, so their licences don't constrain ours.
 
 ---
 

@@ -5,7 +5,7 @@ as possible**, and the Academy grows alongside the engine. Lessons for a module
 can only ship once the features they need exist.
 
 ## M0: Foundations (scaffolding)
-- Cargo workspace, CI (build, test, clippy, fmt), licence decision (see ADR-006).
+- Cargo workspace, CI (build, test, clippy, fmt, `cargo-deny` licence check), SPDX headers (GPL-2.0-only, see ADR-006).
 - `iclp-geom`: points, rects, transforms, Manhattan booleans, R-tree.
 - `iclp-db`: library/cell/shape/instance model, command-based edits with undo/redo.
 - `iclp-tech`: TOML tech loader; `iclp-edu` tech v0.1.
@@ -16,7 +16,8 @@ can only ship once the features they need exist.
 - `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
 - `iclp-render` (wgpu) with layer styles and stipples.
 - Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
-- **Exit criteria:** redraw the old `NOT_GATE.txt` test file in ICLP and export
+- **Exit criteria:** import the old `test_files/NOT_GATE.txt` (from the
+  `archive/python-original` branch) into ICLP and export
   GDS that KLayout opens correctly.
 
 ## M2: DRC v1 + Academy v0

@@ -1,17 +1,35 @@
-# ICLP
-to make a free and open source intergrated chip layout program
+# ICLP: Integrated Circuit Layout Program
 
-our aim is to make a free and open source intergrated chip layout program to rival tht of the over priced super expensive alternatives.
-with focus on being light weight and intuative to use we want anybody and everybody to be able to pick up the art of designing intergrated chips
-for the price of air (eg. £0)
+A free and open-source integrated circuit layout program, built from the ground
+up for people with **no experience**. It has a built-in **Academy** that takes you
+from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
-## Rust rewrite (in planning)
+> **Status:** planning. This `rust-rewrite` branch is a ground-up rewrite in
+> Rust. No code yet: start with the design documents.
 
-ICLP is being redesigned from scratch in Rust, as a beginner-first layout tool
-with a built-in Academy that teaches chip design from zero to a working RISC-V CPU.
+## What it will be
 
-- [`planning/`](planning/README.md): high-level design documents (vision, architecture, DRC, Academy, roadmap)
+- A real layout tool: draws valid GDSII that works with KLayout, Magic and
+  OpenLane, targeting the open SkyWater SKY130 and GF180MCU processes.
+- A design rule checker that *teaches*: every error explains what went wrong,
+  why it matters physically, and how to fix it.
+- A built-in Academy that leads you into mistakes on purpose, so you learn why each
+  rule exists, then shows you how to write your own rules.
+- A curriculum that climbs the abstraction ladder: transistors → gates → adders
+  → ALU → a working RV32I CPU → tape-out.
+
+## Documentation
+
+- [`planning/`](planning/README.md): vision, architecture, DRC, Academy design, roadmap, decisions
 - [`lessons/`](lessons/README.md): the Academy curriculum and lesson plans
 
-The original Python/Tkinter version (`NewMain.py`, `original version/`) is
-preserved on the `archive/python-original` branch.
+## History
+
+The original Python/Tkinter prototype (2019–2020) is preserved on the
+[`archive/python-original`](https://github.com/kieyard/ICLP/tree/archive/python-original) branch.
+
+## Licence
+
+ICLP is free software, licensed under the **GNU General Public License,
+version 2 only** (`GPL-2.0-only`), the same licence as the Linux kernel. See
+[`LICENSE`](LICENSE).

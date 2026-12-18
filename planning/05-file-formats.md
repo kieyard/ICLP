@@ -26,7 +26,7 @@ the first milestone.
 | **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
 | **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
 | **SVG/PNG** | — | M2 | Export pictures for reports and lessons. |
-| **Legacy ICLP Python `.txt`** | M1 | — | Import designs from the original version (simple: rectangles + material). Material names map to `iclp-edu` layers. |
+| **Legacy ICLP Python `.txt`** | M1 | — | Import designs from the original version (simple: rectangles + material; example files are on the `archive/python-original` branch). Material names map to `iclp-edu` layers. |
 
 (M-numbers refer to milestones in [07-roadmap.md](07-roadmap.md).)
 
