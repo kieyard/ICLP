@@ -1,6 +1,6 @@
 # C05: Your First Transistors
 
-**Part C: Building blocks** · Tech: `iclp-edu` · ~2.5 hours total
+**Part C: Building blocks** · In ICLP · Process: `iclp-edu` · ~2.5 hours total
 
 > Goal: draw working NMOS and PMOS transistors, connect them with contacts and
 > metal, and understand how layout dimensions set W and L.

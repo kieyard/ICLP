@@ -1,6 +1,6 @@
 # C07: Is It What I Meant? Verification
 
-**Part C: Building blocks** · Tech: `iclp-edu` · ~3 hours total
+**Part C: Building blocks** · In ICLP · Process: `iclp-edu` · ~3 hours total
 
 > Goal: learn the three questions of verification. **Can it be made?** (DRC).
 > **Is it the circuit I intended?** (extraction + LVS). **Does it work, and how

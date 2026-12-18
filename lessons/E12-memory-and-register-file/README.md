@@ -1,6 +1,6 @@
 # E12: Memory & the Register File
 
-**Part E: Computing blocks** · Tech: `sky130` · ~4.5 hours total
+**Part E: Computing blocks** · In ICLP · Process: `sky130` · ~4.5 hours total
 
 > Goal: understand how memory is built, and build the RISC-V register file:
 > 32 registers × 32 bits, two read ports, one write port, where `x0` is always zero.

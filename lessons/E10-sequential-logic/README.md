@@ -1,6 +1,6 @@
 # E10: Memory in Logic: Sequential Circuits
 
-**Part E: Computing blocks** · Tech: `sky130` · ~4 hours total
+**Part E: Computing blocks** · In ICLP · Process: `sky130` · ~4 hours total
 
 > Goal: circuits that *remember*. Build latches, flip-flops and registers, and
 > understand clocks and timing. This is the basis of the RISC-V program counter and pipeline.

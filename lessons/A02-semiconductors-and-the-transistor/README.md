@@ -1,6 +1,6 @@
 # A02: Semiconductors & the Transistor
 
-**Part A: Foundations** · Tech: none + `iclp-edu` cross-section viewer · ~2.5 hours total
+**Part A: Foundations** · In ICLP: mini-simulations + cross-section viewer · Process: `iclp-edu` · ~2.5 hours total
 
 > Goal: understand how a MOSFET works well enough that its layout (C05) makes
 > physical sense.

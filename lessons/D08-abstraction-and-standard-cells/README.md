@@ -1,6 +1,6 @@
 # D08: Abstraction & Standard Cells
 
-**Part D: Abstraction** · Tech: `iclp-edu` → `sky130` · ~3 hours total
+**Part D: Abstraction** · In ICLP · Process: `iclp-edu` → `sky130` · ~3 hours total
 
 > Goal: understand abstraction as *the* tool that makes billion-transistor chips
 > possible, and redesign your gates as a consistent **standard-cell library** in

@@ -1,6 +1,6 @@
 # C06: CMOS Logic Gates
 
-**Part C: Building blocks** · Tech: `iclp-edu` · ~4 hours total
+**Part C: Building blocks** · In ICLP · Process: `iclp-edu` · ~4 hours total
 
 > Goal: from Boolean algebra to verified layouts of INV, NAND2, NOR2, AND2, OR2
 > and XOR2. These gates go into **My Library** and are reused for the rest of the Academy.

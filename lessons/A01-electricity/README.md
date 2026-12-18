@@ -1,6 +1,6 @@
 # A01: Electricity from Scratch
 
-**Part A: Foundations** · Tech: none (embedded mini-sims) · ~2 hours total
+**Part A: Foundations** · In ICLP: interactive mini-simulations (no layout process yet) · ~2 hours total
 
 > Goal: just enough electricity to understand transistors and logic. No prior
 > physics assumed.

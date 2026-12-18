@@ -22,9 +22,36 @@ starts as a `README.md` lesson plan. As the engine matures (see
    └──────────────────────────────────────────────────────────┘
 ```
 
+## Where lessons happen
+
+**Every lesson takes place inside ICLP.** The Academy panel guides you step by
+step while you draw, check and simulate in the real editor. Modules that don't
+involve drawing yet (A01, E13) use interactive mini-simulations and tools built
+into ICLP.
+
+## What the "Process" column means
+
+A chip is always designed for a specific **manufacturing process**, also called a
+*technology* or *PDK* (process design kit). It's the factory's recipe: which layers
+exist, what they're made of, and the design rules every layout must follow. ICLP
+loads a process from a technology file, and the same lesson in ICLP can follow
+different rules depending on which process is selected.
+
+The Academy uses three processes:
+
+| Process | What it is | Used in |
+|---------|-----------|---------|
+| `iclp-edu` | ICLP's own simplified teaching process: few layers, generous sizes, scalable "lambda" rules, every rule explained in detail. Not a real factory. | A00–D08: learning the basics without real-world complexity |
+| `sky130` | The **SkyWater 130 nm** process: a real, commercially used manufacturing process whose full PDK SkyWater and Google released as open source in 2020. "130 nm" refers to the size of its smallest features, such as the transistor gate length. | D08 onward: everything you design can be made in a real factory (e.g. through Tiny Tapeout) |
+| `gf180mcu` | The **GlobalFoundries 180 nm** open-source process. | B04: comparing how rules differ between factories |
+
+Moving from `iclp-edu` to `sky130` in D08 is deliberate: you learn the ideas on
+easy rules, then redo your gates under real rules so that the adders, ALU and CPU
+you build afterwards could actually be manufactured.
+
 ## Curriculum map
 
-| Part | Module | Title | Tech | Key outcome |
+| Part | Module | Title | Process | Key outcome |
 |------|--------|-------|------|-------------|
 | A | [A00](A00-welcome/README.md) | Welcome to chip design | iclp-edu | Know what a chip is; drive the editor; see your first DRC error |
 | A | [A01](A01-electricity/README.md) | Electricity from scratch | — | Voltage, current, resistance, capacitance, binary as voltage |

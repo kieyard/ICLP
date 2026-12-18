@@ -1,6 +1,6 @@
 # D09: Building Adders
 
-**Part D: Abstraction** · Tech: `sky130` · ~5 hours total
+**Part D: Abstraction** · In ICLP · Process: `sky130` · ~5 hours total
 
 > Goal: climb the abstraction ladder in one module: half adder → full adder →
 > 2-bit → 8-bit → 32-bit. Each step instances the previous one. Then make it faster.

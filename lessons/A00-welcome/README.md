@@ -1,6 +1,6 @@
 # A00: Welcome to Chip Design
 
-**Part A: Foundations** · Tech: `iclp-edu` · ~1 hour total
+**Part A: Foundations** · In ICLP · Process: `iclp-edu` · ~1 hour total
 
 > Goal: in your first hour, understand what a chip is, find your way around ICLP,
 > draw shapes, and meet your first design rule error, then fix it.

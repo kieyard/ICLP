@@ -1,6 +1,6 @@
 # F15: Pipelining & Performance
 
-**Part F: The CPU** · Tech: `sky130` · ~6 hours total
+**Part F: The CPU** · In ICLP · Process: `sky130` · ~6 hours total
 
 > Goal: turn the single-cycle core into a classic 5-stage pipeline (IF, ID, EX,
 > MEM, WB), handle hazards, and measure the real-world speed-up.

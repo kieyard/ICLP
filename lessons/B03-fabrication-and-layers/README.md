@@ -1,6 +1,6 @@
 # B03: How Chips Are Made
 
-**Part B: Making chips** · Tech: `iclp-edu` · ~2 hours total
+**Part B: Making chips** · In ICLP · Process: `iclp-edu` · ~2 hours total
 
 > Goal: connect each layer in ICLP's palette to a physical step in the factory.
 > After this module, a layout should look like a stack of instructions, not coloured rectangles.

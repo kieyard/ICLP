@@ -1,6 +1,6 @@
 # E11: The ALU
 
-**Part E: Computing blocks** · Tech: `sky130` · ~5 hours total
+**Part E: Computing blocks** · In ICLP · Process: `sky130` · ~5 hours total
 
 > Goal: build a 32-bit Arithmetic Logic Unit that implements every operation the
 > RV32I base integer instructions need.

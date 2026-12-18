@@ -1,6 +1,6 @@
 # G17: Physical Verification at Scale
 
-**Part G: Real silicon** · Tech: `sky130` · ~5 hours total
+**Part G: Real silicon** · In ICLP · Process: `sky130` · ~5 hours total
 
 > Goal: the rules and checks that only matter for whole chips. Make your design
 > sign-off clean and ready to manufacture.

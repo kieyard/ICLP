@@ -1,6 +1,6 @@
 # G18: Tape-out
 
-**Part G: Real silicon** · Tech: `sky130` (or the shuttle's current PDK) · ~4 hours + shuttle wait
+**Part G: Real silicon** · In ICLP · Process: `sky130` (or the shuttle's current process) · ~4 hours + shuttle wait
 
 > Goal: submit a real design for fabrication. Hold a chip you designed.
 

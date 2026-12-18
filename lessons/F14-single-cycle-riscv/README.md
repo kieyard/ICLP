@@ -1,6 +1,6 @@
 # F14: A Single-Cycle RISC-V CPU
 
-**Part F: The CPU** · Tech: `sky130` · ~8 hours total
+**Part F: The CPU** · In ICLP · Process: `sky130` · ~8 hours total
 
 > Goal: assemble everything into a working single-cycle RV32I processor built
 > from your own cells, and run real RISC-V programs on it in simulation.

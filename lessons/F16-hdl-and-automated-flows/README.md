@@ -1,6 +1,6 @@
 # F16: HDL & Automated Design Flows
 
-**Part F: The CPU** · Tech: `sky130` · ~6 hours total
+**Part F: The CPU** · In ICLP · Process: `sky130` · ~6 hours total
 
 > Goal: learn how real CPUs are designed: described in a hardware description
 > language (HDL), synthesised to standard cells, and placed and routed automatically.

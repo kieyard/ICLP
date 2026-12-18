@@ -1,6 +1,6 @@
 # B04: Design Rules & DRC
 
-**Part B: Making chips** · Tech: `iclp-edu`, later `sky130` and `gf180mcu` · ~4 hours total
+**Part B: Making chips** · In ICLP · Process: `iclp-edu`, later `sky130` and `gf180mcu` · ~4 hours total
 
 > Goal: understand that design rules are the factory's limits written down. They come
 > from real measurements of what can be manufactured reliably. Learners break every

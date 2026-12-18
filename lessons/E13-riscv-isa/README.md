@@ -1,6 +1,6 @@
 # E13: Speaking RISC-V
 
-**Part E: Computing blocks** · Tech: none (built-in assembler + ISA simulator) · ~5 hours total
+**Part E: Computing blocks** · In ICLP: built-in RISC-V assembler + instruction simulator (no layout process needed) · ~5 hours total
 
 > Goal: learn the language your CPU will speak. Understand RV32I instructions,
 > their binary encoding, and write real assembly programs.
