@@ -14,7 +14,6 @@ publish = false
 
 [workspace.dependencies]
 iclp-geom = { path = "crates/iclp-geom" }
-iclp-db = { path = "crates/iclp-db" }
 iclp-tech = { path = "crates/iclp-tech" }
 rstar = "0.14"
 serde = { version = "1", features = ["derive"] }

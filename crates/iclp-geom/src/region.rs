@@ -86,8 +86,12 @@ impl Region {
                 .map(|&(_, _, y)| y)
                 .collect();
             crossings.sort_unstable();
-            let mut ys: Vec<(Coord, Coord)> =
-                crossings.chunks_exact(2).map(|c| (c[0], c[1])).collect();
+            let mut ys: Vec<(Coord, Coord)> = crossings
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[a, b]| (a, b))
+                .collect();
             merge_intervals(&mut ys);
             slabs.push(Slab { x0: xa, x1: xb, ys });
         }
