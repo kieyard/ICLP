@@ -25,6 +25,9 @@ can only ship once the features they need exist.
 ## M1: First window: draw and save
 - `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
 - Release builds for Windows, macOS and Linux produced by CI.
+- Release builds include the licence and copyright notices of every bundled
+  dependency (generated with `cargo-about` or similar). MIT and BSD licences
+  require these notices to be passed on with binaries.
 - `iclp-render` (wgpu) with layer styles and stipples.
 - Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
 - **Exit criteria:** import the old `test_files/NOT_GATE.txt` (from the

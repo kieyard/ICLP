@@ -11,12 +11,23 @@ env:
 
 jobs:
   fmt:
-    name: Formatting
+    name: Formatting and licence headers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       - run: cargo fmt --all --check
+      - name: Check SPDX licence headers
+        shell: bash
+        run: |
+          missing=0
+          for f in $(git ls-files '*.rs' '*.toml' '*.yml' '*.yaml'); do
+            if ! head -n 3 "$f" | grep -q 'SPDX-License-Identifier:'; then
+              echo "::error file=$f::missing SPDX-License-Identifier header"
+              missing=1
+            fi
+          done
+          exit $missing
 
   test:
     name: Build and test (${{ matrix.os }})
