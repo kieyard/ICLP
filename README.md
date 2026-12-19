@@ -4,9 +4,10 @@ A free and open-source integrated circuit layout program, built from the ground
 up for people with **no experience**. It has a built-in **Academy** that takes you
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
-> **Status:** planning. This `rust-rewrite` branch is a ground-up rewrite in
-> Rust, for Windows, macOS and Linux. No code yet: start with
-> the design documents.
+> **Status:** early development. This is a ground-up rewrite in Rust for
+> Windows, macOS and Linux. Milestone 0 (foundations) is done: the geometry
+> engine, design database with undo/redo, and technology-file loader all work
+> and are tested, but there is no app window yet (that's milestone 1).
 
 ## What it will be
 
@@ -18,6 +19,22 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
   rule exists, then shows you how to write your own rules.
 - A curriculum that climbs the abstraction ladder: transistors → gates → adders
   → ALU → a working RV32I CPU → tape-out.
+
+## Building
+
+You need [Rust](https://rustup.rs) (latest stable). Then, from the repository root:
+
+```
+cargo test --workspace
+```
+
+| Crate | What it does |
+|-------|--------------|
+| [`iclp-geom`](crates/iclp-geom) | Integer geometry: points, rectangles, polygons, wires, rotations/mirrors, and region boolean operations (AND/OR/NOT/XOR, grow/shrink) |
+| [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
+| [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
+
+Technology files live in [`technologies/`](technologies/).
 
 ## Documentation
 

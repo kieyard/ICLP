@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# cargo-deny configuration. Every dependency must be compatible with
+# GPL-2.0-only (see planning/08-decisions.md, ADR-006).
+
+[graph]
+all-features = true
+
+[licenses]
+# Licences compatible with GPL-2.0-only. Crates dual-licensed
+# "MIT OR Apache-2.0" pass because MIT is allowed. Apache-2.0 on its own,
+# GPL-3.0, LGPL-3.0 and AGPL-3.0 are deliberately absent: they are not
+# compatible with GPL-2.0-only.
+allow = [
+    "GPL-2.0-only",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# Allow-listed licences that no current dependency uses are fine.
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[advisories]
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

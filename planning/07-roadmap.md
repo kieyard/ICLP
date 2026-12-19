@@ -4,7 +4,7 @@ Milestones are ordered so that **something useful and teachable exists as early
 as possible**, and the Academy grows alongside the engine. Lessons for a module
 can only ship once the features they need exist.
 
-## M0: Foundations (scaffolding)
+## M0: Foundations (scaffolding) ✅ done
 - Cargo workspace (Rust 2024 edition, latest stable), CI on Windows, macOS and Linux
   (build, test, clippy, fmt, `cargo-deny` licence check),
   SPDX headers (GPL-2.0-only, see ADR-006).
@@ -13,10 +13,21 @@ can only ship once the features they need exist.
 - `iclp-tech`: TOML tech loader; `iclp-edu` tech v0.1.
 - **Exit criteria:** headless tests create a hierarchical design, undo/redo it,
   and query it spatially.
+- **Done:** all of the above, with 58 tests including property-based tests of
+  the region engine and of undo/redo. The exit test
+  (`crates/iclp-db/tests/m0_exit.rs`) draws a real CMOS inverter on `iclp-edu`
+  layers, builds a rotated/mirrored hierarchy, measures transistor gate area
+  with region operations, queries it spatially, and undoes and redoes it all.
+- **Deferred:** diagonal (non-Manhattan) polygons in the region engine;
+  spatial indexing of instances (queries scan a cell's instances linearly);
+  derived layers and tech inheritance (`extends`) in tech files (M2).
 
 ## M1: First window: draw and save
 - `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
 - Release builds for Windows, macOS and Linux produced by CI.
+- Release builds include the licence and copyright notices of every bundled
+  dependency (generated with `cargo-about` or similar). MIT and BSD licences
+  require these notices to be passed on with binaries.
 - `iclp-render` (wgpu) with layer styles and stipples.
 - Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
 - **Exit criteria:** import the old `test_files/NOT_GATE.txt` (from the

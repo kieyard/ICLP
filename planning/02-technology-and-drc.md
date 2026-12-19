@@ -26,26 +26,26 @@ human-readable **TOML** so learners can open them, read them and write their own
 
 Later: IHP SG13G2, and user/educator-contributed techs.
 
-### Example (illustrative)
+### Example (abridged; the full file is `technologies/iclp-edu.toml`)
 
 ```toml
 [technology]
 name        = "iclp-edu"
 description = "Simplified CMOS teaching process (lambda rules)"
 dbu_per_micron = 1000
-lambda_um   = 0.1         # scalable rules: 1 lambda = 0.1 µm here
+lambda      = "0.1 um"    # scalable rules: 1 lambda = 0.1 µm here
 
 [[layer]]
 name     = "nwell"
-gds      = { layer = 64, datatype = 20 }
-purpose  = "well"
+gds      = { layer = 1, datatype = 0 }
+description = "A large region of n-type silicon. PMOS transistors are built inside it."
 style    = { color = "#9ACD32", pattern = "dots", alpha = 0.35 }
 explain  = "lessons/03-fabrication/nwell.md"   # "What is this layer?" link
 
 [[layer]]
 name    = "poly"
-gds     = { layer = 66, datatype = 20 }
-purpose = "gate"
+gds     = { layer = 4, datatype = 0 }
+description = "Polysilicon. Where it crosses diffusion it forms a transistor gate."
 style   = { color = "#E03030", pattern = "solid", alpha = 0.6 }
 
 [[rule]]
