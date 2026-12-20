@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 [workspace]
 resolver = "3"
 members = ["crates/*"]
@@ -6,7 +6,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "GPL-2.0-only"
+license = "GPL-2.0-or-later"
 repository = "https://github.com/kieyard/ICLP"
 authors = ["The ICLP contributors"]
 # Not published to crates.io (for now); keeps internal path dependencies simple.

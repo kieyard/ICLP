@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Geometry for ICLP.
 //!
 //! All coordinates are integers in *database units* (DBU). By convention one

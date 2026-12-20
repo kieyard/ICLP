@@ -7,7 +7,7 @@ can only ship once the features they need exist.
 ## M0: Foundations (scaffolding) ✅ done
 - Cargo workspace (Rust 2024 edition, latest stable), CI on Windows, macOS and Linux
   (build, test, clippy, fmt, `cargo-deny` licence check),
-  SPDX headers (GPL-2.0-only, see ADR-006).
+  SPDX headers (now GPL-2.0-or-later, see ADR-017).
 - `iclp-geom`: points, rects, transforms, Manhattan booleans, R-tree.
 - `iclp-db`: library/cell/shape/instance model, command-based edits with undo/redo.
 - `iclp-tech`: TOML tech loader; `iclp-edu` tech v0.1.

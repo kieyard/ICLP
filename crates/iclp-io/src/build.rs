@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Turns a flat, name-based description of a design (what every file format
 //! stores) into a [`Library`].
 

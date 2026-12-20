@@ -35,13 +35,14 @@ rendering, parallelism), not the language alone. These docs must keep that in fo
 |--------|------|------|
 | **egui / eframe + custom wgpu canvas** | Pure Rust, fast to iterate, runs on Windows/macOS/Linux, easy custom painting | Immediate-mode; less native look; complex layouts need care |
 | **iced** | Elm-style architecture, pure Rust, wgpu-based | Smaller widget ecosystem; API still changing |
-| **Slint** | Declarative UI, polished widgets, good tooling | Open-source option is GPLv3, which is **incompatible with GPL-2.0-only** (ADR-006); custom canvas integration less direct |
+| **Slint** | Declarative UI, polished widgets, good tooling | Open-source option is GPLv3, which was **incompatible with GPL-2.0-only** (ADR-006, since superseded by ADR-017); custom canvas integration less direct |
 | **Tauri (web UI) + Rust core** | Rich HTML/CSS for lesson pages; huge ecosystem | Two languages; heavy canvas rendering through a webview bridge |
 | **Qt via bindings** | Mature and proven (KLayout uses Qt) | Rust bindings are less mature; C++ toolchain dependency |
 
 **Decision:** egui/eframe for panels and lesson pages, with the layout canvas
-rendered by our own `iclp-render` on wgpu. Both are `MIT OR Apache-2.0`, which is
-compatible with GPL-2.0-only. The M1 prototype must prove: 1M-shape pan/zoom, rich lesson
+rendered by our own `iclp-render` on wgpu. Both are `MIT OR Apache-2.0`. (Their
+window layer, `winit`, turned out to be Apache-2.0 only, which is not compatible
+with GPL-2.0-only; that led to ADR-017.) The M1 prototype must prove: 1M-shape pan/zoom, rich lesson
 text rendering (Markdown, images, maths) and docking panels. If any of these fails
 badly, record a superseding ADR rather than working around it silently.
 
@@ -74,7 +75,7 @@ editing, explanatory DRC/LVS, the Academy, and visualisation.
 ---
 
 ## ADR-006: Licence
-**Status:** Accepted (code). Content licence: see ADR-008.
+**Status:** Superseded by ADR-017 (code). Content licence: see ADR-008.
 
 **Decision:** The Rust rewrite is licensed under the **GNU General Public
 License, version 2 only (`GPL-2.0-only`)**, the same licence as the Linux kernel.
@@ -116,7 +117,7 @@ CI-checked reference solution, so engine changes can't silently break content.
 `lessons/` except code) is licensed under **Creative Commons
 Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)**. Code in the
 repository, including any code inside `lessons/` such as reference solutions'
-scripts, is GPL-2.0-only.
+scripts, is GPL-2.0-or-later (ADR-017).
 
 **Rationale:** CC BY-SA is the standard for open educational material (it is
 Wikipedia's licence). Educators can reuse and adapt lessons, adaptations stay
@@ -224,3 +225,33 @@ project of ICLP's size, per-commit sign-off adds friction without real benefit.
 **Consequences:** No sign-off check in CI. The `DCO` file is removed. If the
 project grows to many outside contributors, this can be revisited.
 
+---
+
+## ADR-017: Licence: GPL-2.0-or-later
+**Status:** Accepted (supersedes ADR-006)
+
+**Context:** Starting the M1 app window showed that `winit`, the window library
+under egui (and under every mainstream Rust GUI), is licensed **Apache-2.0 only**.
+So are a few crates inside wgpu's shader compiler (`spirv`, `codespan-reporting`).
+The FSF considers Apache-2.0 incompatible with GPL version 2, so a GPL-2.0-only
+ICLP could not legally ship with them. Apache-2.0 *is* compatible with GPL
+version 3.
+
+**Decision:** ICLP's code is licensed **GPL-2.0-or-later**: GPL version 2, or at
+the recipient's option any later version. The licence text in `/LICENSE` stays
+GPL v2, `LICENSES/GPL-3.0.txt` holds GPL v3, and every SPDX header reads
+`GPL-2.0-or-later`. Only the project owner and Claude had contributed when this
+changed, so no other contributor's agreement was needed.
+
+**Consequences:**
+- The source code can still be used under GPL v2, like the Linux kernel.
+- **Built app binaries combine our code with Apache-2.0 libraries, so they are
+  distributed under GPL version 3.** Release packages include the GPL v3 text
+  and the notices of every bundled dependency.
+- Dependencies must be compatible with GPL v3: MIT, BSD, ISC, Zlib, BSL-1.0,
+  Unlicense/CC0, Unicode-3.0, Apache-2.0, MPL-2.0 (file-level copyleft) and
+  GPL-3.0-or-later/LGPL-3.0 are acceptable; **GPL-2.0-only**, AGPL, proprietary and
+  "non-commercial" licences are not. `deny.toml` enforces the list.
+- Contributions are accepted under GPL-2.0-or-later (inbound = outbound, ADR-016).
+- External tools (ngspice, Yosys, OpenLane, KLayout, Magic) still run as separate
+  programs and do not affect our licence.

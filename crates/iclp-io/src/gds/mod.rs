@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! GDSII stream format, the industry's standard for exchanging layout.
 //!
 //! Foundries, KLayout, Magic and every commercial tool read GDSII. A GDSII

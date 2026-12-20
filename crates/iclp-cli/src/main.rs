@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! `iclp-cli`: convert layout files between formats and inspect them.
 //!
 //! ```text

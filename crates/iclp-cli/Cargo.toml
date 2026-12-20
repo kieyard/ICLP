@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 [package]
 name = "iclp-cli"
 description = "Command-line tools for ICLP: convert between layout formats and inspect designs"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Area, Coord, Point, Polygon, Rect, Transform};
 
 /// A set of Manhattan (axis-aligned) areas, stored in a canonical form.

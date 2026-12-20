@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Reversible editing: transactions, undo and redo.
 //!
 //! Every change to a library is recorded as a primitive [`Change`] that knows

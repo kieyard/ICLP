@@ -15,7 +15,7 @@ and build upon) this material for any purpose, including commercially, as long a
 - **Share alike:** distribute your adaptations under the same licence.
 
 Code in this directory (for example scripts used to check lessons) is
-licensed under the GNU General Public License version 2 only (GPL-2.0-only),
-like the rest of ICLP. See [`../LICENSE`](../LICENSE).
+licensed under the GNU General Public License version 2 or later
+(GPL-2.0-or-later), like the rest of ICLP. See [`../LICENSE`](../LICENSE).
 
 SPDX-License-Identifier: CC-BY-SA-4.0

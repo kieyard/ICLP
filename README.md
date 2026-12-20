@@ -68,8 +68,11 @@ Contributions are welcome via pull request. See [`CONTRIBUTING.md`](CONTRIBUTING
 ## Licence
 
 ICLP is free software, licensed under the **GNU General Public License,
-version 2 only** (`GPL-2.0-only`), the same licence as the Linux kernel. See
-[`LICENSE`](LICENSE).
+version 2 or (at your option) any later version** (`GPL-2.0-or-later`). See
+[`LICENSE`](LICENSE). Built copies of the app include libraries licensed
+under Apache-2.0, so they are distributed under the terms of GPL version 3
+([`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)); see
+[ADR-017](planning/08-decisions.md#adr-017-licence-gpl-20-or-later).
 
 Academy lesson content in [`lessons/`](lessons/) is licensed under
 [CC BY-SA 4.0](lessons/LICENSE.md).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check that KLayout sees exactly the design ICLP meant to export.
 
 For each source design (.iclp, .txt or .gds), ICLP converts it to GDSII and

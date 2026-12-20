@@ -14,7 +14,7 @@ code, lessons, technology files, translations, bug reports and ideas are all wel
 
 | What | Licence |
 |------|---------|
-| Code (everything except lesson content) | [GPL-2.0-only](LICENSE) |
+| Code (everything except lesson content) | [GPL-2.0-or-later](LICENSE) |
 | Lesson content (`lessons/`: text, images, exercises) | [CC BY-SA 4.0](lessons/LICENSE.md) |
 
 By contributing, you agree that your contribution is licensed under the licence
@@ -23,11 +23,13 @@ that applies to the files you change. You keep your copyright.
 New source files must start with an SPDX header:
 
 ```rust
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 ```
 
-New dependencies must be GPL-2.0-compatible (see
-[ADR-006](planning/08-decisions.md#adr-006-licence)). CI checks this with `cargo-deny`.
+New dependencies must be compatible with GPL version 3 (see
+[ADR-017](planning/08-decisions.md#adr-017-licence-gpl-20-or-later)): permissive
+licences such as MIT, BSD, ISC, Zlib and Apache-2.0 are fine; GPL-2.0-only,
+proprietary and "non-commercial" licences are not. CI checks this with `cargo-deny`.
 
 ## Pull requests
 

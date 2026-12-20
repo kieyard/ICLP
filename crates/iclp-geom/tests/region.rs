@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 use iclp_geom::*;
 use proptest::prelude::*;

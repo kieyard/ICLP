@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Coord, Point, Rect, Region, Transform};
 
 /// How a [`Path`] ends at its first and last points.

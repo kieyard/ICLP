@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Area, Point, Rect, Region, Transform};
 
 /// A simple polygon given by its vertices in order (either winding).
