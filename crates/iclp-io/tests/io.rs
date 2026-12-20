@@ -141,6 +141,8 @@ fn native_round_trip_is_exact() {
 #[test]
 fn native_text_is_readable() {
     let text = native::to_string(&sample());
+    // Same bytes on every OS: no Windows line endings.
+    assert!(!text.contains('\r'));
     assert!(text.starts_with("(\n    format: \"iclp-layout\",\n    format_version: 1,\n"));
     assert!(
         text.contains("Rect(layer: \"poly\", rect: (300, -200, 500, 1200))"),

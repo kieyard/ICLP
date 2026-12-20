@@ -225,8 +225,10 @@ pub fn to_string(lib: &Library) -> String {
         cells,
     };
     // Depth 4 puts each shape and instance on one line: compact, but still
-    // one change per line in a diff.
+    // one change per line in a diff. RON defaults to "\r\n" on Windows; a
+    // fixed "\n" makes the same design save to the same bytes everywhere.
     let config = ron::ser::PrettyConfig::new()
+        .new_line("\n")
         .depth_limit(4)
         .indentor("    ")
         .struct_names(false);
