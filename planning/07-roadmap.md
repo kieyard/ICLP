@@ -24,6 +24,8 @@ can only ship once the features they need exist.
 
 ## M1: First window: draw and save
 - `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
+  ✅ The tools, zoom/pan maths, grid snap, picking and selection are done and
+  tested headlessly in `iclp-edit`; the window itself is next.
 - Release builds for Windows, macOS and Linux produced by CI.
 - Release builds include the licence and copyright notices of every bundled
   dependency (generated with `cargo-about` or similar). MIT and BSD licences

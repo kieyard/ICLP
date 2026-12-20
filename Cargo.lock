@@ -197,6 +197,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "iclp-edit"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-geom",
+ "iclp-io",
+ "iclp-tech",
+ "proptest",
+]
+
+[[package]]
 name = "iclp-geom"
 version = "0.1.0"
 dependencies = [
