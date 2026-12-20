@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! `iclp-cli`: convert layout files between formats and inspect them.
+//!
+//! ```text
+//! iclp-cli convert NOT_GATE.txt not_gate.gds
+//! iclp-cli info not_gate.gds --json
+//! ```
+
+use iclp_db::Library;
+use iclp_io::gds::LayerMap;
+use iclp_io::{Error, Format, Loaded};
+use iclp_tech::Technology;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const USAGE: &str = "\
+iclp-cli: convert and inspect ICLP layout files
+
+USAGE:
+    iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>]
+    iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
+
+Formats are chosen by extension: .iclp (native), .gds (GDSII), .txt (files
+from the original Python ICLP; read only).
+
+OPTIONS:
+    --tech <TECH>   A bundled technology name (iclp-edu) or a path to a
+                    technology .toml file. It supplies GDSII layer numbers
+                    and, for old .txt files, the size of one grid square.
+                    Default: the technology the design names, else iclp-edu.
+    --json          Print machine-readable output.
+    --geometry      With --json, also list each top cell's flattened, merged
+                    geometry per layer as rectangles (for cross-checking with
+                    other tools).
+    -h, --help      Show this help.
+";
+
+struct Args {
+    command: String,
+    files: Vec<PathBuf>,
+    tech: Option<String>,
+    json: bool,
+    geometry: bool,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut args = std::env::args().skip(1);
+    let mut command = None;
+    let mut files = Vec::new();
+    let mut tech = None;
+    let mut json = false;
+    let mut geometry = false;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Err(String::new()),
+            "--json" => json = true,
+            "--geometry" => geometry = true,
+            "--tech" => tech = Some(args.next().ok_or("--tech needs a value")?),
+            s if s.starts_with('-') => return Err(format!("unknown option {s}")),
+            _ if command.is_none() => command = Some(a),
+            _ => files.push(PathBuf::from(a)),
+        }
+    }
+    Ok(Args {
+        command: command.ok_or("no command given")?,
+        files,
+        tech,
+        json,
+        geometry,
+    })
+}
+
+fn load_technology(spec: &str) -> Result<Technology, String> {
+    if let Some(t) = iclp_tech::bundled(spec) {
+        return Ok(t);
+    }
+    let text = std::fs::read_to_string(spec).map_err(|e| {
+        format!(
+            "{spec:?} is neither a bundled technology ({}) nor a readable file: {e}",
+            iclp_tech::BUNDLED.join(", ")
+        )
+    })?;
+    Technology::from_toml(&text).map_err(|e| format!("{spec}: {e}"))
+}
+
+/// Reads any supported file. For native files without `--tech`, the
+/// technology the design names is used if it is bundled.
+fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String> {
+    let fail = |e: Error| format!("{}: {e}", path.display());
+    let format = Format::from_path(path).map_err(fail)?;
+    let default = || load_technology(tech.unwrap_or("iclp-edu"));
+    match format {
+        Format::Native => {
+            let loaded = iclp_io::native::load(path).map_err(fail)?;
+            let t = match (tech, loaded.library.technology()) {
+                (None, Some(named)) if iclp_tech::bundled(named).is_some() => {
+                    load_technology(named)?
+                }
+                _ => default()?,
+            };
+            Ok((loaded, t))
+        }
+        Format::Gds => {
+            let t = default()?;
+            let loaded = iclp_io::gds::load(path, &LayerMap::from_technology(&t)).map_err(fail)?;
+            Ok((loaded, t))
+        }
+        Format::Legacy => {
+            let t = default()?;
+            let loaded = iclp_io::legacy::load(path, &t).map_err(fail)?;
+            Ok((loaded, t))
+        }
+    }
+}
+
+fn convert(args: &Args) -> Result<(), String> {
+    let [input, output] = &args.files[..] else {
+        return Err("convert needs an input and an output file".into());
+    };
+    let (loaded, tech) = read(input, args.tech.as_deref())?;
+    for w in &loaded.warnings {
+        eprintln!("warning: {w}");
+    }
+    let fail = |e: Error| format!("{}: {e}", output.display());
+    match Format::from_path(output).map_err(fail)? {
+        Format::Native => iclp_io::native::save(&loaded.library, output).map_err(fail)?,
+        Format::Gds => {
+            iclp_io::gds::save(&loaded.library, &LayerMap::from_technology(&tech), output)
+                .map_err(fail)?
+        }
+        Format::Legacy => {
+            return Err("ICLP can read old .txt files but does not write them".into());
+        }
+    }
+    eprintln!("wrote {}", output.display());
+    Ok(())
+}
+
+/// Per-cell summary: flattened shape count and merged area for every layer.
+struct CellInfo {
+    name: String,
+    top: bool,
+    bbox: Option<iclp_geom::Rect>,
+    flat_shapes: u64,
+    /// (layer name, GDSII "layer/datatype", merged region, or None if the
+    /// layer has diagonal edges)
+    layers: Vec<(String, String, Option<iclp_geom::Region>)>,
+}
+
+fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
+    let map = LayerMap::from_technology(tech);
+    let tops = lib.top_cells();
+    lib.cells()
+        .map(|(id, cell)| {
+            let layers = lib
+                .layer_names()
+                .filter_map(|(l, name)| {
+                    let region = lib.region(id, l).ok();
+                    if region.as_ref().is_some_and(|r| r.area() == 0) {
+                        return None;
+                    }
+                    let gds = map
+                        .numbers(name)
+                        .map_or("?".to_owned(), |(a, b)| format!("{a}/{b}"));
+                    Some((name.to_owned(), gds, region))
+                })
+                .collect();
+            CellInfo {
+                name: cell.name().to_owned(),
+                top: tops.contains(&id),
+                bbox: lib.bbox(id),
+                flat_shapes: lib.flat_shape_count(id),
+                layers,
+            }
+        })
+        .collect()
+}
+
+fn json_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn info(args: &Args) -> Result<(), String> {
+    let [file] = &args.files[..] else {
+        return Err("info needs exactly one file".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let cells = summarise(lib, &tech);
+    let dbu = f64::from(lib.dbu_per_micron());
+
+    if args.json {
+        let mut s = String::new();
+        let _ = write!(
+            s,
+            "{{\"library\": {}, \"technology\": {}, \"dbu_per_micron\": {}, \"warnings\": [{}], \"cells\": [",
+            json_str(lib.name()),
+            lib.technology().map_or("null".to_owned(), json_str),
+            lib.dbu_per_micron(),
+            loaded
+                .warnings
+                .iter()
+                .map(|w| json_str(w))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        for (i, c) in cells.iter().enumerate() {
+            let bbox = c.bbox.map_or("null".to_owned(), |b| {
+                format!("[{}, {}, {}, {}]", b.x0, b.y0, b.x1, b.y1)
+            });
+            let layers: Vec<String> = c
+                .layers
+                .iter()
+                .map(|(name, gds, region)| {
+                    let rects = match region {
+                        Some(r) if args.geometry && c.top => {
+                            let list: Vec<String> = r
+                                .rects()
+                                .map(|b| format!("[{}, {}, {}, {}]", b.x0, b.y0, b.x1, b.y1))
+                                .collect();
+                            format!(", \"rects\": [{}]", list.join(", "))
+                        }
+                        _ => String::new(),
+                    };
+                    format!(
+                        "{{\"name\": {}, \"gds\": {}, \"area_dbu2\": {}{rects}}}",
+                        json_str(name),
+                        json_str(gds),
+                        region
+                            .as_ref()
+                            .map_or("null".to_owned(), |r| r.area().to_string())
+                    )
+                })
+                .collect();
+            let _ = write!(
+                s,
+                "{}\n  {{\"name\": {}, \"top\": {}, \"bbox\": {bbox}, \"flat_shapes\": {}, \"layers\": [{}]}}",
+                if i == 0 { "" } else { "," },
+                json_str(&c.name),
+                c.top,
+                c.flat_shapes,
+                layers.join(", ")
+            );
+        }
+        s.push_str("\n]}");
+        println!("{s}");
+        return Ok(());
+    }
+
+    println!("library      {}", lib.name());
+    println!(
+        "technology   {}",
+        lib.technology().unwrap_or("(not recorded)")
+    );
+    println!("units        {} per µm", lib.dbu_per_micron());
+    for w in &loaded.warnings {
+        println!("warning      {w}");
+    }
+    for c in &cells {
+        println!();
+        let size = c.bbox.map_or(String::from("empty"), |b| {
+            format!(
+                "{:.3} × {:.3} µm",
+                b.width() as f64 / dbu,
+                b.height() as f64 / dbu
+            )
+        });
+        println!(
+            "cell {}{}  ({size}, {} shapes when flattened)",
+            c.name,
+            if c.top { " [top]" } else { "" },
+            c.flat_shapes
+        );
+        for (name, gds, region) in &c.layers {
+            let area = region.as_ref().map(|r| r.area());
+            let area = area.map_or("diagonal edges: area not computed".to_owned(), |a| {
+                format!("{:.4} µm²", a as f64 / (dbu * dbu))
+            });
+            println!("    {name:<10} {gds:<7} {area}");
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args = match parse_args() {
+        Ok(a) => a,
+        Err(msg) => {
+            if msg.is_empty() {
+                print!("{USAGE}");
+                return ExitCode::SUCCESS;
+            }
+            eprintln!("error: {msg}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let result = match args.command.as_str() {
+        "convert" => convert(&args),
+        "info" => info(&args),
+        other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}

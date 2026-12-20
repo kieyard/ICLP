@@ -29,7 +29,9 @@ can only ship once the features they need exist.
   dependency (generated with `cargo-about` or similar). MIT and BSD licences
   require these notices to be passed on with binaries.
 - `iclp-render` (wgpu) with layer styles and stipples.
-- Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import.
+- ✅ Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import
+  (`iclp-io`), plus an `iclp-cli` tool (`convert`, `info`) and a KLayout
+  cross-check in CI.
 - **Exit criteria:** import the old `test_files/NOT_GATE.txt` (from the
   `archive/python-original` branch) into ICLP and export
   GDS that KLayout opens correctly, on Windows, macOS and Linux.

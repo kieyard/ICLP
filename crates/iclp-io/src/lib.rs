@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! Reading and writing ICLP designs.
+//!
+//! Three formats are supported:
+//!
+//! | Format | Extension | Read | Write | Module |
+//! |---|---|---|---|---|
+//! | Native ICLP layout (RON text) | `.iclp` | yes | yes | [`native`] |
+//! | GDSII stream, the industry's exchange format | `.gds` | yes | yes | [`gds`] |
+//! | Files saved by the original Python ICLP | `.txt` | yes | no | [`legacy`] |
+//!
+//! Every reader returns a [`Loaded`] value: the [`Library`] plus a list of
+//! plain-English warnings about anything that was skipped or changed. A
+//! reader never drops geometry silently.
+//!
+//! ```
+//! use iclp_db::{Document, Library, Shape};
+//! use iclp_geom::Rect;
+//!
+//! let mut doc = Document::new(Library::new("demo", 1000).with_technology("iclp-edu"));
+//! let poly = doc.layer("poly");
+//! let mut ed = doc.edit("Draw gate");
+//! let gate = ed.create_cell("gate").unwrap();
+//! ed.add_shape(gate, poly, Shape::Rect(Rect::new(0, 0, 200, 1000))).unwrap();
+//! ed.commit();
+//!
+//! let text = iclp_io::native::to_string(doc.library());
+//! let loaded = iclp_io::native::from_str(&text).unwrap();
+//! assert_eq!(loaded.library.technology(), Some("iclp-edu"));
+//! assert!(loaded.warnings.is_empty());
+//! ```
+
+mod build;
+pub mod gds;
+pub mod legacy;
+pub mod native;
+
+use iclp_db::Library;
+use std::path::Path;
+
+/// A design read from a file.
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    /// The design.
+    pub library: Library,
+    /// Things the reader skipped or changed, in plain English. Empty when the
+    /// file was read exactly.
+    pub warnings: Vec<String>,
+}
+
+/// Why a file could not be read or written.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The operating system refused to read or write the file.
+    #[error("could not access the file: {0}")]
+    Io(#[from] std::io::Error),
+    /// A native `.iclp` file could not be understood.
+    #[error("not a valid .iclp file: {0}")]
+    Native(String),
+    /// A GDSII file is damaged or uses something ICLP does not support.
+    #[error("GDSII problem at byte {offset}: {message}")]
+    Gds {
+        /// Byte offset of the record that caused the problem.
+        offset: u64,
+        /// What went wrong.
+        message: String,
+    },
+    /// The design cannot be expressed in GDSII.
+    #[error("cannot export to GDSII: {0}")]
+    GdsExport(String),
+    /// A legacy Python ICLP file could not be understood.
+    #[error("legacy ICLP file, line {line}: {message}")]
+    Legacy {
+        /// 1-based line number.
+        line: usize,
+        /// What went wrong.
+        message: String,
+    },
+    /// The file is readable but describes an impossible design, such as two
+    /// cells with the same name or a cell that contains itself.
+    #[error("invalid design: {0}")]
+    Design(String),
+    /// The file's extension does not name a format ICLP knows.
+    #[error("unknown file type {0:?}; expected .iclp, .gds or .txt")]
+    UnknownFormat(String),
+}
+
+/// A file format, chosen from a file's extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Native `.iclp`.
+    Native,
+    /// GDSII `.gds` / `.gdsii` / `.gds2`.
+    Gds,
+    /// Legacy Python ICLP `.txt` (read only).
+    Legacy,
+}
+
+impl Format {
+    /// Picks the format from a path's extension (case-insensitive).
+    pub fn from_path(path: &Path) -> Result<Format, Error> {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match ext.as_str() {
+            "iclp" => Ok(Format::Native),
+            "gds" | "gdsii" | "gds2" => Ok(Format::Gds),
+            "txt" => Ok(Format::Legacy),
+            _ => Err(Error::UnknownFormat(path.display().to_string())),
+        }
+    }
+}

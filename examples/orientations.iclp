@@ -1,0 +1,49 @@
+(
+    format: "iclp-layout",
+    format_version: 1,
+    name: "sample",
+    technology: Some("iclp-edu"),
+    dbu_per_micron: 1000,
+    layers: [
+        "poly",
+        "ndiff",
+        "metal1",
+    ],
+    cells: [
+        (
+            name: "inv",
+            shapes: [
+                Rect(layer: "ndiff", rect: (0, 0, 800, 400)),
+                Rect(layer: "poly", rect: (300, -200, 500, 1200)),
+                Polygon(layer: "metal1", points: [(0, 0), (600, 0), (600, 200), (200, 200), (200, 600), (0, 600)]),
+                Path(layer: "metal1", width: 400, end: Square, points: [(0, 1000), (800, 1000), (800, 2000)]),
+                Path(layer: "poly", width: 200, end: Flush, points: [(-100, 0), (-100, 900)]),
+            ],
+            instances: [],
+        ),
+        (
+            name: "row",
+            shapes: [],
+            instances: [
+                (cell: "inv", name: Some("U0"), orient: R0, at: (0, 0)),
+                (cell: "inv", name: Some("U1"), orient: R90, at: (3000, 0)),
+                (cell: "inv", name: Some("U2"), orient: R180, at: (6000, 0)),
+                (cell: "inv", name: Some("U3"), orient: R270, at: (9000, 0)),
+                (cell: "inv", name: Some("U4"), orient: MX, at: (12000, 0)),
+                (cell: "inv", name: Some("U5"), orient: MXR90, at: (15000, 0)),
+                (cell: "inv", name: Some("U6"), orient: MY, at: (18000, 0)),
+                (cell: "inv", name: Some("U7"), orient: MYR90, at: (21000, 0)),
+            ],
+        ),
+        (
+            name: "top",
+            shapes: [
+                Rect(layer: "metal1", rect: (-1000, -6000, 30000, -5500)),
+            ],
+            instances: [
+                (cell: "row", name: None, orient: R0, at: (0, 0)),
+                (cell: "row", name: None, orient: MX, at: (500, -4000)),
+            ],
+        ),
+    ],
+)

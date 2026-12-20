@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: GPL-2.0-only
+//! The native `.iclp` format.
+//!
+//! An `.iclp` file is plain text in [RON](https://github.com/ron-rs/ron)
+//! (Rusty Object Notation), so it can be read, diffed and fixed by hand.
+//! Coordinates are integer database units; cells and layers are referred to
+//! by name. A small example:
+//!
+//! ```text
+//! (
+//!     format: "iclp-layout",
+//!     format_version: 1,
+//!     name: "demo",
+//!     technology: Some("iclp-edu"),
+//!     dbu_per_micron: 1000,
+//!     layers: ["poly", "metal1"],
+//!     cells: [
+//!         (
+//!             name: "gate",
+//!             shapes: [
+//!                 Rect(layer: "poly", rect: (0, 0, 200, 1000)),
+//!             ],
+//!             instances: [],
+//!         ),
+//!         (
+//!             name: "top",
+//!             shapes: [],
+//!             instances: [
+//!                 (cell: "gate", name: Some("U1"), orient: R90, at: (5000, 0)),
+//!             ],
+//!         ),
+//!     ],
+//! )
+//! ```
+//!
+//! `format_version` changes only when old readers could misread a new file.
+//! A reader refuses versions newer than it understands rather than guessing.
+
+use crate::build::{RawCell, RawInstance, RawLibrary, build};
+use crate::{Error, Loaded};
+use iclp_db::{Library, Shape};
+use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
+use serde::{Deserialize, Serialize};
+
+/// The value of the `format` field in every `.iclp` file.
+pub const FORMAT_NAME: &str = "iclp-layout";
+
+/// The newest `format_version` this build reads and the one it writes.
+pub const FORMAT_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NativeFile {
+    format: String,
+    format_version: u32,
+    name: String,
+    #[serde(default)]
+    technology: Option<String>,
+    dbu_per_micron: u32,
+    #[serde(default)]
+    layers: Vec<String>,
+    #[serde(default)]
+    cells: Vec<FileCell>,
+}
+
+/// Only the identifying fields, read first so that a file from a newer ICLP
+/// gets a clear message instead of a confusing parse error.
+#[derive(Deserialize)]
+struct Header {
+    format: String,
+    format_version: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileCell {
+    name: String,
+    #[serde(default)]
+    shapes: Vec<FileShape>,
+    #[serde(default)]
+    instances: Vec<FileInstance>,
+}
+
+type Xy = (i64, i64);
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum FileShape {
+    Rect {
+        layer: String,
+        rect: (i64, i64, i64, i64),
+    },
+    Polygon {
+        layer: String,
+        points: Vec<Xy>,
+    },
+    Path {
+        layer: String,
+        width: i64,
+        #[serde(default)]
+        end: FileEnd,
+        points: Vec<Xy>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy)]
+enum FileEnd {
+    #[default]
+    Flush,
+    Square,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileInstance {
+    cell: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    orient: FileOrient,
+    at: Xy,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Copy)]
+enum FileOrient {
+    #[default]
+    R0,
+    R90,
+    R180,
+    R270,
+    MX,
+    MXR90,
+    MY,
+    MYR90,
+}
+
+impl From<Orientation> for FileOrient {
+    fn from(o: Orientation) -> Self {
+        match o {
+            Orientation::R0 => FileOrient::R0,
+            Orientation::R90 => FileOrient::R90,
+            Orientation::R180 => FileOrient::R180,
+            Orientation::R270 => FileOrient::R270,
+            Orientation::MX => FileOrient::MX,
+            Orientation::MXR90 => FileOrient::MXR90,
+            Orientation::MY => FileOrient::MY,
+            Orientation::MYR90 => FileOrient::MYR90,
+        }
+    }
+}
+
+impl From<FileOrient> for Orientation {
+    fn from(o: FileOrient) -> Self {
+        match o {
+            FileOrient::R0 => Orientation::R0,
+            FileOrient::R90 => Orientation::R90,
+            FileOrient::R180 => Orientation::R180,
+            FileOrient::R270 => Orientation::R270,
+            FileOrient::MX => Orientation::MX,
+            FileOrient::MXR90 => Orientation::MXR90,
+            FileOrient::MY => Orientation::MY,
+            FileOrient::MYR90 => Orientation::MYR90,
+        }
+    }
+}
+
+fn xy(p: Point) -> Xy {
+    (p.x, p.y)
+}
+
+fn pt((x, y): Xy) -> Point {
+    Point::new(x, y)
+}
+
+/// Writes a library as `.iclp` text.
+pub fn to_string(lib: &Library) -> String {
+    let layer_name = |l| lib.layer_name(l).unwrap_or("?").to_owned();
+    let cells = lib
+        .cells()
+        .map(|(_, cell)| FileCell {
+            name: cell.name().to_owned(),
+            shapes: cell
+                .shapes()
+                .map(|(_, l, s)| {
+                    let layer = layer_name(l);
+                    match s {
+                        Shape::Rect(r) => FileShape::Rect {
+                            layer,
+                            rect: (r.x0, r.y0, r.x1, r.y1),
+                        },
+                        Shape::Polygon(p) => FileShape::Polygon {
+                            layer,
+                            points: p.points().iter().copied().map(xy).collect(),
+                        },
+                        Shape::Path(p) => FileShape::Path {
+                            layer,
+                            width: p.width,
+                            end: match p.end {
+                                PathEnd::Flush => FileEnd::Flush,
+                                PathEnd::Square => FileEnd::Square,
+                            },
+                            points: p.points.iter().copied().map(xy).collect(),
+                        },
+                    }
+                })
+                .collect(),
+            instances: cell
+                .instances()
+                .map(|(_, i)| FileInstance {
+                    cell: lib.cell(i.cell).map_or("?", |c| c.name()).to_owned(),
+                    name: i.name.clone(),
+                    orient: i.transform.orient.into(),
+                    at: xy(i.transform.offset),
+                })
+                .collect(),
+        })
+        .collect();
+    let file = NativeFile {
+        format: FORMAT_NAME.to_owned(),
+        format_version: FORMAT_VERSION,
+        name: lib.name().to_owned(),
+        technology: lib.technology().map(str::to_owned),
+        dbu_per_micron: lib.dbu_per_micron(),
+        layers: lib.layer_names().map(|(_, n)| n.to_owned()).collect(),
+        cells,
+    };
+    // Depth 4 puts each shape and instance on one line: compact, but still
+    // one change per line in a diff. RON defaults to "\r\n" on Windows; a
+    // fixed "\n" makes the same design save to the same bytes everywhere.
+    let config = ron::ser::PrettyConfig::new()
+        .new_line("\n")
+        .depth_limit(4)
+        .indentor("    ")
+        .struct_names(false);
+    let mut text = ron::ser::to_string_pretty(&file, config)
+        .expect("serialising plain data to a string cannot fail");
+    text.push('\n');
+    text
+}
+
+/// Reads `.iclp` text.
+pub fn from_str(text: &str) -> Result<Loaded, Error> {
+    let header: Header = ron::from_str(text).map_err(|e| Error::Native(e.to_string()))?;
+    if header.format != FORMAT_NAME {
+        return Err(Error::Native(format!(
+            "the format field is {:?}, expected {FORMAT_NAME:?}",
+            header.format
+        )));
+    }
+    if header.format_version > FORMAT_VERSION {
+        return Err(Error::Native(format!(
+            "this file was saved by a newer ICLP (format version {}); \
+             this version reads up to format version {FORMAT_VERSION}. Please update ICLP",
+            header.format_version
+        )));
+    }
+    let file: NativeFile = ron::from_str(text).map_err(|e| Error::Native(e.to_string()))?;
+
+    let mut cells = Vec::with_capacity(file.cells.len());
+    for c in file.cells {
+        let bad = |what: &str| Error::Native(format!("cell {:?}: {what}", c.name));
+        let mut shapes = Vec::with_capacity(c.shapes.len());
+        for s in c.shapes {
+            shapes.push(match s {
+                FileShape::Rect {
+                    layer,
+                    rect: (x0, y0, x1, y1),
+                } => (layer, Shape::Rect(Rect::new(x0, y0, x1, y1))),
+                FileShape::Polygon { layer, points } => {
+                    let p = Polygon::new(points.into_iter().map(pt).collect())
+                        .ok_or_else(|| bad("a polygon needs at least three distinct corners"))?;
+                    (layer, Shape::Polygon(p))
+                }
+                FileShape::Path {
+                    layer,
+                    width,
+                    end,
+                    points,
+                } => {
+                    let end = match end {
+                        FileEnd::Flush => PathEnd::Flush,
+                        FileEnd::Square => PathEnd::Square,
+                    };
+                    let p = Path::new(points.into_iter().map(pt).collect(), width, end)
+                        .ok_or_else(|| {
+                            bad("a path needs at least two points and a positive, even width")
+                        })?;
+                    (layer, Shape::Path(p))
+                }
+            });
+        }
+        let instances = c
+            .instances
+            .into_iter()
+            .map(|i| RawInstance {
+                cell: i.cell,
+                transform: Transform::new(i.orient.into(), pt(i.at)),
+                name: i.name,
+            })
+            .collect();
+        cells.push(RawCell {
+            name: c.name,
+            shapes,
+            instances,
+        });
+    }
+    let library = build(RawLibrary {
+        name: file.name,
+        dbu_per_micron: file.dbu_per_micron,
+        technology: file.technology,
+        layers: file.layers,
+        cells,
+    })?;
+    Ok(Loaded {
+        library,
+        warnings: Vec::new(),
+    })
+}
+
+/// Saves a library to an `.iclp` file. The file is written to a temporary
+/// name first and then renamed, so a crash never leaves half a file behind.
+pub fn save(lib: &Library, path: &std::path::Path) -> Result<(), Error> {
+    let tmp = path.with_extension("iclp.tmp");
+    std::fs::write(&tmp, to_string(lib))?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Loads an `.iclp` file.
+pub fn load(path: &std::path::Path) -> Result<Loaded, Error> {
+    from_str(&std::fs::read_to_string(path)?)
+}

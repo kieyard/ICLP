@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[package]
+name = "iclp-cli"
+description = "Command-line tools for ICLP: convert between layout formats and inspect designs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "iclp-cli"
+path = "src/main.rs"
+
+[dependencies]
+iclp-db.workspace = true
+iclp-geom.workspace = true
+iclp-io.workspace = true
+iclp-tech.workspace = true
+
+[lints]
+workspace = true
