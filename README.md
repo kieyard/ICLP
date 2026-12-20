@@ -36,6 +36,7 @@ cargo test --workspace
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
+| [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert and inspect designs |
 
 Technology files live in [`technologies/`](technologies/); example designs in
