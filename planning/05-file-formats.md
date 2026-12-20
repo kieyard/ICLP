@@ -14,7 +14,14 @@ the first milestone.
   binary encoding may be added later for very large designs. Text matters because
   learners and educators will share designs in Git, and learners can open a file
   to see what a layout really is.
-- **Versioned schema** with forward migration (`format_version = 1`).
+- **Versioned schema** with forward migration (`format_version = 1`). A reader
+  refuses versions newer than it knows, with a message asking the user to update,
+  rather than guessing.
+- **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
+  name, technology, units, layer names, and every cell's rectangles, polygons,
+  paths and named instances. Metadata, ports, waivers and the rest arrive with
+  the features that need them. [`examples/orientations.iclp`](../examples/orientations.iclp)
+  shows what a file looks like.
 - A project can be one file or a directory (`my_cpu.iclp/` with one file per cell)
   for nicer Git diffs on big projects.
 
@@ -22,16 +29,35 @@ the first milestone.
 
 | Format | Read | Write | Notes |
 |--------|------|-------|-------|
-| **GDSII** (`.gds`) | M1 | M1 | The universal tape-out format. Candidate crate: `gds21`; else our own reader/writer (the format is simple). |
+| **GDSII** (`.gds`) | M1 ✅ | M1 ✅ | The universal tape-out format. Our own reader/writer in `iclp-io`: the format is simple, and owning the code lets every error explain itself in plain English. CI checks every export against KLayout on all three OSes (see below). |
 | **OASIS** (`.oas`) | M4 | M4 | Compact modern successor to GDSII; used by KLayout and others. |
 | **CIF** | M2 | M2 | Simple text format, good for teaching ("look, this is what a layout file is"). |
 | **LEF/DEF** | M5 | M5 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
 | **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
 | **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
 | **SVG/PNG** | — | M2 | Export pictures for reports and lessons. |
-| **Legacy ICLP Python `.txt`** | M1 | — | Import designs from the original version (simple: rectangles + material; example files are on the `archive/python-original` branch). Material names map to `iclp-edu` layers. |
+| **Legacy ICLP Python `.txt`** | M1 ✅ | — | Import designs from the original version (rectangles + material; the example files from the `archive/python-original` branch are test fixtures). One 20-pixel grid square becomes one lambda, y is flipped, and materials map to `iclp-edu` layers. `P-substrate` is skipped with an explanation, because the substrate is never drawn. |
 
 (M-numbers refer to milestones in [07-roadmap.md](07-roadmap.md).)
+
+## GDSII support in detail
+
+Read and written: boundaries, boxes, paths with flush or square ends, cell
+references in all eight Manhattan orientations, and arrays (expanded into
+single instances on reading, with a warning). Text labels and nodes are
+skipped with a warning. Anything ICLP cannot represent exactly (magnified
+or off-angle references, round path ends, odd path widths, units that are
+not a whole fraction of a micrometre) is refused with a message naming the
+cell, never approximated silently.
+
+**Cross-checking with KLayout.** `scripts/check_with_klayout.py` converts
+designs with `iclp-cli`, reads the GDS with KLayout's Python module, and
+requires KLayout to see exactly what ICLP meant: the same cells, top cells,
+bounding boxes, flattened shape counts and merged per-layer areas, plus an
+XOR of the flattened geometry that must come out empty. KLayout then
+re-writes the file and ICLP must read KLayout's version back identically.
+CI runs this on Windows, macOS and Linux. Our UNITS record is byte-for-byte
+what KLayout writes.
 
 ## GDS layer mapping
 

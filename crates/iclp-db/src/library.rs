@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 pub struct Library {
     name: String,
     dbu_per_micron: u32,
+    technology: Option<String>,
     layers: Vec<String>,
     cells: BTreeMap<CellId, Cell>,
     next_cell: u32,
@@ -47,15 +48,36 @@ impl Library {
         Library {
             name: name.into(),
             dbu_per_micron,
+            technology: None,
             layers: Vec::new(),
             cells: BTreeMap::new(),
             next_cell: 0,
         }
     }
 
+    /// Records which technology the design is drawn for, e.g. `"iclp-edu"`.
+    /// Used when the library is created or loaded; it is not an undoable edit.
+    pub fn with_technology(mut self, technology: impl Into<String>) -> Self {
+        self.technology = Some(technology.into());
+        self
+    }
+
     /// The library name.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The name of the technology the design is drawn for, if known.
+    pub fn technology(&self) -> Option<&str> {
+        self.technology.as_deref()
+    }
+
+    /// All layer names, in the order they were first used.
+    pub fn layer_names(&self) -> impl Iterator<Item = (LayerId, &str)> {
+        self.layers
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (LayerId(i as u16), n.as_str()))
     }
 
     /// Database units per micrometre.

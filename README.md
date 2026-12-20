@@ -7,7 +7,9 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 > **Status:** early development. This is a ground-up rewrite in Rust for
 > Windows, macOS and Linux. Milestone 0 (foundations) is done: the geometry
 > engine, design database with undo/redo, and technology-file loader all work
-> and are tested, but there is no app window yet (that's milestone 1).
+> and are tested. Milestone 1 is under way: designs can already be saved,
+> loaded, imported from the original Python ICLP and exported to GDSII from the
+> command line, but there is no app window yet.
 
 ## What it will be
 
@@ -33,8 +35,20 @@ cargo test --workspace
 | [`iclp-geom`](crates/iclp-geom) | Integer geometry: points, rectangles, polygons, wires, rotations/mirrors, and region boolean operations (AND/OR/NOT/XOR, grow/shrink) |
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
+| [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
+| [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert and inspect designs |
 
-Technology files live in [`technologies/`](technologies/).
+Technology files live in [`technologies/`](technologies/); example designs in
+[`examples/`](examples/).
+
+For example, to bring a design from the original Python version into
+KLayout:
+
+```
+git show archive/python-original:test_files/NOT_GATE.txt > NOT_GATE.txt
+cargo run -p iclp-cli -- convert NOT_GATE.txt not_gate.gds
+cargo run -p iclp-cli -- info not_gate.gds
+```
 
 ## Documentation
 

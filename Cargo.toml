@@ -15,10 +15,13 @@ publish = false
 [workspace.dependencies]
 iclp-geom = { path = "crates/iclp-geom" }
 iclp-tech = { path = "crates/iclp-tech" }
+iclp-db = { path = "crates/iclp-db" }
+iclp-io = { path = "crates/iclp-io" }
 rstar = "0.14"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
+ron = "0.12"
 proptest = "1"
 
 [workspace.lints.rust]

@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           missing=0
-          for f in $(git ls-files '*.rs' '*.toml' '*.yml' '*.yaml'); do
+          for f in $(git ls-files '*.rs' '*.toml' '*.yml' '*.yaml' '*.py'); do
             if ! head -n 3 "$f" | grep -q 'SPDX-License-Identifier:'; then
               echo "::error file=$f::missing SPDX-License-Identifier header"
               missing=1
@@ -42,6 +42,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Independent check of our GDSII files: KLayout must see exactly the
+      # design ICLP exported, and ICLP must read KLayout's files correctly.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "klayout>=0.30,<0.31"
+      - run: cargo build -p iclp-cli
+      - name: Cross-check GDSII with KLayout
+        shell: bash
+        run: >
+          python scripts/check_with_klayout.py target/debug/iclp-cli
+          examples/*.iclp crates/iclp-io/tests/fixtures/legacy/*.txt
 
   licences:
     name: Dependency licences and advisories

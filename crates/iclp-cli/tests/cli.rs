@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#![allow(missing_docs)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_iclp-cli"))
+}
+
+fn repo(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(path)
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("iclp-cli-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+#[test]
+fn not_gate_converts_to_gds_and_back() {
+    let gds = scratch("not_gate.gds");
+    let iclp = scratch("not_gate.iclp");
+    let legacy = repo("crates/iclp-io/tests/fixtures/legacy/NOT_GATE.txt");
+    assert!(
+        cli()
+            .arg("convert")
+            .arg(&legacy)
+            .arg(&gds)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(
+        cli()
+            .arg("convert")
+            .arg(&gds)
+            .arg(&iclp)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let out = cli().arg("info").arg(&iclp).arg("--json").output().unwrap();
+    assert!(out.status.success());
+    let json = String::from_utf8(out.stdout).unwrap();
+    assert!(json.contains("\"library\": \"NOT_GATE\""), "{json}");
+    assert!(json.contains("\"technology\": \"iclp-edu\""), "{json}");
+    // Two poly rectangles, 8×2 λ and 2×14 λ, overlapping by 2×2 λ: 40 λ² once merged.
+    assert!(
+        json.contains("{\"name\": \"poly\", \"gds\": \"4/0\", \"area_dbu2\": 400000}"),
+        "{json}"
+    );
+}
+
+#[test]
+fn geometry_lists_merged_rectangles() {
+    let out = cli()
+        .args(["info", "--json", "--geometry"])
+        .arg(repo("crates/iclp-io/tests/fixtures/legacy/test.txt"))
+        .output()
+        .unwrap();
+    let json = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        json.contains("\"rects\": [[100, -400, 1000, -100]]"),
+        "{json}"
+    );
+}
+
+#[test]
+fn text_output_is_friendly() {
+    let out = cli()
+        .arg("info")
+        .arg(repo("examples/orientations.iclp"))
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("cell top [top]"), "{text}");
+    assert!(text.contains("81 shapes when flattened"), "{text}");
+}
+
+#[test]
+fn mistakes_give_clear_errors() {
+    let out = cli().arg("frobnicate").output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unknown command"));
+
+    let out = cli()
+        .arg("convert")
+        .arg(repo("examples/orientations.iclp"))
+        .arg(scratch("back.txt"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("does not write them"));
+
+    let out = cli()
+        .args(["info", "--tech", "no-such-tech"])
+        .arg(repo("examples/orientations.iclp"))
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("neither a bundled technology"));
+
+    let out = cli().arg("--help").output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE"));
+}

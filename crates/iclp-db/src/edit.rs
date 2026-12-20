@@ -191,6 +191,13 @@ impl Document {
         &self.lib
     }
 
+    /// Unwraps the library, discarding the history. File loaders build a
+    /// design through an editor and then hand back just the library, so a
+    /// freshly opened file starts with nothing to undo.
+    pub fn into_library(self) -> Library {
+        self.lib
+    }
+
     /// The id for a layer name, adding it if new. Not recorded in the history:
     /// an unused layer name is harmless.
     pub fn layer(&mut self, name: &str) -> LayerId {
