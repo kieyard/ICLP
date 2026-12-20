@@ -17,12 +17,20 @@ iclp-geom = { path = "crates/iclp-geom" }
 iclp-tech = { path = "crates/iclp-tech" }
 iclp-db = { path = "crates/iclp-db" }
 iclp-io = { path = "crates/iclp-io" }
+iclp-edit = { path = "crates/iclp-edit" }
+iclp-render = { path = "crates/iclp-render" }
 rstar = "0.14"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
 ron = "0.12"
 proptest = "1"
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+rfd = "0.18"
+png = "0.18"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

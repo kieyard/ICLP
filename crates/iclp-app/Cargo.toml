@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-app"
+description = "The ICLP desktop application: a beginner-friendly integrated circuit layout editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "iclp"
+path = "src/main.rs"
+
+[dependencies]
+iclp-geom.workspace = true
+iclp-db.workspace = true
+iclp-tech.workspace = true
+iclp-io.workspace = true
+iclp-edit.workspace = true
+iclp-render.workspace = true
+eframe.workspace = true
+rfd.workspace = true
+png.workspace = true
+
+[lints]
+workspace = true

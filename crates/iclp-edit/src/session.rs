@@ -220,6 +220,12 @@ impl EditSession {
         self.library().bbox(self.cell)
     }
 
+    /// The bounding box of one item of the edited cell, for highlighting it.
+    /// `None` if the item no longer exists.
+    pub fn item_bbox(&self, item: Item) -> Option<Rect> {
+        item_bbox(self.library(), self.cell, item)
+    }
+
     /// The bounding box of the selection.
     pub fn selection_bbox(&self) -> Option<Rect> {
         self.selection

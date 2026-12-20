@@ -23,14 +23,15 @@ can only ship once the features they need exist.
   derived layers and tech inheritance (`extends`) in tech files (M2).
 
 ## M1: First window: draw and save
-- `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan, grid snap.
-  ✅ The tools, zoom/pan maths, grid snap, picking and selection are done and
-  tested headlessly in `iclp-edit`; the window itself is next.
-- Release builds for Windows, macOS and Linux produced by CI.
-- Release builds include the licence and copyright notices of every bundled
-  dependency (generated with `cargo-about` or similar). MIT and BSD licences
-  require these notices to be passed on with binaries.
-- `iclp-render` (wgpu) with layer styles and stipples.
+- ✅ `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan,
+  grid snap, undo/redo, open/save/export and an unsaved-changes prompt.
+- ✅ Release builds for Windows, macOS and Linux produced by CI
+  (`.github/workflows/release.yml`).
+- ✅ Release builds include the licence and copyright notices of every bundled
+  dependency (`THIRD-PARTY-NOTICES.txt`, generated with `cargo-about`).
+- ✅ `iclp-render` (wgpu) with layer styles and stipples. Measured with a million
+  rectangles: flattening takes about 0.13 s (only after an edit; panning and
+  zooming reuse it). Making that incremental is future work.
 - ✅ Native `.iclp` save/load; **GDSII read/write**; legacy Python `.txt` import
   (`iclp-io`), plus an `iclp-cli` tool (`convert`, `info`) and a KLayout
   cross-check in CI.
