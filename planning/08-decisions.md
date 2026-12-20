@@ -255,3 +255,22 @@ changed, so no other contributor's agreement was needed.
 - Contributions are accepted under GPL-2.0-or-later (inbound = outbound, ADR-016).
 - External tools (ngspice, Yosys, OpenLane, KLayout, Magic) still run as separate
   programs and do not affect our licence.
+
+## ADR-018: Bundled UI fonts under font licences
+**Status:** Accepted
+
+**Context:** egui draws its text with fonts it ships in the
+`epaint_default_fonts` crate: Ubuntu Light (Ubuntu Font Licence 1.0), Hack (MIT)
+and Noto Emoji (SIL Open Font Licence 1.1). Neither font licence is on the
+ADR-017 list, so the licence check rejected the crate.
+
+**Decision:** Allow **OFL-1.1 and Ubuntu-font-1.0 for `epaint_default_fonts`
+only**, as a per-crate exception in `deny.toml` and `about.toml`. A font is a
+separate work that the program displays, not code linked with ours, and both
+licences explicitly allow fonts to be bundled with any software, GPL included.
+
+**Consequences:**
+- The release notices (`THIRD-PARTY-NOTICES.txt`) include both font licences.
+- No other crate may use these licences without a new decision.
+- If a font licence ever becomes a problem, egui's `default_fonts` feature can be
+  turned off and Noto (OFL only) or system fonts loaded instead.

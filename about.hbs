@@ -1,0 +1,27 @@
+{{!-- SPDX-License-Identifier: GPL-2.0-or-later --}}
+THIRD-PARTY NOTICES FOR ICLP
+============================
+
+ICLP is free software under the GNU General Public License, version 2 or
+(at your option) any later version; see LICENSE. These binaries are
+distributed under GPL-3.0 (LICENSES/GPL-3.0.txt) because some of the
+libraries below are Apache-2.0 licensed.
+
+ICLP includes the following libraries. Their licences and copyright notices
+follow.
+
+{{#each overview}}
+{{name}} ({{count}} crates)
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{name}}
+Used by:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
