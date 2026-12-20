@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 
 use iclp_db::{Document, Instance, Library, Shape};
@@ -347,6 +347,18 @@ fn delete_removes_the_selection_in_one_step() {
     assert_eq!(s.document().undo_label(), Some("Delete 2 items"));
     s.undo();
     assert_eq!(rects(&s).len(), 3);
+}
+
+#[test]
+fn deleting_with_the_button_held_does_not_reselect_the_deleted_shape() {
+    // Found by the property test: press on a shape, press Delete, release.
+    let mut s = plate_and_contact();
+    click(&mut s, at(21.0, 5.0), Modifiers::NONE);
+    s.pointer(Pointer::Down, at(21.0, 5.0), Modifiers::NONE);
+    s.delete_selection();
+    s.pointer(Pointer::Up, at(21.0, 5.0), Modifiers::NONE);
+    assert!(s.selection().is_empty());
+    assert_eq!(rects(&s).len(), 2);
 }
 
 #[test]

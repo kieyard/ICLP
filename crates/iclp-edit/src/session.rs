@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::pick::item_bbox;
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
 use iclp_db::{CellId, Document, LayerId, Library, Shape};
@@ -307,8 +307,7 @@ impl EditSession {
         }
         self.selection
             .retain_existing(self.doc.library(), self.cell);
-        self.revision += 1;
-        self.message = Some(message);
+        self.changed(message);
     }
 
     /// Selects everything in the cell on visible layers.
@@ -382,6 +381,10 @@ impl EditSession {
     }
 
     fn changed(&mut self, message: String) {
+        // A half-finished pointer action may refer to items that just
+        // changed or vanished (Delete pressed with the button held down).
+        self.state = State::Idle;
+        self.last_click = None;
         self.revision += 1;
         self.message = Some(message);
     }
@@ -476,6 +479,7 @@ impl EditSession {
                 };
             }
             (Pointer::Up, State::Pressing { hit, shift, .. }) => {
+                let hit = hit.filter(|&item| self.exists(item));
                 match (hit, shift) {
                     (Some(item), true) => self.selection.toggle(item),
                     (Some(item), false) => self.selection.set([item]),
@@ -529,6 +533,14 @@ impl EditSession {
         };
         self.last_click = Some((here, index));
         Some(hits[index])
+    }
+
+    fn exists(&self, item: Item) -> bool {
+        let cell = self.library().cell(self.cell);
+        match item {
+            Item::Shape(id) => cell.and_then(|c| c.shape(id)).is_some(),
+            Item::Instance(id) => cell.and_then(|c| c.instance(id)).is_some(),
+        }
     }
 
     fn describe_selection(&self) -> String {
