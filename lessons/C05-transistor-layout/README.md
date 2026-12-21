@@ -43,6 +43,9 @@
   parallel "fingers" sharing source/drain (smaller area and capacitance, better aspect ratio).
 - **Hands-on:** Convert a W = 16λ NMOS into 2 fingers of 8λ with a shared drain.
 - **Check:** extraction reports equivalent total W
+- **Unlocks:** the **transistor generator**. Now that you have drawn transistors by
+  hand, you can place one by typing W, L and the number of fingers. The rest of the
+  Academy lets you choose either way.
 
 ### C05.6: Wiring: metal, contacts and vias
 - **Duration:** ~20 min
@@ -51,7 +54,8 @@
 - **Hands-on:** Connect the drains of your NMOS and PMOS with metal1; cross over another
   wire using metal2 + via.
 - **Planned mistake:** cross two metal1 wires at the same point (short!). Net
-  highlighting shows them merged.
+  highlighting shows them merged, and a state-flow diagram shows what the short
+  does when the circuit runs: both supplies fight over one net, which shows as X.
 - **Check:** connectivity matches the target netlist
 
 ### C05.7: Recap

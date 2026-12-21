@@ -22,6 +22,10 @@ the first milestone.
   paths and named instances. Metadata, ports, waivers and the rest arrive with
   the features that need them. [`examples/orientations.iclp`](../examples/orientations.iclp)
   shows what a file looks like.
+- **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
+  parameters, along with the geometry it produced. A reader without that generator
+  (or a newer version of it) still has the geometry, and a warning says that the
+  cell can't be regenerated.
 - A project can be one file or a directory (`my_cpu.iclp/` with one file per cell)
   for nicer Git diffs on big projects.
 

@@ -36,6 +36,9 @@
 - **Hands-on:** Truth-table runner on all My Library gates. Introduce the X
   (unknown/contention) and Z (floating) states.
 - **Planned mistake:** a floating input (unconnected gate). See Z propagate.
+- **Live probe:** the same gates in probe mode, with state-flow diagrams for the
+  two broken states: contention (X, both networks conduct) and floating (Z,
+  neither does).
 - **Check:** all gates pass
 
 ### C07.5: Analog simulation with SPICE

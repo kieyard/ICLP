@@ -15,8 +15,8 @@ hierarchy, polygons and large designs nearly impossible to add.
         │              │               │              │
 ┌───────▼─────┐ ┌──────▼──────┐ ┌──────▼──────┐ ┌─────▼──────────┐
 │ iclp-render │ │  iclp-edit  │ │iclp-academy │ │   iclp-script  │
-│  GPU drawing│ │tools, undo, │ │lessons, step│ │ (later) Python/│
-│  of the db  │ │selection    │ │checks, prog.│ │ Rhai bindings  │
+│  GPU drawing│ │tools, undo, │ │lessons, step│ │  (M4) Python   │
+│  of the db  │ │selection    │ │checks, prog.│ │  API via PyO3  │
 └───────┬─────┘ └──────┬──────┘ └──────┬──────┘ └─────┬──────────┘
         │              │               │              │
 ┌───────▼──────────────▼───────────────▼──────────────▼───────────┐
@@ -113,6 +113,14 @@ pub struct Instance {
 pub enum Shape { Rect(Rect), Polygon(Polygon), Path(Path) }
 ```
 
+- **Parameterised cells (ADR-019):** a cell can be *generated*: it stores the
+  generator's name and parameters (e.g. `nmos { w: 8λ, l: 2λ, fingers: 2 }`) and
+  its geometry is rebuilt from them. Built-in device generators are written in Rust
+  (M3); user-defined ones in Python through `iclp-script` (M4). Each set of
+  parameters produces one cell variant, shared by every instance that uses it.
+  Exporting to GDSII writes the generated geometry, so other tools never need the
+  generator.
+
 Design points:
 
 - **Hierarchy is first-class.** An instance is a reference to a cell plus a
@@ -153,7 +161,10 @@ Design points:
   see both.
 - **Overlays:** DRC markers, selection, rulers, net highlighting, and *lesson
   annotations* (arrows, "draw here" ghost shapes, callouts) drawn by the Academy.
-- **2.5D cross-section view (stretch goal):** draw a line across the layout
+- **Probe overlay (M3):** logic-level colours, ON/OFF badges and traced
+  current paths for live probe mode, from `iclp-sim` results mapped back onto
+  shapes through the extracted connectivity.
+- **2.5D cross-section view (stretch goal, teaching priority):** draw a line across the layout
   and see a cross-section of the layer stack: substrate, wells, diffusion, gate
   oxide, poly, metals. This is very valuable for teaching what layers physically are.
 

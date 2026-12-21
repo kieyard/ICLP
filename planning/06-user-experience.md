@@ -27,7 +27,8 @@ A single setting (changeable at any time) that tunes the UI:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Menu · Toolbar (select, box, polygon, wire, ruler, instance, label)  │
+│ Menu · Toolbar (select, box, polygon, wire, ruler, instance, label,  │
+│                 device generator, probe)                             │
 ├──────────┬───────────────────────────────────────────┬───────────────┤
 │ Layers   │                                           │  Academy      │
 │ (vis/    │                                           │  ───────      │
@@ -60,6 +61,11 @@ A single setting (changeable at any time) that tunes the UI:
 - Live dimensions while drawing (width × height in µm and λ).
 - Snapping indicators (grid, edge, vertex, min-width).
 - Hover over any shape: layer name, size, net name (if extracted).
+- **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
+  of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
+  while probing and re-simulates immediately.
+- **Device generator** (M3): a small form (W, L, fingers) with a live preview that
+  follows the cursor; double-click a generated device to change its parameters.
 - **Layer palette** shows each layer's colour/pattern, visibility, lock and selectability,
   plus an ⓘ for "what is this layer physically?".
 
