@@ -300,12 +300,16 @@ L-Edit also showed that three features every professional expects were listed on
    to document and teach, and the one that professionals and the open-source
    chip community already use (KLayout, gdsfactory, cocotb).
 4. **Schematic editor v1 (M4):** with LVS against the schematic and cross-probing.
-5. **Cross-section view** stays a stretch goal but is listed first as a teaching
-   priority.
+5. **Simple cross-section viewer (M3):** a 2D slice of the layer stack along a cut
+   line across the learner's own layout, linked to the layout, so C05 can map the
+   transistor cross-section from A02 onto the learner's own drawing. 2.5D and 3D views stay
+   stretch goals, listed first as a teaching priority.
 
 **Consequences:**
 - M3 and M4 are larger. OASIS moves from M4 to M5. If M4 grows too big, it splits
   into M4a (hierarchy, SKY130, ngspice) and M4b (Python, p-cells, schematics).
+- Tech files gain a simple layer-stack description (layer order and nominal
+  thickness) for the cross-section viewer.
 - The native format gains generated cells (generator name, version, parameters
   and their geometry); GDSII export is unaffected.
 - PyO3 is Apache-2.0 OR MIT and Python's licence is GPL-compatible, so the

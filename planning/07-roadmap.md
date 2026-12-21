@@ -62,6 +62,13 @@ can only ship once the features they need exist.
   or PMOS by typing W, L and the number of fingers, plus contact and via arrays
   and well/substrate taps. The result is real, DRC-clean geometry that can
   be regenerated with new parameters.
+- **Simple cross-section viewer** (ADR-019): draw a cut line across your own
+  layout and see a 2D slice of the layer stack along it (substrate, wells,
+  diffusion, gate oxide, poly, contacts, metals), linked to the layout so that
+  clicking either one highlights the other. Layer heights come from a simple
+  layer-stack description added to the tech file (order and nominal thickness of
+  each layer), starting with `iclp-edu`. Probe mode colours work in it too.
+  C05.1 uses it to map the A02 transistor cross-section onto a real layout.
 - Polygon and path (wire) tools; ports and labels; edit-in-place hierarchy.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
 
@@ -102,17 +109,16 @@ can only ship once the features they need exist.
 - **Lessons shippable:** G17–G18 (physical verification at scale, tape-out).
 
 ## Later / stretch
-- **Cross-section view (teaching priority among the stretch goals):** draw a cut line
-  across your own layout and see the layer stack along it (substrate, wells, diffusion,
-  gate oxide, poly, contacts, metals), linked to the layout so that clicking either
-  one highlights the other. A 3D layer-stack viewer can come after it.
-  Until then, A02, B03 and C05 use the canned cross-section mini-simulations
-  (pictures of a reference transistor, not of the learner's own layout).
+- **2.5D and 3D views (teaching priority among the stretch goals):** build on the M3
+  cross-section viewer with a tilted 2.5D view of a whole cell, then a 3D layer-stack
+  viewer, plus process-accurate profiles (sloped etches, planarisation) for real PDKs.
+  (A02 and B03 ship in M2, before the M3 viewer, so they use canned cross-section
+  mini-simulations of a reference transistor.)
 - Browser (WebAssembly) build of the Academy, if there's demand (see ADR-015).
 - Educator mode, lesson packs, translations.
 - IHP SG13G2 tech.
 - *(Moved up into milestones by ADR-019: scripting is now M4, the schematic editor
-  M4, live probe mode and device generators M3.)*
+  M4, live probe mode, device generators and the simple cross-section viewer M3.)*
 
 ## Rough priority if time is short
 

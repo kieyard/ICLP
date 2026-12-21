@@ -164,9 +164,12 @@ Design points:
 - **Probe overlay (M3):** logic-level colours, ON/OFF badges and traced
   current paths for live probe mode, from `iclp-sim` results mapped back onto
   shapes through the extracted connectivity.
-- **2.5D cross-section view (stretch goal, teaching priority):** draw a line across the layout
-  and see a cross-section of the layer stack: substrate, wells, diffusion, gate
+- **Cross-section view (M3):** draw a line across the layout
+  and see a 2D cross-section of the layer stack: substrate, wells, diffusion, gate
   oxide, poly, metals. This is very valuable for teaching what layers physically are.
+  The slice is computed from the shapes the cut line crosses and the tech file's
+  layer stack (order and nominal thickness), drawn as stacked blocks with the same
+  colours and patterns as the canvas. A tilted 2.5D view and a 3D viewer are stretch goals.
 
 ## iclp-app: the application
 

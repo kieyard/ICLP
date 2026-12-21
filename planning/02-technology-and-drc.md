@@ -92,6 +92,12 @@ high resistance, or the contact etch punches through to whatever is beneath.
   (`metal1 <-> li1 via mcon`). Used by extraction, LVS and net highlighting.
 - **Device definitions:** how to recognise transistors, resistors, diodes
   (e.g. `nmos = gate inside ndiff; terminals: g=poly, s/d=ndiff, b=substrate`).
+- **Layer stack (M3):** for the cross-section viewer, each layer says how it is
+  made and where it sits vertically: `stack = { kind = "implant", depth = "0.3 um" }`
+  for wells and diffusion, `{ kind = "deposit", z = "0.35 um", thickness = "0.2 um" }`
+  for poly and metals, and `{ kind = "cut", from = "diff", to = "metal1" }` for
+  contacts and vias. Nominal numbers are fine: the view teaches what is on top of
+  what, not exact process profiles.
 - **Rule decks:** groups of rules (e.g. `basic`, `full`, `antenna`, `density`)
   that can be switched on progressively, which the Academy uses.
 - **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.
