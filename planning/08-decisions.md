@@ -318,3 +318,31 @@ L-Edit also showed that three features every professional expects were listed on
 - The four XOR2 state-flow pictures in `lessons/C06-cmos-logic-gates/assets`
   come from a throwaway prototype and an M1 screenshot. They will be regenerated
   by the real probe engine in M3.
+
+---
+
+## ADR-020: CI on Linux only, once per pull request
+**Status:** Accepted
+
+**Context:** The repository is private, so GitHub Actions minutes are limited, and
+Windows and macOS minutes count for more than Linux ones. Testing every pull
+request on three systems, and again after merging, used up the allowance.
+
+**Decision:**
+- CI tests pull requests on Linux only. Windows and macOS are tested locally.
+- Nothing is tested again after merging. `master` only saves compiled dependencies for
+  later pull requests to reuse, and only when the dependencies change.
+- Drafts and changes that only touch documents skip CI, and a newer commit cancels
+  the older run.
+- All checks run in one job that compiles everything once, because every job is
+  billed as at least a minute and nearly all the time goes on compiling.
+- Release packages are built for Linux, on version tags and when the release set-up
+  itself changes. Windows and macOS packages are built by
+  starting the release workflow by hand with "all platforms" ticked.
+- Dependabot opens grouped pull requests once a month.
+
+**Consequences:**
+- A problem that only affects Windows or macOS is found by local testing, not by CI.
+- If `master` moves on after a pull request was tested, the combination isn't
+  tested. Update the pull request's branch before merging when that matters.
+- Standard runners are free for public repositories, so revisit this if ICLP goes public.

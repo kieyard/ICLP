@@ -1,18 +1,44 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Checks every pull request on Linux. Windows and macOS are tested locally
+# (see CONTRIBUTING.md), and nothing is tested again after merging (ADR-020).
 name: CI
 
 on:
-  push:
-    branches: [master, rust-rewrite]
+  # Drafts are skipped: mark the pull request ready to start the checks.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "planning/**"
+      - "lessons/**/*.png"
+  # No tests here, only the `cache` job, and only when dependencies change.
+  push:
+    branches: [master]
+    paths:
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/ci.yml
+  # Lets you run the checks by hand on any branch.
+  workflow_dispatch:
+
+# A newer commit cancels the run for the older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  # Debug symbols are slow to build and nobody debugs these binaries.
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  fmt:
-    name: Formatting and licence headers
+  test:
+    name: Check, build and test (Linux)
+    if: github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    # One job, because every job is billed as at least a minute. The quick
+    # checks come first so that a simple mistake fails fast.
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -28,37 +54,30 @@ jobs:
             fi
           done
           exit $missing
-
-  test:
-    name: Build and test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup show
+      - name: Check dependency licences and advisories
+        uses: EmbarkStudios/cargo-deny-action@v2
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # Linux: a software Vulkan driver (lavapipe) so the renderer tests
-      # really draw, and a virtual display for the app smoke test.
-      - name: Install software GPU and virtual display (Linux)
-        if: runner.os == 'Linux'
+      # A software Vulkan driver (lavapipe) so the renderer tests really
+      # draw, and a virtual display for the app smoke test.
+      - name: Install software GPU and virtual display
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers xvfb libxkbcommon-x11-0
-          echo "ICLP_REQUIRE_GPU=1" >> "$GITHUB_ENV"
       - run: cargo test --workspace
+        env:
+          ICLP_REQUIRE_GPU: "1"
+      # The test profile, so this reuses what `cargo test` just compiled.
+      - run: cargo build --workspace --profile test
       - name: App smoke test (open NOT_GATE and take a screenshot)
-        if: runner.os == 'Linux'
         run: >
           xvfb-run -a -s "-screen 0 1400x900x24"
-          cargo run -p iclp-app --
+          target/debug/iclp
           crates/iclp-io/tests/fixtures/legacy/NOT_GATE.txt
           --screenshot target/iclp-screenshot.png --size 1200x760
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: app-screenshot
           path: target/iclp-screenshot.png
@@ -68,17 +87,24 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install "klayout>=0.30,<0.31"
-      - run: cargo build -p iclp-cli
       - name: Cross-check GDSII with KLayout
-        shell: bash
         run: >
           python scripts/check_with_klayout.py target/debug/iclp-cli
           examples/*.iclp crates/iclp-io/tests/fixtures/*.iclp
           crates/iclp-io/tests/fixtures/legacy/*.txt
 
-  licences:
-    name: Dependency licences and advisories
+  # A pull request can only reuse a cache saved by its own branch or by
+  # master. Without this, the first run of every PR rebuilds all dependencies.
+  cache:
+    name: Save compiled dependencies for later PRs
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux
+      - run: cargo clippy --workspace --all-targets
+      - run: cargo test --workspace --no-run
+      - run: cargo build --workspace --profile test
