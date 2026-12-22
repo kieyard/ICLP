@@ -1447,6 +1447,7 @@ name = "iclp-cli"
 version = "0.1.0"
 dependencies = [
  "iclp-db",
+ "iclp-drc",
  "iclp-geom",
  "iclp-io",
  "iclp-tech",
@@ -1460,6 +1461,18 @@ dependencies = [
  "iclp-tech",
  "proptest",
  "rstar",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "iclp-drc"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-geom",
+ "iclp-io",
+ "iclp-tech",
+ "proptest",
  "thiserror 2.0.21",
 ]
 

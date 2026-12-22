@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-drc"
+description = "Design rule checking for ICLP: finds violations, measures them and explains them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+iclp-db.workspace = true
+iclp-geom.workspace = true
+iclp-tech.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+iclp-io.workspace = true

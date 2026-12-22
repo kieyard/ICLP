@@ -115,11 +115,28 @@ high resistance, or the contact etch punches through to whatever is beneath.
 | `area` | minimum shape area | tiny shapes can lift off or fail to print |
 | `enclosed_area` | minimum hole area | small holes fill in |
 | `exact_size` | e.g. contacts must be exactly 0.17×0.17 µm | contact/via etch is tuned for one size |
+| `landing` | every shape sits wholly on exactly one of a list of layers (contacts on diffusion or poly, never on a gate) | the contact etch needs something to stop on; etching over a gate damages its thin oxide |
 | `density` | layer coverage within a window between min% and max% | chemical-mechanical polishing (CMP) dishes uneven areas; etch loading |
 | `antenna` | ratio of metal area connected to a gate vs gate area | plasma etching charges long wires, and the charge can blow the thin gate oxide |
 | `latchup` / `tap_distance` | every diffusion within X of a well/substrate tap | parasitic thyristor (PNPN) structure can latch on and short VDD to ground |
 | `connectivity` | e.g. no floating wells, every gate connected | design sanity |
 | `custom` | user expression (see below) | anything |
+
+**Implemented (M2, `iclp-drc`):** width, spacing, enclosure, extension, exact_size,
+area and landing. How they measure:
+
+- Shapes on one layer that overlap or share an edge are one shape. Touching at a single
+  point doesn't join them, and is reported as zero spacing.
+- Distances are straight-line (Euclidean), including from corner to corner.
+- Spacing also applies to notches in one shape.
+- Spacing to another layer skips pieces lying wholly inside the first layer: a
+  contact on poly isn't "too close" to that poly.
+- An enclosure with `where_overlapping = true` only applies where the two layers
+  overlap. Contacts use it because they sit on diffusion *or* poly.
+- Diagonal shapes aren't checked yet. Their layers are reported as unchecked.
+
+`scripts/check_drc_with_klayout.py` compares width, spacing, enclosure and area with
+KLayout on thousands of random layouts, and runs in CI.
 
 ## Physics behind rules: honesty notes for lesson writers
 
@@ -153,6 +170,11 @@ accurate. Common pitfalls:
 ## The DRC engine
 
 ### Approach
+
+**So far (M2):** the design is flattened and checked as a whole. A 2-bit adder (about 500
+rectangles) takes a few milliseconds and 12,000 rectangles about 0.3 s, but time grows
+roughly with the square of the size (112,000 take about 16 s). The points below are
+the plan for M4.
 
 - Rules compile into a pipeline of **region operations** on flattened (or
   hierarchically processed) polygon sets: `size`, `and`, `or`, `not`, `edges`,

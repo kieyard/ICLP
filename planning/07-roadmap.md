@@ -42,7 +42,9 @@ can only ship once the features they need exist.
 - **Branching:** at the end of M1, `rust-rewrite` merges into `master` (ADR-013).
 
 ## M2: DRC v1 + Academy v0
-- DRC engine: width, spacing, enclosure, extension, area; live incremental mode.
+- ✅ DRC engine (`iclp-drc`): width, spacing, enclosure, extension, exact size, area
+  and landing rules; `iclp-cli drc`; cross-checked with KLayout in CI.
+- Live checking while drawing, in the app.
 - Violation panel with Explain text.
 - Academy engine: `read`, `draw`, `planned_mistake`, `quiz` steps; check language v0.
 - CIF import/export; SVG/PNG export.

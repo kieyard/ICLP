@@ -92,6 +92,9 @@ jobs:
           python scripts/check_with_klayout.py target/debug/iclp-cli
           examples/*.iclp crates/iclp-io/tests/fixtures/*.iclp
           crates/iclp-io/tests/fixtures/legacy/*.txt
+      # Same idea for the design rules: both tools must find the same mistakes.
+      - name: Cross-check the design rule checker with KLayout
+        run: python scripts/check_drc_with_klayout.py target/debug/iclp-cli 2000
 
   # A pull request can only reuse a cache saved by its own branch or by
   # master. Without this, the first run of every PR rebuilds all dependencies.

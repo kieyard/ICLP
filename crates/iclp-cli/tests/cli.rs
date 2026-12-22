@@ -108,3 +108,39 @@ fn mistakes_give_clear_errors() {
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE"));
 }
+
+#[test]
+fn drc_explains_mistakes_and_sets_the_exit_code() {
+    let clean = cli()
+        .arg("drc")
+        .arg(repo("examples/xor2.iclp"))
+        .output()
+        .unwrap();
+    assert_eq!(clean.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&clean.stdout).contains("xor2: no problems found"));
+
+    // A 1λ poly wire.
+    let bad = scratch("thin.iclp");
+    std::fs::write(
+        &bad,
+        r#"(format: "iclp-layout", format_version: 1, name: "thin", technology: Some("iclp-edu"),
+        dbu_per_micron: 1000, layers: ["poly"], cells: [(name: "thin", shapes: [
+        Rect(layer: "poly", rect: (0, 0, 100, 1000))], instances: [])])"#,
+    )
+    .unwrap();
+    let out = cli().arg("drc").arg(&bad).output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8(out.stdout).unwrap();
+    for part in ["thin: 1 problem", "0.1 µm (1λ) wide", "why", "fix    Widen"] {
+        assert!(text.contains(part), "{text}");
+    }
+    let out = cli().args(["drc", "--json"]).arg(&bad).output().unwrap();
+    let json = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        json.contains("\"rule\": \"poly.width\", \"measured\": 100"),
+        "{json}"
+    );
+
+    let out = cli().arg("drc").arg("missing.iclp").output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}

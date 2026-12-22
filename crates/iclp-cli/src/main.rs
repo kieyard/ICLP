@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! `iclp-cli`: convert layout files between formats and inspect them.
+//! `iclp-cli`: convert layout files between formats, inspect them and check
+//! them against the design rules.
 //!
 //! ```text
 //! iclp-cli convert NOT_GATE.txt not_gate.gds
 //! iclp-cli info not_gate.gds --json
+//! iclp-cli drc examples/inverter.iclp
 //! ```
 
 use iclp_db::Library;
+use iclp_drc::Measured;
 use iclp_io::gds::LayerMap;
 use iclp_io::{Error, Format, Loaded};
-use iclp_tech::Technology;
+use iclp_tech::{Severity, Technology};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-iclp-cli: convert and inspect ICLP layout files
+iclp-cli: convert, inspect and check ICLP layout files
 
 USAGE:
     iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>]
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
+    iclp-cli drc <FILE> [--tech <TECH>] [--json]
+
+`drc` checks each top cell against the technology's design rules and explains
+every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
+if the check could not run.
 
 Formats are chosen by extension: .iclp (native), .gds (GDSII), .txt (files
 from the original Python ICLP; read only).
@@ -295,6 +303,124 @@ fn info(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks every top cell. Returns true if they are all clean.
+fn drc(args: &Args) -> Result<bool, String> {
+    let [file] = &args.files[..] else {
+        return Err("drc needs exactly one file".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let mut reports = Vec::new();
+    for id in lib.top_cells() {
+        let name = lib.cell(id).map_or("", |c| c.name()).to_owned();
+        let report = iclp_drc::check(lib, id, &tech).map_err(|e| e.to_string())?;
+        reports.push((name, report));
+    }
+    let clean = reports.iter().all(|(_, r)| r.is_clean(&tech));
+    if args.json {
+        println!("{}", drc_json(&reports, &tech, clean));
+        return Ok(clean);
+    }
+
+    for w in &loaded.warnings {
+        println!("warning: {w}");
+    }
+    if reports.is_empty() {
+        println!("The design has no cells, so there is nothing to check.");
+    }
+    let mut explained = std::collections::HashSet::new();
+    for (name, report) in &reports {
+        for l in &report.unchecked {
+            println!(
+                "{name}: layer {} has diagonal edges, which can't be checked yet, so its rules were skipped",
+                tech.layers[l.0].name
+            );
+        }
+        match report.violations.len() {
+            0 if report.unchecked.is_empty() => {
+                println!(
+                    "{name}: no problems found ({} rules checked)",
+                    tech.rules.len()
+                );
+            }
+            0 => println!("{name}: no problems found in the rules that could be checked"),
+            1 => println!("{name}: 1 problem"),
+            n => println!("{name}: {n} problems"),
+        }
+        for v in &report.violations {
+            let rule = &tech.rules[v.rule];
+            let kind = match rule.severity {
+                Severity::Error => "",
+                Severity::Warning => " (warning)",
+                Severity::Info => " (advice)",
+            };
+            let b = v.bbox();
+            println!("\n  {}{kind}: {}", rule.id, iclp_drc::describe(v, &tech));
+            println!(
+                "    where  x {} to {}, y {} to {} µm",
+                tech.to_microns(b.x0),
+                tech.to_microns(b.x1),
+                tech.to_microns(b.y0),
+                tech.to_microns(b.y1)
+            );
+            if explained.insert(v.rule) {
+                println!("    rule   {}", rule.summary);
+                println!("    why    {}", rule.why.replace('\n', " "));
+                println!("    fix    {}", rule.fix);
+            }
+        }
+    }
+    Ok(clean)
+}
+
+fn drc_json(reports: &[(String, iclp_drc::Report)], tech: &Technology, clean: bool) -> String {
+    let cells: Vec<String> = reports
+        .iter()
+        .map(|(name, report)| {
+            let violations: Vec<String> = report
+                .violations
+                .iter()
+                .map(|v| {
+                    let measured = match v.measured {
+                        Some(Measured::Length(d)) => d.to_string(),
+                        Some(Measured::Area(a)) => a.to_string(),
+                        Some(Measured::Size(w, h)) => format!("[{w}, {h}]"),
+                        None => "null".to_owned(),
+                    };
+                    let markers: Vec<String> = v
+                        .markers
+                        .iter()
+                        .map(|b| format!("[{}, {}, {}, {}]", b.x0, b.y0, b.x1, b.y1))
+                        .collect();
+                    format!(
+                        "\n    {{\"rule\": {}, \"measured\": {measured}, \"markers\": [{}], \"message\": {}}}",
+                        json_str(&tech.rules[v.rule].id),
+                        markers.join(", "),
+                        json_str(&iclp_drc::describe(v, tech))
+                    )
+                })
+                .collect();
+            let unchecked: Vec<String> = report
+                .unchecked
+                .iter()
+                .map(|l| json_str(&tech.layers[l.0].name))
+                .collect();
+            format!(
+                "\n  {{\"name\": {}, \"clean\": {}, \"unchecked_layers\": [{}], \"violations\": [{}]}}",
+                json_str(name),
+                report.is_clean(tech),
+                unchecked.join(", "),
+                violations.join(",")
+            )
+        })
+        .collect();
+    format!(
+        "{{\"technology\": {}, \"clean\": {clean}, \"cells\": [{}\n]}}",
+        json_str(&tech.name),
+        cells.join(",")
+    )
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(a) => a,
@@ -307,6 +433,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if args.command == "drc" {
+        return match drc(&args) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(msg) => {
+                eprintln!("error: {msg}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let result = match args.command.as_str() {
         "convert" => convert(&args),
         "info" => info(&args),
