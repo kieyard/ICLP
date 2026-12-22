@@ -53,8 +53,8 @@ button to pan. Click a layer in the palette to draw on it.
 | [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert and inspect designs |
 
-Technology files live in [`technologies/`](technologies/); example designs in
-[`examples/`](examples/).
+Technology files live in [`technologies/`](technologies/); example designs,
+from a single transistor to a 2-bit adder, in [`examples/`](examples/README.md).
 
 For example, to bring a design from the original Python version into
 KLayout:

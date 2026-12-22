@@ -74,7 +74,7 @@ fn geometry_lists_merged_rectangles() {
 fn text_output_is_friendly() {
     let out = cli()
         .arg("info")
-        .arg(repo("examples/orientations.iclp"))
+        .arg(repo("crates/iclp-io/tests/fixtures/orientations.iclp"))
         .output()
         .unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
@@ -90,7 +90,7 @@ fn mistakes_give_clear_errors() {
 
     let out = cli()
         .arg("convert")
-        .arg(repo("examples/orientations.iclp"))
+        .arg(repo("crates/iclp-io/tests/fixtures/orientations.iclp"))
         .arg(scratch("back.txt"))
         .output()
         .unwrap();
@@ -99,7 +99,7 @@ fn mistakes_give_clear_errors() {
 
     let out = cli()
         .args(["info", "--tech", "no-such-tech"])
-        .arg(repo("examples/orientations.iclp"))
+        .arg(repo("crates/iclp-io/tests/fixtures/orientations.iclp"))
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("neither a bundled technology"));

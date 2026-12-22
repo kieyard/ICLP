@@ -73,7 +73,8 @@ jobs:
         shell: bash
         run: >
           python scripts/check_with_klayout.py target/debug/iclp-cli
-          examples/*.iclp crates/iclp-io/tests/fixtures/legacy/*.txt
+          examples/*.iclp crates/iclp-io/tests/fixtures/*.iclp
+          crates/iclp-io/tests/fixtures/legacy/*.txt
 
   licences:
     name: Dependency licences and advisories
