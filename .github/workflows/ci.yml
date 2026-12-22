@@ -64,7 +64,7 @@ jobs:
           path: target/iclp-screenshot.png
       # Independent check of our GDSII files: KLayout must see exactly the
       # design ICLP exported, and ICLP must read KLayout's files correctly.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install "klayout>=0.30,<0.31"
