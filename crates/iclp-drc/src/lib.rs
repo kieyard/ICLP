@@ -40,7 +40,7 @@ mod describe;
 mod gaps;
 
 pub use check::{Measured, Report, Violation, check};
-pub use describe::describe;
+pub use describe::{describe, describe_length};
 
 /// Why a check could not run.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

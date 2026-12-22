@@ -3,7 +3,8 @@
 //! status bar, plus file handling and keyboard shortcuts.
 
 use crate::canvas::{self, Canvas};
-use crate::{Args, files, palette};
+use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
+use crate::{Args, files, palette, problems};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Tool};
@@ -60,6 +61,8 @@ enum Command {
     ZoomIn,
     ZoomOut,
     Tool(Tool),
+    CheckNow,
+    ToggleLiveCheck,
     About,
 }
 
@@ -75,6 +78,8 @@ enum Pending {
 struct ScreenshotJob {
     path: PathBuf,
     frames: u32,
+    /// Extra frames spent waiting for the design check.
+    waited: u32,
     requested: bool,
 }
 
@@ -85,7 +90,7 @@ struct Notice {
 }
 
 pub struct IclpApp {
-    tech: Technology,
+    tech: Arc<Technology>,
     palette: Palette,
     session: EditSession,
     canvas: Canvas,
@@ -102,6 +107,11 @@ pub struct IclpApp {
     title: String,
     screenshot: Option<ScreenshotJob>,
     outcome: Outcome,
+    checker: Checker,
+    /// Counts the designs opened, so results are never mixed up.
+    design: u64,
+    /// Shapes in the open cell, and the state they were counted in.
+    counted: Option<(CheckKey, usize)>,
 }
 
 type CreateError = Box<dyn std::error::Error + Send + Sync>;
@@ -126,7 +136,7 @@ impl IclpApp {
         let palette = Palette::from_technology(&tech);
         let session = EditSession::open(new_library(&tech), default_layer(&tech));
         let mut app = IclpApp {
-            tech,
+            tech: Arc::new(tech),
             palette,
             session,
             canvas: Canvas::new(),
@@ -142,9 +152,13 @@ impl IclpApp {
             screenshot: args.screenshot.map(|path| ScreenshotJob {
                 path,
                 frames: 0,
+                waited: 0,
                 requested: false,
             }),
             outcome,
+            checker: Checker::new(),
+            design: 0,
+            counted: None,
         };
         app.new_design();
         if let Some(path) = args.file {
@@ -181,7 +195,9 @@ impl IclpApp {
             session.grid_mut().set_pitch(lambda);
         }
         self.palette = Palette::from_technology(&tech);
-        self.tech = tech;
+        self.tech = Arc::new(tech);
+        self.design += 1;
+        self.checker.reset();
         self.saved_revision = session.revision();
         self.session = session;
         self.path = path;
@@ -372,7 +388,69 @@ impl IclpApp {
                     .zoom_at([size[0] / 2.0, size[1] / 2.0], factor);
             }
             Command::Tool(tool) => self.session.set_tool(tool),
+            Command::CheckNow => self.check_now(ctx),
+            Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
             Command::About => self.about = true,
+        }
+    }
+
+    // ------------------------------------------------------- design rules
+
+    fn check_key(&self) -> CheckKey {
+        CheckKey {
+            design: self.design,
+            revision: self.session.revision(),
+            cell: self.session.cell(),
+        }
+    }
+
+    /// How many shapes the open cell has, with everything placed in it.
+    fn shape_count(&mut self) -> usize {
+        let key = self.check_key();
+        match self.counted {
+            Some((k, n)) if k == key => n,
+            _ => {
+                let n = self.session.library().flat_shape_count(key.cell) as usize;
+                self.counted = Some((key, n));
+                n
+            }
+        }
+    }
+
+    fn check_now(&mut self, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        self.checker.request(
+            self.check_key(),
+            self.session.library(),
+            &self.tech,
+            move || ctx.request_repaint(),
+        );
+    }
+
+    /// Picks up finished checks and starts a new one if the design changed.
+    fn live_check(&mut self, ctx: &egui::Context) {
+        self.checker.poll();
+        if self.checker.live && self.shape_count() <= LIVE_LIMIT {
+            self.check_now(ctx);
+        }
+    }
+
+    fn problems_panel(&mut self, ui: &mut egui::Ui) {
+        let shapes = self.shape_count();
+        let now = self.check_key();
+        let actions = problems::show(
+            ui,
+            &mut self.checker,
+            &self.tech,
+            now,
+            shapes > LIVE_LIMIT,
+            shapes == 0,
+        );
+        if actions.check {
+            self.check_now(ui.ctx());
+        }
+        if let Some(area) = actions.select.and_then(|i| self.checker.select(i)) {
+            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
         }
     }
 
@@ -410,6 +488,7 @@ impl IclpApp {
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
                     (Key::F, Command::Fit),
+                    (Key::F5, Command::CheckNow),
                     (Key::Plus, Command::ZoomIn),
                     (Key::Equals, Command::ZoomIn),
                     (Key::Minus, Command::ZoomOut),
@@ -502,6 +581,18 @@ impl IclpApp {
                     .clicked()
                 {
                     commands.push(Command::ZoomOut);
+                }
+            });
+            ui.menu_button("Check", |ui| {
+                let mut live = self.checker.live;
+                if ui.checkbox(&mut live, "Check as I draw").clicked() {
+                    commands.push(Command::ToggleLiveCheck);
+                }
+                if ui
+                    .add(egui::Button::new("Check Now").shortcut_text("F5"))
+                    .clicked()
+                {
+                    commands.push(Command::CheckNow);
                 }
             });
             ui.menu_button("Help", |ui| {
@@ -768,11 +859,18 @@ impl IclpApp {
     }
 
     fn screenshot_step(&mut self, ctx: &egui::Context) {
+        let checking = self.checker.busy();
         let Some(job) = &mut self.screenshot else {
             return;
         };
-        job.frames += 1;
         ctx.request_repaint();
+        job.frames += 1;
+        // Wait for the design check, so the picture always shows its result.
+        if job.frames == 4 && checking && job.waited < 3000 {
+            job.frames -= 1;
+            job.waited += 1;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         // A few frames let the window settle at its final size and the
         // canvas fit the design before the picture is taken.
         if job.frames == 5 && !job.requested {
@@ -821,12 +919,24 @@ impl eframe::App for IclpApp {
             .resizable(true)
             .default_size(190.0)
             .show(ui, |ui| self.palette_panel(ui));
+        self.live_check(&ctx);
+        egui::Panel::right("problems")
+            .resizable(true)
+            .default_size(280.0)
+            .show(ui, |ui| self.problems_panel(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                status = self
-                    .canvas
-                    .show(ui, &mut self.session, &self.palette, &self.hidden);
+                let key = self.check_key();
+                let marks = canvas::Marks {
+                    violations: self.checker.report().map_or(&[], |r| &r.violations),
+                    selected: self.checker.selected(),
+                    outdated: !self.checker.busy() && !self.checker.is_current(key),
+                    tech: &self.tech,
+                };
+                status =
+                    self.canvas
+                        .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
             });
         let status_rect = status_panel.response.rect;
         ui.scope_builder(
@@ -952,5 +1062,46 @@ mod tests {
         assert!(app.path.is_none(), "Save must ask for a new .iclp name");
         assert!(!app.open_path("missing.iclp".into()));
         assert!(app.notice.as_ref().unwrap().title.contains("missing.iclp"));
+    }
+
+    #[test]
+    fn mistakes_are_found_while_drawing_and_clear_when_undone() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let check = |app: &mut IclpApp| {
+            app.live_check(&ctx);
+            let start = std::time::Instant::now();
+            while app.checker.busy() {
+                assert!(start.elapsed().as_secs() < 20, "no answer");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                app.live_check(&ctx);
+            }
+            app.checker.report().unwrap().violations.len()
+        };
+        assert_eq!(check(&mut app), 0);
+        // 5λ of metal1 is wide enough, but 1λ of poly isn't.
+        draw_something(&mut app);
+        assert_eq!(check(&mut app), 0);
+        app.session.set_active_layer("poly");
+        let (to, none) = ([1100.0, 500.0], iclp_edit::Modifiers::NONE);
+        app.session
+            .pointer(iclp_edit::Pointer::Down, [1000.0, 0.0], none);
+        app.session.pointer(iclp_edit::Pointer::Move, to, none);
+        app.session.pointer(iclp_edit::Pointer::Up, to, none);
+        assert_eq!(check(&mut app), 1);
+        app.run(Command::Undo, &ctx);
+        assert_eq!(check(&mut app), 0);
+
+        // Switched off, nothing is checked until asked.
+        app.run(Command::ToggleLiveCheck, &ctx);
+        app.run(Command::Redo, &ctx);
+        app.live_check(&ctx);
+        assert!(!app.checker.busy());
+        assert!(!app.checker.is_current(app.check_key()));
+        app.run(Command::CheckNow, &ctx);
+        assert_eq!(check(&mut app), 1);
+        // Another design starts afresh.
+        app.new_design();
+        assert!(app.checker.result().is_none());
     }
 }
