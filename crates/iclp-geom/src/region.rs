@@ -207,6 +207,129 @@ impl Region {
         Region::canonical(slabs)
     }
 
+    /// The region as vertical strips, left to right: each is `(x0, x1, ys)`
+    /// with its covered `y` intervals sorted and separated by gaps.
+    pub fn strips(&self) -> impl Iterator<Item = (Coord, Coord, &[(Coord, Coord)])> + '_ {
+        self.slabs.iter().map(|s| (s.x0, s.x1, s.ys.as_slice()))
+    }
+
+    /// The region mirrored in the line `x = y`, so columns become rows.
+    pub fn transposed(&self) -> Region {
+        Region::from_rects(self.rects().map(|r| Rect::new(r.y0, r.x0, r.y1, r.x1)))
+    }
+
+    /// The separate pieces of the region. Pieces that share an edge are one;
+    /// pieces that only touch at a corner are not joined.
+    pub fn components(&self) -> Vec<Region> {
+        let rects: Vec<(usize, Rect)> = self
+            .slabs
+            .iter()
+            .enumerate()
+            .flat_map(|(i, s)| {
+                s.ys.iter()
+                    .map(move |&(y0, y1)| (i, Rect::new(s.x0, y0, s.x1, y1)))
+            })
+            .collect();
+        let mut parent: Vec<usize> = (0..rects.len()).collect();
+        fn find(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        // Two sorted runs of intervals, one strip and the next: walk both.
+        let start = |i: usize| rects.partition_point(|r| r.0 < i);
+        for i in 1..self.slabs.len() {
+            if self.slabs[i - 1].x1 != self.slabs[i].x0 {
+                continue;
+            }
+            let (mut a, a_end) = (start(i - 1), start(i));
+            let (mut b, b_end) = (a_end, start(i + 1));
+            while a < a_end && b < b_end {
+                let (ra, rb) = (rects[a].1, rects[b].1);
+                if ra.y0.max(rb.y0) < ra.y1.min(rb.y1) {
+                    let (fa, fb) = (find(&mut parent, a), find(&mut parent, b));
+                    parent[fb.max(fa)] = fb.min(fa);
+                }
+                if ra.y1 <= rb.y1 {
+                    a += 1;
+                } else {
+                    b += 1;
+                }
+            }
+        }
+        let mut order: Vec<usize> = Vec::new();
+        let mut groups: std::collections::HashMap<usize, Vec<Rect>> =
+            std::collections::HashMap::new();
+        for (i, &(_, r)) in rects.iter().enumerate() {
+            let root = find(&mut parent, i);
+            groups
+                .entry(root)
+                .or_insert_with(|| {
+                    order.push(root);
+                    Vec::new()
+                })
+                .push(r);
+        }
+        order
+            .iter()
+            .map(|root| Region::from_rects(groups[root].iter().copied()))
+            .collect()
+    }
+
+    /// The corners that stick out, each with the direction from the corner
+    /// into the region as `(±1, ±1)`. A point where two pieces touch corner to
+    /// corner appears twice, once for each piece. The corners that point
+    /// inwards are the outward corners of the region's complement.
+    pub fn convex_corners(&self) -> Vec<(Point, (i8, i8))> {
+        const NONE: &[(Coord, Coord)] = &[];
+        let mut out = Vec::new();
+        let mut visit = |x: Coord, left: &[(Coord, Coord)], right: &[(Coord, Coord)]| {
+            let mut ys: Vec<Coord> = left
+                .iter()
+                .chain(right)
+                .flat_map(|&(a, b)| [a, b])
+                .collect();
+            ys.sort_unstable();
+            ys.dedup();
+            let above = |ivs: &[(Coord, Coord)], y| {
+                let i = ivs.partition_point(|iv| iv.1 <= y);
+                ivs.get(i).is_some_and(|iv| iv.0 <= y)
+            };
+            let below = |ivs: &[(Coord, Coord)], y| {
+                let i = ivs.partition_point(|iv| iv.1 < y);
+                ivs.get(i).is_some_and(|iv| iv.0 < y)
+            };
+            for y in ys {
+                let quadrants = [
+                    ((-1, -1), below(left, y)),
+                    ((1, -1), below(right, y)),
+                    ((-1, 1), above(left, y)),
+                    ((1, 1), above(right, y)),
+                ];
+                let filled = quadrants.iter().filter(|q| q.1).count();
+                let diagonal = filled == 2 && quadrants[0].1 == quadrants[3].1;
+                if filled == 1 || diagonal {
+                    for (dir, _) in quadrants.iter().filter(|q| q.1) {
+                        out.push((Point::new(x, y), *dir));
+                    }
+                }
+            }
+        };
+        for (i, s) in self.slabs.iter().enumerate() {
+            let left = match i.checked_sub(1).map(|j| &self.slabs[j]) {
+                Some(p) if p.x1 == s.x0 => &p.ys[..],
+                _ => NONE,
+            };
+            visit(s.x0, left, &s.ys);
+            if self.slabs.get(i + 1).is_none_or(|n| n.x0 != s.x1) {
+                visit(s.x1, &s.ys, NONE);
+            }
+        }
+        out
+    }
+
     /// Moves the region by `d`.
     pub fn translated(&self, d: Point) -> Region {
         Region {

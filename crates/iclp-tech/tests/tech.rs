@@ -257,3 +257,45 @@ fn error_message_lists_every_problem() {
     );
     assert!(text.contains("rule \"x\": unknown rule kind"), "{text}");
 }
+
+#[test]
+fn landing_rules_and_overlap_only_enclosures_load() {
+    let tech = iclp_tech::bundled("iclp-edu").unwrap();
+    let l = |n| tech.layer(n).unwrap();
+    assert_eq!(
+        tech.rule("contact.landing").unwrap().check,
+        RuleCheck::Landing {
+            layer: l("contact"),
+            on: vec![l("ndiff"), l("pdiff"), l("poly")]
+        }
+    );
+    let only_overlapping = |id: &str| match tech.rule(id).unwrap().check {
+        RuleCheck::Enclosure {
+            where_overlapping, ..
+        } => where_overlapping,
+        _ => panic!("{id} is not an enclosure rule"),
+    };
+    assert!(only_overlapping("contact.enclosure.poly"));
+    assert!(!only_overlapping("contact.enclosure.metal1"));
+}
+
+#[test]
+fn landing_rule_mistakes_are_explained() {
+    let base = "[technology]\nname = \"t\"\ndbu_per_micron = 1000\n\
+        [[layer]]\nname = \"a\"\ngds = { layer = 1, datatype = 0 }\nstyle = { color = \"#000000\" }\n";
+    for (rule, message) in [
+        ("kind = \"landing\"\nlayer = \"a\"", "needs `on`"),
+        (
+            "kind = \"landing\"\nlayer = \"a\"\non = [\"zinc\"]",
+            "unknown layer \"zinc\"",
+        ),
+        (
+            "kind = \"width\"\nlayer = \"a\"\nmin = \"1 um\"\nwhere_overlapping = true",
+            "only applies to enclosure",
+        ),
+    ] {
+        let src = format!("{base}[[rule]]\nid = \"r\"\n{rule}\n");
+        let e = Technology::from_toml(&src).unwrap_err().to_string();
+        assert!(e.contains(message), "{e}");
+    }
+}

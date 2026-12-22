@@ -311,11 +311,42 @@ oxide between them may collapse.
 fix = "Space the contacts further apart."
 
 [[rule]]
+id = "contact.landing"
+kind = "landing"
+layer = "contact"
+on = ["ndiff", "pdiff", "poly"]
+summary = "A contact must sit on exactly one of n-diffusion, p-diffusion or poly."
+why = """
+A contact is a hole etched down until it reaches poly or diffusion. With \
+nothing underneath, the etch carries on into the insulating oxide and connects \
+the metal to nothing useful. Where poly crosses diffusion there is only a very \
+thin oxide between them: etching a contact on top of that gate can damage the \
+oxide and short the gate to the channel, so most processes forbid it.
+"""
+fix = "Put the contact on diffusion or on poly away from the gate, or add the missing layer underneath it."
+
+[[rule]]
+id = "contact.spacing.poly"
+kind = "spacing"
+layer = "poly"
+other = "contact"
+min = "2 lambda"
+summary = "A contact on diffusion must be at least 2λ from poly."
+why = """
+The contact and poly masks are aligned separately. If a diffusion contact is \
+too close to a gate, a small misalignment makes the metal in the contact touch \
+the poly, shorting the transistor's gate to its source or drain. (A contact \
+sitting on poly to connect to it is fine: this rule is about its neighbours.)
+"""
+fix = "Move the contact away from the gate, and lengthen the diffusion if you need the room."
+
+[[rule]]
 id = "contact.enclosure.ndiff"
 kind = "enclosure"
 inner = "contact"
 outer = "ndiff"
 min = "1 lambda"
+where_overlapping = true
 summary = "Diffusion must surround a contact by at least 1λ."
 why = """
 Masks are aligned to each other with limited precision (overlay error). If the \
@@ -330,6 +361,7 @@ kind = "enclosure"
 inner = "contact"
 outer = "pdiff"
 min = "1 lambda"
+where_overlapping = true
 summary = "Diffusion must surround a contact by at least 1λ."
 why = """
 Masks are aligned to each other with limited precision (overlay error). If the \
@@ -344,6 +376,7 @@ kind = "enclosure"
 inner = "contact"
 outer = "poly"
 min = "1 lambda"
+where_overlapping = true
 summary = "Poly must surround a contact by at least 1λ."
 why = """
 Masks are aligned to each other with limited precision (overlay error). If the \

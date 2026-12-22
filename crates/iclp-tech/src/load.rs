@@ -111,6 +111,9 @@ struct RawRule {
     past: Option<String>,
     min: Option<String>,
     size: Option<String>,
+    on: Option<Vec<String>>,
+    #[serde(default)]
+    where_overlapping: bool,
     #[serde(default)]
     severity: Severity,
     #[serde(default)]
@@ -124,7 +127,7 @@ struct RawRule {
     references: Vec<String>,
 }
 
-const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area";
+const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area, landing";
 
 struct Ctx {
     problems: Vec<Problem>,
@@ -315,9 +318,12 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                 let outer = layer_field(&mut cx, "outer", &r.outer);
                 let min = positive_length(&mut cx, "min", &r.min);
                 match (inner, outer, min) {
-                    (Some(inner), Some(outer), Some(min)) => {
-                        Some(RuleCheck::Enclosure { inner, outer, min })
-                    }
+                    (Some(inner), Some(outer), Some(min)) => Some(RuleCheck::Enclosure {
+                        inner,
+                        outer,
+                        min,
+                        where_overlapping: r.where_overlapping,
+                    }),
                     _ => None,
                 }
             }
@@ -362,6 +368,20 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                     .zip(min)
                     .map(|(layer, min)| RuleCheck::Area { layer, min })
             }
+            "landing" => {
+                let layer = layer_field(&mut cx, "layer", &r.layer);
+                let names = r.on.as_deref().unwrap_or_default();
+                if names.is_empty() {
+                    cx.err(&loc, "a landing rule needs `on`, a list of layers");
+                }
+                let on: Vec<LayerIndex> = names
+                    .iter()
+                    .filter_map(|n| layer_field(&mut cx, "on", &Some(n.clone())))
+                    .collect();
+                layer
+                    .filter(|_| !on.is_empty() && on.len() == names.len())
+                    .map(|layer| RuleCheck::Landing { layer, on })
+            }
             other => {
                 cx.err(
                     &loc,
@@ -370,6 +390,13 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                 None
             }
         };
+
+        if r.where_overlapping && r.kind != "enclosure" {
+            cx.err(&loc, "`where_overlapping` only applies to enclosure rules");
+        }
+        if r.on.is_some() && r.kind != "landing" {
+            cx.err(&loc, "`on` only applies to landing rules");
+        }
 
         for (field, text) in [("summary", &r.summary), ("why", &r.why), ("fix", &r.fix)] {
             if text.trim().is_empty() {

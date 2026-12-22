@@ -178,3 +178,57 @@ proptest! {
         prop_assert_eq!(moved.transformed(&t.inverse()), reg);
     }
 }
+
+#[test]
+fn pieces_joined_by_an_edge_are_one_component() {
+    let l = [r(0, 0, 10, 2), r(0, 2, 2, 10)];
+    let reg = Region::from_rects(l.into_iter().chain([r(2, 2, 5, 5), r(20, 0, 30, 5)]));
+    assert_eq!(reg.components().len(), 2);
+    // Corner to corner is not joined.
+    let reg = Region::from_rects([r(0, 0, 5, 5), r(5, 5, 9, 9)]);
+    assert_eq!(reg.components().len(), 2);
+}
+
+#[test]
+fn convex_corners_of_an_l_shape() {
+    let reg = Region::from_rects([r(0, 0, 10, 2), r(0, 2, 2, 10)]);
+    let mut corners = reg.convex_corners();
+    corners.sort_by_key(|c| (c.0.x, c.0.y));
+    let at = |x, y| Point::new(x, y);
+    // Five corners stick out; (2, 2) points inwards.
+    assert_eq!(
+        corners,
+        [
+            (at(0, 0), (1, 1)),
+            (at(0, 10), (1, -1)),
+            (at(2, 10), (-1, -1)),
+            (at(10, 0), (-1, 1)),
+            (at(10, 2), (-1, -1)),
+        ]
+    );
+}
+
+proptest! {
+    #[test]
+    fn components_are_the_region_taken_apart(
+        rects in prop::collection::vec((0i64..30, 0i64..30, 1i64..10, 1i64..10), 0..14)
+    ) {
+        let reg = Region::from_rects(rects.iter().map(|&(x, y, w, h)| r(x, y, x + w, y + h)));
+        let parts = reg.components();
+        prop_assert_eq!(parts.iter().map(Region::area).sum::<i128>(), reg.area());
+        let all: Region = parts.iter().flat_map(|p| p.rects().collect::<Vec<_>>()).collect();
+        prop_assert_eq!(&all, &reg);
+        // Each part is in one piece, and no two share an edge: growing one by a
+        // unit sideways or up never reaches another.
+        for (i, p) in parts.iter().enumerate() {
+            prop_assert_eq!(p.components().len(), 1);
+            for q in &parts[i + 1..] {
+                for d in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let moved = p.translated(Point::new(d.0, d.1));
+                    prop_assert!(moved.intersection(q).is_empty());
+                }
+            }
+        }
+        prop_assert_eq!(reg.transposed().transposed(), reg);
+    }
+}

@@ -168,7 +168,8 @@ pub enum RuleCheck {
         min: Coord,
     },
     /// Shapes on `layer` are at least `min` from shapes on `other`
-    /// (or from each other, if `other` is `None`).
+    /// (or from each other, if `other` is `None`). Notches in one shape count
+    /// as gaps too. Pieces of `other` lying wholly inside `layer` are exempt.
     Spacing {
         /// First layer.
         layer: LayerIndex,
@@ -185,6 +186,9 @@ pub enum RuleCheck {
         outer: LayerIndex,
         /// Minimum margin in DBU.
         min: Coord,
+        /// Check only the `inner` shapes that overlap `outer`. For layers with
+        /// a choice of partners, such as contacts, which sit on poly or diffusion.
+        where_overlapping: bool,
     },
     /// Where `layer` crosses `past`, it continues beyond `past`'s edge by at least `min`.
     Extension {
@@ -209,6 +213,14 @@ pub enum RuleCheck {
         /// Minimum area in square DBU.
         min: Area,
     },
+    /// Every shape on `layer` lies wholly on one of the `on` layers and
+    /// doesn't overlap any of the others.
+    Landing {
+        /// Layer checked, e.g. contacts.
+        layer: LayerIndex,
+        /// The layers it may land on.
+        on: Vec<LayerIndex>,
+    },
 }
 
 impl RuleCheck {
@@ -221,6 +233,7 @@ impl RuleCheck {
             RuleCheck::Extension { .. } => "extension",
             RuleCheck::ExactSize { .. } => "exact_size",
             RuleCheck::Area { .. } => "area",
+            RuleCheck::Landing { .. } => "landing",
         }
     }
 }
@@ -247,15 +260,16 @@ impl Technology {
 
     /// Rules that involve a layer.
     pub fn rules_for(&self, layer: LayerIndex) -> impl Iterator<Item = &Rule> {
-        self.rules.iter().filter(move |r| match r.check {
+        self.rules.iter().filter(move |r| match &r.check {
             RuleCheck::Width { layer: l, .. }
             | RuleCheck::ExactSize { layer: l, .. }
-            | RuleCheck::Area { layer: l, .. } => l == layer,
+            | RuleCheck::Area { layer: l, .. } => *l == layer,
+            RuleCheck::Landing { layer: l, on } => *l == layer || on.contains(&layer),
             RuleCheck::Spacing {
                 layer: l, other, ..
-            } => l == layer || other == Some(layer),
-            RuleCheck::Enclosure { inner, outer, .. } => inner == layer || outer == layer,
-            RuleCheck::Extension { layer: l, past, .. } => l == layer || past == layer,
+            } => *l == layer || *other == Some(layer),
+            RuleCheck::Enclosure { inner, outer, .. } => *inner == layer || *outer == layer,
+            RuleCheck::Extension { layer: l, past, .. } => *l == layer || *past == layer,
         })
     }
 

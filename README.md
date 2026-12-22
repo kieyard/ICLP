@@ -5,12 +5,11 @@ up for people with **no experience**. It has a built-in **Academy** that takes y
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** early development. This is a ground-up rewrite in Rust for
-> Windows, macOS and Linux. Milestone 0 (foundations) is done: the geometry
-> engine, design database with undo/redo, and technology-file loader all work
-> and are tested. Milestone 1 is nearly done: the app window draws designs on
-> the GPU, and you can draw, select, move, undo, save, import designs from the
-> original Python ICLP and export GDSII. Design rule checking and the Academy
-> come next (Milestone 2).
+> Windows, macOS and Linux. Milestones 0 and 1 are done:
+> you can draw, select, move and undo, save designs, import files from the
+> original Python ICLP, and export GDSII. Milestone 2 is under way: the design
+> rule checker works from the command line, and live checking in the app and the
+> Academy come next.
 
 ![The ICLP window showing the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
 
@@ -47,11 +46,12 @@ button to pan. Click a layer in the palette to draw on it.
 | [`iclp-geom`](crates/iclp-geom) | Integer geometry: points, rectangles, polygons, wires, rotations/mirrors, and region boolean operations (AND/OR/NOT/XOR, grow/shrink) |
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
+| [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
 | [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |
 | [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
-| [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert and inspect designs |
+| [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert, inspect and check designs |
 
 Technology files live in [`technologies/`](technologies/); example designs,
 from a single transistor to a 2-bit adder, in [`examples/`](examples/README.md).
@@ -63,6 +63,12 @@ KLayout:
 git show archive/python-original:test_files/NOT_GATE.txt > NOT_GATE.txt
 cargo run -p iclp-cli -- convert NOT_GATE.txt not_gate.gds
 cargo run -p iclp-cli -- info not_gate.gds
+```
+
+To check a design against the rules, with an explanation of every mistake:
+
+```
+cargo run -p iclp-cli -- drc examples/inverter.iclp
 ```
 
 ## Documentation
