@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Area, Coord, Point, Polygon, Rect, Transform};
+use std::collections::HashMap;
 
 /// A set of Manhattan (axis-aligned) areas, stored in a canonical form.
 ///
@@ -366,6 +367,51 @@ impl Region {
                     out.push((Point::new(s.x0, y), Point::new(s.x1, y)));
                 }
             }
+        }
+        out
+    }
+
+    /// The edges joined into closed loops, each listing its corners once. Holes
+    /// are loops too, so fill them by the even-odd rule.
+    pub fn contours(&self) -> Vec<Vec<Point>> {
+        let edges = self.outline();
+        let mut at: HashMap<Point, Vec<usize>> = HashMap::new();
+        for (i, (a, b)) in edges.iter().enumerate() {
+            at.entry(*a).or_default().push(i);
+            at.entry(*b).or_default().push(i);
+        }
+        let mut used = vec![false; edges.len()];
+        let mut out = Vec::new();
+        for first in 0..edges.len() {
+            if used[first] {
+                continue;
+            }
+            let start = edges[first].0;
+            let mut here = start;
+            let mut points = Vec::new();
+            // An even number of edges meet at every point, so this can only
+            // run out back at the start.
+            while let Some(i) = at.get_mut(&here).and_then(|list| {
+                while let Some(i) = list.pop() {
+                    if !used[i] {
+                        return Some(i);
+                    }
+                }
+                None
+            }) {
+                used[i] = true;
+                points.push(here);
+                let (a, b) = edges[i];
+                here = if here == a { b } else { a };
+            }
+            debug_assert_eq!(here, start);
+            // Leave out points along the middle of an edge.
+            let n = points.len();
+            let corner = |i: &usize| {
+                let (a, p, b) = (points[(i + n - 1) % n], points[*i], points[(i + 1) % n]);
+                !((a.x == p.x && p.x == b.x) || (a.y == p.y && p.y == b.y))
+            };
+            out.push((0..n).filter(corner).map(|i| points[i]).collect());
         }
         out
     }

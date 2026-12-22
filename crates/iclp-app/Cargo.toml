@@ -24,7 +24,6 @@ iclp-edit.workspace = true
 iclp-render.workspace = true
 eframe.workspace = true
 rfd.workspace = true
-png.workspace = true
 
 [lints]
 workspace = true

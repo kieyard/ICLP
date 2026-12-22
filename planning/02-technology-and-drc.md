@@ -38,6 +38,7 @@ lambda      = "0.1 um"    # scalable rules: 1 lambda = 0.1 µm here
 [[layer]]
 name     = "nwell"
 gds      = { layer = 1, datatype = 0 }
+cif      = "NW"          # optional short name for CIF files
 description = "A large region of n-type silicon. PMOS transistors are built inside it."
 style    = { color = "#9ACD32", pattern = "dots", alpha = 0.35 }
 explain  = "lessons/03-fabrication/nwell.md"   # "What is this layer?" link

@@ -1453,7 +1453,6 @@ dependencies = [
  "iclp-io",
  "iclp-render",
  "iclp-tech",
- "png",
  "rfd",
 ]
 
@@ -1517,6 +1516,7 @@ dependencies = [
  "iclp-db",
  "iclp-geom",
  "iclp-tech",
+ "png",
  "proptest",
  "ron",
  "serde",

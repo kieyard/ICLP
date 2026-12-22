@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 [package]
 name = "iclp-io"
-description = "File formats for ICLP: native .iclp, GDSII and legacy Python ICLP files"
+description = "File formats for ICLP: native .iclp, GDSII, CIF, pictures and legacy Python ICLP files"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,7 @@ iclp-tech.workspace = true
 serde.workspace = true
 ron.workspace = true
 thiserror.workspace = true
+png.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

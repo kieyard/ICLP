@@ -10,6 +10,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Tool};
+use iclp_io::picture::Picture;
 use iclp_render::Palette;
 use iclp_tech::Technology;
 use std::collections::BTreeSet;
@@ -53,6 +54,8 @@ enum Command {
     Save,
     SaveAs,
     ExportGds,
+    ExportCif,
+    ExportPicture,
     Quit,
     Undo,
     Redo,
@@ -295,9 +298,13 @@ impl IclpApp {
     fn pick_and_open(&mut self) {
         let picked = rfd::FileDialog::new()
             .set_title("Open a design")
-            .add_filter("All designs", &["iclp", "gds", "gdsii", "gds2", "txt"])
+            .add_filter(
+                "All designs",
+                &["iclp", "gds", "gdsii", "gds2", "cif", "txt"],
+            )
             .add_filter("ICLP design", &["iclp"])
             .add_filter("GDSII", &["gds", "gdsii", "gds2"])
+            .add_filter("CIF", &["cif"])
             .add_filter("Old ICLP (Python) design", &["txt"])
             .pick_file();
         if let Some(path) = picked {
@@ -347,20 +354,59 @@ impl IclpApp {
         }
     }
 
-    fn export_gds(&mut self) {
+    /// Exports the whole design for other programs.
+    fn export(&mut self, format: &str, extension: &str) {
         let picked = rfd::FileDialog::new()
-            .set_title("Export GDSII")
-            .add_filter("GDSII", &["gds"])
-            .set_file_name(format!("{}.gds", self.name.trim_end_matches(" (imported)")))
+            .set_title(format!("Export {format}"))
+            .add_filter(format, &[extension])
+            .set_file_name(self.export_name(extension))
             .save_file();
         if let Some(path) = picked {
-            let path = files::with_extension(path, "gds");
-            if let Err(e) = files::export_gds(self.session.library(), &self.tech, &path) {
-                self.error(
-                    format!("Could not export {}", path.display()),
-                    e.to_string(),
-                );
-            }
+            let path = files::with_extension(path, extension);
+            let result = files::export(self.session.library(), &self.tech, &path);
+            self.exported(&path, result);
+        }
+    }
+
+    /// Saves a picture of the open cell, without the layers that are hidden.
+    fn export_picture(&mut self) {
+        let Some(picture) = self.picture() else {
+            self.error(
+                "Nothing to draw".into(),
+                "This cell is empty, or all of its layers are hidden.".into(),
+            );
+            return;
+        };
+        let picked = rfd::FileDialog::new()
+            .set_title("Export picture")
+            .add_filter("PNG picture", &["png"])
+            .add_filter("SVG drawing", &["svg"])
+            .set_file_name(self.export_name("png"))
+            .save_file();
+        if let Some(path) = picked {
+            let path = files::with_extension(path, "png");
+            let result = picture.save(&path);
+            self.exported(&path, result);
+        }
+    }
+
+    fn picture(&self) -> Option<Picture> {
+        let lib = self.session.library();
+        let visible = |name: &str| !self.hidden.contains(name);
+        Picture::new(lib, self.session.cell(), &self.tech, &visible)
+    }
+
+    fn export_name(&self, extension: &str) -> String {
+        let name = self.name.trim_end_matches(" (imported)");
+        format!("{name}.{extension}")
+    }
+
+    fn exported(&mut self, path: &std::path::Path, result: Result<(), iclp_io::Error>) {
+        if let Err(e) = result {
+            self.error(
+                format!("Could not export {}", path.display()),
+                e.to_string(),
+            );
         }
     }
 
@@ -417,7 +463,9 @@ impl IclpApp {
             Command::SaveAs => {
                 self.save_as();
             }
-            Command::ExportGds => self.export_gds(),
+            Command::ExportGds => self.export("GDSII", "gds"),
+            Command::ExportCif => self.export("CIF", "cif"),
+            Command::ExportPicture => self.export_picture(),
             Command::Quit => {
                 if self.dirty() {
                     self.confirm = Some(Pending::Quit);
@@ -774,6 +822,12 @@ impl IclpApp {
                 }
                 if item(ui, "Export GDSII…", None, true) {
                     commands.push(Command::ExportGds);
+                }
+                if item(ui, "Export CIF…", None, true) {
+                    commands.push(Command::ExportCif);
+                }
+                if item(ui, "Export Picture…", None, true) {
+                    commands.push(Command::ExportPicture);
                 }
                 ui.separator();
                 if item(ui, "Quit", Some(&QUIT), true) {
@@ -1306,6 +1360,18 @@ mod tests {
             [500.0, 500.0],
             iclp_edit::Modifiers::NONE,
         );
+    }
+
+    #[test]
+    fn pictures_leave_out_hidden_layers() {
+        let mut app = app();
+        assert!(app.picture().is_none(), "nothing is drawn yet");
+        draw_something(&mut app);
+        assert!(app.picture().is_some());
+        let layer = app.session.library().layer_names().next().unwrap().1;
+        app.hidden.insert(layer.to_owned());
+        let used = app.session.library().layer_names().count();
+        assert_eq!(app.picture().is_none(), used == 1);
     }
 
     #[test]

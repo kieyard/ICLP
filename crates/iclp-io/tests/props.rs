@@ -3,6 +3,7 @@
 
 use iclp_db::{Document, Instance, Library, Shape};
 use iclp_geom::{Orientation, Point, Rect, Transform};
+use iclp_io::cif;
 use iclp_io::gds::{self, LayerMap, Timestamp, WriteOptions};
 use iclp_io::native;
 use proptest::prelude::*;
@@ -84,7 +85,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     #[test]
-    fn random_designs_survive_both_formats(specs in prop::collection::vec(cell_spec(), 1..6)) {
+    fn random_designs_survive_every_format(specs in prop::collection::vec(cell_spec(), 1..6)) {
         let lib = build(&specs);
 
         let text = native::to_string(&lib);
@@ -98,11 +99,17 @@ proptest! {
         prop_assert_eq!(summary(&back, false), summary(&lib, false));
         // Writing what was read gives the same bytes.
         prop_assert_eq!(gds::write(&back, &map, &opts).unwrap(), bytes);
+
+        let map = cif::LayerMap::from_technology(&iclp_tech::bundled("iclp-edu").unwrap());
+        let text = cif::write(&lib, &map).unwrap();
+        let back = cif::read(text.as_bytes(), &map).unwrap().library;
+        prop_assert_eq!(summary(&back, false), summary(&lib, false));
     }
 
     #[test]
     fn readers_never_panic_on_garbage(bytes in prop::collection::vec(any::<u8>(), 0..512)) {
         let _ = gds::read(&bytes, &LayerMap::new());
+        let _ = cif::read(&bytes, &cif::LayerMap::new());
         let _ = native::from_str(&String::from_utf8_lossy(&bytes));
     }
 
@@ -119,12 +126,17 @@ proptest! {
         named.insert("ndiff", 3, 0);
         let mut bytes = gds::write(&lib, &named, &WriteOptions::default()).unwrap();
         let mut text = native::to_string(&lib).into_bytes();
+        let edu = cif::LayerMap::from_technology(&iclp_tech::bundled("iclp-edu").unwrap());
+        let mut cif_text = cif::write(&lib, &edu).unwrap().into_bytes();
         for (i, b) in &flips {
             let n = bytes.len();
             bytes[i.index(n)] = *b;
             let n = text.len();
             text[i.index(n)] = *b;
+            let n = cif_text.len();
+            cif_text[i.index(n)] = *b;
         }
+        let _ = cif::read(&cif_text, &edu);
         let _ = gds::read(&bytes, &map);
         let _ = native::from_str(&String::from_utf8_lossy(&text));
     }
