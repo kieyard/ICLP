@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.4"
+title = "Meet the layers"
+module = "How chips are made"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+The CPU's power rails, signal wires, gates and transistors are all drawn on these eight layers.
+"""
+
+[[step]]
+kind = "read"
+title = "Eight layers"
+text = """
+These are the layers you've seen in the list beside the canvas. Each one is a real part of the
+chip, at its own height.
+
+In this lesson, you get a description, and you find the layer. Choose a layer to see where it is
+in the finished inverter.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Find the gates"
+text = "Which layer turns the transistors on and off?"
+sim = "layers"
+hint = "It sits just above the silicon, between the source and drain: `poly`."
+[step.solution]
+layer = 3
+[[step.aim]]
+text = "The layer that makes the gates"
+reading = "layer"
+min = 3
+max = 3
+
+[[step]]
+kind = "experiment"
+title = "Find the plugs"
+text = "The first wires are above the glass, and the transistors are below it. Which layer joins `metal1` to the transistors?"
+sim = "layers"
+hint = "Look for small plugs that go down through the glass to the silicon: `contact`."
+[step.solution]
+layer = 4
+[[step.aim]]
+text = "The layer that joins metal1 to the silicon"
+reading = "layer"
+min = 4
+max = 4
+
+[[step]]
+kind = "experiment"
+title = "Find the PMOS"
+text = "The PMOS needs a p-type source and drain. Which layer makes them?"
+sim = "layers"
+hint = "P for p-type: `pdiff`."
+[step.solution]
+layer = 2
+[[step.aim]]
+text = "The source and drain of the PMOS"
+reading = "layer"
+min = 2
+max = 2
+
+[[step]]
+kind = "experiment"
+title = "Find its bed"
+text = "The wafer is p-type, but a PMOS needs n-type silicon around it. Which layer provides that?"
+sim = "layers"
+hint = "It's the deepest layer, on the right: `nwell`."
+[step.set]
+layer = 2
+[step.solution]
+layer = 0
+[[step.aim]]
+text = "The n-type patch around the PMOS"
+reading = "layer"
+min = 0
+max = 0
+
+[[step]]
+kind = "experiment"
+title = "Find the bridge"
+text = "Two wires on `metal1` can't cross without touching. So one of them goes up to `metal2`, over the top, and down again. Which layer joins the two metals?"
+sim = "layers"
+hint = "It's like a contact, but higher up: `via1`."
+[step.solution]
+layer = 6
+[[step.aim]]
+text = "The layer that joins metal1 to metal2"
+reading = "layer"
+min = 6
+max = 6
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "On a layout, a `metal2` wire crosses over a `poly` gate, with nothing else there. Are they connected?"
+
+[[step.choice]]
+text = "Yes, because they overlap"
+reply = "They overlap when seen from above. From the side, there's a lot of glass between them."
+
+[[step.choice]]
+text = "No, there's glass between them"
+right = true
+reply = "Right. Layers at different heights are only joined where there's a contact or a via."

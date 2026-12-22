@@ -3,6 +3,7 @@
 //! `iclp_academy::sim`; this only draws them.
 
 mod devices;
+mod factory;
 
 use crate::canvas::BACKGROUND;
 use eframe::egui::{
@@ -97,6 +98,10 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Device => devices::device(&sheet, &sim),
         SimKind::Curves => devices::curves(&sheet, &sim),
         SimKind::Limits => devices::limits(&sheet, &sim),
+        SimKind::Wafer => factory::wafer(&sheet, &sim),
+        SimKind::Print => factory::print(&sheet, &sim),
+        SimKind::Process => factory::process(&sheet, &sim),
+        SimKind::Layers => factory::layers(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();
             for i in 0..8 {

@@ -66,6 +66,6 @@
 - **Hands-on:** Open the same inverter in `iclp-edu` and `sky130` views side by side.
 - **Check:** quiz
 
-### Recap
+### B03.7: Recap
 **You can now:** explain photolithography, follow a CMOS process flow, and say what
 every basic layer physically represents.

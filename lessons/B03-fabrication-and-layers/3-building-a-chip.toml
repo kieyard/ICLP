@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.3"
+title = "Building a chip, step by step"
+module = "How chips are made"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Every transistor in the CPU is built at the same time. Ten or ten billion, the number of steps is the same.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Build an inverter"
+text = """
+This is an inverter, the simplest logic gate, seen from above and from the side. The NMOS is on the left and
+the PMOS on the right. So far it's a bare wafer.
+
+Go through the steps **one at a time**, and watch both pictures.
+"""
+sim = "process"
+controls = ["stage"]
+hint = "Drag the slider slowly to the right, all the way to step 7."
+[step.solution]
+stage = 7
+[[step.aim]]
+text = "A finished chip"
+reading = "stage"
+min = 7
+
+[[step]]
+kind = "read"
+title = "Did you spot it?"
+text = """
+Look at the diffusion. From above, you drew one box. From the side, it's *two* islands with the gate
+between them.
+
+The gate went on first. When the silicon was doped, the gate kept the dopant off the part below it.
+So the source and drain line up with the gate **by themselves**. This is called a **self-aligned**
+gate.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Do it in the wrong order"
+text = """
+What if the factory did the doping *before* the gate?
+
+Switch the order to **Doping first**, build the chip again, and look below the gates.
+"""
+sim = "process"
+hint = "Choose \"Doping first\", then drag the slider to step 7."
+[step.solution]
+order = 1
+stage = 7
+[[step.aim]]
+text = "The doping is done first"
+reading = "order"
+min = 1
+[[step.aim]]
+text = "A finished chip"
+reading = "stage"
+min = 7
+
+[[step]]
+kind = "quiz"
+title = "What went wrong?"
+text = "There are no working transistors. Why not?"
+
+[[step.choice]]
+text = "The source and drain are joined under the gate"
+right = true
+reply = "Yes. It's one piece of doped silicon, so current always flows. The gate can't switch it off."
+
+[[step.choice]]
+text = "The gates are missing"
+reply = "They're there. Look at the silicon just below them, where the circles are."
+
+[[step.choice]]
+text = "The metal doesn't reach the transistors"
+reply = "The metal and contacts are the same as before. The trouble is lower down, below the gates."
+
+[[step]]
+kind = "read"
+title = "One step at a time"
+text = """
+A real factory takes hundreds of steps and two or three months, but the idea is the same: from the bottom
+up, one layer at a time.
+
+> **The full story:** we left out quite a lot. The wells and diffusion are doped several times, thin
+> spacers go on either side of the gate, and the surface is ground flat after each layer of
+> metal. Some modern processes make the real gate *last*, using a dummy gate to line everything up.
+"""

@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.2"
+title = "Printing with light"
+module = "How chips are made"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+The factory will print *your* CPU this way, one layer at a time.
+"""
+
+[[step]]
+kind = "read"
+title = "A photograph of your layout"
+text = """
+How do you draw a line a thousand times thinner than a hair? With light. It's called
+**photolithography**:
+
+1. Coat the wafer with a light-sensitive film, called **resist**.
+2. Shine light through a **mask**: a glass plate with your pattern on it.
+3. Wash the wafer. The resist stays in some places and comes off in others.
+4. **Etch** or dope the wafer. Only the bare parts are affected.
+5. Strip off the resist, and start again with the next layer.
+
+Every layer you draw becomes a mask, or helps to make one.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Make a prediction"
+text = "Light spreads out a little at every edge, so the picture is slightly blurred. What happens to two wires drawn very close together?"
+
+[[step.choice]]
+text = "They run together"
+right = true
+reply = "Yes. The blurred edges overlap in the gap. Let's see it happen."
+
+[[step.choice]]
+text = "The gap between them gets wider"
+reply = "The blur spreads light *into* the gap from both sides. See what that does in the next step."
+
+[[step]]
+kind = "experiment"
+title = "Too close"
+text = """
+The dashed outlines are what you drew. Blue is what comes out.
+
+Move the wires closer until they **run together**. Look at the corners, too.
+"""
+sim = "print"
+controls = ["gap"]
+hint = "Drag the gap down to 150 nm."
+[step.solution]
+gap = 150
+[[step.aim]]
+text = "The wires run together"
+reading = "wires"
+max = 1
+
+[[step]]
+kind = "read"
+title = "Now you know why there are rules"
+text = """
+Two wires that touch are one wire. The chip would be ruined, though the drawing looked fine.
+
+That's why there's a rule for the smallest **gap** between shapes. There's one for the smallest
+**width** too, because a very thin line gets so little light that it doesn't print at all.
+
+You'll break both kinds of rule yourself in the next module.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Finer light"
+text = """
+How much the picture blurs depends on the light's **wavelength**. A shorter wavelength works like
+a finer brush.
+
+These wires are 130 nm wide and 130 nm apart, and this light can't print them at all. Find one that
+prints **two wires**.
+"""
+sim = "print"
+controls = ["light"]
+hint = "Try 193 nm."
+[step.set]
+width = 130
+gap = 130
+[step.solution]
+light = 2
+[[step.aim]]
+text = "Two separate wires"
+reading = "wires"
+min = 2
+
+[[step]]
+kind = "experiment"
+title = "Extreme"
+text = """
+Today's most advanced chips have shapes far smaller than this. Print two wires that are **40 nm** wide
+and **40 nm** apart, or less.
+"""
+sim = "print"
+hint = "Set both sizes to 40 nm. Only the 13.5 nm light can print them."
+[step.set]
+width = 130
+gap = 130
+light = 2
+[step.solution]
+width = 40
+gap = 40
+light = 3
+[[step.aim]]
+text = "Two separate wires"
+reading = "wires"
+min = 2
+[[step.aim]]
+text = "Each 40 nm wide or less"
+reading = "width"
+max = 40
+[[step.aim]]
+text = "40 nm apart or less"
+reading = "gap"
+max = 40
+
+[[step]]
+kind = "read"
+title = "Light you can't see"
+text = """
+All four kinds are ultraviolet: invisible, and beyond violet. The last is **extreme ultraviolet**,
+or EUV. Air absorbs it, so the whole machine works in a vacuum. To make the light, a laser hits
+tiny drops of molten tin 50,000 times a second.
+
+> **The full story:** the simulation uses simple blurring. Real factories squeeze more out of each
+> light: they put water under the lens, print one layer with several masks, and bend the shapes on
+> the mask so that the blur cancels out. That's how 193 nm light can print shapes around 40 nm.
+"""
