@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use crate::Lesson;
+use iclp_tech::Technology;
+
+macro_rules! lessons {
+    ($($path:literal),* $(,)?) => {
+        /// The lessons built into ICLP, in teaching order: each file's path
+        /// inside `lessons/` and its text.
+        pub const LESSON_FILES: &[(&str, &str)] = &[
+            $(($path, include_str!(concat!("../../../lessons/", $path)))),*
+        ];
+    };
+}
+
+lessons![
+    "A00-welcome/1-what-is-a-chip.toml",
+    "A00-welcome/2-the-ladder.toml",
+    "A00-welcome/3-driving-iclp.toml",
+    "A00-welcome/4-first-design-rule.toml",
+    "A00-welcome/5-recap.toml",
+    "B04-design-rules-and-drc/01-the-factory-has-limits.toml",
+    "B04-design-rules-and-drc/02-where-rules-come-from.toml",
+    "B04-design-rules-and-drc/03-width.toml",
+    "B04-design-rules-and-drc/04-spacing.toml",
+    "B04-design-rules-and-drc/05-enclosure.toml",
+    "B04-design-rules-and-drc/06-extension.toml",
+    "B04-design-rules-and-drc/07-accidental-transistors.toml",
+    "B04-design-rules-and-drc/08-wells.toml",
+    "B04-design-rules-and-drc/09-sizes-and-areas.toml",
+    "B04-design-rules-and-drc/10-find-the-bugs.toml",
+];
+
+/// Loads the lessons built into ICLP. `tech` must be `iclp-edu`.
+pub fn bundled(tech: &Technology) -> Vec<Lesson> {
+    LESSON_FILES
+        .iter()
+        .map(|(path, text)| {
+            Lesson::from_toml(text, tech).unwrap_or_else(|e| panic!("lessons/{path}: {e}"))
+        })
+        .collect()
+}

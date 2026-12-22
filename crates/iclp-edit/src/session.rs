@@ -330,6 +330,34 @@ impl EditSession {
         self.selection.set(items);
     }
 
+    /// Replaces everything in the cell with rectangles, given by layer name,
+    /// as one undoable step. The Academy uses it to show a model answer.
+    pub fn replace_all(&mut self, label: &str, shapes: &[(String, Rect)]) {
+        let cell = self.cell;
+        let (old, placed): (Vec<_>, Vec<_>) = match self.library().cell(cell) {
+            Some(c) => (
+                c.shapes().map(|(id, _, _)| id).collect(),
+                c.instances().map(|(id, _)| id).collect(),
+            ),
+            None => return,
+        };
+        let mut ed = self.doc.edit(label);
+        // These ids were just listed, and empty rectangles are left out.
+        for id in old {
+            let _ = ed.remove_shape(cell, id);
+        }
+        for id in placed {
+            let _ = ed.remove_instance(cell, id);
+        }
+        for (layer, rect) in shapes {
+            let layer = ed.layer(layer);
+            let _ = ed.add_shape(cell, layer, Shape::Rect(*rect));
+        }
+        ed.commit();
+        self.selection.clear();
+        self.changed(label.to_owned());
+    }
+
     /// Deletes the selected items as one undoable step.
     pub fn delete_selection(&mut self) {
         if self.selection.is_empty() {
@@ -648,13 +676,16 @@ impl EditSession {
     fn move_tool(&mut self, kind: Pointer, world: [f64; 2], p: Point) {
         match (kind, self.state.clone()) {
             (Pointer::Down, _) => {
-                if self.selection.is_empty() {
-                    if let Some(item) = self.candidates(world).first() {
-                        self.selection.set([*item]);
-                    } else {
-                        self.message = Some("Select something to move first".into());
-                        return;
-                    }
+                // Grabbing a selected shape moves the selection. Grabbing
+                // another one moves that instead: someone who drags a shape
+                // expects that shape to move, whatever is still selected.
+                let under = self.candidates(world);
+                let grabbed_selection = under.iter().any(|i| self.selection.contains(*i));
+                if let (Some(item), false) = (under.first(), grabbed_selection) {
+                    self.selection.set([*item]);
+                } else if self.selection.is_empty() {
+                    self.message = Some("Select something to move first".into());
+                    return;
                 }
                 self.state = State::Moving {
                     items: self.selection.iter().collect(),

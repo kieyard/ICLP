@@ -144,3 +144,18 @@ fn drc_explains_mistakes_and_sets_the_exit_code() {
     let out = cli().arg("drc").arg("missing.iclp").output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn lesson_files_can_be_checked() {
+    let good = repo("lessons/A00-welcome/3-driving-iclp.toml");
+    let out = cli().arg("lesson").arg(&good).output().unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("OK, 6 steps"));
+
+    let bad = scratch("lesson.toml");
+    let text = std::fs::read_to_string(&good).unwrap();
+    std::fs::write(&bad, text.replacen("matches_ghost()", "simulate()", 1)).unwrap();
+    let out = cli().arg("lesson").args([&good, &bad]).output().unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("unknown check \"simulate\""));
+}

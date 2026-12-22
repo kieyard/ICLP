@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.8"
+title = "Wells"
+module = "Design rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+About half the transistors in your CPU are PMOS, and every one of them lives in an n-well.
+"""
+
+[[step]]
+kind = "mistake"
+title = "A PMOS without a home"
+text = """
+There are two kinds of transistor. **NMOS** uses `ndiff` and sits directly in the wafer,
+which is p-type silicon. **PMOS** uses `pdiff`.
+
+Draw the `pdiff` outline by itself.
+"""
+ghost = [["pdiff", 5, 5, 19, 13]]
+breaks = "nwell.enclosure.pdiff"
+broken = [["pdiff", 5, 5, 19, 13]]
+after = """
+**p-type diffusion needs an n-type surrounding.** The wafer is p-type already. Put
+p-type diffusion straight into it and the two just connect: there's nothing to keep the
+transistor's current in.
+
+So a PMOS sits in its own pool of n-type silicon, called an **n-well**. The border
+between p-type and n-type acts as a wall that current doesn't normally cross.
+
+The edge of a well is blurry, so the rule asks for a wide margin: **5λ**.
+
+**Now fix it:** draw an `nwell` around the diffusion.
+"""
+fixed = [["pdiff", 5, 5, 19, 13], ["nwell", 0, 0, 24, 18]]
+hint = "Leave five grid squares between the diffusion and the edge of the well, on all four sides."
+
+[[step]]
+kind = "mistake"
+title = "Too near the wall"
+text = "Now add some `ndiff` for an NMOS, just outside the well."
+ghost = [["ndiff", 27, 5, 37, 13]]
+breaks = "nwell.spacing.ndiff"
+broken = [["pdiff", 5, 5, 19, 13], ["nwell", 0, 0, 24, 18], ["ndiff", 27, 5, 37, 13]]
+after = """
+**The n-well and the n-type diffusion are too close.** Only a thin strip of the p-type
+wafer keeps them apart. If it's too thin, current leaks through it.
+
+**Now fix it:** move the `ndiff` until it's 5λ from the well.
+"""
+fixed = [["pdiff", 5, 5, 19, 13], ["nwell", 0, 0, 24, 18], ["ndiff", 29, 5, 39, 13]]
+hint = "The gap is 3λ now. Move the ndiff two squares to the right."
+
+[[step]]
+kind = "read"
+title = "Latch-up"
+text = """
+There's another reason to respect wells. The layers of p-type and n-type silicon also form
+transistors nobody drew, hidden under the surface.
+
+If a jolt of current switches them on, they hold *each other* on, and connect the
+power supply straight to ground. This is called **latch-up**. It only stops when the
+power is cut, and it can destroy the chip.
+
+The cure is to connect the well to the power supply, and the wafer to ground, in many places. These
+connections are called **taps**.
+
+> **The full story:** `iclp-edu` doesn't check for taps yet, so ICLP won't remind you.
+> Real processes do have rules for them.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Why does a PMOS need an n-well?"
+
+[[step.choice]]
+text = "To make it bigger"
+reply = "The well does take up room, but that's the price, not the purpose. Think about what the wafer itself is made of."
+
+[[step.choice]]
+text = "To keep its p-type diffusion apart from the p-type wafer"
+right = true
+reply = "Yes. Without the well, p-type meets p-type and nothing separates them."
+
+[[step.choice]]
+text = "To protect it from light"
+reply = "Light does affect silicon, but the packaging takes care of that. The well is about electricity."

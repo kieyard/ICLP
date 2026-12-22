@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.3"
+title = "Width"
+module = "Design rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+The narrowest poly you're allowed to draw decides how short a transistor can be. Shorter transistors switch faster, and so does the CPU.
+"""
+
+[[step]]
+kind = "draw"
+title = "A good wire"
+text = """
+Start with a wire that follows the rules. In our process, `metal1` must be at least
+**3λ** wide.
+"""
+ghost = [["metal1", 0, 0, 20, 3]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["metal1", 0, 0, 20, 3]]
+hint = "The wire must be exactly three grid squares tall. Zoom in if it's hard to see."
+
+[[step]]
+kind = "mistake"
+title = "Too thin"
+text = "Now draw a second wire in the outline above it. This one is only **2λ** wide."
+ghost = [["metal1", 0, 8, 20, 10]]
+breaks = "metal1.width"
+broken = [["metal1", 0, 0, 20, 3], ["metal1", 0, 8, 20, 10]]
+after = """
+**You found the width rule.** A line this thin may print with gaps in it. A gap in
+a wire is called an **open circuit**: the signal never arrives.
+
+A thin wire also has more resistance, so even an unbroken one is slower.
+
+**Now fix it.** You don't have to start again: shapes on the same layer that touch
+become one shape. Draw another strip of metal along the edge of the thin wire to make
+it wider.
+"""
+fixed = [["metal1", 0, 0, 20, 3], ["metal1", 0, 8, 20, 10], ["metal1", 0, 10, 20, 11]]
+hint = "Draw a metal1 box that's 1λ tall, or more, along the whole top edge of the thin wire."
+
+[[step]]
+kind = "mistake"
+title = "Thin poly"
+text = """
+Now the same on another layer. `poly` has its own limit: **2λ**.
+
+Draw the upright outline on `poly`. It's only 1λ wide.
+"""
+ghost = [["poly", 26, -4, 27, 16]]
+breaks = "poly.width"
+broken = [["metal1", 0, 0, 20, 3], ["metal1", 0, 8, 20, 11], ["poly", 26, -4, 27, 16]]
+after = """
+**That's the poly width rule.** It matters even more than the metal one.
+
+Poly makes the *gate* of a transistor, the part that switches it on and off. The width of
+the poly there is the **length of the channel** that the current has to cross. If
+it's too short, the gate loses its grip: current leaks through even when the transistor
+should be off.
+
+**Now fix it** by making the poly at least 2λ wide.
+"""
+fixed = [["metal1", 0, 0, 20, 3], ["metal1", 0, 8, 20, 11], ["poly", 26, -4, 28, 16]]
+hint = "Draw a second strip of poly right beside the first, or undo and draw the whole thing 2λ wide."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "A transistor's gate is made from poly that's too narrow. What goes wrong?"
+
+[[step.choice]]
+text = "It can't switch off properly, so it leaks"
+right = true
+reply = "Yes. This is called a *short-channel effect*, and it's one of the hardest problems in making transistors smaller."
+
+[[step.choice]]
+text = "It switches too slowly"
+reply = "It's the other way round: a shorter channel switches faster. That's why designers want them short. The trouble is switching *off*."
+
+[[step.choice]]
+text = "The poly melts"
+reply = "Nothing melts. Think about what the gate is there to do: hold back the current when the transistor is off."

@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! The Academy panel: the list of lessons, the lesson being followed, and
+//! the learner's progress.
+
+use crate::checker::Key;
+use eframe::egui::{self, Color32, RichText, TextFormat, text::LayoutJob};
+use iclp_academy::markdown::{self, Block, Span, Style};
+use iclp_academy::{Layout, Lesson, Player, Progress, StepKind};
+use iclp_tech::Technology;
+use std::path::PathBuf;
+
+/// The Academy's state.
+pub struct Academy {
+    pub lessons: Vec<Lesson>,
+    /// The panel is showing.
+    pub open: bool,
+    /// Greet someone who has just installed ICLP.
+    pub welcome: bool,
+    /// The lesson being followed.
+    pub player: Option<Player>,
+    /// The state of the design that was last marked.
+    pub marked: Option<Key>,
+    /// Where the current lesson is in the list.
+    current: usize,
+    hint: bool,
+    progress: Progress,
+    /// Where progress is kept. `None` means it isn't.
+    file: Option<PathBuf>,
+}
+
+/// What the learner did in the panel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Action {
+    /// Start a lesson (its place in the list) at a step.
+    Start(usize, usize),
+    /// Leave the lesson for the list.
+    ShowList,
+    /// Hide the panel.
+    Close,
+    Next,
+    Back,
+    Answer(usize),
+    /// Put the model answer on the canvas.
+    ShowMe,
+}
+
+/// The file that keeps the learner's progress, in the usual place for each
+/// operating system.
+pub fn progress_file() -> Option<PathBuf> {
+    let env = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let base = if cfg!(windows) {
+        env("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
+    };
+    base.map(|b| b.join("iclp").join("academy.toml"))
+}
+
+impl Academy {
+    pub fn new() -> Self {
+        let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
+        Academy {
+            lessons: iclp_academy::bundled(&tech),
+            open: false,
+            welcome: false,
+            player: None,
+            marked: None,
+            current: 0,
+            hint: false,
+            progress: Progress::default(),
+            file: None,
+        }
+    }
+
+    /// Reads progress and keeps it in `file` from now on. Returns false if
+    /// there was none yet. A file that can't be read is left as it is.
+    pub fn load_progress(&mut self, file: Option<PathBuf>) -> Result<bool, String> {
+        let Some(path) = file else { return Ok(true) };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.file = Some(path);
+                return Ok(false);
+            }
+            Err(e) => return Err(unreadable(&path, &e.to_string())),
+        };
+        self.progress = Progress::from_text(&text).map_err(|e| unreadable(&path, &e))?;
+        self.file = Some(path);
+        Ok(true)
+    }
+
+    pub fn save_progress(&mut self) -> Result<(), String> {
+        let Some(path) = self.file.clone() else {
+            return Ok(());
+        };
+        // Write a new file and swap it in, so a crash can't leave half of one.
+        let draft = path.with_extension("toml.new");
+        let result = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&draft, self.progress.to_text()))
+            .and_then(|()| std::fs::rename(&draft, &path));
+        result.map_err(|e| {
+            let message = format!(
+                "{}: {e}. You can carry on, but this session won't be remembered.",
+                path.display()
+            );
+            // Say it once, not after every step.
+            self.file = None;
+            message
+        })
+    }
+
+    /// The place of a lesson in the list, by id.
+    pub fn find(&self, id: &str) -> Option<usize> {
+        self.lessons
+            .iter()
+            .position(|l| l.id.eq_ignore_ascii_case(id))
+    }
+
+    pub fn enter_lesson(&mut self, index: usize, player: Player) {
+        self.progress.reach(&player.lesson().id, player.step());
+        self.current = index;
+        self.player = Some(player);
+        self.marked = None;
+        self.hint = false;
+        self.open = true;
+    }
+
+    pub fn leave_lesson(&mut self) {
+        self.player = None;
+        self.marked = None;
+    }
+
+    /// Goes on. Returns the layout the step starts with, if it has one.
+    pub fn next_step(&mut self) -> Option<Layout> {
+        let player = self.player.as_mut()?;
+        let layout = player.next_step();
+        self.progress.reach(&player.lesson().id, player.step());
+        self.marked = None;
+        self.hint = false;
+        layout
+    }
+
+    pub fn previous_step(&mut self) -> Option<Layout> {
+        self.marked = None;
+        self.hint = false;
+        self.player.as_mut()?.previous_step()
+    }
+
+    /// Writes a rule in the mistake journal once it is broken and fixed.
+    pub fn note_rule_met(&mut self, tech: &Technology) {
+        if let Some(p) = &self.player
+            && p.done()
+            && let StepKind::Mistake { rule, .. } = p.lesson().steps[p.step()].kind
+        {
+            self.progress.rules_met.insert(tech.rules[rule].id.clone());
+        }
+    }
+
+    #[cfg(test)]
+    pub fn progress(&self) -> &Progress {
+        &self.progress
+    }
+}
+
+fn unreadable(path: &std::path::Path, why: &str) -> String {
+    format!(
+        "{} could not be read ({why}). ICLP won't change that file, and won't remember what you \
+         do in this session.",
+        path.display()
+    )
+}
+
+/// Shows the panel: the lesson if one is under way, otherwise the list.
+pub fn show(ui: &mut egui::Ui, academy: &mut Academy, tech: &Technology) -> Option<Action> {
+    if academy.player.is_some() {
+        lesson(ui, academy)
+    } else {
+        list(ui, academy, tech)
+    }
+}
+
+fn good(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(110, 200, 120)
+    } else {
+        Color32::from_rgb(20, 120, 50)
+    }
+}
+
+fn list(ui: &mut egui::Ui, academy: &Academy, tech: &Technology) -> Option<Action> {
+    let mut action = None;
+    ui.horizontal(|ui| {
+        ui.heading("Academy");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("Close").clicked() {
+                action = Some(Action::Close);
+            }
+        });
+    });
+    ui.label(RichText::new("Learn chip design by doing it.").weak());
+    let progress = &academy.progress;
+    let finished = academy
+        .lessons
+        .iter()
+        .filter(|l| progress.finished.contains(&l.id))
+        .count();
+    ui.add_space(6.0);
+    ui.label(format!(
+        "{finished} of {} lessons finished",
+        academy.lessons.len()
+    ));
+    if !progress.rules_met.is_empty() {
+        let met: Vec<&str> = progress.rules_met.iter().map(String::as_str).collect();
+        ui.label(format!(
+            "You've broken and fixed {} of the {} design rules",
+            met.len(),
+            tech.rules.len()
+        ))
+        .on_hover_text(met.join("\n"));
+    }
+    // The first lesson not finished yet is the one to do next.
+    let next = academy
+        .lessons
+        .iter()
+        .position(|l| !progress.finished.contains(&l.id));
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            let mut module = "";
+            for (i, l) in academy.lessons.iter().enumerate() {
+                if module != l.module {
+                    module = &l.module;
+                    ui.add_space(10.0);
+                    ui.strong(module);
+                }
+                let done = progress.finished.contains(&l.id);
+                let step = progress.reached.get(&l.id).copied();
+                let step = step.filter(|s| *s > 0 && *s < l.steps.len());
+                let note = match step {
+                    Some(s) => format!("carry on at step {} of {}", s + 1, l.steps.len()),
+                    None if done => "finished".into(),
+                    None => format!("{} min", l.minutes),
+                };
+                let mut text = LayoutJob::default();
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let v = ui.visuals();
+                for (part, color) in [
+                    (format!("{}  ", l.id), v.weak_text_color()),
+                    (l.title.clone(), v.strong_text_color()),
+                    (
+                        format!("  {note}"),
+                        if done { good(ui) } else { v.weak_text_color() },
+                    ),
+                ] {
+                    text.append(&part, 0.0, TextFormat::simple(font.clone(), color));
+                }
+                let button = egui::Button::selectable(next == Some(i), text)
+                    .wrap()
+                    .min_size(egui::vec2(ui.available_width(), 0.0));
+                if ui.add(button).clicked() {
+                    action = Some(Action::Start(i, step.unwrap_or(0)));
+                }
+            }
+        });
+    action
+}
+
+fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
+    let mut action = None;
+    let player = academy.player.as_ref()?;
+    let lesson = player.lesson();
+    let step = &lesson.steps[player.step()];
+
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("{} {}", lesson.id, lesson.title)).weak());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("All lessons").clicked() {
+                action = Some(Action::ShowList);
+            }
+        });
+    });
+    ui.add(
+        egui::ProgressBar::new(
+            (player.step() + usize::from(player.done())) as f32 / lesson.steps.len() as f32,
+        )
+        .desired_height(4.0),
+    );
+
+    // The buttons stay in place while the text scrolls.
+    let mut finish = false;
+    egui::Panel::bottom("lesson buttons").show(ui, |ui| {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if player.step() > 0 && ui.button("Back").clicked() {
+                action = Some(Action::Back);
+            }
+            ui.label(
+                RichText::new(format!(
+                    "Step {} of {}",
+                    player.step() + 1,
+                    lesson.steps.len()
+                ))
+                .weak(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let label = if player.is_last() {
+                    "Finish lesson"
+                } else {
+                    "Continue"
+                };
+                let mut button = egui::Button::new(label);
+                if player.done() {
+                    button = button.fill(ui.visuals().selection.bg_fill);
+                }
+                if ui
+                    .add_enabled(player.done(), button)
+                    .on_disabled_hover_text("Finish this step first.")
+                    .clicked()
+                {
+                    if player.is_last() {
+                        finish = true;
+                    } else {
+                        action = Some(Action::Next);
+                    }
+                }
+            });
+        });
+    });
+
+    let mut hint = academy.hint;
+    egui::ScrollArea::vertical()
+        .id_salt((&lesson.id, player.step(), player.mistake_made()))
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            ui.add_space(6.0);
+            ui.heading(&step.title);
+            match &step.kind {
+                StepKind::Mistake { after, .. } if player.mistake_made() => text(ui, after),
+                _ => text(ui, &step.text),
+            }
+            if let StepKind::Quiz { choices } = &step.kind {
+                ui.add_space(4.0);
+                for (i, c) in choices.iter().enumerate() {
+                    let chosen = player.answer() == Some(i);
+                    let button = egui::Button::selectable(chosen, &c.text)
+                        .wrap()
+                        .frame_when_inactive(true)
+                        .min_size(egui::vec2(ui.available_width(), 28.0));
+                    if ui.add(button).clicked() {
+                        action = Some(Action::Answer(i));
+                    }
+                    if chosen {
+                        ui.indent("reply", |ui| {
+                            if !c.right {
+                                ui.strong("Not quite. Have another go.");
+                            }
+                            text(ui, &c.reply);
+                        });
+                    }
+                }
+            }
+            if !player.goals().is_empty() {
+                ui.add_space(8.0);
+                for g in player.goals() {
+                    ui.horizontal(|ui| {
+                        // A tick box that only shows, so nobody has to rely on colour.
+                        ui.add_enabled_ui(false, |ui| ui.checkbox(&mut g.met.clone(), ""));
+                        let label = RichText::new(&g.text);
+                        ui.add(
+                            egui::Label::new(if g.met { label.color(good(ui)) } else { label })
+                                .wrap(),
+                        );
+                    });
+                }
+            }
+            if player.done() && !matches!(step.kind, StepKind::Read | StepKind::Quiz { .. }) {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new("Well done! Press Continue when you're ready.").color(good(ui)),
+                );
+            } else if let Some(h) = player.hint() {
+                ui.add_space(8.0);
+                if hint {
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        text(ui, h);
+                        if ui
+                            .button("Do it for me")
+                            .on_hover_text("You can undo this with Ctrl+Z.")
+                            .clicked()
+                        {
+                            action = Some(Action::ShowMe);
+                        }
+                    });
+                } else if ui.button("I'm stuck").clicked() {
+                    hint = true;
+                }
+            }
+            if player.is_last() && player.done() && !lesson.cpu.is_empty() {
+                ui.add_space(10.0);
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.label(RichText::new("Where this goes in the CPU").weak());
+                    text(ui, &lesson.cpu);
+                });
+            }
+        });
+    let id = lesson.id.clone();
+    academy.hint = hint;
+    if finish {
+        academy.progress.finish(&id);
+        // Straight on to the next lesson, or back to the list after the last.
+        let next = academy.current + 1;
+        action = Some(if next < academy.lessons.len() {
+            Action::Start(next, 0)
+        } else {
+            Action::ShowList
+        });
+    }
+    action
+}
+
+/// Shows lesson text.
+fn text(ui: &mut egui::Ui, source: &str) {
+    for block in markdown::parse(source) {
+        ui.add_space(4.0);
+        match block {
+            Block::Paragraph(s) => {
+                ui.label(job(ui, &s, 1.0));
+            }
+            Block::Heading(s) => {
+                ui.add_space(4.0);
+                ui.label(job(ui, &s, 1.2));
+            }
+            Block::Item(marker, s) => {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(6.0);
+                    ui.label(marker);
+                    ui.add(egui::Label::new(job(ui, &s, 1.0)).wrap());
+                });
+            }
+            Block::Note(s) => {
+                egui::Frame::group(ui.style()).show(ui, |ui| {
+                    ui.label(job(ui, &s, 1.0));
+                });
+            }
+        }
+    }
+}
+
+fn job(ui: &egui::Ui, spans: &[Span], size: f32) -> LayoutJob {
+    let v = ui.visuals();
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    // Lessons are read rather than glanced at, so the text is larger and
+    // clearer than labels, with bold still standing out.
+    let plain = if size > 1.0 {
+        v.strong_text_color()
+    } else {
+        v.text_color().lerp_to_gamma(v.strong_text_color(), 0.5)
+    };
+    let mut out = LayoutJob::default();
+    for span in spans {
+        let mut font = body.clone();
+        font.size *= size * 1.12;
+        let mut format = TextFormat::simple(font, plain);
+        match span.style {
+            Style::Plain => {}
+            Style::Bold => format.color = v.strong_text_color(),
+            Style::Italic => format.italics = true,
+            Style::Code => {
+                format.font_id.family = egui::FontFamily::Monospace;
+                format.background = v.faint_bg_color;
+            }
+        }
+        out.append(&span.text, 0.0, format);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_is_kept_between_runs_and_damaged_files_are_left_alone() {
+        let dir = std::env::temp_dir().join(format!("iclp-academy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("new folder").join("academy.toml");
+
+        let mut a = Academy::new();
+        assert_eq!(a.load_progress(Some(file.clone())), Ok(false));
+        let lesson = a.lessons[2].clone();
+        a.enter_lesson(2, Player::new(lesson, 3));
+        a.save_progress().unwrap();
+
+        let mut b = Academy::new();
+        assert_eq!(b.load_progress(Some(file.clone())), Ok(true));
+        assert_eq!(b.progress().reached.get("A00.3"), Some(&3));
+
+        std::fs::write(&file, "finished = oops").unwrap();
+        let mut c = Academy::new();
+        assert!(c.load_progress(Some(file.clone())).is_err());
+        c.progress.finish("A00.1");
+        c.save_progress().unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "finished = oops");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_panel_shows_the_list_and_every_step() {
+        let tech = iclp_tech::bundled("iclp-edu").unwrap();
+        let ctx = egui::Context::default();
+        let mut a = Academy::new();
+        let draw = |a: &mut Academy| {
+            let mut action = None;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                action = show(ui, a, &tech);
+            });
+            output.textures_delta.clear();
+            action
+        };
+        assert_eq!(draw(&mut a), None);
+        for i in 0..a.lessons.len() {
+            for step in 0..a.lessons[i].steps.len() {
+                let lesson = a.lessons[i].clone();
+                a.enter_lesson(i, Player::new(lesson, step));
+                assert_eq!(draw(&mut a), None);
+            }
+        }
+    }
+}

@@ -8,7 +8,11 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 > Windows, macOS and Linux. Milestones 0 and 1 are done:
 > you can draw, select, move and undo, save designs, import files from the
 > original Python ICLP, and export GDSII. Milestone 2 is under way: the design
-> rule checker explains mistakes as you draw, and the Academy comes next.
+> rule checker explains mistakes as you draw, and the first Academy lessons work.
+
+![An Academy lesson: the learner has moved two wires too close together, and ICLP explains why that matters](docs/images/academy.png)
+
+To start the Academy, press **Academy** in the toolbar.
 
 ![The ICLP window explaining a design rule problem in the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
 
@@ -46,6 +50,7 @@ button to pan. Click a layer in the palette to draw on it.
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
+| [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
 | [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |

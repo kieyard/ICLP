@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.2"
+title = "The abstraction ladder"
+module = "Welcome to chip design"
+minutes = 5
+technology = "iclp-edu"
+cpu = """
+RISC-V is an open instruction set: a published list of the instructions a processor understands. Anyone may build a processor for it without paying for a licence, which is why the Academy uses it.
+"""
+
+[[step]]
+kind = "read"
+title = "One rung at a time"
+text = """
+How can anyone design something with billions of parts? By never thinking about all of
+them at once.
+
+You use a light switch without thinking about electrons. In the same way, once you've
+built something that works, you can give it a name and use it as a single block. That's called
+**abstraction**, and it's the most powerful idea in chip design.
+"""
+
+[[step]]
+kind = "read"
+title = "The ladder you'll climb"
+text = """
+1. **Transistor:** one switch.
+2. **Gate:** a few transistors that make a simple decision, such as "are both inputs on?"
+3. **Adder:** gates that add two numbers.
+4. **ALU:** adders and gates that do all the arithmetic and logic.
+5. **CPU:** an ALU with memory and control, running a program.
+
+Each rung is built only from the one below it. You'll draw the first transistors by hand
+and reuse your own work all the way up.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You've built and tested an adder. How should you think about it when you build the ALU?"
+
+[[step.choice]]
+text = "As a block that adds two numbers"
+right = true
+reply = "Exactly. You know what it does, so you can stop worrying about how. That leaves your mind free for the next rung."
+
+[[step.choice]]
+text = "As every transistor inside it"
+reply = "You could, but a 32-bit adder has hundreds of transistors. The ladder lets you forget them once the adder works."

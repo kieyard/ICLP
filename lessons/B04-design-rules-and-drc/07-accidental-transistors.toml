@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.7"
+title = "Accidental transistors"
+module = "Design rules"
+minutes = 8
+technology = "iclp-edu"
+cpu = """
+Wires have to cross transistors all over a CPU. Metal goes over the top, and poly must go round.
+"""
+
+[[step]]
+kind = "draw"
+title = "A short cut"
+text = """
+You have a signal at the bottom that's needed at the top, and a strip of diffusion is in the way.
+
+The obvious answer is to run a `poly` wire straight across. Draw it.
+"""
+start = [["ndiff", 0, 0, 20, 6]]
+ghost = [["poly", 9, -8, 11, 14]]
+check = ["matches_ghost()", "crosses(a='poly', b='ndiff')"]
+solution = [["ndiff", 0, 0, 20, 6], ["poly", 9, -8, 11, 14]]
+hint = "Choose poly and trace the upright outline."
+
+[[step]]
+kind = "quiz"
+title = "What have you made?"
+text = "Look at the design check: no rules are broken. So what did you just draw?"
+
+[[step.choice]]
+text = "A wire that crosses over the diffusion"
+reply = "That's what you *meant* to draw. But remember what happens wherever poly crosses diffusion."
+
+[[step.choice]]
+text = "A transistor"
+right = true
+reply = "Yes! Poly across diffusion is always a transistor, whether you wanted one or not. Your signal now switches the diffusion on and off."
+
+[[step]]
+kind = "read"
+title = "Clean isn't the same as correct"
+text = """
+This is a mistake that design rules **can't** catch. The layout can be made perfectly well. It
+just isn't the circuit you wanted.
+
+DRC asks "can this be made?" A different check, called **LVS** (layout versus
+schematic), asks "is this the circuit I meant?" You'll meet it in a later module.
+"""
+
+[[step]]
+kind = "draw"
+title = "Take the bridge"
+text = """
+Metal passes above diffusion without making a transistor. So go over the top.
+
+The signal now ends in two small `poly` squares with contacts, one on each side. Join them
+with a `metal1` wire.
+"""
+start = [["ndiff", 0, 0, 20, 6], ["poly", 8, -8, 12, -4], ["contact", 9, -7, 11, -5], ["poly", 8, 10, 12, 14], ["contact", 9, 11, 11, 13]]
+ghost = [["metal1", 8, -8, 12, 14]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["ndiff", 0, 0, 20, 6], ["poly", 8, -8, 12, -4], ["contact", 9, -7, 11, -5], ["poly", 8, 10, 12, 14], ["contact", 9, 11, 11, 13], ["metal1", 8, -8, 12, 14]]
+hint = "The metal must cover both contacts with 1λ to spare, so trace the outline exactly."

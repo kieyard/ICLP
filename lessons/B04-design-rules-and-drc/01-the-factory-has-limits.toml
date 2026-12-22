@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.1"
+title = "The factory has limits"
+module = "Design rules"
+minutes = 8
+technology = "iclp-edu"
+cpu = """
+A CPU with one fatal defect is scrap. Design rules keep defects rare enough for the chip to be worth making.
+"""
+
+[[step]]
+kind = "read"
+title = "A promise in both directions"
+text = """
+A chip factory is called a **foundry**. It can't make just any shape you draw. Lines
+have to be wide enough to print and gaps wide enough to stay open.
+
+The foundry writes those limits down as **design rules**. They work like a contract: if you
+follow the rules, the foundry promises that enough of your chips will work.
+
+Checking a layout against them is called a **design rule check**, or **DRC**. ICLP
+does it while you draw.
+"""
+
+[[step]]
+kind = "read"
+title = "Yield"
+text = """
+No factory is perfect. A speck of dust, or a slightly uneven layer, and a chip fails. The share
+of chips that work is called the **yield**.
+
+Chips are made side by side on a round slice of silicon called a **wafer**. Suppose a
+wafer has ten bad spots, scattered at random:
+
+- With 1,000 tiny chips on the wafer, about ten are lost. The yield is about 99%.
+- With 20 huge chips on it, those ten spots could ruin almost half of them.
+
+That's one reason big chips are expensive.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You break a design rule by a tiny amount. What happens?"
+
+[[step.choice]]
+text = "The chip certainly won't work"
+reply = "Not certainly. The limit isn't a cliff edge: the further you go past it, the more chips fail."
+
+[[step.choice]]
+text = "Nothing, because rules have a safety margin"
+reply = "There is a margin, but it's there to cover the factory's own variation. If you use it up, more of your chips fail."
+
+[[step.choice]]
+text = "Some chips may work, but more of them will fail"
+right = true
+reply = "Yes. Rules are about odds. Break one and you're gambling with every chip on the wafer."

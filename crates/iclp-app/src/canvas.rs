@@ -89,6 +89,8 @@ pub struct Marks<'a> {
     /// The design has changed since the check, so draw them faintly.
     pub outdated: bool,
     pub tech: &'a Technology,
+    /// Outlines a lesson asks the learner to trace, by layer.
+    pub ghost: &'a [(String, iclp_geom::Rect)],
 }
 
 /// What the status bar shows about the canvas.
@@ -116,6 +118,8 @@ pub struct Canvas {
     primary_held: bool,
     /// Zoom to fit on the next frame, once the canvas size is known.
     fit_pending: bool,
+    /// Fit this instead of the cell, once.
+    fit_area: Option<iclp_geom::Rect>,
 }
 
 impl Canvas {
@@ -127,6 +131,7 @@ impl Canvas {
             generation: 0,
             primary_held: false,
             fit_pending: true,
+            fit_area: None,
         }
     }
 
@@ -135,11 +140,23 @@ impl Canvas {
         self.fit_pending = true;
     }
 
+    /// Zooms to show `area` on the next frame.
+    pub fn fit_area_next_frame(&mut self, area: iclp_geom::Rect) {
+        self.fit_pending = true;
+        self.fit_area = Some(area);
+    }
+
     /// Forgets the cached scene, e.g. after opening another design.
     pub fn reset(&mut self) {
         self.built_from = None;
         self.primary_held = false;
         self.fit_pending = true;
+    }
+
+    /// Draws the design afresh but keeps the view.
+    pub fn redraw(&mut self) {
+        self.built_from = None;
+        self.primary_held = false;
     }
 
     fn refresh_scene(
@@ -185,6 +202,7 @@ impl Canvas {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, BACKGROUND);
         self.draw_grid(&painter, rect, session);
+        self.draw_ghost(&painter, rect, marks.ghost, palette, 0.12);
 
         let ppp = ui.ctx().pixels_per_point();
         painter.add(egui_wgpu::Callback::new_paint_callback(
@@ -200,6 +218,8 @@ impl Canvas {
                 },
             },
         ));
+        // Again without the fill, so outlines show on top of other layers.
+        self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
         let hovered = self.draw_marks(&painter, rect, marks, pointer);
         self.draw_overlays(&painter, rect, session, palette);
         // Say what is wrong when pointing at a mark, but not while drawing.
@@ -223,6 +243,10 @@ impl Canvas {
     /// for an empty one.
     pub fn fit(&mut self, session: &EditSession) {
         self.fit_pending = false;
+        if let Some(area) = self.fit_area.take() {
+            self.viewport.fit(area);
+            return;
+        }
         let dbu = i64::from(session.library().dbu_per_micron());
         let area = session
             .extent()
@@ -254,6 +278,45 @@ impl Canvas {
                 (area.x0 + area.x1) as f64 / 2.0,
                 (area.y0 + area.y1) as f64 / 2.0,
             ]);
+        }
+    }
+
+    /// Dashed outlines to trace, labelled with their layer so that nobody has
+    /// to rely on telling the colours apart.
+    fn draw_ghost(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        ghost: &[(String, iclp_geom::Rect)],
+        palette: &Palette,
+        fill: f32,
+    ) {
+        for (layer, area) in ghost {
+            let style = palette.style(layer).1;
+            let r = self.screen_rect(rect, area);
+            painter.rect_filled(r, 0.0, swatches::color(&style, fill));
+            let corners = [
+                r.left_top(),
+                r.right_top(),
+                r.right_bottom(),
+                r.left_bottom(),
+                r.left_top(),
+            ];
+            for shape in egui::Shape::dashed_line(
+                &corners,
+                Stroke::new(2.0, swatches::color(&style, 1.0)),
+                7.0,
+                5.0,
+            ) {
+                painter.add(shape);
+            }
+            painter.text(
+                r.left_top() - Vec2::new(0.0, 3.0),
+                egui::Align2::LEFT_BOTTOM,
+                layer,
+                egui::FontId::proportional(13.0),
+                Color32::from_gray(40),
+            );
         }
     }
 
@@ -556,6 +619,7 @@ mod tests {
                     selected: None,
                     outdated: false,
                     tech: &self.tech,
+                    ghost: &[],
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -682,6 +746,7 @@ mod tests {
             selected: Some(0),
             outdated: false,
             tech: &h.tech,
+            ghost: &[],
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let at = |x, y| {

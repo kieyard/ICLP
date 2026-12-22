@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.10"
+title = "Find the bugs"
+module = "Design rules"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+This is an inverter, the simplest logic gate. You'll soon be drawing your own, and it's the first building block of the CPU.
+"""
+
+[[step]]
+kind = "draw"
+title = "Six bugs"
+text = """
+This is a complete logic gate called an **inverter**: a PMOS at the top, an NMOS at the
+bottom, and wires to join them. But somebody was careless, and it breaks **six** rules.
+
+Find and fix them all. You've met every kind of problem here already. Click one in the
+design check to see where it is and why it matters.
+
+Fix the shapes, don't delete them! A good fix is often just one extra box.
+"""
+start = [["nwell", 0, 33, 22, 49], ["ndiff", 5, 7, 16, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 44], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 13, 8, 17, 12], ["metal1", 14, 12, 16, 38], ["metal1", 13, 38, 17, 43], ["metal1", 3, 16, 7, 20]]
+check = ["no_violations()", "crosses(a='poly', b='ndiff')", "crosses(a='poly', b='pdiff')", "pieces(layer='contact', count=5)", "pieces(layer='metal1', count=4)"]
+solution = [["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 13, 8, 17, 42], ["metal1", 2, 16, 6, 20]]
+hint = "Four of them only need an extra box: the n-well, the ndiff, the end of the gate and the thin wire. The input metal on the left needs to move one square to the left. And one piece of metal is 1λ too tall: delete it and draw it again, shorter."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- explain what design rules are for and where they come from
+- recognise the main kinds: width, spacing, enclosure, extension, exact size and area
+- say what would go wrong in the factory if you broke each one
+- fix a layout that somebody else drew
+- explain why a layout that passes DRC can still be the wrong circuit
+
+You've finished every lesson there is for now. More are on the way: electricity, the
+transistor, how chips are made, and then your own logic gates.
+"""

@@ -46,8 +46,12 @@ can only ship once the features they need exist.
   and landing rules; `iclp-cli drc`; cross-checked with KLayout in CI.
 - ✅ Live checking in the app: marks on the canvas with a dimension line, and a panel
   that explains each problem (what, why, how to fix).
-- Violation panel with Explain text.
-- Academy engine: `read`, `draw`, `planned_mistake`, `quiz` steps; check language v0.
+- ✅ Academy engine (`iclp-academy`): `read`, `draw`, `mistake` and `quiz` steps, check
+  language v0, progress and a journal of the rules met. Every lesson is played through
+  by the tests.
+- ✅ Lessons A00.1–A00.5 and B04.1–B04.10.
+- Mini-simulations, starting with those that A01, A02 and B03 need, and "Show me what
+  happens" for the design rules.
 - CIF import/export; SVG/PNG export.
 - **Lessons shippable:** Modules A00–A02, B03–B04 (foundations, fabrication, design rules).
 - **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").

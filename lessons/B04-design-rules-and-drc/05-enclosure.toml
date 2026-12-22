@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.5"
+title = "Enclosure"
+module = "Design rules"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Every wire in the CPU reaches its transistors through contacts. A weak one makes the chip slow or dead.
+"""
+
+[[step]]
+kind = "draw"
+title = "Connect two layers"
+text = """
+Layers are separated by glass, so a wire on `metal1` doesn't touch the `poly` below
+it. To join them, you make a hole in the glass and fill it with metal. That's a
+**contact**.
+
+Draw all three outlines: `poly`, then `metal1`, then the small `contact` square where
+they overlap.
+"""
+ghost = [["poly", 0, 0, 14, 4], ["metal1", 0, 0, 4, 12], ["contact", 1, 1, 3, 3]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["poly", 0, 0, 14, 4], ["metal1", 0, 0, 4, 12], ["contact", 1, 1, 3, 3]]
+hint = "The contact must be exactly 2λ by 2λ, with 1λ of poly and metal all the way round it."
+
+[[step]]
+kind = "mistake"
+title = "Lose the margin"
+text = """
+The metal reaches 1λ past the contact on every side. Is that a waste of space?
+
+Use the **Move** tool to drag the metal **one square to the right**, to the outline.
+It still covers the whole contact.
+"""
+ghost = [["metal1", 1, 0, 5, 12]]
+breaks = "contact.enclosure.metal1"
+broken = [["poly", 0, 0, 14, 4], ["metal1", 1, 0, 5, 12], ["contact", 1, 1, 3, 3]]
+after = """
+**You found an enclosure rule.** On screen the contact is covered, but the factory
+prints each layer separately, and it can't line them up perfectly. This small error is
+called **overlay**.
+
+If the metal lands slightly to the right, part of the contact is left uncovered. The
+connection gets weaker, or fails.
+
+The 1λ margin is there so that the connection still works when the layers don't quite line up.
+
+**Now fix it:** move the metal back.
+"""
+fixed = [["poly", 0, 0, 14, 4], ["metal1", 0, 0, 4, 12], ["contact", 1, 1, 3, 3]]
+hint = "Move the metal one square to the left, or undo your last change with Ctrl+Z."
+
+[[step]]
+kind = "mistake"
+title = "A contact to nowhere"
+text = "Now draw a `metal1` square with a `contact` in it, out to the right. There's nothing underneath."
+ghost = [["metal1", 20, 0, 24, 4], ["contact", 21, 1, 23, 3]]
+breaks = "contact.landing"
+broken = [["poly", 0, 0, 14, 4], ["metal1", 0, 0, 4, 12], ["contact", 1, 1, 3, 3], ["metal1", 20, 0, 24, 4], ["contact", 21, 1, 23, 3]]
+after = """
+**A contact needs something to land on.** The hole is cut downwards until it reaches
+poly or diffusion. With nothing there, it keeps going into the glass below and connects to
+nothing.
+
+**Now fix it:** put `poly` under the contact, with the same 1λ margin.
+"""
+fixed = [["poly", 0, 0, 14, 4], ["metal1", 0, 0, 4, 12], ["contact", 1, 1, 3, 3], ["metal1", 20, 0, 24, 4], ["contact", 21, 1, 23, 3], ["poly", 20, 0, 24, 4]]
+hint = "Draw a poly square exactly the size of the metal one."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "What does the margin around a contact protect against?"
+
+[[step.choice]]
+text = "Layers that aren't lined up perfectly"
+right = true
+reply = "Yes. Whenever a rule involves two different layers, overlay error is usually part of the reason."
+
+[[step.choice]]
+text = "Too much current in the contact"
+reply = "Current matters too, but the cure for that is more contacts. The margin is about where the layers land."
+
+[[step.choice]]
+text = "Dust on the wafer"
+reply = "Dust is a problem for thin wires and small gaps. The margin is about how well two layers line up."

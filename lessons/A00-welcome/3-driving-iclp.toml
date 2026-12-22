@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.3"
+title = "Driving ICLP"
+module = "Welcome to chip design"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+Every part of the CPU is drawn with these same few tools.
+"""
+
+[[step]]
+kind = "read"
+title = "Look around"
+text = """
+The big area in the middle is the **canvas**, where you draw. On the left are the
+**layers**. This panel tells you what to do next.
+
+Try moving around first:
+
+- **Zoom** with the mouse wheel, or the `+` and `-` keys.
+- **Pan** by dragging with the right or middle mouse button.
+- Press `F` to fit everything in the window.
+
+You can't damage anything here. If something goes wrong, undo it with Ctrl+Z (Cmd+Z on a
+Mac).
+"""
+
+[[step]]
+kind = "draw"
+title = "Draw a wire"
+text = """
+Metal makes the wires of a chip. Let's draw one.
+
+1. Click `metal1` in the list of layers.
+2. Choose the **Box** tool at the top, or press `B`.
+3. Drag from one corner of the dashed outline to the opposite corner.
+
+Corners snap to the dots of the grid, so you don't need a steady hand.
+"""
+ghost = [["metal1", 0, 0, 20, 4]]
+check = ["matches_ghost()"]
+solution = [["metal1", 0, 0, 20, 4]]
+hint = "Check that metal1 is highlighted in the list of layers. If your box is in the wrong place, press Ctrl+Z and draw it again."
+
+[[step]]
+kind = "draw"
+title = "Two more layers"
+text = """
+Now draw the other two outlines. The colour of each one tells you its layer: the thin
+upright one is `poly`, and the green one is `ndiff`.
+
+Notice that poly crosses the metal wire without touching it. The layers are
+stacked on top of each other, like roads and bridges.
+"""
+ghost = [["poly", 8, -10, 10, 14], ["ndiff", 16, -12, 26, -4]]
+check = ["matches_ghost()"]
+solution = [["metal1", 0, 0, 20, 4], ["poly", 8, -10, 10, 14], ["ndiff", 16, -12, 26, -4]]
+hint = "Click the layer's name first, then draw with the Box tool. A box drawn on the wrong layer can be undone with Ctrl+Z."
+
+[[step]]
+kind = "draw"
+title = "Move something"
+text = """
+Drawings are never right first time, so moving things matters.
+
+Choose the **Move** tool, or press `M`, then drag the metal wire up to the dashed
+outline.
+"""
+ghost = [["metal1", 0, 8, 20, 12]]
+check = ["matches_ghost()"]
+solution = [["metal1", 0, 8, 20, 12], ["poly", 8, -10, 10, 14], ["ndiff", 16, -12, 26, -4]]
+hint = "Start the drag on the metal, away from the place where poly crosses it. Otherwise you may pick up the poly instead."
+
+[[step]]
+kind = "draw"
+title = "Delete something"
+text = """
+Choose the **Select** tool, or press `S`. Click the green `ndiff` box, then press
+Delete.
+
+Then try Ctrl+Z to bring it back and Ctrl+Y to delete it again. ICLP remembers
+every change you make, so you can always go back.
+"""
+check = ["pieces(layer='ndiff', count=0)", "pieces(layer='metal1', count=1)", "pieces(layer='poly', count=1)"]
+solution = [["metal1", 0, 8, 20, 12], ["poly", 8, -10, 10, 14]]
+hint = "The selected shape has an orange outline. If the wrong thing disappears, press Ctrl+Z."
+
+[[step]]
+kind = "read"
+title = "Saving"
+text = """
+When you design something of your own, save it with Ctrl+S (Cmd+S on a Mac).
+
+You don't need to save the drawings you make in lessons. ICLP remembers which step you
+reached.
+"""
