@@ -16,10 +16,11 @@ pub mod markdown;
 mod player;
 mod progress;
 mod rehearse;
+pub mod sim;
 
 pub use bundled::{LESSON_FILES, bundled};
 pub use check::{Check, Design};
-pub use lesson::{Choice, Layout, Lesson, LessonError, Step, StepKind};
+pub use lesson::{Aim, Choice, Layout, Lesson, LessonError, Step, StepKind};
 pub use player::{Goal, Player, Update};
 pub use progress::Progress;
 pub use rehearse::rehearse;

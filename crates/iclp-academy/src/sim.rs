@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Small simulations that lessons use to teach ideas that come before
+//! layout: a circuit, the resistance of a wire, and so on. This module does
+//! the sums; the app draws the pictures.
+
+use std::f64::consts::LN_2;
+
+/// The simulations there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SimKind {
+    /// A battery and a bulb: Ohm's law.
+    Circuit,
+    /// The resistance of a flat wire, counted in squares.
+    Wire,
+    /// A capacitor charging through a resistor.
+    Rc,
+    /// The power a chip uses as it switches.
+    Power,
+    /// Two switches and a lamp, in series or in parallel.
+    Switches,
+    /// Eight binary digits.
+    Binary,
+}
+
+/// What kind of knob a control is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Knob {
+    /// A slider that moves in steps of this size.
+    Slider(f64),
+    /// Off (0) or on (1).
+    Switch,
+    /// One of these, numbered from 0.
+    Choice(&'static [&'static str]),
+}
+
+/// Something the learner can change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Control {
+    /// Name in lesson files.
+    pub name: &'static str,
+    /// Name on screen.
+    pub label: &'static str,
+    /// Unit, or empty.
+    pub unit: &'static str,
+    /// Smallest value.
+    pub min: f64,
+    /// Largest value.
+    pub max: f64,
+    /// Value at the beginning.
+    pub start: f64,
+    /// How it is changed.
+    pub knob: Knob,
+}
+
+/// Something the simulation works out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// Name in lesson files.
+    pub name: &'static str,
+    /// Name on screen.
+    pub label: &'static str,
+    /// The value.
+    pub value: f64,
+    /// The value as shown, with its unit.
+    pub text: String,
+}
+
+/// The supply voltage in the [`SimKind::Rc`] simulation, in volts.
+pub const RC_SUPPLY: f64 = 1.8;
+
+const fn slider(
+    name: &'static str,
+    label: &'static str,
+    unit: &'static str,
+    (min, max, step): (f64, f64, f64),
+    start: f64,
+) -> Control {
+    Control {
+        name,
+        label,
+        unit,
+        min,
+        max,
+        start,
+        knob: Knob::Slider(step),
+    }
+}
+
+const fn switch(name: &'static str, label: &'static str) -> Control {
+    Control {
+        name,
+        label,
+        unit: "",
+        min: 0.0,
+        max: 1.0,
+        start: 0.0,
+        knob: Knob::Switch,
+    }
+}
+
+const fn choice(
+    name: &'static str,
+    label: &'static str,
+    options: &'static [&'static str],
+) -> Control {
+    Control {
+        name,
+        label,
+        unit: "",
+        min: 0.0,
+        max: options.len() as f64 - 1.0,
+        start: 0.0,
+        knob: Knob::Choice(options),
+    }
+}
+
+/// Sheet resistance of each material in [`SimKind::Wire`], in ohms per
+/// square. Typical round numbers, not from any particular process.
+const SHEET: [f64; 2] = [0.1, 10.0];
+
+/// The capacitance switched each cycle in [`SimKind::Power`], in nanofarads.
+const SWITCHED_NF: f64 = 5.0;
+
+impl SimKind {
+    /// Every simulation with its name in lesson files.
+    pub const ALL: [(&'static str, SimKind); 6] = [
+        ("circuit", SimKind::Circuit),
+        ("wire", SimKind::Wire),
+        ("rc", SimKind::Rc),
+        ("power", SimKind::Power),
+        ("switches", SimKind::Switches),
+        ("binary", SimKind::Binary),
+    ];
+
+    /// What the learner can change.
+    pub fn controls(self) -> &'static [Control] {
+        match self {
+            SimKind::Circuit => {
+                const {
+                    &[
+                        slider("voltage", "Battery voltage", "V", (0.0, 12.0, 0.5), 3.0),
+                        slider("resistance", "Bulb resistance", "Ω", (1.0, 24.0, 1.0), 12.0),
+                    ]
+                }
+            }
+            SimKind::Wire => {
+                const {
+                    &[
+                        slider("length", "Length", "λ", (10.0, 200.0, 10.0), 100.0),
+                        slider("width", "Width", "λ", (5.0, 50.0, 5.0), 10.0),
+                        choice("material", "Made of", &["metal1", "poly"]),
+                    ]
+                }
+            }
+            SimKind::Rc => {
+                const {
+                    &[
+                        slider("resistance", "Resistance", "kΩ", (1.0, 10.0, 1.0), 5.0),
+                        slider("capacitance", "Capacitance", "pF", (1.0, 10.0, 1.0), 5.0),
+                    ]
+                }
+            }
+            SimKind::Power => {
+                const {
+                    &[
+                        slider("voltage", "Supply voltage", "V", (0.5, 1.8, 0.1), 1.2),
+                        slider("frequency", "Clock speed", "GHz", (0.5, 4.0, 0.5), 2.0),
+                    ]
+                }
+            }
+            SimKind::Switches => {
+                const {
+                    &[
+                        choice(
+                            "arrangement",
+                            "Arrangement",
+                            &["One after the other", "Side by side"],
+                        ),
+                        switch("a", "Switch A"),
+                        switch("b", "Switch B"),
+                    ]
+                }
+            }
+            SimKind::Binary => {
+                const {
+                    &[
+                        switch("b7", "128"),
+                        switch("b6", "64"),
+                        switch("b5", "32"),
+                        switch("b4", "16"),
+                        switch("b3", "8"),
+                        switch("b2", "4"),
+                        switch("b1", "2"),
+                        switch("b0", "1"),
+                    ]
+                }
+            }
+        }
+    }
+
+    fn readings(self, v: &[f64]) -> Vec<Reading> {
+        let reading = |name, label, value: f64, unit: &str| Reading {
+            name,
+            label,
+            value,
+            text: format!("{} {unit}", short(value)).trim_end().to_owned(),
+        };
+        match self {
+            SimKind::Circuit => {
+                let current = v[0] / v[1];
+                vec![
+                    reading("current", "Current", current, "A"),
+                    reading("power", "Power", v[0] * current, "W"),
+                ]
+            }
+            SimKind::Wire => {
+                let squares = v[0] / v[1];
+                let ohms = squares * SHEET[(v[2] as usize).min(1)];
+                vec![
+                    reading("squares", "Squares", squares, ""),
+                    reading("ohms", "Resistance", ohms, "Ω"),
+                ]
+            }
+            SimKind::Rc => {
+                // Kilohms times picofarads is nanoseconds.
+                let tau = v[0] * v[1];
+                vec![
+                    reading("tau", "R × C", tau, "ns"),
+                    reading("half", "Time to get half way", tau * LN_2, "ns"),
+                ]
+            }
+            SimKind::Power => {
+                // Nanofarads times gigahertz cancel out.
+                vec![reading(
+                    "power",
+                    "Power",
+                    SWITCHED_NF * v[0] * v[0] * v[1],
+                    "W",
+                )]
+            }
+            SimKind::Switches => {
+                let (a, b) = (v[1] == 1.0, v[2] == 1.0);
+                let lit = if v[0] == 0.0 { a && b } else { a || b };
+                vec![
+                    Reading {
+                        name: "lamp",
+                        label: "Lamp",
+                        value: f64::from(lit),
+                        text: if lit { "on" } else { "off" }.into(),
+                    },
+                    reading(
+                        "closed",
+                        "Switches on",
+                        f64::from(u8::from(a) + u8::from(b)),
+                        "",
+                    ),
+                ]
+            }
+            SimKind::Binary => {
+                let n = v.iter().fold(0u32, |n, bit| n * 2 + u32::from(*bit == 1.0));
+                vec![
+                    reading("value", "Decimal", f64::from(n), ""),
+                    Reading {
+                        name: "hex",
+                        label: "Hexadecimal",
+                        value: f64::from(n),
+                        text: format!("0x{n:02X}"),
+                    },
+                ]
+            }
+        }
+    }
+}
+
+/// Three significant figures, without trailing zeros.
+fn short(v: f64) -> String {
+    if v == 0.0 {
+        return "0".into();
+    }
+    let digits = (2 - v.abs().log10().floor() as i32).clamp(0, 6) as usize;
+    let s = format!("{v:.digits$}");
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        s
+    }
+}
+
+/// A simulation and how its controls are set.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sim {
+    kind: SimKind,
+    values: Vec<f64>,
+}
+
+impl Sim {
+    /// A simulation with every control where it starts.
+    pub fn new(kind: SimKind) -> Self {
+        Sim {
+            kind,
+            values: kind.controls().iter().map(|c| c.start).collect(),
+        }
+    }
+
+    /// Which simulation it is.
+    pub fn kind(&self) -> SimKind {
+        self.kind
+    }
+
+    /// The controls' values, in the order of [`SimKind::controls`].
+    pub fn values(&self) -> &[f64] {
+        &self.values
+    }
+
+    /// Sets a control by its place in the list, moved to the nearest step
+    /// inside its range.
+    pub fn set(&mut self, index: usize, value: f64) {
+        if let (Some(v), Some(c)) = (self.values.get_mut(index), self.kind.controls().get(index)) {
+            let step = match c.knob {
+                Knob::Slider(step) => step,
+                Knob::Switch | Knob::Choice(_) => 1.0,
+            };
+            let snapped = c.min + ((value - c.min) / step).round() * step;
+            // Rounding again gives 1.2 rather than 1.2000000000000002.
+            *v = ((snapped * 1000.0).round() / 1000.0).clamp(c.min, c.max);
+        }
+    }
+
+    /// Sets a control by name.
+    pub fn set_named(&mut self, name: &str, value: f64) -> Result<(), String> {
+        let controls = self.kind.controls();
+        let i = controls
+            .iter()
+            .position(|c| c.name == name)
+            .ok_or_else(|| format!("the simulation has no control called {name:?}"))?;
+        let c = &controls[i];
+        let step = match c.knob {
+            Knob::Slider(step) => step,
+            Knob::Switch | Knob::Choice(_) => 1.0,
+        };
+        let steps = (value - c.min) / step;
+        if value < c.min || value > c.max || (steps - steps.round()).abs() > 1e-6 {
+            return Err(format!(
+                "{name} can't be {value}: it goes from {} to {} in steps of {step}",
+                c.min, c.max
+            ));
+        }
+        self.values[i] = value;
+        Ok(())
+    }
+
+    /// Everything the simulation works out.
+    pub fn readings(&self) -> Vec<Reading> {
+        self.kind.readings(&self.values)
+    }
+
+    /// The value of a reading or a control, by name.
+    pub fn value(&self, name: &str) -> Option<f64> {
+        let control = self.kind.controls().iter().position(|c| c.name == name);
+        match control {
+            Some(i) => Some(self.values[i]),
+            None => self
+                .readings()
+                .iter()
+                .find(|r| r.name == name)
+                .map(|r| r.value),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sim(kind: SimKind, set: &[(&str, f64)]) -> Sim {
+        let mut s = Sim::new(kind);
+        for (name, v) in set {
+            s.set_named(name, *v).unwrap();
+        }
+        s
+    }
+
+    #[test]
+    fn the_sums_are_right() {
+        let near = |s: &Sim, name: &str, expected: f64| {
+            let v = s.value(name).unwrap();
+            assert!((v - expected).abs() < 1e-3, "{name} = {v}, not {expected}");
+        };
+        let s = sim(SimKind::Circuit, &[("voltage", 6.0), ("resistance", 4.0)]);
+        near(&s, "current", 1.5);
+        near(&s, "power", 9.0);
+        // Same shape, same resistance, whatever the size.
+        for (l, w) in [(100.0, 10.0), (200.0, 20.0)] {
+            let s = sim(SimKind::Wire, &[("length", l), ("width", w)]);
+            near(&s, "squares", 10.0);
+            near(&s, "ohms", 1.0);
+        }
+        near(&sim(SimKind::Wire, &[("material", 1.0)]), "ohms", 100.0);
+        let s = sim(SimKind::Rc, &[("resistance", 2.0), ("capacitance", 10.0)]);
+        near(&s, "tau", 20.0);
+        near(&s, "half", 13.863);
+        // Halving the voltage quarters the power.
+        let p = |v| sim(SimKind::Power, &[("voltage", v), ("frequency", 1.0)]);
+        near(&p(1.6), "power", 12.8);
+        near(&p(0.8), "power", 3.2);
+    }
+
+    #[test]
+    fn switches_in_series_are_and_and_in_parallel_are_or() {
+        for (arrangement, expected) in [(0.0, [0, 0, 0, 1]), (1.0, [0, 1, 1, 1])] {
+            for (i, lit) in expected.into_iter().enumerate() {
+                let s = sim(
+                    SimKind::Switches,
+                    &[
+                        ("arrangement", arrangement),
+                        ("a", (i / 2) as f64),
+                        ("b", (i % 2) as f64),
+                    ],
+                );
+                assert_eq!(s.value("lamp"), Some(f64::from(lit)));
+            }
+        }
+    }
+
+    #[test]
+    fn binary_reads_as_decimal_and_hex() {
+        let s = sim(
+            SimKind::Binary,
+            &[("b7", 1.0), ("b5", 1.0), ("b2", 1.0), ("b0", 1.0)],
+        );
+        assert_eq!(s.value("value"), Some(165.0));
+        assert_eq!(s.readings()[1].text, "0xA5");
+    }
+
+    #[test]
+    fn controls_stay_in_range_and_mistakes_are_explained() {
+        let mut s = Sim::new(SimKind::Circuit);
+        s.set(0, 99.0);
+        assert_eq!(s.values()[0], 12.0);
+        let mut s = Sim::new(SimKind::Power);
+        s.set(0, 1.2000000000000002);
+        assert_eq!(s, Sim::new(SimKind::Power));
+        s.set(0, 0.84);
+        assert_eq!(s.values()[0], 0.8);
+        assert!(
+            s.set_named("volts", 1.0)
+                .unwrap_err()
+                .contains("no control")
+        );
+        for bad in [-1.0, 13.0, 0.3] {
+            assert!(s.set_named("voltage", bad).is_err());
+        }
+    }
+
+    #[test]
+    fn numbers_are_short() {
+        for (v, text) in [
+            (0.0, "0"),
+            (1.5, "1.5"),
+            (0.3333, "0.333"),
+            (13.863, "13.9"),
+            (100.0, "100"),
+            (1234.0, "1234"),
+            (0.05, "0.05"),
+        ] {
+            assert_eq!(short(v), text);
+        }
+    }
+}

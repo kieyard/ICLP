@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.1"
+title = "Voltage and current"
+module = "Electricity from scratch"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+A CPU has two supply wires that reach every part of it. **VDD** is the higher voltage, 1.8 V in SKY130, and **ground** is 0 V. Everything the CPU does comes from connecting things to one or the other.
+"""
+
+[[step]]
+kind = "read"
+title = "Charge on the move"
+text = """
+Everything is made of atoms, and atoms contain tiny particles called **electrons**. Electrons
+carry electric **charge**.
+
+In a metal, some electrons are free to wander. That makes metal a **conductor**: charge can
+flow through it. In glass or plastic they're held in place, so those are **insulators**.
+
+A chip uses both: metal to carry signals, and glass to keep them apart.
+"""
+
+[[step]]
+kind = "read"
+title = "Push and flow"
+text = """
+Two words matter most:
+
+- **Voltage** is the push. It's measured in volts (V).
+- **Current** is the flow of charge. It's measured in amps (A).
+
+Think of water in a pipe. Voltage is like the pressure, and current is how much water flows. More
+pressure, more flow.
+
+> **The full story:** the picture isn't perfect. Water pours out of a cut pipe, but current
+> doesn't pour out of a cut wire. It needs a complete loop, called a **circuit**. Break the
+> loop anywhere and the flow stops everywhere.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Light the bulb"
+text = """
+Here's a battery connected to a bulb. The slider changes the battery's voltage.
+
+Turn it up until **1 A** flows, and watch the bulb.
+"""
+sim = "circuit"
+controls = ["voltage"]
+hint = "Keep dragging the slider to the right. For this bulb, you need 12 V."
+[step.solution]
+voltage = 12
+[[step.aim]]
+text = "A current of 1 A"
+reading = "current"
+min = 1.0
+max = 1.0
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You turn the voltage down to zero. What happens to the current?"
+
+[[step.choice]]
+text = "It keeps flowing by itself"
+reply = "Something has to push it. In a wire, the flow stops as soon as the push does."
+
+[[step.choice]]
+text = "It stops"
+right = true
+reply = "Yes. No push, no flow. You can try it with the slider in the last step."
+
+[[step]]
+kind = "quiz"
+title = "Mind the gap"
+text = "You cut the wire on one side of the bulb. The battery is still connected on the other side. What does the bulb do?"
+
+[[step.choice]]
+text = "It goes out"
+right = true
+reply = "Yes. Without a complete loop, there's no current anywhere in the circuit."
+
+[[step.choice]]
+text = "It glows half as brightly"
+reply = "Current can't arrive through one wire and stop there. It needs a complete loop, so the bulb goes out."
+
+[[step]]
+kind = "quiz"
+title = "One more"
+text = "Which of these is a voltage?"
+
+[[step.choice]]
+text = "The number of electrons passing each second"
+reply = "That describes a flow, so it's a current."
+
+[[step.choice]]
+text = "The push that makes charge move"
+right = true
+reply = "Right. Voltage pushes, and current is what flows as a result."

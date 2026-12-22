@@ -23,7 +23,8 @@ That last one is most of what layout designers do all day.
 
 ## Next
 
-The **Design rules** module lets you break each of the basic rules on purpose, and find out what
-would go wrong in the factory. Modules on electricity, the transistor and how chips are
-made are on their way, and will fit in between.
+**Electricity from scratch** covers the little bit of physics you need to understand a transistor.
+
+If you'd rather keep drawing, skip ahead to **Design rules**, where you break each of the basic
+rules on purpose. You can do the modules in any order.
 """

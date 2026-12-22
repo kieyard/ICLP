@@ -5,7 +5,7 @@
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
-use crate::{Args, files, palette, problems};
+use crate::{Args, files, palette, problems, sims};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
 use iclp_db::Library;
@@ -184,11 +184,19 @@ impl IclpApp {
         };
         app.new_design();
         if let Some(id) = args.lesson {
+            // "A01.2:4" opens the lesson at its fourth step.
+            let (id, step) = match id.split_once(':') {
+                Some((id, n)) => {
+                    let n: usize = n.parse().map_err(|_| format!("bad step number {n:?}"))?;
+                    (id.to_owned(), n.saturating_sub(1))
+                }
+                None => (id, 0),
+            };
             let lesson = app.academy.find(&id).ok_or_else(|| {
                 let ids: Vec<&str> = app.academy.lessons.iter().map(|l| l.id.as_str()).collect();
                 format!("there is no lesson {id:?}; choose from {}", ids.join(", "))
             })?;
-            app.start_lesson(lesson, 0);
+            app.start_lesson(lesson, step);
         }
         if let Some(path) = args.file {
             let opened = app.open_path(path);
@@ -389,6 +397,14 @@ impl IclpApp {
     // ---------------------------------------------------------- commands
 
     fn run(&mut self, command: Command, ctx: &egui::Context) {
+        let edits = matches!(
+            command,
+            Command::Undo | Command::Redo | Command::Delete | Command::SelectAll
+        );
+        if edits && self.simulating() {
+            // Nobody wants a drawing they can't see to change.
+            return;
+        }
         match command {
             Command::New => self.request(Pending::New),
             Command::Open => self.request(Pending::Open(None)),
@@ -557,6 +573,16 @@ impl IclpApp {
         }
     }
 
+    /// Whether a simulation is on show in place of the canvas.
+    fn simulating(&self) -> bool {
+        self.academy.open
+            && self
+                .academy
+                .player
+                .as_ref()
+                .is_some_and(|p| p.sim().is_some())
+    }
+
     fn academy_panel(&mut self, ui: &mut egui::Ui) {
         let broken = self
             .checker
@@ -607,6 +633,9 @@ impl IclpApp {
                 }
             }
             Action::ShowMe => {
+                if self.academy.player.as_mut().is_some_and(|p| p.solve_sim()) {
+                    return;
+                }
                 if let Some(layout) = self.academy.player.as_ref().and_then(|p| p.solution()) {
                     self.session.replace_all("Show me", layout);
                 }
@@ -641,6 +670,7 @@ impl IclpApp {
         if self.confirm.is_some() {
             return out;
         }
+        let typing = ctx.egui_wants_keyboard_input();
         ctx.input_mut(|i| {
             // Shift variants first: Ctrl+Shift+Z also matches Ctrl+Z.
             for (shortcut, command) in [
@@ -654,13 +684,19 @@ impl IclpApp {
                 (QUIT, Command::Quit),
                 (SELECT_ALL, Command::SelectAll),
             ] {
+                // A text field has its own undo and select all.
+                let for_text =
+                    matches!(command, Command::Undo | Command::Redo | Command::SelectAll);
+                if typing && for_text {
+                    continue;
+                }
                 if i.consume_shortcut(&shortcut) {
                     out.push(command);
                 }
             }
         });
         // Single keys only when no text field is being typed in.
-        if !ctx.egui_wants_keyboard_input() {
+        if !typing {
             ctx.input_mut(|i| {
                 for (key, command) in [
                     (Key::S, Command::Tool(Tool::Select)),
@@ -1145,10 +1181,15 @@ impl eframe::App for IclpApp {
                 ui.text_style_height(&egui::TextStyle::Body),
             ));
         });
-        egui::Panel::left("layers")
-            .resizable(true)
-            .default_size(190.0)
-            .show(ui, |ui| self.palette_panel(ui));
+        // A simulation takes the place of the canvas. Closing the Academy
+        // brings the canvas back.
+        let simulating = self.simulating();
+        if !simulating {
+            egui::Panel::left("layers")
+                .resizable(true)
+                .default_size(190.0)
+                .show(ui, |ui| self.palette_panel(ui));
+        }
         self.live_check(&ctx);
         self.mark_lesson();
         if self.academy.open {
@@ -1165,6 +1206,10 @@ impl eframe::App for IclpApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                if simulating && let Some(player) = &mut self.academy.player {
+                    sims::show(ui, player);
+                    return;
+                }
                 let key = self.check_key();
                 let marks = canvas::Marks {
                     violations: self.checker.report().map_or(&[], |r| &r.violations),
@@ -1180,7 +1225,11 @@ impl eframe::App for IclpApp {
         let status_rect = status_panel.response.rect;
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(status_rect.shrink2(egui::vec2(8.0, 2.0))),
-            |ui| self.status_bar(ui, &status),
+            |ui| {
+                if !simulating {
+                    self.status_bar(ui, &status);
+                }
+            },
         );
 
         for command in commands {
@@ -1369,9 +1418,16 @@ mod tests {
                 settle(&mut app);
                 let player = app.academy.player.as_ref().unwrap();
                 let at = format!("{id} step {}", player.step() + 1);
-                if let iclp_academy::StepKind::Quiz { choices } =
-                    &player.lesson().steps[player.step()].kind
-                {
+                let kind = player.lesson().steps[player.step()].kind.clone();
+                if let iclp_academy::StepKind::Number { answer, base, .. } = kind {
+                    let text = match base {
+                        2 => format!("{:b}", answer as u32),
+                        16 => format!("{:x}", answer as u32),
+                        _ => answer.to_string(),
+                    };
+                    let player = app.academy.player.as_mut().unwrap();
+                    assert_eq!(player.enter_number(&text), Some(true));
+                } else if let iclp_academy::StepKind::Quiz { choices } = kind {
                     let right = choices.iter().position(|c| c.right).unwrap();
                     app.academy_action(Action::Answer(right));
                 } else if !player.done() {
@@ -1415,6 +1471,27 @@ mod tests {
         app.academy_action(Action::ShowList);
         assert!(app.academy.player.is_none());
         assert_eq!(app.name, "untitled");
+    }
+
+    #[test]
+    fn a_simulation_hides_the_canvas_only_while_the_academy_is_open() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let lesson = app.academy.find("A01.1").unwrap();
+        app.start_lesson(lesson, 2);
+        assert!(app.simulating());
+        draw_something(&mut app);
+        let count = |app: &IclpApp| app.session.library().flat_shape_count(app.session.cell());
+        let before = count(&app);
+        app.run(Command::Undo, &ctx);
+        assert_eq!(count(&app), before, "the hidden drawing is left alone");
+        app.academy_action(Action::Close);
+        assert!(!app.simulating());
+        app.run(Command::Undo, &ctx);
+        assert!(count(&app) < before);
+        app.academy_action(Action::ShowList);
+        app.run(Command::ToggleAcademy, &ctx);
+        assert!(!app.simulating());
     }
 
     #[test]

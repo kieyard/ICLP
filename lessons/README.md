@@ -151,6 +151,8 @@ learner's drawing.
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | breaks a rule on purpose, then fixes it | `breaks`, `broken`, `after`, `fixed`, `hint`, and usually `ghost` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
+| `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
+| `experiment` | reaches a goal in a simulation | `sim`, `solution`, `hint`, one or more `[[step.aim]]`; can have `set` and `controls` |
 
 `solution`, `broken` and `fixed` are the *whole* drawing at that point, not only what
 was added. ICLP uses them for "Do it for me", to pick a lesson up in the middle, and to
@@ -164,6 +166,20 @@ test the lesson.
 | `pieces(layer='contact', count=4)` | the layer has exactly this many separate pieces |
 | `crosses(a='poly', b='ndiff')` | the two layers overlap |
 
+An experiment replaces the canvas with a simulation. `set` is how its controls begin,
+`controls` lists the ones to show (all, if left out), and each aim has a `text`, a `reading` (or
+a control) and a `min`, a `max` or both. The simulation stays on show through any `read`, `quiz` and
+`number` steps that follow.
+
+| Simulation | Controls | Readings |
+|------------|----------|----------|
+| `circuit` | `voltage`, `resistance` | `current`, `power` |
+| `wire` | `length`, `width`, `material` (0 metal1, 1 poly) | `squares`, `ohms` |
+| `rc` | `resistance`, `capacitance` | `tau`, `half` |
+| `power` | `voltage`, `frequency` | `power` |
+| `switches` | `arrangement` (0 in series, 1 in parallel), `a`, `b` | `lamp`, `closed` |
+| `binary` | `b7` to `b0` | `value`, `hex` |
+
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.
 
@@ -173,6 +189,8 @@ To try a lesson, check the file and then open it:
 cargo run -p iclp-cli -- lesson lessons/A00-welcome/4-first-design-rule.toml
 cargo run -p iclp-app -- --lesson A00.4
 ```
+
+`--lesson A00.4:2` opens it at its second step.
 
 The first command plays the lesson through with its own answers and tells you about anything that
 would stop a learner. The tests do the same for every lesson. A new file also has to

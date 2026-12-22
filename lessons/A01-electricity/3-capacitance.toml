@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.3"
+title = "Why chips take time"
+module = "Electricity from scratch"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+This delay is what limits the CPU's clock speed. Every signal has to finish charging its wire before the next tick.
+"""
+
+[[step]]
+kind = "read"
+title = "Small buckets of charge"
+text = """
+Put two pieces of metal close together with an insulator between them, and they can store charge.
+That's a **capacitor**, and how much it stores is its **capacitance**.
+
+On a chip you get them whether you want them or not. Every wire has another wire or the silicon
+nearby, with glass between.
+
+So a signal doesn't arrive in an instant. The wire has to *fill up* first, like a bucket.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Fill the bucket"
+text = """
+The graph shows the voltage at the end of a wire after the signal is switched on. It climbs quickly
+at first, then more and more slowly.
+
+The dashed line marks half way, where a chip starts to see a 0 turn into a 1. Make the signal get
+there within **3 ns**. (A nanosecond, ns, is a billionth of a second.)
+"""
+sim = "rc"
+hint = "Both sliders matter: a smaller resistance lets charge in faster, and a smaller capacitance needs less of it. Try 2 kΩ and 2 pF."
+[step.solution]
+resistance = 2
+capacitance = 2
+[[step.aim]]
+text = "Half way in 3 ns or less"
+reading = "half"
+max = 3.0
+
+[[step]]
+kind = "read"
+title = "Resistance times capacitance"
+text = """
+The delay depends on the resistance (**R**) and the capacitance (**C**) multiplied together. So
+engineers call it an **RC delay**.
+
+It doesn't matter which one you improve. Halve either and the delay halves.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Make a prediction"
+text = """
+You make a wire **twice as long**. It has twice the resistance, *and* twice the capacitance.
+
+What happens to its delay?
+"""
+
+[[step.choice]]
+text = "It stays the same"
+reply = "Both R and C went up, and the delay is the two multiplied together. So it must go up too."
+
+[[step.choice]]
+text = "It doubles"
+reply = "It would if only one of them had doubled. But they both did."
+
+[[step.choice]]
+text = "It becomes four times as long"
+right = true
+reply = "Yes! Twice R times twice C is four times the delay. That's why long wires are such a problem, and why designers break them up with small amplifiers called *repeaters*."
+
+[[step]]
+kind = "read"
+title = "One more detail"
+text = """
+> **The full story:** the simulation puts all the resistance in one place and all the capacitance in
+> another. In a real wire, both are spread along its length, so the first part fills up before the
+> last. That makes a real wire about twice as quick as this simulation says. But doubling its
+> length still makes it four times as slow.
+"""

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Check, rule_index};
+use crate::sim::{Sim, SimKind};
 use iclp_geom::Rect;
 use iclp_tech::Technology;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// Shapes by layer name, in database units.
 pub type Layout = Vec<(String, Rect)>;
@@ -76,6 +78,56 @@ pub enum StepKind {
         /// The possible answers. Exactly one is right.
         choices: Vec<Choice>,
     },
+    /// Try something out in a simulation.
+    Experiment {
+        /// The simulation as it begins.
+        sim: Sim,
+        /// The controls to show, by their place in the simulation's list.
+        controls: Vec<usize>,
+        /// All must be reached at once.
+        aims: Vec<Aim>,
+        /// The simulation set so that it reaches them.
+        solution: Sim,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Work out a number.
+    Number {
+        /// The answer.
+        answer: f64,
+        /// How far off still counts.
+        tolerance: f64,
+        /// 2, 10 or 16: how the answer is written.
+        base: u32,
+        /// Unit, or empty.
+        unit: String,
+        /// What to say when it is right.
+        reply: String,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+}
+
+/// A value to reach in a simulation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Aim {
+    /// What to do, in words.
+    pub text: String,
+    /// The reading or control it is about.
+    pub reading: String,
+    /// Smallest value that will do.
+    pub min: f64,
+    /// Largest value that will do.
+    pub max: f64,
+}
+
+impl Aim {
+    /// Whether the simulation has reached it.
+    pub fn met(&self, sim: &Sim) -> bool {
+        // A little slack, as sums like 0.1 × 3 aren't exact.
+        sim.value(&self.reading)
+            .is_some_and(|v| v >= self.min - 1e-9 && v <= self.max + 1e-9)
+    }
 }
 
 /// One answer to a quiz question.
@@ -160,6 +212,43 @@ enum RawStep {
         start: Option<Vec<RawShape>>,
         choice: Vec<RawChoice>,
     },
+    Experiment {
+        title: String,
+        text: String,
+        sim: String,
+        #[serde(default)]
+        set: BTreeMap<String, f64>,
+        controls: Option<Vec<String>>,
+        aim: Vec<RawAim>,
+        solution: BTreeMap<String, f64>,
+        hint: String,
+    },
+    Number {
+        title: String,
+        text: String,
+        answer: f64,
+        #[serde(default)]
+        tolerance: f64,
+        #[serde(default = "ten")]
+        base: u32,
+        #[serde(default)]
+        unit: String,
+        reply: String,
+        hint: String,
+    },
+}
+
+fn ten() -> u32 {
+    10
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAim {
+    text: String,
+    reading: String,
+    min: Option<f64>,
+    max: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -202,6 +291,88 @@ impl Loader<'_> {
             out.push((layer, Rect::new(a, b, c, d)));
         }
         out
+    }
+
+    fn experiment(
+        &mut self,
+        name: &str,
+        set: BTreeMap<String, f64>,
+        controls: Option<Vec<String>>,
+        aims: Vec<RawAim>,
+        solution: BTreeMap<String, f64>,
+        hint: String,
+    ) -> StepKind {
+        let kind = match SimKind::ALL.iter().find(|(n, _)| *n == name) {
+            Some((_, kind)) => *kind,
+            None => {
+                let names: Vec<&str> = SimKind::ALL.iter().map(|(n, _)| *n).collect();
+                self.problem(format!(
+                    "unknown simulation {name:?}; use one of {}",
+                    names.join(", ")
+                ));
+                // Anything will do: the lesson is refused.
+                return StepKind::Read;
+            }
+        };
+        let mut sim = Sim::new(kind);
+        for (name, v) in &set {
+            if let Err(e) = sim.set_named(name, *v) {
+                self.problem(format!("set: {e}"));
+            }
+        }
+        let mut solved = sim.clone();
+        for (name, v) in &solution {
+            if let Err(e) = solved.set_named(name, *v) {
+                self.problem(format!("solution: {e}"));
+            }
+        }
+        let all = kind.controls();
+        let mut shown = Vec::new();
+        match controls {
+            None => shown.extend(0..all.len()),
+            Some(names) => {
+                for n in names {
+                    match all.iter().position(|c| c.name == n) {
+                        Some(i) => shown.push(i),
+                        None => {
+                            self.problem(format!("the simulation has no control called {n:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        for name in solution.keys() {
+            if !shown.iter().any(|i| all[*i].name == name) {
+                self.problem(format!("the solution uses {name:?}, which isn't shown"));
+            }
+        }
+        if aims.is_empty() {
+            self.problem("needs at least one [[step.aim]]");
+        }
+        let aims = aims
+            .into_iter()
+            .map(|a| {
+                if sim.value(&a.reading).is_none() {
+                    self.problem(format!("the simulation has no reading {:?}", a.reading));
+                }
+                if a.min.is_none() && a.max.is_none() {
+                    self.problem(format!("the aim {:?} needs `min` or `max`", a.text));
+                }
+                Aim {
+                    text: a.text,
+                    reading: a.reading,
+                    min: a.min.unwrap_or(f64::NEG_INFINITY),
+                    max: a.max.unwrap_or(f64::INFINITY),
+                }
+            })
+            .collect();
+        StepKind::Experiment {
+            sim,
+            controls: shown,
+            aims,
+            solution: solved,
+            hint,
+        }
     }
 
     fn step(&mut self, raw: RawStep) -> Step {
@@ -282,6 +453,45 @@ impl Loader<'_> {
                     .collect();
                 (title, text, start, StepKind::Quiz { choices })
             }
+            RawStep::Experiment {
+                title,
+                text,
+                sim,
+                set,
+                controls,
+                aim,
+                solution,
+                hint,
+            } => {
+                let kind = self.experiment(&sim, set, controls, aim, solution, hint);
+                (title, text, None, kind)
+            }
+            RawStep::Number {
+                title,
+                text,
+                answer,
+                tolerance,
+                base,
+                unit,
+                reply,
+                hint,
+            } => {
+                if ![2, 10, 16].contains(&base) {
+                    self.problem("base must be 2, 10 or 16");
+                }
+                if base != 10 && (answer.fract() != 0.0 || answer < 0.0 || tolerance != 0.0) {
+                    self.problem("an answer in binary or hexadecimal must be a whole number");
+                }
+                let kind = StepKind::Number {
+                    answer,
+                    tolerance,
+                    base,
+                    unit,
+                    reply,
+                    hint,
+                };
+                (title, text, None, kind)
+            }
         };
         Step {
             title,
@@ -345,7 +555,7 @@ impl Lesson {
                 match &s.kind {
                     StepKind::Draw { solution, .. } => now = solution,
                     StepKind::Mistake { fixed, .. } => now = fixed,
-                    StepKind::Read | StepKind::Quiz { .. } => {}
+                    _ => {}
                 }
             }
         }
@@ -368,7 +578,7 @@ impl Lesson {
                     fixed,
                     ..
                 } => all.extend([ghost, broken, fixed]),
-                StepKind::Read | StepKind::Quiz { .. } => {}
+                _ => {}
             }
         }
         all.into_iter()

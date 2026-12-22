@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.2"
+title = "Resistance"
+module = "Electricity from scratch"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+Long wires across the CPU have a lot of resistance, and that makes them slow. It's why designers put parts that talk to each other close together.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Holding back the flow"
+text = """
+Not everything lets current through easily. **Resistance** says how much something holds it
+back. It's measured in ohms (Ω).
+
+The voltage is fixed at 6 V now. Change the resistance until **2 A** flows.
+"""
+sim = "circuit"
+controls = ["resistance"]
+hint = "Less resistance lets more current through, so drag the slider to the left. Try 3 Ω."
+[step.set]
+voltage = 6
+[step.solution]
+resistance = 3
+[[step.aim]]
+text = "A current of 2 A"
+reading = "current"
+min = 2.0
+max = 2.0
+
+[[step]]
+kind = "read"
+title = "Ohm's law"
+text = """
+You may have spotted the pattern: 6 V across 3 Ω gives 2 A.
+
+**current = voltage ÷ resistance**
+
+This is **Ohm's law**. Twice the voltage gives twice the current. Twice the resistance gives half
+the current.
+"""
+
+[[step]]
+kind = "number"
+title = "Your turn"
+text = "A wire has a resistance of 4 Ω, and there are 2 V across it. How much current flows?"
+answer = 0.5
+unit = "A"
+reply = "Yes: 2 V ÷ 4 Ω = 0.5 A."
+hint = "Divide the voltage by the resistance: 2 ÷ 4."
+
+[[step]]
+kind = "experiment"
+title = "Wires have resistance too"
+text = """
+Now look at a wire on a chip, seen from above. A **long** wire has more resistance, because there's
+more to get through. A **wide** one has less, because there's more room.
+
+This wire is made of metal. Get its resistance down to **0.5 Ω**.
+"""
+sim = "wire"
+controls = ["length", "width"]
+hint = "Make it shorter, wider or both. A length of 100λ and a width of 20λ will do."
+[step.solution]
+width = 20
+[[step.aim]]
+text = "A resistance of 0.5 Ω or less"
+reading = "ohms"
+max = 0.5
+
+[[step]]
+kind = "read"
+title = "Counting squares"
+text = """
+Look at the picture: the wire is divided into **squares** as wide as the wire.
+
+Here's a neat fact. On one layer, every square has the *same* resistance, whatever its size. A
+bigger square is longer, which adds resistance, but it's wider too, which takes the same amount
+away.
+
+So to find the resistance of a wire, count its squares and multiply by the resistance of one. That
+number is called the **sheet resistance** of the layer.
+"""
+
+[[step]]
+kind = "number"
+title = "Count them"
+text = "A wire is 60λ long and 3λ wide. How many squares is that?"
+answer = 20
+unit = "squares"
+reply = "Yes: 60 ÷ 3 = 20. The shape is all that matters."
+hint = "How many times does the width fit into the length? Divide 60 by 3."
+
+[[step]]
+kind = "experiment"
+title = "Not all layers are equal"
+text = """
+Metal is a very good conductor. Poly is much worse.
+
+Switch the wire to `poly` and see what happens to the resistance.
+"""
+sim = "wire"
+hint = "Choose poly beside \"Made of\"."
+[step.solution]
+material = 1
+[[step.aim]]
+text = "A wire made of poly"
+reading = "material"
+min = 1
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You need a long wire from one side of a chip to the other. What do you use?"
+
+[[step.choice]]
+text = "Metal, and not too thin"
+right = true
+reply = "Yes. Metal has a low sheet resistance, and a wider wire has fewer squares."
+
+[[step.choice]]
+text = "Poly, because it's needed for transistors anyway"
+reply = "Poly is fine for a few λ, but here it had a hundred times the resistance of metal. Use it for gates and very short wires."
+
+[[step.choice]]
+text = "Metal, as thin as the rules allow"
+reply = "Metal is right, but a thin wire has more squares and so more resistance. For a long wire, that adds up."

@@ -5,6 +5,7 @@
 //! iclp [FILE | --lesson ID] [--screenshot OUT.png] [--size WIDTHxHEIGHT]
 //! ```
 //!
+//! `ID` is an Academy lesson such as `A00.3`, or `A00.3:2` for its second step.
 //! `FILE` may be a native `.iclp` design, a GDSII `.gds` file or a legacy
 //! Python ICLP `.txt` file. `--screenshot` opens the window, zooms to fit,
 //! saves a PNG of the whole window and quits; it is used for the
@@ -20,6 +21,7 @@ mod checker;
 mod files;
 mod palette;
 mod problems;
+mod sims;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,7 +30,7 @@ use std::process::ExitCode;
 #[derive(Debug, Default)]
 struct Args {
     file: Option<PathBuf>,
-    /// An Academy lesson to start with, e.g. `A00.3`.
+    /// An Academy lesson to start with, e.g. `A00.3` or `A00.3:2`.
     lesson: Option<String>,
     screenshot: Option<PathBuf>,
     size: Option<[f32; 2]>,

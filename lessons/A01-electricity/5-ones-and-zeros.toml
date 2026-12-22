@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.5"
+title = "Ones and zeros"
+module = "Electricity from scratch"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Every instruction and every number in a RISC-V CPU is a pattern of these ones and zeros, 32 at a time.
+"""
+
+[[step]]
+kind = "read"
+title = "Only two answers"
+text = """
+A voltage can have any value, such as 0.93 V. But a computer only wants to know: is it **high** or
+**low**?
+
+- Near VDD counts as **1**.
+- Near ground counts as **0**.
+
+Why throw away the detail? Because real signals are never clean. If a 1.8 V signal arrives as 1.6 V,
+it's still clearly a 1. The error disappears. The space allowed for errors is called the **noise
+margin**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "In a 1.8 V chip, a signal arrives at 0.2 V. What does it mean?"
+
+[[step.choice]]
+text = "0"
+right = true
+reply = "Yes. It's close to ground, so it counts as a clean 0."
+
+[[step.choice]]
+text = "0.2"
+reply = "There's no such thing as 0.2 to a digital chip. It only asks: high or low?"
+
+[[step.choice]]
+text = "1"
+reply = "It isn't quite zero volts, but it's far closer to ground than to 1.8 V."
+
+[[step]]
+kind = "experiment"
+title = "One after the other"
+text = """
+Now let's make a decision with switches. These two are **one after the other**, so the current has to
+get through both.
+
+Light the lamp.
+"""
+sim = "switches"
+controls = ["a", "b"]
+hint = "Try each switch by itself first, then both together."
+[step.solution]
+a = 1
+b = 1
+[[step.aim]]
+text = "The lamp is on"
+reading = "lamp"
+min = 1
+
+[[step]]
+kind = "experiment"
+title = "Side by side"
+text = """
+Now they're **side by side**, so the current can take either path.
+
+Light the lamp using **only one** switch.
+"""
+sim = "switches"
+controls = ["a", "b"]
+hint = "Turn on switch A and leave B off, or the other way round."
+[step.set]
+arrangement = 1
+[step.solution]
+a = 1
+[[step.aim]]
+text = "The lamp is on"
+reading = "lamp"
+min = 1
+[[step.aim]]
+text = "Only one switch is on"
+reading = "closed"
+min = 1
+max = 1
+
+[[step]]
+kind = "quiz"
+title = "Give them names"
+text = "You've just built the two most important ideas in logic, **AND** and **OR**. Which one did the side-by-side switches make?"
+
+[[step.choice]]
+text = "AND"
+reply = "AND means *both*. That was the first circuit, where the current had to pass A **and** B."
+
+[[step.choice]]
+text = "OR"
+right = true
+reply = "Yes. The lamp lights if A **or** B is on (or both)."
+
+[[step]]
+kind = "read"
+title = "From switches to chips"
+text = """
+In these circuits, *you* pressed the switches. In a chip, a switch is a transistor, and it's pressed by
+the voltage from *another* switch.
+
+That one change makes everything possible. Switches that control switches can add, remember and
+decide.
+"""
