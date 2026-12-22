@@ -20,7 +20,7 @@ the first milestone.
 - **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
   name, technology, units, layer names, and every cell's rectangles, polygons,
   paths and named instances. Metadata, ports, waivers and the rest arrive with
-  the features that need them. [`examples/orientations.iclp`](../examples/orientations.iclp)
+  the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
 - **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
   parameters, along with the geometry it produced. A reader without that generator
