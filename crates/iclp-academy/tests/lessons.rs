@@ -115,6 +115,8 @@ fn lesson_text_has_no_stray_markup() {
                 StepKind::Quiz { choices } => {
                     texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
                 }
+                StepKind::Experiment { hint, .. } => texts.push(hint),
+                StepKind::Number { hint, reply, .. } => texts.extend([hint.as_str(), reply]),
                 StepKind::Read => {}
             }
         }
@@ -317,4 +319,93 @@ fn progress_survives_a_round_trip() {
         Progress::default()
     );
     assert!(Progress::from_text("finished = 3").is_err());
+}
+
+const TRY_IT: &str = r#"
+[lesson]
+id = "T2"
+title = "Test"
+module = "Tests"
+minutes = 1
+technology = "iclp-edu"
+cpu = "Nowhere."
+
+[[step]]
+kind = "experiment"
+title = "Try it"
+text = "Reach 1 A."
+sim = "circuit"
+controls = ["voltage"]
+hint = "Up."
+[step.solution]
+voltage = 12
+[[step.aim]]
+text = "1 A"
+reading = "current"
+min = 1
+
+[[step]]
+kind = "number"
+title = "Count"
+text = "What is 0101 + 0011 in binary?"
+answer = 8
+base = 2
+reply = "Yes."
+hint = "Carry."
+"#;
+
+#[test]
+fn an_experiment_is_done_while_its_aims_are_met() {
+    let mut p = Player::new(Lesson::from_toml(TRY_IT, &edu()).unwrap(), 0);
+    assert!(!p.done());
+    // The resistance isn't offered, so it can't be changed.
+    p.set_control(1, 1.0);
+    assert!(!p.done());
+    p.set_control(0, 12.0);
+    assert!(p.done());
+    p.set_control(0, 11.5);
+    assert!(!p.done(), "moving away again undoes it");
+    p.solve_sim();
+    p.next_step();
+    assert_eq!(p.step(), 1);
+    assert!(p.sim().is_some(), "it stays to look at");
+    p.set_control(0, 0.0);
+    assert_eq!(p.sim().unwrap().value("current"), Some(1.0));
+
+    assert_eq!(p.enter_number("eight"), None);
+    assert!(!p.wrong());
+    assert_eq!(p.enter_number("0111"), Some(false));
+    assert!(p.wrong() && !p.done());
+    assert_eq!(p.enter_number("1000"), Some(true));
+    assert!(p.done() && !p.wrong());
+
+    // Starting in the middle shows the same simulation.
+    let lesson = Lesson::from_toml(TRY_IT, &edu()).unwrap();
+    let p = Player::new(lesson, 1);
+    assert_eq!(p.sim().unwrap().value("current"), Some(1.0));
+}
+
+#[test]
+fn problems_in_experiments_are_explained() {
+    for (from, to, expected) in [
+        ("\"circuit\"", "\"river\"", "unknown simulation \"river\""),
+        ("voltage = 12", "voltage = 13", "voltage can't be 13"),
+        ("voltage = 12", "resistance = 3", "which isn't shown"),
+        ("\"current\"", "\"flow\"", "no reading \"flow\""),
+        ("min = 1\n", "", "needs `min` or `max`"),
+        ("base = 2", "base = 3", "base must be"),
+        ("answer = 8", "answer = 8.5", "whole number"),
+    ] {
+        let src = TRY_IT.replacen(from, to, 1);
+        assert_ne!(src, TRY_IT);
+        let e = Lesson::from_toml(&src, &edu()).unwrap_err().to_string();
+        assert!(e.contains(expected), "{e}");
+    }
+    let check = |from: &str, to: &str| {
+        let lesson = Lesson::from_toml(&TRY_IT.replacen(from, to, 1), &edu()).unwrap();
+        rehearse(&lesson, &edu()).join("\n")
+    };
+    assert_eq!(check("T2", "T3"), "");
+    assert!(check("voltage = 12", "voltage = 11").contains("doesn't reach \"1 A\""));
+    assert!(check("min = 1\n", "min = 0\n").contains("already complete"));
 }

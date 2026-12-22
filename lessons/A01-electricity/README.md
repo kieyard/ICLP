@@ -68,6 +68,6 @@
 - **Where this goes in the CPU:** RISC-V instructions are written in hex,
   e.g. `0x00500093` is `addi x1, x0, 5`.
 
-### Recap
+### A01.7: Recap
 **You can now:** reason about voltage, current, resistance, capacitance and power;
 explain RC delay; represent numbers in binary and hex; see logic as switches.

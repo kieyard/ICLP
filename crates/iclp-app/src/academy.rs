@@ -23,6 +23,9 @@ pub struct Academy {
     /// Where the current lesson is in the list.
     current: usize,
     hint: bool,
+    /// What is typed in a number step, and whether it can be read.
+    typed: String,
+    unreadable: bool,
     progress: Progress,
     /// Where progress is kept. `None` means it isn't.
     file: Option<PathBuf>,
@@ -73,6 +76,8 @@ impl Academy {
             marked: None,
             current: 0,
             hint: false,
+            typed: String::new(),
+            unreadable: false,
             progress: Progress::default(),
             file: None,
         }
@@ -128,8 +133,7 @@ impl Academy {
         self.progress.reach(&player.lesson().id, player.step());
         self.current = index;
         self.player = Some(player);
-        self.marked = None;
-        self.hint = false;
+        self.fresh_step();
         self.open = true;
     }
 
@@ -138,19 +142,24 @@ impl Academy {
         self.marked = None;
     }
 
+    fn fresh_step(&mut self) {
+        self.marked = None;
+        self.hint = false;
+        self.typed.clear();
+        self.unreadable = false;
+    }
+
     /// Goes on. Returns the layout the step starts with, if it has one.
     pub fn next_step(&mut self) -> Option<Layout> {
         let player = self.player.as_mut()?;
         let layout = player.next_step();
         self.progress.reach(&player.lesson().id, player.step());
-        self.marked = None;
-        self.hint = false;
+        self.fresh_step();
         layout
     }
 
     pub fn previous_step(&mut self) -> Option<Layout> {
-        self.marked = None;
-        self.hint = false;
+        self.fresh_step();
         self.player.as_mut()?.previous_step()
     }
 
@@ -336,6 +345,9 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
     });
 
     let mut hint = academy.hint;
+    let mut typed = std::mem::take(&mut academy.typed);
+    let mut entered = false;
+    let unreadable = academy.unreadable;
     egui::ScrollArea::vertical()
         .id_salt((&lesson.id, player.step(), player.mistake_made()))
         .auto_shrink(false)
@@ -367,6 +379,27 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
                     }
                 }
             }
+            if let StepKind::Number { unit, reply, .. } = &step.kind {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut typed)
+                            .desired_width(110.0)
+                            .hint_text("Your answer"),
+                    );
+                    ui.label(unit);
+                    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    entered = ui.button("Check").clicked() || enter;
+                });
+                ui.add_space(4.0);
+                if player.done() {
+                    text(ui, reply);
+                } else if unreadable {
+                    ui.label("Type a number, without its unit.");
+                } else if player.wrong() {
+                    ui.strong("Not quite. Have another go.");
+                }
+            }
             if !player.goals().is_empty() {
                 ui.add_space(8.0);
                 for g in player.goals() {
@@ -381,20 +414,20 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
                     });
                 }
             }
-            if player.done() && !matches!(step.kind, StepKind::Read | StepKind::Quiz { .. }) {
+            if player.done() && !player.goals().is_empty() {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new("Well done! Press Continue when you're ready.").color(good(ui)),
                 );
-            } else if let Some(h) = player.hint() {
+            } else if let Some(h) = player.hint().filter(|_| !player.done()) {
                 ui.add_space(8.0);
                 if hint {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         text(ui, h);
-                        if ui
-                            .button("Do it for me")
-                            .on_hover_text("You can undo this with Ctrl+Z.")
-                            .clicked()
+                        // Working out a number is the whole point, so the
+                        // hint has to do.
+                        if !matches!(step.kind, StepKind::Number { .. })
+                            && ui.button("Do it for me").clicked()
                         {
                             action = Some(Action::ShowMe);
                         }
@@ -413,6 +446,10 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
         });
     let id = lesson.id.clone();
     academy.hint = hint;
+    academy.typed = typed;
+    if entered && let Some(p) = &mut academy.player {
+        academy.unreadable = p.enter_number(&academy.typed).is_none();
+    }
     if finish {
         academy.progress.finish(&id);
         // Straight on to the next lesson, or back to the list after the last.

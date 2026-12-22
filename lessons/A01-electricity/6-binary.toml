@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.6"
+title = "Counting in binary"
+module = "Electricity from scratch"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+RISC-V instructions are usually written in hexadecimal. For example, `0x00500093` tells the CPU to put the number 5 in register 1. By the end of the Academy, you'll be able to read it.
+"""
+
+[[step]]
+kind = "read"
+title = "Counting with two fingers"
+text = """
+With only 0 and 1, how do you write 37?
+
+The same way as always, with a different step. In our usual numbers, each place is worth **ten**
+times the one to its right: 1, 10, 100. In **binary**, each place is worth **twice** as much:
+1, 2, 4, 8, 16, 32, 64, 128.
+
+One binary digit is called a **bit**. Eight of them make a **byte**.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Make 37"
+text = """
+Each switch is one bit, with what it's worth written above it. Add up the ones that are on.
+
+Make **37**.
+"""
+sim = "binary"
+hint = "Start with the biggest that fits: 32. That leaves 5, which is 4 + 1."
+[step.solution]
+b5 = 1
+b2 = 1
+b0 = 1
+[[step.aim]]
+text = "The number 37"
+reading = "value"
+min = 37
+max = 37
+
+[[step]]
+kind = "number"
+title = "The other way"
+text = "What is binary `1010` as an ordinary number?"
+answer = 10
+reply = "Yes: 8 + 2 = 10."
+hint = "From the left, the places are worth 8, 4, 2 and 1. Add up the ones that have a 1."
+
+[[step]]
+kind = "read"
+title = "Adding"
+text = """
+Adding works just like at school, from right to left, carrying when you run out of digits. There
+are only four cases:
+
+- 0 + 0 = **0**
+- 0 + 1 = **1**
+- 1 + 1 = **10**: write 0, carry 1
+- 1 + 1 + 1 = **11**: write 1, carry 1
+
+Remember this. In module D09 you'll build a circuit that does exactly these steps.
+"""
+
+[[step]]
+kind = "number"
+title = "Add these"
+text = "What is `0101` + `0011`? Answer in binary."
+answer = 8
+base = 2
+reply = "Yes, `1000`. The carry ran all the way along. In ordinary numbers, that's 5 + 3 = 8."
+hint = "Start on the right: 1 + 1 is 10, so write 0 and carry 1. Then 0 + 1 and the carry is 10 again, and so on."
+
+[[step]]
+kind = "number"
+title = "And these"
+text = "What is `0110` + `0111`? Answer in binary."
+answer = 13
+base = 2
+reply = "Yes, `1101`: 6 + 7 = 13. The middle step was 1 + 1 + 1, the only case that writes 1 *and* carries 1."
+hint = "From the right: 0 + 1 is 1. Then 1 + 1 is 10, so write 0 and carry 1. Next, 1 + 1 and the carry is 11, so write 1 and carry 1."
+
+[[step]]
+kind = "read"
+title = "Hexadecimal"
+text = """
+Long binary numbers are hard to read, so people group the bits in fours. Four bits can be any
+number from 0 to 15, and each group gets one digit: 0 to 9, then **A** for 10, up to **F** for 15.
+
+That's **hexadecimal**, or hex. It usually starts with `0x` so that nobody mixes it up.
+
+For example, `1010 0101` is `0xA5`, because 1010 is ten (A) and 0101 is five.
+"""
+
+[[step]]
+kind = "number"
+title = "Into hex"
+text = "Write binary `0010 1100` in hex."
+answer = 0x2C
+base = 16
+reply = "Yes, `0x2C`: 0010 is 2, and 1100 is 12, which is C."
+hint = "Take four bits at a time. 0010 is 2. 1100 is 8 + 4 = 12, and the digit for 12 is C."
+
+[[step]]
+kind = "number"
+title = "Back again"
+text = "What is `0x1F` as an ordinary number?"
+answer = 31
+reply = "Yes: one 16, and F is 15, so 16 + 15 = 31. RISC-V registers are numbered from 0 to 31."
+hint = "In hex, the second digit from the right is worth 16. So it's 1 × 16, plus F, which is 15."
+
+[[step]]
+kind = "experiment"
+title = "Fill the byte"
+text = """
+What's the biggest number eight bits can hold? Turn them all on to find out, and look at how it's
+written in hex.
+"""
+sim = "binary"
+hint = "Turn on all eight switches."
+[step.solution]
+b7 = 1
+b6 = 1
+b5 = 1
+b4 = 1
+b3 = 1
+b2 = 1
+b1 = 1
+b0 = 1
+[[step.aim]]
+text = "All eight bits on"
+reading = "value"
+min = 255

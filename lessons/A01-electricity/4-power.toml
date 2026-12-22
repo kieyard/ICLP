@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.4"
+title = "Power and heat"
+module = "Electricity from scratch"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+Every tick of the clock charges and empties part of the CPU's wires. That's where most of its power goes.
+"""
+
+[[step]]
+kind = "read"
+title = "Where the energy goes"
+text = """
+**Power** is how much energy is used each second. It's measured in watts (W).
+
+**power = voltage × current**
+
+Almost all the power that goes into a chip comes out again as heat. If the heat can't escape, the
+chip gets too hot and has to slow down.
+"""
+
+[[step]]
+kind = "number"
+title = "Work it out"
+text = "A chip runs at 1.2 V and draws 10 A. How much power does it use?"
+answer = 12
+unit = "W"
+reply = "Yes: 1.2 V × 10 A = 12 W. That's far too much for a phone, but easy for a laptop with a fan."
+hint = "Multiply the voltage by the current: 1.2 × 10."
+
+[[step]]
+kind = "experiment"
+title = "Fit it in a phone"
+text = """
+Chips use most of their power filling and emptying those little buckets of charge, billions of times
+a second. A higher **clock speed** means doing it more often. A higher **voltage** means
+putting more in each time, and pushing it harder.
+
+A phone can only get rid of about 4 W. Get this chip down to that, but keep it at **1 GHz** or
+faster.
+"""
+sim = "power"
+hint = "Lowering the voltage helps more than lowering the clock. Try 0.8 V at 1 GHz."
+[step.solution]
+voltage = 0.8
+frequency = 1
+[[step.aim]]
+text = "4 W or less"
+reading = "power"
+max = 4.0
+[[step.aim]]
+text = "A clock speed of at least 1 GHz"
+reading = "frequency"
+min = 1.0
+
+[[step]]
+kind = "quiz"
+title = "What did you notice?"
+text = "You halve the voltage and leave the clock speed alone. What happens to the power?"
+
+[[step.choice]]
+text = "It halves"
+reply = "Voltage counts twice: it sets how much charge goes in, and how hard each bit is pushed. Try 1.6 V and then 0.8 V in the last step."
+
+[[step.choice]]
+text = "It falls to a quarter"
+right = true
+reply = "Yes. The power goes with the *square* of the voltage. That's why newer chips run at lower and lower voltages."
+
+[[step]]
+kind = "read"
+title = "Why not go lower still?"
+text = """
+If lower is better, why not run everything at 0.1 V? Because transistors get slower as the voltage
+drops, and below a certain point they no longer switch on properly.
+
+So designers look for the lowest voltage that's still fast enough. When your phone gets hot, it
+lowers both the clock speed and the voltage until it cools down. That's called **throttling**.
+
+> **The full story:** the simulation leaves out *leakage*, the small current that gets through
+> transistors even when they're off. You'll meet it soon.
+"""

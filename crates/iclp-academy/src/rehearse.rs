@@ -55,6 +55,28 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     player.choose(i);
                 }
             }
+            StepKind::Experiment { .. } => {
+                if player.done() {
+                    problem("is already complete before anything is changed".into());
+                }
+                player.solve_sim();
+                for g in player.goals().iter().filter(|g| !g.met) {
+                    problem(format!("the solution doesn't reach {:?}", g.text));
+                }
+            }
+            StepKind::Number { answer, base, .. } => {
+                let write = |v: f64| match base {
+                    2 => format!("{:b}", v as u32),
+                    16 => format!("{:x}", v as u32),
+                    _ => v.to_string(),
+                };
+                if player.enter_number(&write(answer * 2.0 + 1.0)) != Some(false) {
+                    problem("accepts a wrong answer".into());
+                }
+                if player.enter_number(&write(*answer)) != Some(true) {
+                    problem("doesn't accept its own answer".into());
+                }
+            }
             StepKind::Draw { solution, .. } => {
                 show(&mut player, &canvas);
                 if player.done() {

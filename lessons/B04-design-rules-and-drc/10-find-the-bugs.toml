@@ -37,6 +37,6 @@ text = """
 - fix a layout that somebody else drew
 - explain why a layout that passes DRC can still be the wrong circuit
 
-You've finished every lesson there is for now. More are on the way: electricity, the
+You've finished every lesson there is for now. More are on the way: the
 transistor, how chips are made, and then your own logic gates.
 """

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A01.7"
+title = "Recap"
+module = "Electricity from scratch"
+minutes = 2
+technology = "iclp-edu"
+cpu = """
+Next comes the transistor: the switch that's worked by a voltage instead of a finger.
+"""
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- tell voltage (the push) from current (the flow)
+- use Ohm's law, and count squares to find a wire's resistance
+- explain why every signal on a chip takes time to arrive
+- say why chips get hot, and why low voltage matters so much
+- see AND and OR in the way switches are connected
+- count, add and convert in binary and hex
+
+You now know enough electricity for everything that follows.
+"""
