@@ -12,7 +12,7 @@ One transistor that can't switch off can jam a whole gate, and one jammed gate c
 
 [[step]]
 kind = "draw"
-title = "Your first transistor"
+title = "Draw a transistor"
 text = """
 Where `poly` crosses diffusion, you get a **transistor**. It's that simple to draw.
 

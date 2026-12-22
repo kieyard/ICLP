@@ -84,6 +84,6 @@
 - **Where this goes in the CPU:** why there's a *minimum gate length rule*
   (B04) and why a CPU leaks power even when idle.
 
-### Recap
+### A02.8: Recap
 **You can now:** explain doping, PN junctions, how NMOS and PMOS switch, what W and
 L do, and why physics limits shrinking. That's the foundation for every rule and layout to come.

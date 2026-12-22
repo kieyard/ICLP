@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.5"
+title = "A matching pair"
+module = "The transistor"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Every gate in the CPU uses both kinds: PMOS to pull its output up to 1, and NMOS to pull it down to 0. That's **CMOS**, where the C stands for *complementary*.
+"""
+
+[[step]]
+kind = "read"
+title = "Swap everything"
+text = """
+The transistor you just met is an **NMOS**: its channel is made of electrons, which are negative.
+
+Swap n for p everywhere and you get a **PMOS**, whose channel is made of holes. It works the other way
+round: it's on when its gate is **low**.
+
+It needs n-type silicon underneath, but the chip is p-type. So we first make a large n-type patch for it
+to sit in, called an **n-well**.
+"""
+
+[[step]]
+kind = "experiment"
+title = "NMOS passes a 0"
+text = """
+This is the usual symbol for a transistor. The gate is at the top, and the switch is below it.
+
+The left side is connected to ground. Turn the NMOS on, so that the output becomes **0 V**.
+"""
+sim = "device"
+controls = ["gate"]
+hint = "An NMOS is on when its gate is high."
+[step.solution]
+gate = 1
+[[step.aim]]
+text = "An output of 0 V"
+reading = "out"
+min = 0
+max = 0
+
+[[step]]
+kind = "experiment"
+title = "PMOS passes a 1"
+text = """
+Now a PMOS. The little circle on its gate means "the other way round".
+
+The left side is connected to VDD. Get the output to **1.8 V**.
+"""
+sim = "device"
+controls = ["gate"]
+hint = "A PMOS is on when its gate is low."
+[step.set]
+device = 1
+gate = 1
+source = 1
+[step.solution]
+gate = 0
+[[step.aim]]
+text = "An output of 1.8 V"
+reading = "out"
+min = 1.8
+
+[[step]]
+kind = "experiment"
+title = "The wrong tool for the job"
+text = """
+What if you use an NMOS to pass a **1**? Connect it to VDD, turn it on, and look at the output.
+"""
+sim = "device"
+controls = ["gate", "source"]
+hint = "Set the gate to High, and connect it to VDD."
+[step.solution]
+gate = 1
+source = 1
+[[step.aim]]
+text = "An NMOS that's on and connected to VDD"
+reading = "out"
+min = 1
+
+[[step]]
+kind = "read"
+title = "A weak 1"
+text = """
+You only got 1.3 V. As the output rises towards the gate's voltage, the NMOS runs out of push. When
+they're 0.5 V apart (the threshold voltage), it switches itself off.
+
+- **NMOS** passes a strong 0 but a weak 1.
+- **PMOS** passes a strong 1 but a weak 0.
+
+So use each for what it's good at. NMOS connects to ground, and PMOS connects to VDD.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Both gates of an NMOS and a PMOS are connected to the same signal, which is 0. Which one is on?"
+
+[[step.choice]]
+text = "The NMOS"
+reply = "An NMOS needs a *high* gate to make its channel of electrons."
+
+[[step.choice]]
+text = "The PMOS"
+right = true
+reply = "Yes. And when the signal becomes 1, they swap. Only one is ever on, and that's the trick behind every CMOS gate."
+
+[[step.choice]]
+text = "Both"
+reply = "They're opposites, so with the same signal only one of them can be on."

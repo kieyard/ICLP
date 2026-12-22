@@ -179,6 +179,13 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `power` | `voltage`, `frequency` | `power` |
 | `switches` | `arrangement` (0 in series, 1 in parallel), `a`, `b` | `lamp`, `closed` |
 | `binary` | `b7` to `b0` | `value`, `hex` |
+| `silicon` | `temperature` | `pairs` |
+| `doping` | `dopant` (0 none, 1 phosphorus, 2 boron), `amount` | `electrons`, `holes` |
+| `junction` | `voltage` | `current`, `depletion` |
+| `mosfet` | `gate` | `on`, `current` |
+| `device` | `device` (0 NMOS, 1 PMOS), `gate`, `source` (0 ground, 1 VDD) | `on`, `out` (−1 if not connected) |
+| `curves` | `width`, `length`, `gate` | `ratio`, `current` |
+| `limits` | `length`, `oxide`, `insulator` (0 glass, 1 high-κ) | `channel`, `through`, `total` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.
