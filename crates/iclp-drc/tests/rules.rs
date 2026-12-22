@@ -4,9 +4,10 @@
 #![allow(missing_docs)]
 
 use iclp_db::{CellId, Document, Instance, Library, Shape};
-use iclp_drc::{DrcError, Measured, Report, Violation, check, describe};
+use iclp_drc::what_happens::Story;
+use iclp_drc::{DrcError, Measured, Report, Violation, check, describe, what_happens};
 use iclp_geom::{Orientation, Point, Polygon, Rect, Transform};
-use iclp_tech::Technology;
+use iclp_tech::{LayerIndex, RuleCheck, Technology};
 use std::collections::BTreeSet;
 
 type Shapes<'a> = &'a [(&'a str, [i64; 4])];
@@ -57,6 +58,90 @@ fn at_the_limit(id: &str, good: Shapes, bad: Shapes) {
         assert_eq!(turn(good), [], "{id} should pass at the limit ({o:?})");
         assert_eq!(turn(bad).len(), 1, "{id} should fail once ({o:?})");
     }
+}
+
+/// Breaking a rule must look bad in the factory, and just keeping it mustn't.
+#[test]
+fn what_happens_agrees_with_the_rules() {
+    let tech = edu();
+    let mut wrong = Vec::new();
+    for (id, good, bad) in cases() {
+        for o in Orientation::ALL {
+            let t = Transform::new(o, Point::new(30, -70));
+            let turn = |shapes: Shapes| {
+                let turned: Vec<(&str, [i64; 4])> = shapes
+                    .iter()
+                    .map(|(l, [a, b, c, d])| {
+                        let r = t.apply_rect(&Rect::new(*a, *b, *c, *d));
+                        (*l, [r.x0, r.y0, r.x1, r.y1])
+                    })
+                    .collect();
+                design(&turned)
+            };
+            let (bad, bad_cell) = turn(bad);
+            let (good, good_cell) = turn(good);
+            let report = check(bad.library(), bad_cell, &tech).unwrap();
+            let v = &of(&report, id)[0];
+            let w = what_happens(v, bad.library(), bad_cell, &tech).unwrap();
+            // Only 5% short, a blurred shape may well survive.
+            if !w.fails && !matches!(w.story, Story::Blur(_)) {
+                wrong.push(format!("{id} {o:?}: breaking it does no harm"));
+            }
+            // A hole of the wrong size or in the wrong place always fails.
+            let hole = matches!(w.story, Story::Hole(_));
+            let w = what_happens(v, good.library(), good_cell, &tech).unwrap();
+            if w.fails && !hole {
+                wrong.push(format!("{id} {o:?}: keeping it still does harm"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A shape or gap two thirds of what it should be doesn't print.
+#[test]
+fn blur_ruins_what_is_well_below_the_limit() {
+    let tech = edu();
+    let width = |l: LayerIndex| {
+        let mine = |c: &RuleCheck| match c {
+            RuleCheck::Width { layer, min } if *layer == l => Some(*min),
+            RuleCheck::ExactSize { layer, size } if *layer == l => Some(*size),
+            _ => None,
+        };
+        tech.rules.iter().find_map(|r| mine(&r.check)).unwrap()
+    };
+    let mut tried = BTreeSet::new();
+    for rule in &tech.rules {
+        let (layer, shapes) = match rule.check {
+            RuleCheck::Width { layer, min } => {
+                (layer, vec![Rect::new(0, 0, min * 2 / 3, min * 12)])
+            }
+            RuleCheck::Spacing {
+                layer,
+                other: None,
+                min,
+            } => {
+                let (w, gap) = (width(layer), min * 2 / 3);
+                let hole = rule.id.starts_with("contact") || rule.id.starts_with("via");
+                let h = if hole { w } else { min * 12 };
+                let second = Rect::new(w + gap, 0, 2 * w + gap, h);
+                (layer, vec![Rect::new(0, 0, w, h), second])
+            }
+            _ => continue,
+        };
+        let name = &tech.layers[layer.0].name;
+        let shapes: Vec<(&str, [i64; 4])> = shapes
+            .iter()
+            .map(|r| (name.as_str(), [r.x0 / 10, r.y0 / 10, r.x1 / 10, r.y1 / 10]))
+            .collect();
+        let (doc, cell) = design(&shapes);
+        let report = check(doc.library(), cell, &tech).unwrap();
+        let v = &of(&report, &rule.id)[0];
+        let w = what_happens(v, doc.library(), cell, &tech).unwrap();
+        assert!(w.fails, "{}: {}", rule.id, w.result);
+        tried.insert(rule.id.as_str());
+    }
+    assert_eq!(tried.len(), 14, "{tried:?}");
 }
 
 /// Cases for all the rules. The first layout passes the rule, the second fails.

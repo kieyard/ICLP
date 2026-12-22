@@ -18,11 +18,17 @@ pub struct Actions {
     pub check: bool,
     /// Explain this problem and bring it into view.
     pub select: Option<usize>,
+    /// Show what could go wrong because of the chosen problem.
+    pub show_what_happens: bool,
 }
 
-/// Explains the chosen problem: what was found, the rule, why and the fix.
-fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) {
+/// Explains the chosen problem: the rule, why it matters and the fix. Returns
+/// true if the user wants to see what could happen.
+fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) -> bool {
     let rule = &tech.rules[v.rule];
+    // Above the text, which can be long enough to need scrolling.
+    ui.add_space(4.0);
+    let show = ui.button("Show me what happens").clicked();
     for (title, text) in [
         ("The rule", &rule.summary),
         ("Why it matters", &rule.why),
@@ -34,29 +40,35 @@ fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) {
             ui.label(text.split_whitespace().collect::<Vec<_>>().join(" "));
         }
     }
+    show
 }
 
 /// The short version shown below a lesson: just the problems, with the
-/// chosen one explained in place. Returns the problem clicked.
-pub fn show_in_lesson(ui: &mut egui::Ui, checker: &Checker, tech: &Technology) -> Option<usize> {
-    let report = checker.report()?;
+/// chosen one explained in place.
+pub fn show_in_lesson(ui: &mut egui::Ui, checker: &Checker, tech: &Technology) -> Actions {
+    let mut actions = Actions::default();
+    let Some(report) = checker.report() else {
+        return actions;
+    };
     ui.strong("Design check");
     summary(ui, report, tech);
-    let mut clicked = None;
+
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .show(ui, |ui| {
             for (i, v) in report.violations.iter().take(MOST_SHOWN).enumerate() {
                 let chosen = checker.selected() == Some(i);
                 if row(ui, chosen, sentence(&describe(v, tech))) {
-                    clicked = Some(i);
+                    actions.select = Some(i);
                 }
                 if chosen {
-                    ui.indent("explanation", |ui| explanation(ui, v, tech));
+                    actions.show_what_happens = ui
+                        .indent("explanation", |ui| explanation(ui, v, tech))
+                        .inner;
                 }
             }
         });
-    clicked
+    actions
 }
 
 fn row(ui: &mut egui::Ui, chosen: bool, text: String) -> bool {
@@ -147,7 +159,7 @@ pub fn show(
                     .show(ui, |ui| {
                         ui.add_space(6.0);
                         ui.strong(sentence(&describe(v, tech)));
-                        explanation(ui, v, tech);
+                        actions.show_what_happens = explanation(ui, v, tech);
                     });
             });
     }

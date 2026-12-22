@@ -5,7 +5,7 @@
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
-use crate::{Args, files, palette, problems, sims};
+use crate::{Args, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
 use iclp_db::Library;
@@ -113,6 +113,8 @@ pub struct IclpApp {
     screenshot: Option<ScreenshotJob>,
     outcome: Outcome,
     checker: Checker,
+    /// The "Show me what happens" window.
+    what_happens: Option<what_happens::Window>,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -178,6 +180,7 @@ impl IclpApp {
             }),
             outcome,
             checker: Checker::new(),
+            what_happens: None,
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -589,7 +592,7 @@ impl IclpApp {
             .report()
             .is_some_and(|r| !r.violations.is_empty());
         if self.academy.player.is_some() && broken {
-            let clicked = egui::Panel::bottom("lesson problems")
+            let actions = egui::Panel::bottom("lesson problems")
                 .resizable(true)
                 .default_size(190.0)
                 .show(ui, |ui| {
@@ -597,9 +600,7 @@ impl IclpApp {
                     problems::show_in_lesson(ui, &self.checker, &self.tech)
                 })
                 .inner;
-            if let Some(area) = clicked.and_then(|i| self.checker.select(i)) {
-                self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
-            }
+            self.problem_actions(ui.ctx(), &actions);
         }
         if let Some(action) = academy::show(ui, &mut self.academy, &self.tech) {
             self.academy_action(action);
@@ -657,11 +658,35 @@ impl IclpApp {
             shapes > LIVE_LIMIT,
             shapes == 0,
         );
+        self.problem_actions(ui.ctx(), &actions);
+    }
+
+    fn problem_actions(&mut self, ctx: &egui::Context, actions: &problems::Actions) {
         if actions.check {
-            self.check_now(ui.ctx());
+            self.check_now(ctx);
         }
         if let Some(area) = actions.select.and_then(|i| self.checker.select(i)) {
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+        }
+        if actions.show_what_happens
+            && let Some(v) = self.checker.selected_violation()
+        {
+            let key = self.check_key();
+            let lib = self.session.library();
+            let now = ctx.input(|i| i.time);
+            self.what_happens = iclp_drc::what_happens(v, lib, key.cell, &self.tech)
+                .map(|w| what_happens::Window::new(w, key, now));
+        }
+    }
+
+    /// Shows the "what happens" window until it is closed or the design
+    /// changes, after which the picture would be out of date.
+    fn what_happens_window(&mut self, ctx: &egui::Context) {
+        let key = self.check_key();
+        if let Some(window) = &mut self.what_happens
+            && !(window.key == key && window.show(ctx, &self.tech))
+        {
+            self.what_happens = None;
         }
     }
 
@@ -1235,6 +1260,7 @@ impl eframe::App for IclpApp {
         for command in commands {
             self.run(command, &ctx);
         }
+        self.what_happens_window(&ctx);
         self.dialogs(&ctx);
         self.update_title(&ctx);
         self.screenshot_step(&ctx);

@@ -330,6 +330,46 @@ impl Region {
         out
     }
 
+    /// The edges of the region, as pairs of end points. A long edge can come in
+    /// several pieces.
+    pub fn outline(&self) -> Vec<(Point, Point)> {
+        const NONE: &[(Coord, Coord)] = &[];
+        let mut out = Vec::new();
+        // Upright edges are where only one side of a line is filled.
+        let mut upright = |x: Coord, left: &[(Coord, Coord)], right: &[(Coord, Coord)]| {
+            let mut ends: Vec<Coord> = left
+                .iter()
+                .chain(right)
+                .flat_map(|&(a, b)| [a, b])
+                .collect();
+            ends.sort_unstable();
+            // Each end switches between "same on both sides" and "different".
+            for &[a, b] in ends.as_chunks().0 {
+                if a < b {
+                    out.push((Point::new(x, a), Point::new(x, b)));
+                }
+            }
+        };
+        for (i, s) in self.slabs.iter().enumerate() {
+            let left = match i.checked_sub(1).map(|j| &self.slabs[j]) {
+                Some(p) if p.x1 == s.x0 => &p.ys[..],
+                _ => NONE,
+            };
+            upright(s.x0, left, &s.ys);
+            if self.slabs.get(i + 1).is_none_or(|n| n.x0 != s.x1) {
+                upright(s.x1, &s.ys, NONE);
+            }
+        }
+        for s in &self.slabs {
+            for &(a, b) in &s.ys {
+                for y in [a, b] {
+                    out.push((Point::new(s.x0, y), Point::new(s.x1, y)));
+                }
+            }
+        }
+        out
+    }
+
     /// Moves the region by `d`.
     pub fn translated(&self, d: Point) -> Region {
         Region {

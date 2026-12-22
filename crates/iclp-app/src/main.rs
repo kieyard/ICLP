@@ -22,6 +22,7 @@ mod files;
 mod palette;
 mod problems;
 mod sims;
+mod what_happens;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

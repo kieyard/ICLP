@@ -232,3 +232,16 @@ proptest! {
         prop_assert_eq!(reg.transposed().transposed(), reg);
     }
 }
+
+#[test]
+fn outline_goes_once_round_the_edge() {
+    // An L made of two overlapping boxes: 30 along each long side.
+    let r = Region::from_rects([Rect::new(0, 0, 10, 30), Rect::new(0, 0, 30, 10)]);
+    let length: i64 = r
+        .outline()
+        .iter()
+        .map(|(a, b)| (b.x - a.x).abs() + (b.y - a.y).abs())
+        .sum();
+    assert_eq!(length, 120);
+    assert!(Region::new().outline().is_empty());
+}
