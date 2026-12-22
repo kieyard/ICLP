@@ -18,7 +18,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 # Tests render off-screen, so they need real backends (Vulkan, Metal, DX12).
-wgpu = "30"
+wgpu = "31"
 pollster.workspace = true
 iclp-io.workspace = true
 
