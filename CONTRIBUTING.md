@@ -38,7 +38,8 @@ is needed: by opening a pull request you agree your contribution is licensed as
 described above.
 
 CI tests each pull request **on Linux only**, to save GitHub Actions minutes. It
-skips changes that only touch documents, and doesn't run again after merging. If you
+skips drafts and changes that only touch documents, and doesn't run again after merging.
+Open a draft while you're still working, and mark it ready to start the checks. If you
 use Windows or macOS, please run the same checks there before opening a pull request:
 
 ```

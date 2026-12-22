@@ -4,7 +4,9 @@
 name: CI
 
 on:
+  # Drafts are skipped: mark the pull request ready to start the checks.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - "**.md"
       - "docs/**"
@@ -31,10 +33,12 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  fmt:
-    name: Formatting and licence headers
-    if: github.event_name != 'push'
+  test:
+    name: Check, build and test (Linux)
+    if: github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    # One job, because every job is billed as at least a minute. The quick
+    # checks come first so that a simple mistake fails fast.
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -50,14 +54,8 @@ jobs:
             fi
           done
           exit $missing
-
-  test:
-    name: Build and test (Linux)
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup show
+      - name: Check dependency licences and advisories
+        uses: EmbarkStudios/cargo-deny-action@v2
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux
@@ -71,9 +69,8 @@ jobs:
       - run: cargo test --workspace
         env:
           ICLP_REQUIRE_GPU: "1"
-      # One build of the whole workspace: building the app on its own would
-      # pick different dependency features and compile most of them again.
-      - run: cargo build --workspace
+      # The test profile, so this reuses what `cargo test` just compiled.
+      - run: cargo build --workspace --profile test
       - name: App smoke test (open NOT_GATE and take a screenshot)
         run: >
           xvfb-run -a -s "-screen 0 1400x900x24"
@@ -96,14 +93,6 @@ jobs:
           examples/*.iclp crates/iclp-io/tests/fixtures/*.iclp
           crates/iclp-io/tests/fixtures/legacy/*.txt
 
-  licences:
-    name: Dependency licences and advisories
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
-
   # A pull request can only reuse a cache saved by its own branch or by
   # master. Without this, the first run of every PR rebuilds all dependencies.
   cache:
@@ -118,4 +107,4 @@ jobs:
           shared-key: linux
       - run: cargo clippy --workspace --all-targets
       - run: cargo test --workspace --no-run
-      - run: cargo build --workspace
+      - run: cargo build --workspace --profile test

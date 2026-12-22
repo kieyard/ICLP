@@ -332,8 +332,12 @@ request on three systems, and again after merging, used up the allowance.
 - CI tests pull requests on Linux only. Windows and macOS are tested locally.
 - Nothing is tested again after merging. `master` only saves compiled dependencies for
   later pull requests to reuse, and only when the dependencies change.
-- Changes that only touch documents skip CI, and a newer commit cancels the older run.
-- Release packages are built for Linux. Windows and macOS packages are built by
+- Drafts and changes that only touch documents skip CI, and a newer commit cancels
+  the older run.
+- All checks run in one job that compiles everything once, because every job is
+  billed as at least a minute and nearly all the time goes on compiling.
+- Release packages are built for Linux, on version tags and when the release set-up
+  itself changes. Windows and macOS packages are built by
   starting the release workflow by hand with "all platforms" ticked.
 - Dependabot opens grouped pull requests once a month.
 
