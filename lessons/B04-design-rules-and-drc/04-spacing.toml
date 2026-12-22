@@ -26,6 +26,8 @@ after = """
 **The gap is too narrow to print.** When light can't resolve it, the gap fills in
 and the two lines become one: a **short circuit**.
 
+To watch it, press **Show me what happens** below.
+
 **Now fix it** by moving one line away.
 """
 fixed = [["poly", 0, 0, 2, 20], ["poly", 4, 0, 6, 20]]

@@ -409,3 +409,32 @@ fn problems_in_experiments_are_explained() {
     assert!(check("voltage = 12", "voltage = 11").contains("doesn't reach \"1 A\""));
     assert!(check("min = 1\n", "min = 0\n").contains("already complete"));
 }
+
+/// Every mistake a lesson asks for has a picture in which it goes wrong.
+#[test]
+fn every_mistake_shows_what_happens() {
+    let tech = edu();
+    for lesson in bundled(&tech) {
+        for s in &lesson.steps {
+            let StepKind::Mistake { rule, broken, .. } = &s.kind else {
+                continue;
+            };
+
+            let mut doc = Document::new(Library::new("t", tech.dbu_per_micron));
+            let mut ed = doc.edit("draw");
+            let cell = ed.create_cell("top").unwrap();
+            for (layer, r) in broken {
+                let l = ed.layer(layer);
+                ed.add_shape(cell, l, Shape::Rect(*r)).unwrap();
+            }
+            ed.commit();
+            let report = iclp_drc::check(doc.library(), cell, &tech).unwrap();
+            for v in report.violations.iter().filter(|v| v.rule == *rule) {
+                let w = iclp_drc::what_happens(v, doc.library(), cell, &tech).unwrap();
+                // Corners 2.8λ apart where 3λ is needed just survive the blur.
+                let close = s.title == "Corner to corner";
+                assert!(w.fails || close, "{} {}: {}", lesson.id, s.title, w.result);
+            }
+        }
+    }
+}

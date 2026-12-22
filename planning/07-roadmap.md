@@ -53,7 +53,7 @@ can only ship once the features they need exist.
 - ✅ Mini-simulations for A01 (circuit, wire, RC, power, switches, binary), A02
   (silicon, doping, junction, transistor, NMOS and PMOS, I–V curves, shrinking) and B03
   (wafer, printing, building an inverter, layers), with `experiment` and `number` steps.
-- "Show me what happens" for the design rules.
+- ✅ "Show me what happens" for every kind of design rule, from the learner's own shapes.
 - CIF import/export; SVG/PNG export.
 - **Lessons shippable:** Modules A00–A02, B03–B04 (foundations, fabrication, design rules).
 - **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").
@@ -96,7 +96,6 @@ can only ship once the features they need exist.
 - **Schematic editor v1** (ADR-019): draw a circuit from transistor and
   My Library symbols, wires and ports. LVS checks the layout against it, and
   clicking a net or device in one view highlights it in the other.
-- "Show me what happens" visualisations for core rule kinds.
 - Rule editor + `write_rule` lesson steps + "derive this rule" fab-yield lab.
 - **Lessons shippable:** D08–D09 (abstraction, standard cells, adders), B04 advanced.
 

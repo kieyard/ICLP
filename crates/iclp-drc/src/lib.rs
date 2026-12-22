@@ -38,9 +38,11 @@
 mod check;
 mod describe;
 mod gaps;
+pub mod what_happens;
 
 pub use check::{Measured, Report, Violation, check};
 pub use describe::{describe, describe_length};
+pub use what_happens::what_happens;
 
 /// Why a check could not run.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -202,8 +202,8 @@ incremental checking arrives. "On save" isn't built yet.
 
 ### Violation presentation
 
-**Implemented (M2):** marks, the dimension line and an explanation panel. **Show me what
-happens**, **Fix it for me** and **Waive** come later.
+**Implemented (M2):** marks, the dimension line, an explanation panel and **Show me
+what happens**. **Fix it for me** and **Waive** come later.
 
 Each violation is an object:
 
@@ -226,8 +226,10 @@ The UI shows:
 - **Explain** opens the rule's `why` text plus linked lesson.
 - **Show me what happens** plays a short visualisation: e.g. the lithography
   "blur" making two close shapes merge into a short; the misaligned contact
-  sliding off its poly; a cross-section of a transistor whose gate is too short.
-  These are canned per rule kind and parameterised by the actual geometry.
+  sliding off its metal; a contact hole etched right through a gate.
+  Each kind of rule has its own animation, worked out from the actual shapes
+  around the problem (`iclp-drc`'s `what_happens`). It shows a bad day in the
+  factory, not a typical one, and says so.
 
 ## Writing your own rules
 

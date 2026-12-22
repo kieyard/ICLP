@@ -2,6 +2,8 @@
 //! What the chip factory simulations work out: how many chips fit on a
 //! wafer, and what comes out when light prints a shape.
 
+use iclp_drc::what_happens::normal as below;
+
 /// The wafers to choose from, by their diameter in millimetres.
 pub const WAFERS: [f64; 2] = [200.0, 300.0];
 
@@ -49,18 +51,6 @@ pub fn chips(wafer: f64, size: f64) -> Vec<(f64, f64)> {
 fn blur(light: usize) -> f64 {
     let (wavelength, aperture) = LIGHTS[light.min(LIGHTS.len() - 1)];
     0.25 * wavelength / aperture
-}
-
-/// The part of a normal distribution below `x`.
-fn below(x: f64) -> f64 {
-    // Abramowitz and Stegun 26.2.17, good to 7 decimal places.
-    let t = 1.0 / (1.0 + 0.231_641_9 * x.abs());
-    let poly = t
-        * (0.319_381_530
-            + t * (-0.356_563_782
-                + t * (1.781_477_937 + t * (-1.821_255_978 + t * 1.330_274_429))));
-    let tail = poly * (-x * x / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt();
-    if x >= 0.0 { 1.0 - tail } else { tail }
 }
 
 /// Two wires of this width with this gap, printed with one of [`LIGHTS`].
