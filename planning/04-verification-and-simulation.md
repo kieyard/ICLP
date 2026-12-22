@@ -41,12 +41,26 @@ or a Verilog gate-level netlist for standard-cell designs).
 
 ### Schematic entry
 
-A minimal schematic editor is a stretch goal. Initially, references come from:
+Until M4, references come from:
 - Lesson-provided netlists
 - SPICE files
 - Verilog (structural) netlists
 - A simple text "netlist builder" in the Academy for early lessons
   (e.g. `nmos(g=A, d=Y, s=VSS)`)
+
+**Schematic editor (M4, ADR-019).** Draw the circuit first, then lay it out and
+let LVS check the layout against the drawing, which is how professional flows work.
+- Symbols for nmos/pmos (with W and L), supplies, ports, and every cell in My
+  Library (a cell's symbol is generated from its ports).
+- Wires with net names, and a SPICE netlist written from the schematic for LVS
+  and ngspice.
+- **Cross-probing:** select a net or device in the schematic and it is highlighted in
+  the layout, and the other way round. LVS mismatches are shown in both views.
+- A cell can have a schematic, a layout, or both. "Generate layout from
+  schematic" places device generators (M3) for each transistor, unwired, as a
+  starting point.
+- The Academy uses it from D08 onward: learners draw the adder's schematic before
+  laying it out.
 
 ## Simulation (`iclp-sim`)
 
@@ -61,6 +75,15 @@ Three levels, matching how the Academy introduces them:
 ### Simulation UI
 
 - **Waveform viewer** built in: digital and analog traces.
+- **Live probe mode (M3, ADR-019):** the canvas becomes the simulator. Click an
+  input pin to set it to 0 or 1 and every net takes the colour of its logic level
+  (1, 0, X contention, Z floating, never colour alone). Each transistor shows ON or
+  OFF, and hovering an output traces the conducting path back to VDD or GND. It works
+  at every level of the hierarchy: on a full adder it shows each cell's output, and
+  inside a cell it shows the transistors. Edits re-simulate immediately, so you can
+  break a wire and watch the output become Z. The Academy's
+  [state-flow diagrams](03-academy.md#state-flow-diagrams) are snapshots of this view.
+  Clicking a signal in the waveform viewer selects the same moment in probe mode.
 - **Truth-table runner:** automatically sweeps all inputs of a small cell and
   compares the result with the expected function. Great for gates and adders.
 - **RISC-V program runner (Part E/F):** load a tiny RV32I program, run it on the

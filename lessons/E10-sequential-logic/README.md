@@ -17,6 +17,8 @@
 ### E10.2: Feedback: the SR latch
 - **Duration:** ~25 min
 - **Hands-on:** Cross-coupled NANDs from My Library; switch-level sim shows it holding a bit.
+- **State-flow diagram:** the latch holding Q = 1 with both inputs inactive. The
+  path loops through the two NANDs and keeps itself going: that loop is the memory.
 - **Planned mistake:** assert S and R together. See the forbidden state and the race when they release.
 - **Check:** behaviour verified
 

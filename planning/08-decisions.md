@@ -274,3 +274,47 @@ licences explicitly allow fonts to be bundled with any software, GPL included.
 - No other crate may use these licences without a new decision.
 - If a font licence ever becomes a problem, egui's `default_fonts` feature can be
   turned off and Noto (OFL only) or system fonts loaded instead.
+
+## ADR-019: Live probe, device generators, scripting and schematics move into milestones
+**Status:** Accepted
+
+**Context:** Before merging M1, the app was used to draw a NAND2 and an XOR2 and
+to build a 2-bit adder from them, and the XOR's behaviour was explained with
+pictures: one per input state, showing each net's logic level, which transistors
+are on and the path from VDD or GND to the output. Those pictures explained the
+gate better than any text. Comparing the roadmap with professional tools such as
+L-Edit also showed that three features every professional expects were listed only as
+"stretch": parameterised cells, scripting and a schematic editor.
+
+**Decision:**
+1. **Live probe mode (M3):** set inputs on the canvas and see logic levels,
+   transistor states and conducting paths on the layout. It is built on the
+   switch-level simulator, and the Academy's **state-flow diagrams** (one per
+   truth-table row in every gate lesson) are generated from it rather than drawn
+   by hand.
+2. **Parameterised cells (M3 and M4):** built-in device generators (transistor by
+   W/L/fingers, contact and via arrays, taps) in M3; user-defined p-cells in Python in M4.
+   Learners draw transistors by hand first (C05) and unlock the generator afterwards.
+3. **Python API (M4):** one scripting language, Python, via PyO3, as an `iclp`
+   package and an in-app console. Embedded Rhai is no longer planned: one language
+   to document and teach, and the one that professionals and the open-source
+   chip community already use (KLayout, gdsfactory, cocotb).
+4. **Schematic editor v1 (M4):** with LVS against the schematic and cross-probing.
+5. **Simple cross-section viewer (M3):** a 2D slice of the layer stack along a cut
+   line across the learner's own layout, linked to the layout, so C05 can map the
+   transistor cross-section from A02 onto the learner's own drawing. 2.5D and 3D views stay
+   stretch goals, listed first as a teaching priority.
+
+**Consequences:**
+- M3 and M4 are larger. OASIS moves from M4 to M5. If M4 grows too big, it splits
+  into M4a (hierarchy, SKY130, ngspice) and M4b (Python, p-cells, schematics).
+- Tech files gain a simple layer-stack description (layer order and nominal
+  thickness) for the cross-section viewer.
+- The native format gains generated cells (generator name, version, parameters
+  and their geometry); GDSII export is unaffected.
+- PyO3 is Apache-2.0 OR MIT and Python's licence is GPL-compatible, so the
+  bindings fit ADR-017. The desktop app will need to bundle or detect a Python
+  runtime for its console; that is decided when M4 starts.
+- The four XOR2 state-flow pictures in `lessons/C06-cmos-logic-gates/assets`
+  come from a throwaway prototype and an M1 screenshot. They will be regenerated
+  by the real probe engine in M3.

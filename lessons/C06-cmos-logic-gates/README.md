@@ -21,6 +21,9 @@
   pull-up network to VDD and an NMOS pull-down network to VSS, where exactly one conducts
   for any input, so there's no static current. Series in one network ↔ parallel in the other.
 - **Hands-on:** Switch-level sim of a schematic inverter.
+- **State-flow diagrams:** the first two: A = 0 (the pMOS is on, VDD flows to Y) and
+  A = 1 (the nMOS is on, Y is pulled to GND). They set the visual language used for
+  every gate after this one.
 - **Check:** quiz
 
 ### C06.3: The inverter layout
@@ -30,6 +33,8 @@
   Add ports A, Y, VDD, VSS.
 - **Planned mistake:** connect the output to VDD by mistake (short when the NMOS
   is on). Switch-level sim shows the "X" (contention) state.
+- **Live probe:** switch to probe mode on *your* inverter and toggle A; compare
+  with the two state-flow diagrams from C06.2.
 - **Check:** DRC clean; switch-level truth table = NOT; saved as `my_inv`
 - **Where this goes in the CPU:** inverters buffer signals across the whole CPU and appear in every flip-flop (E10).
 
@@ -44,6 +49,10 @@
 - **Duration:** ~30 min
 - **Learning objectives:** Derive the NAND network: NMOS in series, PMOS in parallel.
 - **Hands-on:** Lay out NAND2 with shared diffusion between series NMOS.
+- **State-flow diagrams:** all four rows. A = 1, B = 1 is the only row where the
+  series nMOS pair reaches GND; in the other three, a single pMOS at 0 is
+  enough to pull Y up.
+- **Trace step:** for A = 1, B = 0, click along the path that pulls Y up.
 - **Planned mistake:** series transistors on separate diffusion islands with a
   missing connection. LVS-preview shows an open.
 - **Check:** DRC clean; truth table = NAND; saved `my_nand2`
@@ -52,6 +61,8 @@
 ### C06.6: NOR2
 - **Duration:** ~25 min
 - **Hands-on:** NMOS in parallel, PMOS in series; discuss why NOR is slower than NAND in CMOS (series PMOS).
+- **State-flow diagrams:** all four rows, shown next to the NAND2 ones so the
+  series ↔ parallel swap is obvious.
 - **Check:** DRC clean; truth table = NOR; saved `my_nor2`
 
 ### C06.7: AND2 and OR2: your first hierarchy
@@ -61,12 +72,21 @@
 - **Hands-on:** Place `my_nand2` and `my_inv` instances, connect with metal, add ports.
 - **Concepts:** the first taste of abstraction (expanded in D08). Why CMOS
   naturally makes *inverting* gates.
+- **State-flow diagram:** AND2 with A = 1, B = 1, following the signal through
+  both cells: the NAND pulls its internal node to 0, which turns the inverter's pMOS on.
 - **Check:** truth tables; saved `my_and2`, `my_or2`; transistor counter shows 6
 
 ### C06.8: XOR2
 - **Duration:** ~30 min
 - **Hands-on:** Choose an implementation (4×NAND hierarchical, or a compact
   transistor-level XOR); compare transistor counts and area.
+- **State-flow diagrams:** all four rows of the compact 10-transistor XOR2
+  (a NOR feeding an AOI21). They show the internal node N deciding the output:
+  - [A = 0, B = 0](assets/xor2-flow-A0-B0.png): the NOR makes N = 1, and N's nMOS pulls Y to GND.
+  - [A = 0, B = 1](assets/xor2-flow-A0-B1.png): VDD reaches Y through the A pMOS and N's pMOS.
+  - [A = 1, B = 0](assets/xor2-flow-A1-B0.png): VDD goes through the B pMOS and back over the metal2 strap.
+  - [A = 1, B = 1](assets/xor2-flow-A1-B1.png): both pMOS are off; the A–B nMOS chain pulls Y to GND.
+- **Predict step:** before each diagram, "which transistors are on?"
 - **Explore step:** "Make your XOR as small as possible while staying DRC clean."
   Area leaderboard against reference solutions.
 - **Check:** truth table = XOR; saved `my_xor2`

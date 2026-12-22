@@ -101,6 +101,7 @@ check = "extract_devices() == [nmos]"
 | `quiz` | Multiple choice / numeric / ordering | Answer key |
 | `predict` | "What will the simulation show?" before running it | Compares prediction with result. Good for building intuition |
 | `simulate` | Runs a logic/SPICE simulation on their own layout | Simulation output predicate |
+| `trace` | Sets inputs in live probe mode and traces the conducting path from VDD or GND to the output | The traced path matches the one the probe engine finds |
 | `verify` | Runs DRC, extraction or LVS | Clean results / device match |
 | `explore` | Free play in a sandbox with a goal ("make it smaller") | Optional metrics (area, delay) |
 | `write_rule` | Writes a DRC rule in the rule editor | Rule passes/fails hidden test layouts |
@@ -131,6 +132,56 @@ Planned mistakes are a core design idea, not a side feature.
   met 14 of the 22 basic rules").
 - **No shame design:** errors are framed as discovery ("You found the poly
   spacing rule!"), never failure.
+
+## State-flow diagrams
+
+The clearest way to show *why* a gate computes its function is to show it one
+input state at a time: which transistors are on, which are off, and the path by
+which VDD or GND reaches the output. Every gate lesson includes these
+**state-flow diagrams**, one for each row of the gate's truth table.
+
+![XOR2 with A = 1, B = 0](../lessons/C06-cmos-logic-gates/assets/xor2-flow-A1-B0.png)
+
+*Example from C06.8: the XOR2 from the adder demo with A = 1, B = 0. The full
+set of four is in [`lessons/C06-cmos-logic-gates/assets`](../lessons/C06-cmos-logic-gates/assets).*
+
+What every diagram shows:
+
+- **Logic levels on every net:** orange for 1 (connected to VDD), blue for 0
+  (connected to GND). X (contention) and Z (floating) get their own colours and
+  hatching, never colour alone (see [06: Accessibility](06-user-experience.md#accessibility)).
+- **An ON or OFF badge on every transistor**, with the reminder "pMOS conducts
+  when its gate is 0, nMOS when its gate is 1".
+- **The conducting path**, drawn as arrows from the supply rail to the output and
+  numbered in the order of the explanation. Paths that are blocked are drawn up to
+  the transistor that blocks them, marked with a cross.
+- **Internal nodes** (such as N inside the XOR) with their values, and a second
+  path in another colour when an internal node is what decides the output.
+- **A numbered explanation** below the picture, one sentence per step.
+
+Where they appear:
+
+- **C06:** all rows of INV, NAND2, NOR2 and XOR2, plus one AND2 row that shows the
+  signal passing through two cells. NAND2 and NOR2 put series and parallel side by side:
+  the series pull-down of a NAND needs both inputs at 1, while one input at 0 is
+  enough for its parallel pull-up.
+- **C05.6 and C07.4:** a short circuit (contention: both networks conduct, the
+  output is X) and a floating output (neither conducts, the output is Z), so that
+  learners can recognise those states when the simulator reports them.
+- **D09:** the full adder's carry for a few interesting rows, and the ripple of a
+  carry through a 2-bit adder, step by step.
+- **E10:** the latch's feedback loop holding a value with the clock low.
+
+**How they are made.** The diagrams are produced by the live probe engine (M3,
+ADR-019) from the lesson's reference layout, not drawn by hand, so they always
+match the layout and the simulator. Lesson authors choose the input state, the
+caption and the step text; the engine supplies the colours, badges and paths. In the
+app the same view is **interactive**: the learner switches to live probe mode,
+clicks the inputs and watches the levels change on *their own* layout. A `predict`
+step ("which transistors are on?") or a `trace` step ("click along the path that pulls Y
+down") usually comes before each diagram is revealed. The four XOR2 pictures
+currently in the repo were made with a prototype of this engine and a
+screenshot of the M1 app. They will be regenerated when the real engine exists.
 
 ## Abstraction made visible
 
@@ -187,7 +238,7 @@ rather than in the layout editor:
 - PN junction depletion region vs applied voltage
 - MOSFET I–V curves with a draggable gate voltage
 - Lithography blur demo (feature size vs wavelength)
-- Logic gate truth table playground
+- Logic gate truth table playground (each row links to its state-flow diagram)
 - Binary/hex converter and adder visualiser
 - RISC-V instruction encoder/decoder
 

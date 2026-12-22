@@ -27,11 +27,15 @@
 - **Hands-on:** Version 1: two half adders + an OR (hierarchical). Version 2
   (optional challenge): the 28-transistor "mirror adder" at transistor level.
   Compare area and delay.
+- **State-flow diagrams:** the carry-out for A = 1, B = 1, Cin = 0 (generate: the
+  carry comes from A·B) and for A = 1, B = 0, Cin = 1 (propagate: the carry-in passes
+  through), drawn at the gate level with each cell's output level shown.
 - **Check:** truth table (8 rows), LVS; saved `my_full_adder`
 
 ### D09.4: A 2-bit adder
 - **Duration:** ~20 min
 - **Hands-on:** Two `my_full_adder` instances with carry chained.
+- **Live probe:** set 01 + 11 and step through the carry rippling from bit 0 to bit 1.
 - **Check:** exhaustive test of 2-bit inputs (32 cases including carry-in)
 - **Reflection:** "You didn't think about a single transistor in this lesson. That's abstraction."
 
