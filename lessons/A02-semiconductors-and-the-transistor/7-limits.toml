@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.7"
+title = "Why not just keep shrinking?"
+module = "The transistor"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Even when it's doing nothing, a CPU uses some power because its transistors leak. It's also why there's a design rule for the shortest gate you can draw.
+"""
+
+[[step]]
+kind = "read"
+title = "Smaller is better, until it isn't"
+text = """
+Shrinking a transistor makes it faster, and more of them fit on a chip. For decades, that's how chips
+improved: the number of transistors doubled about every two years. That's **Moore's law**.
+
+But a switch has to do two things: let current through when it's on, and *stop* it when it's off. The
+second one gets harder and harder.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Shrink it"
+text = """
+This transistor is **off**, so any current is a leak.
+
+Shrink the gate to **60 nm** or less, but keep the total leakage at **10 nA** or less. You can
+change the glass as well.
+"""
+sim = "limits"
+controls = ["length", "oxide"]
+hint = "Set the length to 60 nm first. Then make the glass thinner, and stop at about 1.5 nm: if it's too thin, current gets through it."
+[step.solution]
+length = 60
+oxide = 1.5
+[[step.aim]]
+text = "A gate of 60 nm or less"
+reading = "length"
+max = 60
+[[step.aim]]
+text = "Total leakage of 10 nA or less"
+reading = "total"
+max = 10
+
+[[step]]
+kind = "read"
+title = "Caught between two leaks"
+text = """
+**Under the gate.** When the drain is very close to the source, its voltage reaches under the gate
+and helps to open the channel. The gate loses control. Engineers call these **short-channel
+effects**. Thinner glass gives the gate a firmer grip.
+
+**Through the glass.** But below about 2 nm, the glass is only a few atoms thick. Electrons can turn up on
+the other side without having the energy to break through. That's **quantum tunnelling**, and it
+grows about ten times for every 0.2 nm you take off.
+
+So there's a best thickness, and below a certain length even that isn't enough.
+"""
+
+[[step]]
+kind = "experiment"
+title = "A better insulator"
+text = """
+Around 2007, chip makers changed the glass for a new material. For the same grip on the channel, it can be
+much *thicker*, so far fewer electrons tunnel through. It's called a **high-κ** insulator. (κ is the Greek
+letter kappa.)
+
+Try it, and get down to **50 nm**.
+"""
+sim = "limits"
+hint = "Choose High-κ, set the length to 50 nm and make the insulator as thin as it goes."
+[step.set]
+length = 60
+oxide = 1.5
+[step.solution]
+length = 50
+oxide = 1
+insulator = 1
+[[step.aim]]
+text = "A gate of 50 nm or less"
+reading = "length"
+max = 50
+[[step.aim]]
+text = "Total leakage of 10 nA or less"
+reading = "total"
+max = 10
+
+[[step]]
+kind = "read"
+title = "What this means for you"
+text = """
+You can't choose the thickness of the glass when you draw a layout. The factory sets it. But you do draw
+the *length* of the gate, so there's a rule for the shortest one allowed. Go below it and the
+transistor won't switch off.
+
+> **The full story:** the simulation uses simplified formulas. The thickness it shows for
+> high-κ is what the *same grip* would need in glass; the real layer is several times thicker.
+> Today's smallest transistors go further and wrap the gate around the channel, to
+> hold it from three or four sides.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Someone draws a gate shorter than the design rule allows. What's the most likely result?"
+
+[[step.choice]]
+text = "A transistor that never fully switches off"
+right = true
+reply = "Yes. The drain helps to open the channel, and current leaks even when the gate says stop."
+
+[[step.choice]]
+text = "Electrons tunnel through the gate"
+reply = "That depends on how thick the insulator is, and the factory sets that. A gate that's too *short* leaks underneath."
+
+[[step.choice]]
+text = "A transistor that never switches on"
+reply = "It's the other way round: a short gate makes it too easy for current to get through."

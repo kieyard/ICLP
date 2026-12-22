@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.4"
+title = "A switch with no moving parts"
+module = "The transistor"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+This is *the* building block. Every logic gate, register and adder in your RISC-V CPU will be made of these.
+"""
+
+[[step]]
+kind = "read"
+title = "Two islands"
+text = """
+Take p-type silicon, and make two n-type islands in it. One is the **source**, and the other is the
+**drain**.
+
+Can current get from one to the other? No: whichever way you push, one of the two junctions is a
+closed valve.
+
+Now add a plate above the gap, with a thin layer of glass under it. That's the **gate**. It
+touches nothing, but its *voltage* can be felt through the glass.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Open the gate"
+text = """
+Here's the whole thing cut through and seen from the side. Slowly raise the gate voltage, and watch
+the silicon just under the glass.
+
+Keep going until the transistor is **on**.
+"""
+sim = "mosfet"
+hint = "Drag the slider to the right, past 0.5 V."
+[step.solution]
+gate = 1.2
+[[step.aim]]
+text = "The transistor is on"
+reading = "on"
+min = 1
+
+[[step]]
+kind = "read"
+title = "What you saw"
+text = """
+1. At first, the positive gate pushed holes away and left an empty zone.
+2. Then it drew electrons up to the glass, until there were enough to join the two islands. That bridge is
+   called the **channel**.
+
+The voltage where the channel appears is the **threshold voltage**. Here it's 0.5 V. Below it, the switch
+is off. Above it, on.
+
+There are no moving parts, only moving charge, so it can switch billions of times a second.
+
+> **Where the name comes from:** this is a **MOSFET**. *MOS* stands for metal, oxide,
+> semiconductor: the three layers from top to bottom. For decades the gate has been made of
+> **polysilicon** ("poly") instead of metal, but the name stuck.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Name the parts"
+text = "Which part decides whether the switch is on or off?"
+
+[[step.choice]]
+text = "The source"
+reply = "That's where the electrons start from. Something else decides whether they can leave."
+
+[[step.choice]]
+text = "The gate"
+right = true
+reply = "Yes. Its voltage makes the channel appear and disappear."
+
+[[step.choice]]
+text = "The drain"
+reply = "That's where the electrons end up, if there's a channel to get them there."
+
+[[step]]
+kind = "quiz"
+title = "And one more"
+text = "What stops current flowing from the gate itself into the silicon?"
+
+[[step.choice]]
+text = "The thin layer of glass"
+right = true
+reply = "Yes, the **gate oxide**. Hardly any current is needed to hold a transistor on, and that's a big part of why chips can have billions of them."
+
+[[step.choice]]
+text = "The channel"
+reply = "The channel is a layer of electrons, so it conducts well. Something between it and the gate keeps them apart."

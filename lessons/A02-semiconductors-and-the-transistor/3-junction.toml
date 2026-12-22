@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.3"
+title = "Where p meets n"
+module = "The transistor"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Junctions like this keep the CPU's transistors apart. Each one sits in its own patch of doped silicon, and the empty zone around it stops current leaking to its neighbours.
+"""
+
+[[step]]
+kind = "read"
+title = "A no man's land"
+text = """
+Something interesting happens where p-type silicon touches n-type. Near the border, electrons wander
+across and fall into holes. Both disappear.
+
+That leaves a thin zone with nothing free to move. It's called the **depletion region**, because
+it's been *depleted* of carriers. Nothing to move means no current.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Push them together"
+text = """
+Put a positive voltage on the p side. It pushes holes and electrons towards each other, and the
+empty zone gets thinner.
+
+Get at least **1 mA** to flow.
+"""
+sim = "junction"
+hint = "Drag the slider all the way to the right, to 0.7 V."
+[step.solution]
+voltage = 0.7
+[[step.aim]]
+text = "A current of 1 mA or more"
+reading = "current"
+min = 1.0
+
+[[step]]
+kind = "quiz"
+title = "Make a prediction"
+text = "Now imagine a *negative* voltage on the p side. What will happen to the empty zone?"
+
+[[step.choice]]
+text = "It gets wider"
+right = true
+reply = "Yes. The holes and electrons are pulled away from each other. Try it in the next step."
+
+[[step.choice]]
+text = "It disappears, and current flows the other way"
+reply = "The negative voltage attracts the holes and pulls them *away* from the border. See what that does in the next step."
+
+[[step]]
+kind = "experiment"
+title = "Pull them apart"
+text = "Make the empty zone at least **300 nm** wide, and keep an eye on the current."
+sim = "junction"
+hint = "Drag the slider to the left, below zero. Try −3 V."
+[step.solution]
+voltage = -3
+[[step.aim]]
+text = "An empty zone of 300 nm or more"
+reading = "depletion"
+min = 300
+
+[[step]]
+kind = "read"
+title = "A one-way valve"
+text = """
+So current flows one way and not the other. A part that does this is called a **diode**.
+
+On a chip, this is used everywhere as a *fence*. Keep the p side at a lower voltage than the n side,
+and nothing gets across. It's why the p-type body of the chip is connected to ground.
+
+> **The full story:** a tiny current does get through in the blocking direction. It's far too
+> small to show here, but a chip has billions of junctions, so it adds up.
+"""

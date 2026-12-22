@@ -3,6 +3,8 @@
 //! layout: a circuit, the resistance of a wire, and so on. This module does
 //! the sums; the app draws the pictures.
 
+pub mod devices;
+
 use std::f64::consts::LN_2;
 
 /// The simulations there are.
@@ -20,6 +22,20 @@ pub enum SimKind {
     Switches,
     /// Eight binary digits.
     Binary,
+    /// Pure silicon getting warmer.
+    Silicon,
+    /// Silicon with a few other atoms mixed in.
+    Doping,
+    /// Where p-type meets n-type: a diode.
+    Junction,
+    /// An NMOS transistor from the side, as its gate voltage rises.
+    Mosfet,
+    /// A transistor of either kind used as a switch.
+    Device,
+    /// Transistor current against voltage, and its width and length.
+    Curves,
+    /// What leaks as a transistor shrinks.
+    Limits,
 }
 
 /// What kind of knob a control is.
@@ -123,13 +139,20 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 6] = [
+    pub const ALL: [(&'static str, SimKind); 13] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
         ("power", SimKind::Power),
         ("switches", SimKind::Switches),
         ("binary", SimKind::Binary),
+        ("silicon", SimKind::Silicon),
+        ("doping", SimKind::Doping),
+        ("junction", SimKind::Junction),
+        ("mosfet", SimKind::Mosfet),
+        ("device", SimKind::Device),
+        ("curves", SimKind::Curves),
+        ("limits", SimKind::Limits),
     ];
 
     /// What the learner can change.
@@ -195,6 +218,80 @@ impl SimKind {
                     ]
                 }
             }
+            SimKind::Silicon => {
+                const {
+                    &[slider(
+                        "temperature",
+                        "Temperature",
+                        "°C",
+                        (-50.0, 150.0, 5.0),
+                        -50.0,
+                    )]
+                }
+            }
+            SimKind::Doping => {
+                const {
+                    &[
+                        choice("dopant", "Mix in", &["Nothing", "Phosphorus", "Boron"]),
+                        slider("amount", "How many", "", (1.0, 6.0, 1.0), 1.0),
+                    ]
+                }
+            }
+            SimKind::Junction => {
+                const {
+                    &[slider(
+                        "voltage",
+                        "Voltage on the p side",
+                        "V",
+                        (-5.0, 0.7, 0.1),
+                        0.0,
+                    )]
+                }
+            }
+            SimKind::Mosfet => {
+                const {
+                    &[slider(
+                        "gate",
+                        "Gate voltage",
+                        "V",
+                        (0.0, devices::VDD, 0.1),
+                        0.0,
+                    )]
+                }
+            }
+            SimKind::Device => {
+                const {
+                    &[
+                        choice("device", "Transistor", &["NMOS", "PMOS"]),
+                        choice("gate", "Gate", &["Low (0)", "High (1)"]),
+                        choice("source", "Connected to", &["Ground (0)", "VDD (1)"]),
+                    ]
+                }
+            }
+            SimKind::Curves => {
+                const {
+                    &[
+                        slider("width", "Width (W)", "λ", (3.0, 24.0, 1.0), 4.0),
+                        slider("length", "Length (L)", "λ", (2.0, 12.0, 1.0), 4.0),
+                        slider(
+                            "gate",
+                            "Gate voltage",
+                            "V",
+                            (0.0, devices::VDD, 0.1),
+                            devices::VDD,
+                        ),
+                    ]
+                }
+            }
+            SimKind::Limits => {
+                const {
+                    &[
+                        slider("length", "Gate length", "nm", (20.0, 180.0, 10.0), 180.0),
+                        slider("oxide", "Insulator thickness", "nm", (1.0, 4.0, 0.1), 4.0),
+                        choice("insulator", "Insulator", &["Glass", "High-κ"]),
+                    ]
+                }
+            }
         }
     }
 
@@ -203,7 +300,11 @@ impl SimKind {
             name,
             label,
             value,
-            text: format!("{} {unit}", short(value)).trim_end().to_owned(),
+            text: if value != 0.0 && value.abs() < 1e-3 {
+                "almost none".into()
+            } else {
+                format!("{} {unit}", short(value)).trim_end().to_owned()
+            },
         };
         match self {
             SimKind::Circuit => {
@@ -242,12 +343,7 @@ impl SimKind {
                 let (a, b) = (v[1] == 1.0, v[2] == 1.0);
                 let lit = if v[0] == 0.0 { a && b } else { a || b };
                 vec![
-                    Reading {
-                        name: "lamp",
-                        label: "Lamp",
-                        value: f64::from(lit),
-                        text: if lit { "on" } else { "off" }.into(),
-                    },
+                    on_off("lamp", "Lamp", lit),
                     reading(
                         "closed",
                         "Switches on",
@@ -268,7 +364,69 @@ impl SimKind {
                     },
                 ]
             }
+            SimKind::Silicon => vec![reading(
+                "pairs",
+                "Free pairs in each cubic micron",
+                devices::pairs(v[0]),
+                "",
+            )],
+            SimKind::Doping => {
+                let (n, p) = devices::carriers(v[0], v[1]);
+                vec![
+                    reading("electrons", "Free electrons per cubic micron", n, ""),
+                    reading("holes", "Holes", p, ""),
+                ]
+            }
+            SimKind::Junction => vec![
+                reading("current", "Current", devices::diode(v[0]), "mA"),
+                reading("depletion", "Empty zone", devices::depletion(v[0]), "nm"),
+            ],
+            SimKind::Mosfet => {
+                let on = v[0] > devices::V_TH;
+                vec![
+                    on_off("on", "Transistor", on),
+                    reading("current", "Current", devices::nmos(2.0, v[0], 0.1), "µA"),
+                ]
+            }
+            SimKind::Device => {
+                let out = devices::passes(v[0] == 1.0, v[1] == 1.0, v[2] == 1.0);
+                vec![
+                    on_off("on", "Transistor", out.is_some()),
+                    Reading {
+                        name: "out",
+                        label: "Output",
+                        // Below any voltage it can have.
+                        value: out.unwrap_or(-1.0),
+                        text: out.map_or("not connected".into(), |o| format!("{} V", short(o))),
+                    },
+                ]
+            }
+            SimKind::Curves => {
+                let ratio = v[0] / v[1];
+                let current = devices::nmos(ratio, v[2], devices::VDD);
+                vec![
+                    reading("ratio", "W ÷ L", ratio, ""),
+                    reading("current", "Most current", current, "µA"),
+                ]
+            }
+            SimKind::Limits => {
+                let (channel, gate) = devices::leakage(v[0], v[1], v[2] == 1.0);
+                vec![
+                    reading("channel", "Under the gate", channel, "nA"),
+                    reading("through", "Through the insulator", gate, "nA"),
+                    reading("total", "Total leakage", channel + gate, "nA"),
+                ]
+            }
         }
+    }
+}
+
+fn on_off(name: &'static str, label: &'static str, on: bool) -> Reading {
+    Reading {
+        name,
+        label,
+        value: f64::from(on),
+        text: if on { "on" } else { "off" }.into(),
     }
 }
 

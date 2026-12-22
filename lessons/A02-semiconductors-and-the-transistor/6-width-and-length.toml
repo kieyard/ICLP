@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.6"
+title = "Width and length"
+module = "The transistor"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+The size of each transistor decides how quickly it can fill the next wire. In module D09, you'll use this to speed up the slowest path in your adder.
+"""
+
+[[step]]
+kind = "draw"
+title = "Draw a transistor"
+text = """
+Time to draw one, seen from above. It takes just two shapes:
+
+1. Draw a box of `ndiff`: the islands.
+2. Draw a strip of `poly` across it: the gate.
+
+Trace the dashed outlines. Click a layer on the left to draw on it.
+"""
+ghost = [["ndiff", 0, 0, 12, 4], ["poly", 5, -3, 7, 7]]
+solution = [["ndiff", 0, 0, 12, 4], ["poly", 5, -3, 7, 7]]
+hint = "Click `ndiff` in the layer list, press B for the Box tool and trace the wide outline. Then do the same with `poly` for the tall one."
+
+check = ["matches_ghost()", "crosses(a='poly', b='ndiff')", "no_violations()"]
+
+[[step]]
+kind = "read"
+title = "Where are the source and drain?"
+text = """
+You drew *one* box of ndiff, but a transistor has two islands. How?
+
+The factory makes the gate **first**, then dopes the silicon. The gate shades what's under it, so the box is
+split in two exactly at its edges.
+
+So **a transistor is wherever poly crosses diffusion**. Two sizes matter:
+
+- **Length (L)** is how far electrons travel, from one island to the other. That's the width of the *poly* strip: 2λ.
+- **Width (W)** is how wide the channel is. That's the height of the *ndiff* box here: 4λ.
+"""
+
+[[step]]
+kind = "experiment"
+title = "More current"
+text = """
+The small picture shows a transistor from above, and the graph shows how much current it can carry.
+
+Change its **width** and **length** until it can carry **600 µA**.
+"""
+sim = "curves"
+controls = ["width", "length"]
+hint = "A wider channel has more room, and a shorter one is quicker to cross. Try a length of 2λ and a width of 8λ."
+[step.solution]
+width = 8
+length = 2
+[[step.aim]]
+text = "600 µA or more"
+reading = "current"
+min = 600
+
+[[step]]
+kind = "read"
+title = "It's W ÷ L that counts"
+text = """
+Twice the width gives twice the current. Half the length does too. So what matters is **W ÷ L**.
+
+Does that remind you of counting squares? It's the same idea, turned upside down: a wire's
+resistance goes with length ÷ width.
+
+> **The full story:** the graph uses the *square law*, the classic textbook formula. In modern
+> short transistors, the electrons reach a top speed, so the real current is lower.
+"""
+
+[[step]]
+kind = "experiment"
+title = "The gate matters too"
+text = """
+Now the size is fixed, and you can only change the gate voltage. The blue line shows the current
+at that voltage.
+
+Find where the current stops completely.
+"""
+sim = "curves"
+controls = ["gate"]
+hint = "Drag the gate voltage down to 0.5 V. That's the threshold voltage."
+[step.solution]
+gate = 0.5
+[[step.aim]]
+text = "No current"
+reading = "current"
+max = 0
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Holes move at less than half the speed of electrons. How do you make a PMOS as strong as an NMOS?"
+
+[[step.choice]]
+text = "Make it wider"
+right = true
+reply = "Yes. That's why the PMOS is usually drawn two or three times as wide. Look out for it in every gate you see."
+
+[[step.choice]]
+text = "Make it longer"
+reply = "A longer channel takes longer to cross, so the current falls."
+
+[[step.choice]]
+text = "Make the poly wider"
+reply = "The width of the poly strip is the channel's *length*, so that makes it weaker."

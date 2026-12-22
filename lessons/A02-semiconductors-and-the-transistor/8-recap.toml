@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.8"
+title = "Recap"
+module = "The transistor"
+minutes = 2
+technology = "iclp-edu"
+cpu = """
+You've now met every part of a CMOS chip: wires, and two kinds of switch.
+"""
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- say what makes silicon special, and what doping does to it
+- explain why a junction lets current through one way only
+- describe how a gate's voltage opens a channel
+- choose NMOS for a 0 and PMOS for a 1
+- find the width and length of a transistor in a layout
+- explain why transistors can't shrink forever
+
+Best of all, you've drawn your first transistor.
+"""

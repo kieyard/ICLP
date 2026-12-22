@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.2"
+title = "Doping"
+module = "The transistor"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+The layers `ndiff`, `pdiff` and `nwell` that you draw are instructions to the factory: *dope the silicon here*.
+"""
+
+[[step]]
+kind = "read"
+title = "A pinch of something else"
+text = """
+We can give silicon more free electrons or holes by swapping a few of its atoms for another
+element. That's called **doping**.
+
+A silicon atom has four outer electrons, one for each bond.
+
+- **Phosphorus** has five. Four make bonds, and the fifth is spare.
+- **Boron** has three. One bond is left with a gap.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Make n-type"
+text = """
+Mix in some **phosphorus** and see what appears.
+
+Get at least 300,000 free electrons in each cubic micron.
+"""
+sim = "doping"
+hint = "Choose Phosphorus, then move the slider to 3 atoms."
+[step.solution]
+dopant = 1
+amount = 3
+[[step.aim]]
+text = "300,000 free electrons per cubic micron"
+reading = "electrons"
+min = 300000
+
+[[step]]
+kind = "experiment"
+title = "Make p-type"
+text = """
+Silicon with spare electrons is called **n-type**, because electrons are *negative*.
+
+Now make **p-type** silicon, where *positive* holes do the work.
+"""
+sim = "doping"
+hint = "Boron has one electron too few, so each atom brings a hole. Two atoms will do."
+[step.solution]
+dopant = 2
+amount = 2
+[[step.aim]]
+text = "200,000 holes per cubic micron"
+reading = "holes"
+min = 200000
+
+[[step]]
+kind = "read"
+title = "A little goes a long way"
+text = """
+Look at the numbers. Pure silicon has about 0.01 free electrons in each cubic micron. With
+phosphorus, it has hundreds of thousands.
+
+Yet that's still only a few atoms in every *million* swapped. This is why chip factories have to
+be so clean: a tiny trace of the wrong element changes everything.
+
+You'll often see **n+** and **p+**. The plus means *heavily* doped, for an even better conductor.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "The layer `ndiff` marks where silicon becomes heavily n-type. What carries the current there?"
+
+[[step.choice]]
+text = "Electrons"
+right = true
+reply = "Yes. N is for negative, and electrons are negative."
+
+[[step.choice]]
+text = "Holes"
+reply = "Holes carry the current in *p-type* silicon. Think of n for negative."
+
+[[step.choice]]
+text = "Phosphorus atoms"
+reply = "The atoms stay where they are in the crystal. It's their spare electrons that move."

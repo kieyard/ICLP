@@ -2,6 +2,8 @@
 //! Draws the Academy's simulations in place of the canvas. The sums are in
 //! `iclp_academy::sim`; this only draws them.
 
+mod devices;
+
 use crate::canvas::BACKGROUND;
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2,
@@ -88,6 +90,13 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Rc => rc(&sheet, &sim),
         SimKind::Power => power(&sheet, &sim),
         SimKind::Switches => switches(&sheet, &sim),
+        SimKind::Silicon => devices::silicon(&sheet, &sim),
+        SimKind::Doping => devices::doping(&sheet, &sim),
+        SimKind::Junction => devices::junction(&sheet, &sim),
+        SimKind::Mosfet => devices::mosfet(&sheet, &sim),
+        SimKind::Device => devices::device(&sheet, &sim),
+        SimKind::Curves => devices::curves(&sheet, &sim),
+        SimKind::Limits => devices::limits(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();
             for i in 0..8 {

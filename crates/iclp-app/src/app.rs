@@ -431,19 +431,7 @@ impl IclpApp {
             Command::Delete => self.session.delete_selection(),
             Command::SelectAll => self.session.select_all(),
             Command::Cancel => self.session.cancel(),
-            Command::Fit => {
-                // In a lesson, show the outlines to trace as well.
-                let ghost = self.academy.player.iter().flat_map(|p| p.ghost());
-                if let Some(area) = ghost
-                    .map(|(_, r)| *r)
-                    .chain(self.session.extent())
-                    .reduce(|a, b| a.union_bbox(&b))
-                {
-                    self.canvas.fit_area_next_frame(area);
-                } else {
-                    self.canvas.fit_next_frame();
-                }
-            }
+            Command::Fit => self.fit_view(),
             Command::ZoomIn | Command::ZoomOut => {
                 let size = self.canvas.viewport.size();
                 let factor = if command == Command::ZoomIn { 2.0 } else { 0.5 };
@@ -511,20 +499,32 @@ impl IclpApp {
         self.new_design();
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
-        match lesson.extent() {
-            Some(a) => {
-                // Some room around the edge, to draw in and to miss in.
-                let room = 3 * self.tech.lambda.unwrap_or(0);
-                self.canvas.fit_area_next_frame(iclp_geom::Rect::new(
-                    a.x0 - room,
-                    a.y0 - room,
-                    a.x1 + room,
-                    a.y1 + room,
-                ));
-            }
-            None => self.canvas.fit_next_frame(),
-        }
         self.academy.enter_lesson(index, Player::new(lesson, step));
+        self.fit_view();
+    }
+
+    /// Zooms to show the whole design and, in a lesson, everything there is
+    /// to draw.
+    fn fit_view(&mut self) {
+        let lesson = self
+            .academy
+            .player
+            .as_ref()
+            .and_then(|p| p.lesson().extent());
+        let Some(area) = lesson else {
+            self.canvas.fit_next_frame();
+            return;
+        };
+        let drawn = self.session.extent().filter(|r| !r.is_empty());
+        let a = drawn.map_or(area, |d| area.union_bbox(&d));
+        // Some room around the edge, to draw in and to miss in.
+        let room = 3 * self.tech.lambda.unwrap_or(0);
+        self.canvas.fit_area_next_frame(iclp_geom::Rect::new(
+            a.x0 - room,
+            a.y0 - room,
+            a.x1 + room,
+            a.y1 + room,
+        ));
     }
 
     /// Starts a lesson step with a fresh canvas and undo history, so undoing
@@ -1160,7 +1160,7 @@ impl IclpApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if job.frames == 4 {
-            self.canvas.fit_next_frame();
+            self.fit_view();
         }
     }
 }

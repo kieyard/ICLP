@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A02.1"
+title = "What makes silicon special"
+module = "The transistor"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+The whole CPU is built in the top few microns of a slice of silicon.
+"""
+
+[[step]]
+kind = "read"
+title = "Neither one thing nor the other"
+text = """
+Metal lets current through. Glass doesn't. **Silicon** is in between, so it's called a
+**semiconductor**.
+
+That sounds like a poor deal, but it's exactly what we want: a material whose conductivity we can
+*control*.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Warm it up"
+text = """
+This is a crystal of silicon. Each atom is joined to its four neighbours, and each bond is made of two
+electrons, drawn as two thin lines.
+
+When it's cold, nearly every electron is locked in a bond, so no current can flow. Heat shakes
+some of them loose.
+
+Warm the silicon to **125 °C** or more, about as hot as most chips are allowed to get.
+"""
+sim = "silicon"
+hint = "Drag the temperature slider to the right."
+[step.solution]
+temperature = 125
+[[step.aim]]
+text = "At least 125 °C"
+reading = "temperature"
+min = 125
+
+[[step]]
+kind = "read"
+title = "Electrons and holes"
+text = """
+Every electron that breaks free leaves a gap behind, called a **hole**.
+
+Holes matter as much as electrons. A neighbouring electron can hop into the gap, which moves
+the gap along. So a hole acts like a positive charge that can travel.
+
+> **The full story:** the picture shows far too many. At room temperature, only about one silicon
+> atom in five trillion has lost an electron.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Pure silicon at room temperature is a poor conductor. Why?"
+
+[[step.choice]]
+text = "It has no electrons"
+reply = "It has plenty, but nearly all of them are held in bonds."
+
+[[step.choice]]
+text = "Almost none of its electrons are free to move"
+right = true
+reply = "Yes. To get a useful current, we need more free electrons or more holes. That's the next lesson."
