@@ -40,7 +40,7 @@ jobs:
     # One job, because every job is billed as at least a minute. The quick
     # checks come first so that a simple mistake fails fast.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup show
       - run: cargo fmt --all --check
       - name: Check SPDX licence headers
@@ -77,13 +77,13 @@ jobs:
           target/debug/iclp
           crates/iclp-io/tests/fixtures/legacy/NOT_GATE.txt
           --screenshot target/iclp-screenshot.png --size 1200x760
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-screenshot
           path: target/iclp-screenshot.png
       # Independent check of our GDSII files: KLayout must see exactly the
       # design ICLP exported, and ICLP must read KLayout's files correctly.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install "klayout>=0.30,<0.31"
@@ -100,7 +100,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
