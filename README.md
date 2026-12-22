@@ -5,12 +5,11 @@ up for people with **no experience**. It has a built-in **Academy** that takes y
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** early development. This is a ground-up rewrite in Rust for
-> Windows, macOS and Linux. Milestone 0 (foundations) is done: the geometry
-> engine, design database with undo/redo, and technology-file loader all work
-> and are tested. Milestone 1 is nearly done: the app window draws designs on
-> the GPU, and you can draw, select, move, undo, save, import designs from the
-> original Python ICLP and export GDSII. Design rule checking and the Academy
-> come next (Milestone 2).
+> Windows, macOS and Linux. Milestones 0 and 1 are done:
+> you can draw, select, move and undo, save designs, import files from the
+> original Python ICLP, and export GDSII. Milestone 2 is under way: the design
+> rule checker works from the command line, and live checking in the app and the
+> Academy come next.
 
 ![The ICLP window showing the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
 
