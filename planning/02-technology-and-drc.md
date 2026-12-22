@@ -196,7 +196,14 @@ the plan for M4.
 | **On save** | check when saving | intermediate |
 | **Manual** | only when asked | experts / huge designs |
 
+**Implemented (M2):** live and manual. Checks run on a background thread after every
+change. Designs with more than 20,000 shapes are only checked on request (F5), until
+incremental checking arrives. "On save" isn't built yet.
+
 ### Violation presentation
+
+**Implemented (M2):** marks, the dimension line and an explanation panel. **Show me what
+happens**, **Fix it for me** and **Waive** come later.
 
 Each violation is an object:
 

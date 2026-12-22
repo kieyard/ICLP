@@ -15,8 +15,10 @@
 
 mod app;
 mod canvas;
+mod checker;
 mod files;
 mod palette;
+mod problems;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

@@ -44,7 +44,8 @@ can only ship once the features they need exist.
 ## M2: DRC v1 + Academy v0
 - ✅ DRC engine (`iclp-drc`): width, spacing, enclosure, extension, exact size, area
   and landing rules; `iclp-cli drc`; cross-checked with KLayout in CI.
-- Live checking while drawing, in the app.
+- ✅ Live checking in the app: marks on the canvas with a dimension line, and a panel
+  that explains each problem (what, why, how to fix).
 - Violation panel with Explain text.
 - Academy engine: `read`, `draw`, `planned_mistake`, `quiz` steps; check language v0.
 - CIF import/export; SVG/PNG export.

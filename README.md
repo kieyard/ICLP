@@ -8,10 +8,9 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 > Windows, macOS and Linux. Milestones 0 and 1 are done:
 > you can draw, select, move and undo, save designs, import files from the
 > original Python ICLP, and export GDSII. Milestone 2 is under way: the design
-> rule checker works from the command line, and live checking in the app and the
-> Academy come next.
+> rule checker explains mistakes as you draw, and the Academy comes next.
 
-![The ICLP window showing the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
+![The ICLP window explaining a design rule problem in the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
 
 ## What it will be
 

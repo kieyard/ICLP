@@ -6,7 +6,7 @@ use iclp_tech::{RuleCheck, Technology};
 /// Says in plain English what was found and what the rule needs, for example
 /// "0.1 µm (1λ) wide; needs at least 0.2 µm (2λ)".
 pub fn describe(v: &Violation, tech: &Technology) -> String {
-    let len = |d: Coord| length(d, tech);
+    let len = |d: Coord| describe_length(d, tech);
     let name = |l: iclp_tech::LayerIndex| tech.layers[l.0].name.as_str();
     let found = match v.measured {
         Some(Measured::Length(d)) => d,
@@ -62,7 +62,7 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
         RuleCheck::Enclosure {
             inner, outer, min, ..
         } if found == 0 => format!(
-            "{} reaches or passes the edge of {}; needs a margin of at least {}",
+            "{} isn't properly inside {}; needs a margin of at least {}",
             name(*inner),
             name(*outer),
             len(*min)
@@ -125,7 +125,8 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
     }
 }
 
-fn length(d: Coord, tech: &Technology) -> String {
+/// A length in micrometres and, if the technology uses it, lambda: "0.2 µm (2λ)".
+pub fn describe_length(d: Coord, tech: &Technology) -> String {
     let um = number(tech.to_microns(d));
     match tech.lambda {
         Some(l) => format!("{um} µm ({}λ)", number(d as f64 / l as f64)),

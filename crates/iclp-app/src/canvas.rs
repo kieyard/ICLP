@@ -6,8 +6,10 @@
 use crate::palette as swatches;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use eframe::egui_wgpu::{self, wgpu};
-use iclp_edit::{EditSession, Modifiers, Overlay, Pointer, Viewport};
+use iclp_drc::Violation;
+use iclp_edit::{EditSession, Modifiers, Overlay, Pointer, Tool, Viewport};
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
+use iclp_tech::Technology;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -17,6 +19,7 @@ pub const BACKGROUND: Color32 = Color32::from_rgb(250, 250, 247);
 const GRID_DOT: Color32 = Color32::from_rgb(190, 190, 185);
 const AXIS: Color32 = Color32::from_rgb(215, 215, 210);
 const SELECTION: Color32 = Color32::from_rgb(255, 140, 0);
+const PROBLEM: Color32 = Color32::from_rgb(214, 0, 60);
 const RUBBER_BAND: Color32 = Color32::from_rgb(30, 110, 220);
 
 /// Our renderer as stored in egui's callback resources, with the scene
@@ -76,6 +79,16 @@ impl egui_wgpu::CallbackTrait for LayoutPaint {
             state.renderer.draw(pass);
         }
     }
+}
+
+/// Broken design rules to mark on the canvas.
+pub struct Marks<'a> {
+    pub violations: &'a [Violation],
+    /// The one being explained, drawn stronger and with its distance.
+    pub selected: Option<usize>,
+    /// The design has changed since the check, so draw them faintly.
+    pub outdated: bool,
+    pub tech: &'a Technology,
 }
 
 /// What the status bar shows about the canvas.
@@ -157,6 +170,7 @@ impl Canvas {
         session: &mut EditSession,
         palette: &Palette,
         hidden: &BTreeSet<String>,
+        marks: &Marks<'_>,
     ) -> Status {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         self.viewport.set_size([rect.width(), rect.height()]);
@@ -167,6 +181,7 @@ impl Canvas {
         self.handle_input(ui, &response, rect, session);
         self.refresh_scene(session, palette, hidden);
 
+        let pointer = response.hover_pos();
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, BACKGROUND);
         self.draw_grid(&painter, rect, session);
@@ -185,11 +200,17 @@ impl Canvas {
                 },
             },
         ));
+        let hovered = self.draw_marks(&painter, rect, marks, pointer);
         self.draw_overlays(&painter, rect, session, palette);
+        // Say what is wrong when pointing at a mark, but not while drawing.
+        if let Some(v) = hovered
+            && session.tool() == Tool::Select
+            && !self.primary_held
+        {
+            response.on_hover_text_at_pointer(iclp_drc::describe(v, marks.tech));
+        }
 
-        let cursor = response
-            .hover_pos()
-            .map(|p| session.grid().snap(self.to_world(rect, p)));
+        let cursor = pointer.map(|p| session.grid().snap(self.to_world(rect, p)));
         Status {
             cursor,
             pixels_per_micron: self.viewport.pixels_per_dbu()
@@ -208,6 +229,116 @@ impl Canvas {
             .filter(|r| !r.is_empty())
             .unwrap_or(iclp_geom::Rect::new(-5 * dbu, -5 * dbu, 5 * dbu, 5 * dbu));
         self.viewport.fit(area);
+    }
+
+    /// Brings `area` into view: pans if it is off screen, and zooms if it
+    /// would be too small to see or doesn't fit. `unit` is a typical small
+    /// distance in the technology.
+    pub fn reveal(&mut self, area: iclp_geom::Rect, unit: i64) {
+        let size = self.viewport.size();
+        let scale = self.viewport.pixels_per_dbu();
+        let (w, h) = (area.width() as f64 * scale, area.height() as f64 * scale);
+        let fits = w < f64::from(size[0]) * 0.9 && h < f64::from(size[1]) * 0.9;
+        let readable = unit as f64 * scale >= 4.0;
+        if !fits || !readable {
+            // Leave room for the surroundings.
+            let margin = (area.width().max(area.height()) / 2).max(unit * 15);
+            self.viewport.fit(iclp_geom::Rect::new(
+                area.x0 - margin,
+                area.y0 - margin,
+                area.x1 + margin,
+                area.y1 + margin,
+            ));
+        } else if !self.viewport.visible().contains_rect(&area) {
+            self.viewport.set_center([
+                (area.x0 + area.x1) as f64 / 2.0,
+                (area.y0 + area.y1) as f64 / 2.0,
+            ]);
+        }
+    }
+
+    /// Draws the marks and returns the violation under the pointer.
+    fn draw_marks<'a>(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        marks: &Marks<'a>,
+        pointer: Option<Pos2>,
+    ) -> Option<&'a Violation> {
+        let mut hovered = None;
+        let selected = marks.selected.and_then(|i| marks.violations.get(i));
+        let others = marks
+            .violations
+            .iter()
+            .take(crate::problems::MOST_SHOWN)
+            .enumerate()
+            .filter(|(i, _)| Some(*i) != marks.selected)
+            .map(|(_, v)| (v, false));
+        // The selected one last, so it is on top.
+        for (v, strong) in others.chain(selected.map(|v| (v, true))) {
+            let fade = if marks.outdated { 0.4 } else { 1.0 };
+            for m in &v.markers {
+                // Marks can be a line or a point, so give them some size.
+                let r = self.screen_rect(rect, m);
+                let r = Rect::from_center_size(r.center(), r.size().max(Vec2::splat(5.0)));
+                if !r.intersects(rect) {
+                    continue;
+                }
+                // While one problem is explained, the rest step back.
+                let (fill, line, width) = match (strong, selected) {
+                    (true, _) => (0.45, 1.0, 2.5),
+                    (false, None) => (0.25, 1.0, 1.5),
+                    (false, Some(_)) => (0.0, 0.5, 1.0),
+                };
+                painter.rect_filled(r, 0.0, PROBLEM.gamma_multiply(fill * fade));
+                painter.rect_stroke(
+                    r,
+                    0.0,
+                    Stroke::new(width, PROBLEM.gamma_multiply(line * fade)),
+                    StrokeKind::Outside,
+                );
+                if pointer.is_some_and(|p| r.expand(3.0).contains(p)) {
+                    hovered = Some(v);
+                }
+            }
+            if strong && let Some((a, b)) = v.between {
+                self.draw_dimension(painter, rect, marks.tech, a, b);
+            }
+        }
+        hovered
+    }
+
+    /// A line between two points with end ticks and its length.
+    fn draw_dimension(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        tech: &Technology,
+        a: iclp_geom::Point,
+        b: iclp_geom::Point,
+    ) {
+        if a == b {
+            return;
+        }
+        let pa = self.to_screen(rect, [a.x as f64, a.y as f64]);
+        let pb = self.to_screen(rect, [b.x as f64, b.y as f64]);
+        let across = (pb - pa).normalized().rot90() * 6.0;
+        let line = Stroke::new(1.5, Color32::BLACK);
+        painter.line_segment([pa, pb], line);
+        for p in [pa, pb] {
+            painter.line_segment([p - across, p + across], line);
+        }
+        let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
+        let text = painter.layout_no_wrap(
+            iclp_drc::describe_length(dx.hypot(dy).floor() as i64, tech),
+            egui::FontId::proportional(13.0),
+            Color32::BLACK,
+        );
+        // Beside the line, clear of the gap it measures.
+        let pos = pa + (pb - pa) / 2.0 + Vec2::new(10.0, 10.0);
+        let back = Rect::from_min_size(pos, text.size()).expand(3.0);
+        painter.rect_filled(back, 3.0, Color32::from_white_alpha(230));
+        painter.galley(pos, text, Color32::BLACK);
     }
 
     fn to_world(&self, rect: Rect, p: Pos2) -> [f64; 2] {
@@ -389,6 +520,8 @@ mod tests {
         session: EditSession,
         palette: Palette,
         hidden: BTreeSet<String>,
+        tech: Technology,
+        violations: Vec<Violation>,
     }
 
     impl Harness {
@@ -401,6 +534,8 @@ mod tests {
                 session: EditSession::open(lib, "metal1"),
                 palette: Palette::from_technology(&tech),
                 hidden: BTreeSet::new(),
+                tech,
+                violations: Vec::new(),
             };
             h.frame(vec![]);
             // 1 µm = 50 px, origin in the middle of the 400 x 400 canvas.
@@ -416,8 +551,14 @@ mod tests {
                 ..Default::default()
             };
             let mut output = self.ctx.run_ui(input, |ui| {
+                let marks = Marks {
+                    violations: &self.violations,
+                    selected: None,
+                    outdated: false,
+                    tech: &self.tech,
+                };
                 self.canvas
-                    .show(ui, &mut self.session, &self.palette, &self.hidden);
+                    .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
             });
             output.textures_delta.clear();
         }
@@ -505,5 +646,50 @@ mod tests {
         h.hidden.insert("metal1".into());
         h.frame(vec![]);
         assert_eq!(h.canvas.scene.len(), 0);
+    }
+
+    #[test]
+    fn revealing_a_problem_pans_or_zooms_only_when_needed() {
+        let mut h = Harness::new();
+        // Already visible and readable: nothing moves.
+        h.canvas.reveal(iclp_geom::Rect::new(0, 0, 200, 1000), 100);
+        assert_eq!(h.canvas.viewport.center(), [0.0, 0.0]);
+        assert_eq!(h.canvas.viewport.pixels_per_dbu(), 0.05);
+        // Off screen: pan, same zoom.
+        let far = iclp_geom::Rect::new(50_000, 0, 50_200, 0);
+        h.canvas.reveal(far, 100);
+        assert_eq!(h.canvas.viewport.center(), [50_100.0, 0.0]);
+        assert_eq!(h.canvas.viewport.pixels_per_dbu(), 0.05);
+        // Too small to see: zoom in.
+        h.canvas.viewport.set_pixels_per_dbu(0.001);
+        h.canvas.reveal(far, 100);
+        assert!(h.canvas.viewport.pixels_per_dbu() > 0.05);
+        assert!(h.canvas.viewport.visible().contains_rect(&far));
+    }
+
+    #[test]
+    fn pointing_at_a_mark_finds_its_problem() {
+        let mut h = Harness::new();
+        h.violations.push(Violation {
+            rule: 0,
+            markers: vec![iclp_geom::Rect::new(1000, 0, 1000, 1000)],
+            measured: None,
+            between: None,
+        });
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
+        let marks = Marks {
+            violations: &h.violations,
+            selected: Some(0),
+            outdated: false,
+            tech: &h.tech,
+        };
+        let painter = h.ctx.layer_painter(egui::LayerId::background());
+        let at = |x, y| {
+            h.canvas
+                .draw_marks(&painter, rect, &marks, Some(Pos2::new(x, y)))
+        };
+        // x = 1 µm is 50 px right of the middle.
+        assert_eq!(at(251.0, 180.0), Some(&h.violations[0]));
+        assert_eq!(at(280.0, 180.0), None);
     }
 }
