@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fce7268a99028cdd7f948d470f65d91437b382763985c7e620608300787d5783 # shrinks to actions = [Tool(1), Pointer(0, 0, 0, false), Pointer(2, -2, 2, false), Undo]
+cc da1ae75975b5d58c88f3c77b77906ac0268b1c7c91f6be330b349726db3d2fec # shrinks to actions = [Tool(1), Pointer(0, 15, 11, false), Pointer(2, -2, -14, false), Tool(0), Delete, Undo, Pointer(0, 0, 0, false), Pointer(2, 0, 0, false), Pointer(0, 0, 0, false), Delete, Pointer(2, 0, 0, false)]

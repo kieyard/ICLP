@@ -1,0 +1,484 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# iclp-edu: ICLP's simplified teaching technology.
+#
+# This is NOT a real manufacturing process. It is a deliberately simple CMOS
+# process for learning, with few layers, generous sizes and scalable
+# "lambda" rules in the style of Mead & Conway (1980) and the MOSIS SCMOS
+# rules. Every value is a multiple of lambda; the values are simplified
+# teaching numbers, not copied from any real process.
+#
+# Simplification (stated honestly for learners): real processes draw one
+# "active"/"diffusion" layer plus separate n+ and p+ implant layers. Here n-type
+# and p-type diffusion are drawn directly as `ndiff` and `pdiff`.
+
+[technology]
+name = "iclp-edu"
+description = """
+A simplified CMOS teaching process with scalable lambda rules. Not a real \
+factory process: it exists so you can learn the ideas before meeting the \
+complexity of a real one such as SKY130.
+"""
+dbu_per_micron = 1000
+lambda = "0.1 um"
+
+# ---------------------------------------------------------------- layers
+
+[[layer]]
+name = "nwell"
+gds = { layer = 1, datatype = 0 }
+description = "A large region of n-type silicon. PMOS transistors are built inside it."
+style = { color = "#9ACD32", pattern = "dots", alpha = 0.3 }
+
+[[layer]]
+name = "ndiff"
+gds = { layer = 2, datatype = 0 }
+description = "Heavily doped n-type silicon (n+). Forms the source and drain of NMOS transistors."
+style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "pdiff"
+gds = { layer = 3, datatype = 0 }
+description = "Heavily doped p-type silicon (p+). Forms the source and drain of PMOS transistors."
+style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "poly"
+gds = { layer = 4, datatype = 0 }
+description = "Polysilicon. Where it crosses diffusion it forms a transistor gate; elsewhere it is a short wire."
+style = { color = "#E03030", pattern = "solid", alpha = 0.6 }
+
+[[layer]]
+name = "contact"
+gds = { layer = 5, datatype = 0 }
+description = "A hole through the insulating oxide, filled with metal, connecting metal1 down to poly or diffusion."
+style = { color = "#202020", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal1"
+gds = { layer = 6, datatype = 0 }
+description = "The first layer of metal wiring, above the transistors."
+style = { color = "#4169E1", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via1"
+gds = { layer = 7, datatype = 0 }
+description = "A metal-filled hole connecting metal1 up to metal2."
+style = { color = "#708090", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal2"
+gds = { layer = 8, datatype = 0 }
+description = "The second layer of metal wiring, above metal1. Lets wires cross over each other."
+style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
+
+# ----------------------------------------------------------------- rules
+#
+# Physics notes for anyone editing these explanations: see
+# planning/02-technology-and-drc.md, "Physics behind rules: honesty notes".
+
+# --- n-well ---
+
+[[rule]]
+id = "nwell.width"
+kind = "width"
+layer = "nwell"
+min = "10 lambda"
+summary = "An n-well must be at least 10λ wide."
+why = """
+Wells are formed by implanting dopants and then heating the wafer so they \
+spread (diffuse) deep into the silicon. The dopants also spread sideways, so a \
+narrow well comes out with unpredictable depth and doping, and the PMOS \
+transistors inside it behave unpredictably.
+"""
+fix = "Make the well wider, or merge it with a neighbouring well."
+references = ["Mead & Conway, Introduction to VLSI Systems (1980)"]
+
+[[rule]]
+id = "nwell.spacing"
+kind = "spacing"
+layer = "nwell"
+min = "6 lambda"
+summary = "Separate n-wells must be at least 6λ apart."
+why = """
+Because well dopants spread sideways during manufacturing, two wells placed \
+close together can merge underneath the surface. If the wells were meant to be \
+at different voltages, they are now shorted together.
+"""
+fix = "Move the wells further apart, or merge them into one well if they share a voltage."
+
+[[rule]]
+id = "nwell.enclosure.pdiff"
+kind = "enclosure"
+inner = "pdiff"
+outer = "nwell"
+min = "5 lambda"
+summary = "The n-well must surround p-diffusion by at least 5λ."
+why = """
+A PMOS transistor only exists inside an n-well. The well's edge is blurred by \
+sideways diffusion and can be misaligned relative to the diffusion mask. The \
+margin makes sure the p-diffusion stays well inside solid n-type silicon, so \
+the PN junction between them isolates the transistor properly.
+"""
+fix = "Grow the n-well, or move the p-diffusion further inside it."
+
+[[rule]]
+id = "nwell.spacing.ndiff"
+kind = "spacing"
+layer = "nwell"
+other = "ndiff"
+min = "5 lambda"
+summary = "n-diffusion outside the well must be at least 5λ from the n-well."
+why = """
+n-diffusion and the n-well are both n-type. Too close, and the depletion regions \
+around them reach each other through the p-type substrate, so current can leak \
+or punch through between them. Keeping them apart also reduces the parasitic \
+structures behind latch-up.
+"""
+fix = "Move the n-diffusion further from the well."
+
+# --- diffusion ---
+
+[[rule]]
+id = "ndiff.width"
+kind = "width"
+layer = "ndiff"
+min = "3 lambda"
+summary = "n-diffusion must be at least 3λ wide."
+why = """
+Below this width the diffusion area cannot be printed and etched reliably, and \
+a transistor's width (W) would vary a lot from chip to chip.
+"""
+fix = "Widen the diffusion."
+
+[[rule]]
+id = "ndiff.spacing"
+kind = "spacing"
+layer = "ndiff"
+min = "3 lambda"
+summary = "Separate n-diffusion areas must be at least 3λ apart."
+why = """
+The insulating region between diffusion areas must be wide enough to print and \
+to isolate them electrically. Too narrow, and the two areas may merge (a short) \
+or leak current between them.
+"""
+fix = "Move the diffusion areas apart, or join them if they should be connected."
+
+[[rule]]
+id = "pdiff.width"
+kind = "width"
+layer = "pdiff"
+min = "3 lambda"
+summary = "p-diffusion must be at least 3λ wide."
+why = """
+Below this width the diffusion area cannot be printed and etched reliably, and \
+a transistor's width (W) would vary a lot from chip to chip.
+"""
+fix = "Widen the diffusion."
+
+[[rule]]
+id = "pdiff.spacing"
+kind = "spacing"
+layer = "pdiff"
+min = "3 lambda"
+summary = "Separate p-diffusion areas must be at least 3λ apart."
+why = """
+The insulating region between diffusion areas must be wide enough to print and \
+to isolate them electrically. Too narrow, and the two areas may merge (a short) \
+or leak current between them.
+"""
+fix = "Move the diffusion areas apart, or join them if they should be connected."
+
+# --- poly ---
+
+[[rule]]
+id = "poly.width"
+kind = "width"
+layer = "poly"
+min = "2 lambda"
+summary = "Poly must be at least 2λ wide."
+why = """
+Poly that is too narrow may not print at all (an open circuit) or may print \
+with ragged edges. Where poly crosses diffusion, its width is the transistor's \
+channel length (L). A channel shorter than the process was designed for \
+suffers short-channel effects: the threshold voltage drops and the drain starts \
+to control the channel, so the transistor leaks current and may never fully \
+turn off. (Quantum tunnelling is a different limit: it mainly sets how thin \
+the gate oxide can be, which the factory decides, not the layout.)
+"""
+fix = "Widen the poly to at least 2λ."
+references = ["Weste & Harris, CMOS VLSI Design, chapter on nonideal transistor behaviour"]
+
+[[rule]]
+id = "poly.spacing"
+kind = "spacing"
+layer = "poly"
+min = "2 lambda"
+summary = "Separate poly shapes must be at least 2λ apart."
+why = """
+Lithography cannot print gaps smaller than its resolution: the light blurs, \
+and the gap may close completely during exposure or etching. The two shapes \
+then merge into one, causing a short circuit.
+"""
+fix = "Move the shapes further apart, or merge them if they should be connected."
+
+[[rule]]
+id = "poly.endcap.ndiff"
+kind = "extension"
+layer = "poly"
+past = "ndiff"
+min = "2 lambda"
+summary = "A poly gate must extend at least 2λ beyond n-diffusion."
+why = """
+Printed corners come out rounded, and each mask can be slightly misaligned \
+with the others. If the gate stops exactly at the edge of the diffusion, a \
+sliver of diffusion may be left uncovered. Source and drain are then connected \
+by a path the gate cannot switch off, so the transistor is permanently \
+(partly) on.
+"""
+fix = "Extend the poly further past the edge of the diffusion."
+
+[[rule]]
+id = "poly.endcap.pdiff"
+kind = "extension"
+layer = "poly"
+past = "pdiff"
+min = "2 lambda"
+summary = "A poly gate must extend at least 2λ beyond p-diffusion."
+why = """
+Printed corners come out rounded, and each mask can be slightly misaligned \
+with the others. If the gate stops exactly at the edge of the diffusion, a \
+sliver of diffusion may be left uncovered. Source and drain are then connected \
+by a path the gate cannot switch off, so the transistor is permanently \
+(partly) on.
+"""
+fix = "Extend the poly further past the edge of the diffusion."
+
+[[rule]]
+id = "ndiff.extension.poly"
+kind = "extension"
+layer = "ndiff"
+past = "poly"
+min = "3 lambda"
+summary = "n-diffusion must extend at least 3λ beyond a gate, forming the source and drain."
+why = """
+The diffusion on each side of a gate is the transistor's source and drain. It \
+needs room for a contact and must stay large enough after misalignment, or \
+the source or drain may be missing or have very high resistance.
+"""
+fix = "Extend the diffusion further on both sides of the gate."
+
+[[rule]]
+id = "pdiff.extension.poly"
+kind = "extension"
+layer = "pdiff"
+past = "poly"
+min = "3 lambda"
+summary = "p-diffusion must extend at least 3λ beyond a gate, forming the source and drain."
+why = """
+The diffusion on each side of a gate is the transistor's source and drain. It \
+needs room for a contact and must stay large enough after misalignment, or \
+the source or drain may be missing or have very high resistance.
+"""
+fix = "Extend the diffusion further on both sides of the gate."
+
+# --- contacts ---
+
+[[rule]]
+id = "contact.size"
+kind = "exact_size"
+layer = "contact"
+size = "2 lambda"
+summary = "Contacts must be exactly 2λ × 2λ."
+why = """
+Contact holes are etched through the oxide and then filled with metal. The \
+etch and fill steps are tuned for one hole size: smaller holes may not open \
+all the way, and larger ones may not fill properly. To connect a bigger area, \
+use several contacts side by side.
+"""
+fix = "Resize the contact to 2λ × 2λ. Use an array of contacts for larger connections."
+
+[[rule]]
+id = "contact.spacing"
+kind = "spacing"
+layer = "contact"
+min = "2 lambda"
+summary = "Contacts must be at least 2λ apart."
+why = """
+Holes placed too close together can merge during etching, and the thin wall of \
+oxide between them may collapse.
+"""
+fix = "Space the contacts further apart."
+
+[[rule]]
+id = "contact.enclosure.ndiff"
+kind = "enclosure"
+inner = "contact"
+outer = "ndiff"
+min = "1 lambda"
+summary = "Diffusion must surround a contact by at least 1λ."
+why = """
+Masks are aligned to each other with limited precision (overlay error). If the \
+diffusion only just covers the contact, a slight misalignment lands part of \
+the contact off the diffusion, giving a high-resistance or broken connection.
+"""
+fix = "Grow the diffusion around the contact."
+
+[[rule]]
+id = "contact.enclosure.pdiff"
+kind = "enclosure"
+inner = "contact"
+outer = "pdiff"
+min = "1 lambda"
+summary = "Diffusion must surround a contact by at least 1λ."
+why = """
+Masks are aligned to each other with limited precision (overlay error). If the \
+diffusion only just covers the contact, a slight misalignment lands part of \
+the contact off the diffusion, giving a high-resistance or broken connection.
+"""
+fix = "Grow the diffusion around the contact."
+
+[[rule]]
+id = "contact.enclosure.poly"
+kind = "enclosure"
+inner = "contact"
+outer = "poly"
+min = "1 lambda"
+summary = "Poly must surround a contact by at least 1λ."
+why = """
+Masks are aligned to each other with limited precision (overlay error). If the \
+poly only just covers the contact, a slight misalignment lands part of the \
+contact off the poly, and the etch can punch through to whatever lies beneath.
+"""
+fix = "Grow the poly around the contact."
+
+[[rule]]
+id = "contact.enclosure.metal1"
+kind = "enclosure"
+inner = "contact"
+outer = "metal1"
+min = "1 lambda"
+summary = "Metal1 must cover a contact by at least 1λ."
+why = """
+The metal1 mask is aligned to the contact mask with limited precision. The \
+margin ensures that even with worst-case misalignment the whole contact is \
+covered, so the connection keeps its full area and low resistance.
+"""
+fix = "Grow the metal1 around the contact."
+
+# --- metal1 ---
+
+[[rule]]
+id = "metal1.width"
+kind = "width"
+layer = "metal1"
+min = "3 lambda"
+summary = "Metal1 wires must be at least 3λ wide."
+why = """
+Thin metal lines may not print or etch completely, leaving an open circuit. \
+Thin wires also have higher resistance. (Wires that carry a lot of current, \
+such as power rails, need to be wider still, because high current density \
+slowly pushes metal atoms along the wire until it breaks: this is called \
+electromigration.)
+"""
+fix = "Widen the wire."
+
+[[rule]]
+id = "metal1.spacing"
+kind = "spacing"
+layer = "metal1"
+min = "3 lambda"
+summary = "Metal1 wires must be at least 3λ apart."
+why = """
+Lithography cannot reliably print gaps smaller than its resolution, and dust \
+particles are more likely to bridge narrow gaps. Either way the two wires \
+short together.
+"""
+fix = "Move the wires apart, or route one of them on metal2."
+
+[[rule]]
+id = "metal1.area"
+kind = "area"
+layer = "metal1"
+min = "16 lambda2"
+summary = "Every piece of metal1 must have an area of at least 16λ²."
+why = """
+Very small isolated pieces of metal may not print, or may lift off the wafer \
+during polishing and land somewhere else, causing defects.
+"""
+fix = "Make the shape larger, or merge it with a nearby wire on the same net."
+
+# --- via1 and metal2 ---
+
+[[rule]]
+id = "via1.size"
+kind = "exact_size"
+layer = "via1"
+size = "2 lambda"
+summary = "Vias must be exactly 2λ × 2λ."
+why = """
+Like contacts, via holes are etched and filled in steps tuned for one size. \
+Use several vias side by side to connect a larger area or carry more current.
+"""
+fix = "Resize the via to 2λ × 2λ. Use an array of vias for larger connections."
+
+[[rule]]
+id = "via1.spacing"
+kind = "spacing"
+layer = "via1"
+min = "3 lambda"
+summary = "Vias must be at least 3λ apart."
+why = "Holes placed too close together can merge during etching."
+fix = "Space the vias further apart."
+
+[[rule]]
+id = "via1.enclosure.metal1"
+kind = "enclosure"
+inner = "via1"
+outer = "metal1"
+min = "1 lambda"
+summary = "Metal1 must surround a via by at least 1λ."
+why = """
+Overlay error between the via and metal masks could otherwise leave part of the \
+via without metal underneath, giving a high-resistance connection.
+"""
+fix = "Grow the metal1 around the via."
+
+[[rule]]
+id = "via1.enclosure.metal2"
+kind = "enclosure"
+inner = "via1"
+outer = "metal2"
+min = "1 lambda"
+summary = "Metal2 must cover a via by at least 1λ."
+why = """
+Overlay error between the via and metal masks could otherwise leave part of the \
+via uncovered, giving a high-resistance connection.
+"""
+fix = "Grow the metal2 around the via."
+
+[[rule]]
+id = "metal2.width"
+kind = "width"
+layer = "metal2"
+min = "3 lambda"
+summary = "Metal2 wires must be at least 3λ wide."
+why = """
+Thin metal lines may not print or etch completely, leaving an open circuit, \
+and have higher resistance.
+"""
+fix = "Widen the wire."
+
+[[rule]]
+id = "metal2.spacing"
+kind = "spacing"
+layer = "metal2"
+min = "4 lambda"
+summary = "Metal2 wires must be at least 4λ apart."
+why = """
+Upper metal layers are often made thicker than lower ones, so they can carry \
+more current with less resistance. A thicker layer needs a wider gap to be \
+etched cleanly all the way down; otherwise metal left at the bottom of the \
+gap shorts the wires together.
+"""
+fix = "Move the wires apart."

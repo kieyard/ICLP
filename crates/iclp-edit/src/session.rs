@@ -1,0 +1,735 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use crate::pick::item_bbox;
+use crate::{Grid, Item, Selection, pick, pick_in_rect};
+use iclp_db::{CellId, Document, LayerId, Library, Shape};
+use iclp_geom::{Coord, Point, Rect, Transform};
+use std::collections::BTreeSet;
+
+/// The editing tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tool {
+    /// Click to select, shift-click to add or remove, drag a selected item
+    /// to move the selection, drag anywhere else to select everything
+    /// inside a box.
+    #[default]
+    Select,
+    /// Drag (or click twice) to draw a rectangle on the active layer.
+    Box,
+    /// Drag anywhere to move the selection (or the item under the pointer
+    /// if nothing is selected).
+    Move,
+}
+
+/// What the pointer did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pointer {
+    /// Primary button pressed.
+    Down,
+    /// Pointer moved (button held or not).
+    Move,
+    /// Primary button released.
+    Up,
+}
+
+/// Keyboard modifiers held during a pointer event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Modifiers {
+    /// Shift: add to or toggle the selection instead of replacing it.
+    pub shift: bool,
+}
+
+impl Modifiers {
+    /// No modifiers.
+    pub const NONE: Modifiers = Modifiers { shift: false };
+    /// Shift held.
+    pub const SHIFT: Modifiers = Modifiers { shift: true };
+}
+
+/// Temporary things the canvas should draw on top of the layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Overlay {
+    /// The box being dragged out by the select tool.
+    RubberBand(Rect),
+    /// The rectangle the box tool will create, on its layer.
+    Ghost {
+        /// Layer the rectangle will be drawn on.
+        layer: LayerId,
+        /// The rectangle.
+        rect: Rect,
+    },
+    /// The selected items are being dragged: draw them shifted by `offset`.
+    Moving {
+        /// The items being moved.
+        items: Vec<Item>,
+        /// How far they will move, in database units.
+        offset: Point,
+    },
+    /// Where the next point will land (the snapped cursor).
+    Cursor(Point),
+}
+
+#[derive(Debug, Clone)]
+enum State {
+    Idle,
+    /// Select tool: button down, not yet known whether it is a click or a drag.
+    Pressing {
+        start: [f64; 2],
+        hit: Option<Item>,
+        shift: bool,
+    },
+    RubberBand {
+        start: Point,
+        current: Point,
+        shift: bool,
+    },
+    Moving {
+        items: Vec<Item>,
+        start: Point,
+        current: Point,
+    },
+    /// Box tool, button held.
+    BoxDrag {
+        anchor: Point,
+        current: Point,
+    },
+    /// Box tool, after a click without dragging: the next click finishes.
+    BoxSecondClick {
+        anchor: Point,
+        current: Point,
+    },
+}
+
+/// An open design being edited: the document with its undo history, the
+/// cell being edited, the active layer, the selection, the grid and the
+/// current tool.
+///
+/// The app feeds it pointer events in world coordinates (see
+/// [`Viewport::to_world`](crate::Viewport::to_world)) and draws the layout
+/// plus [`overlays`](Self::overlays).
+#[derive(Debug)]
+pub struct EditSession {
+    doc: Document,
+    cell: CellId,
+    layer: LayerId,
+    selection: Selection,
+    grid: Grid,
+    tool: Tool,
+    state: State,
+    pick_tolerance: Coord,
+    hidden: BTreeSet<LayerId>,
+    revision: u64,
+    message: Option<String>,
+    cursor: Option<Point>,
+    /// Where the last click landed and which of the candidates it picked,
+    /// so clicking again in the same place picks the next one down.
+    last_click: Option<(Point, usize)>,
+}
+
+impl EditSession {
+    /// Starts editing `lib`. The first top cell is edited; a library with no
+    /// cells gets an empty cell named `top`. The undo history starts empty.
+    pub fn open(lib: Library, active_layer: &str) -> Self {
+        let mut doc = Document::new(lib);
+        if doc.library().top_cells().is_empty() {
+            let mut ed = doc.edit("Create top cell");
+            ed.create_cell("top")
+                .expect("an empty library has no cell named top");
+            ed.commit();
+            doc = Document::new(doc.into_library());
+        }
+        let cell = doc.library().top_cells()[0];
+        let layer = doc.layer(active_layer);
+        EditSession {
+            doc,
+            cell,
+            layer,
+            selection: Selection::new(),
+            grid: Grid::new(100),
+            tool: Tool::Select,
+            state: State::Idle,
+            pick_tolerance: 1,
+            hidden: BTreeSet::new(),
+            revision: 0,
+            message: None,
+            cursor: None,
+            last_click: None,
+        }
+    }
+
+    // ------------------------------------------------------------ queries
+
+    /// The design as it is now.
+    pub fn library(&self) -> &Library {
+        self.doc.library()
+    }
+
+    /// The document, including its undo history.
+    pub fn document(&self) -> &Document {
+        &self.doc
+    }
+
+    /// The cell being edited.
+    pub fn cell(&self) -> CellId {
+        self.cell
+    }
+
+    /// The layer new shapes are drawn on.
+    pub fn active_layer(&self) -> LayerId {
+        self.layer
+    }
+
+    /// The selected items.
+    pub fn selection(&self) -> &Selection {
+        &self.selection
+    }
+
+    /// The current tool.
+    pub fn tool(&self) -> Tool {
+        self.tool
+    }
+
+    /// The drawing grid.
+    pub fn grid(&self) -> &Grid {
+        &self.grid
+    }
+
+    /// Changes the grid (pitch or snapping).
+    pub fn grid_mut(&mut self) -> &mut Grid {
+        &mut self.grid
+    }
+
+    /// Increases whenever the design changes (edits, undo, redo), so a
+    /// renderer can tell when its cached drawing is out of date.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// A short, friendly note about the last thing that happened, for the
+    /// status bar, e.g. "Drew a rectangle on metal1".
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    /// True if the layer is hidden. Hidden layers cannot be selected.
+    pub fn is_hidden(&self, layer: LayerId) -> bool {
+        self.hidden.contains(&layer)
+    }
+
+    /// The bounding box of the cell being edited, for zoom-to-fit.
+    pub fn extent(&self) -> Option<Rect> {
+        self.library().bbox(self.cell)
+    }
+
+    /// The bounding box of one item of the edited cell, for highlighting it.
+    /// `None` if the item no longer exists.
+    pub fn item_bbox(&self, item: Item) -> Option<Rect> {
+        item_bbox(self.library(), self.cell, item)
+    }
+
+    /// The bounding box of the selection.
+    pub fn selection_bbox(&self) -> Option<Rect> {
+        self.selection
+            .iter()
+            .filter_map(|i| item_bbox(self.library(), self.cell, i))
+            .reduce(|a, b| a.union_bbox(&b))
+    }
+
+    // ----------------------------------------------------------- settings
+
+    /// Switches tool, abandoning anything half-done with the old one.
+    pub fn set_tool(&mut self, tool: Tool) {
+        self.state = State::Idle;
+        self.tool = tool;
+    }
+
+    /// Sets the layer new shapes are drawn on, adding it to the library's
+    /// layer table if needed.
+    pub fn set_active_layer(&mut self, name: &str) {
+        self.layer = self.doc.layer(name);
+    }
+
+    /// Edits another cell. The selection is cleared.
+    pub fn set_cell(&mut self, cell: CellId) {
+        if self.library().cell(cell).is_some() {
+            self.cell = cell;
+            self.selection.clear();
+            self.state = State::Idle;
+        }
+    }
+
+    /// Shows or hides a layer. Hiding a layer unselects its shapes.
+    pub fn set_hidden(&mut self, layer: LayerId, hidden: bool) {
+        if hidden {
+            self.hidden.insert(layer);
+            let cell = self.library().cell(self.cell);
+            let on_layer: Vec<Item> = self
+                .selection
+                .iter()
+                .filter(|item| match item {
+                    Item::Shape(id) => cell
+                        .and_then(|c| c.shape(*id))
+                        .is_some_and(|(l, _)| l == layer),
+                    Item::Instance(_) => false,
+                })
+                .collect();
+            for item in on_layer {
+                self.selection.remove(item);
+            }
+        } else {
+            self.hidden.remove(&layer);
+        }
+    }
+
+    /// How close, in database units, the pointer must be to pick something.
+    /// The app sets this from the zoom, e.g. 4 pixels' worth.
+    pub fn set_pick_tolerance(&mut self, dbu: Coord) {
+        self.pick_tolerance = dbu.max(1);
+    }
+
+    // ----------------------------------------------------------- commands
+
+    /// Undoes the last edit. Returns its label.
+    pub fn undo(&mut self) -> Option<String> {
+        self.state = State::Idle;
+        let label = self.doc.undo()?;
+        self.after_history_change(format!("Undid: {label}"));
+        Some(label)
+    }
+
+    /// Redoes the last undone edit. Returns its label.
+    pub fn redo(&mut self) -> Option<String> {
+        self.state = State::Idle;
+        let label = self.doc.redo()?;
+        self.after_history_change(format!("Redid: {label}"));
+        Some(label)
+    }
+
+    fn after_history_change(&mut self, message: String) {
+        if self.library().cell(self.cell).is_none() {
+            // The edited cell was undone away; fall back to a top cell.
+            if let Some(&top) = self.library().top_cells().first() {
+                self.cell = top;
+            }
+        }
+        self.selection
+            .retain_existing(self.doc.library(), self.cell);
+        self.changed(message);
+    }
+
+    /// Selects everything in the cell on visible layers.
+    pub fn select_all(&mut self) {
+        let everything = Rect::new(
+            Coord::MIN / 4,
+            Coord::MIN / 4,
+            Coord::MAX / 4,
+            Coord::MAX / 4,
+        );
+        let items = pick_in_rect(self.library(), self.cell, everything, &|l| {
+            !self.is_hidden(l)
+        });
+        self.selection.set(items);
+    }
+
+    /// Deletes the selected items as one undoable step.
+    pub fn delete_selection(&mut self) {
+        if self.selection.is_empty() {
+            self.message = Some("Nothing is selected to delete".into());
+            return;
+        }
+        let items: Vec<Item> = self.selection.iter().collect();
+        let label = describe("Delete", items.len());
+        let cell = self.cell;
+        let mut ed = self.doc.edit(label.clone());
+        for item in items {
+            // Items come from the selection, which only holds existing ids.
+            let _ = match item {
+                Item::Shape(id) => ed.remove_shape(cell, id),
+                Item::Instance(id) => ed.remove_instance(cell, id),
+            };
+        }
+        ed.commit();
+        self.selection.clear();
+        self.changed(label);
+    }
+
+    /// Moves the selected items by `offset` as one undoable step.
+    pub fn move_selection(&mut self, offset: Point) {
+        let items: Vec<Item> = self.selection.iter().collect();
+        self.move_items(&items, offset);
+    }
+
+    fn move_items(&mut self, items: &[Item], offset: Point) {
+        if items.is_empty() || offset == Point::new(0, 0) {
+            return;
+        }
+        let label = describe("Move", items.len());
+        let cell = self.cell;
+        let shift = Transform::translate(offset.x, offset.y);
+        let mut ed = self.doc.edit(label.clone());
+        for &item in items {
+            let _ = match item {
+                Item::Shape(id) => ed.transform_shape(cell, id, &shift),
+                Item::Instance(id) => {
+                    let current = ed
+                        .library()
+                        .cell(cell)
+                        .and_then(|c| c.instance(id))
+                        .map(|i| i.transform);
+                    match current {
+                        Some(t) => ed.set_instance_transform(cell, id, shift.compose(&t)),
+                        None => continue,
+                    }
+                }
+            };
+        }
+        ed.commit();
+        self.changed(label);
+    }
+
+    fn changed(&mut self, message: String) {
+        // A half-finished pointer action may refer to items that just
+        // changed or vanished (Delete pressed with the button held down).
+        self.state = State::Idle;
+        self.last_click = None;
+        self.revision += 1;
+        self.message = Some(message);
+    }
+
+    /// Abandons a half-finished action (Escape). With nothing in progress,
+    /// clears the selection.
+    pub fn cancel(&mut self) {
+        if matches!(self.state, State::Idle) {
+            self.selection.clear();
+        }
+        self.state = State::Idle;
+    }
+
+    // ------------------------------------------------------------- input
+
+    /// Handles a pointer event at world position `world`.
+    pub fn pointer(&mut self, kind: Pointer, world: [f64; 2], modifiers: Modifiers) {
+        let snapped = self.grid.snap(world);
+        self.cursor = Some(snapped);
+        match self.tool {
+            Tool::Select => self.select_tool(kind, world, snapped, modifiers),
+            Tool::Box => self.box_tool(kind, snapped),
+            Tool::Move => self.move_tool(kind, world, snapped),
+        }
+    }
+
+    fn candidates(&self, world: [f64; 2]) -> Vec<Item> {
+        let p = Point::new(world[0].round() as Coord, world[1].round() as Coord);
+        pick(self.library(), self.cell, p, self.pick_tolerance, &|l| {
+            !self.is_hidden(l)
+        })
+    }
+
+    fn is_drag(&self, start: [f64; 2], now: [f64; 2]) -> bool {
+        let d = (now[0] - start[0]).abs().max((now[1] - start[1]).abs());
+        d > self.pick_tolerance as f64
+    }
+
+    fn select_tool(&mut self, kind: Pointer, world: [f64; 2], snapped: Point, m: Modifiers) {
+        match (kind, self.state.clone()) {
+            (Pointer::Down, _) => {
+                let hit = self.next_candidate(world);
+                self.state = State::Pressing {
+                    start: world,
+                    hit,
+                    shift: m.shift,
+                };
+            }
+            (Pointer::Move, State::Pressing { start, hit, shift }) => {
+                if !self.is_drag(start, world) {
+                    return;
+                }
+                let start_snapped = self.grid.snap(start);
+                // As in KLayout, a drag moves things only when it starts on
+                // something already selected. Otherwise it draws a selection
+                // box, even over a large shape, so a box-select never shoves
+                // a metal plate by accident.
+                match hit.filter(|&item| self.selection.contains(item)) {
+                    Some(_) => {
+                        self.state = State::Moving {
+                            items: self.selection.iter().collect(),
+                            start: start_snapped,
+                            current: snapped,
+                        };
+                    }
+                    None => {
+                        let start =
+                            Point::new(start[0].round() as Coord, start[1].round() as Coord);
+                        let current =
+                            Point::new(world[0].round() as Coord, world[1].round() as Coord);
+                        self.state = State::RubberBand {
+                            start,
+                            current,
+                            shift,
+                        };
+                    }
+                }
+            }
+            (Pointer::Move, State::RubberBand { start, shift, .. }) => {
+                let current = Point::new(world[0].round() as Coord, world[1].round() as Coord);
+                self.state = State::RubberBand {
+                    start,
+                    current,
+                    shift,
+                };
+            }
+            (Pointer::Move, State::Moving { items, start, .. }) => {
+                self.state = State::Moving {
+                    items,
+                    start,
+                    current: snapped,
+                };
+            }
+            (Pointer::Up, State::Pressing { hit, shift, .. }) => {
+                let hit = hit.filter(|&item| self.exists(item));
+                match (hit, shift) {
+                    (Some(item), true) => self.selection.toggle(item),
+                    (Some(item), false) => self.selection.set([item]),
+                    (None, true) => {}
+                    (None, false) => self.selection.clear(),
+                }
+                self.message = Some(self.describe_selection());
+                self.state = State::Idle;
+            }
+            (Pointer::Up, State::RubberBand { start, shift, .. }) => {
+                let current = Point::new(world[0].round() as Coord, world[1].round() as Coord);
+                let area = Rect::from_points(start, current);
+                let items = pick_in_rect(self.library(), self.cell, area, &|l| !self.is_hidden(l));
+                if !shift {
+                    self.selection.clear();
+                }
+                for item in items {
+                    self.selection.add(item);
+                }
+                self.message = Some(self.describe_selection());
+                self.state = State::Idle;
+            }
+            (Pointer::Up, State::Moving { items, start, .. }) => {
+                self.state = State::Idle;
+                self.move_items(&items, snapped - start);
+            }
+            _ => {}
+        }
+    }
+
+    /// The item a click at `world` should pick. Clicking again where the
+    /// last click landed, on the item it picked, moves on to the next item
+    /// underneath, so overlapping shapes can all be reached.
+    fn next_candidate(&mut self, world: [f64; 2]) -> Option<Item> {
+        let hits = self.candidates(world);
+        if hits.is_empty() {
+            self.last_click = None;
+            return None;
+        }
+        let here = Point::new(world[0].round() as Coord, world[1].round() as Coord);
+        let index = match self.last_click {
+            Some((p, i))
+                if (p.x - here.x).abs() <= self.pick_tolerance
+                    && (p.y - here.y).abs() <= self.pick_tolerance
+                    && self.selection.len() == 1
+                    && hits.get(i).is_some_and(|&h| self.selection.contains(h)) =>
+            {
+                (i + 1) % hits.len()
+            }
+            _ => 0,
+        };
+        self.last_click = Some((here, index));
+        Some(hits[index])
+    }
+
+    fn exists(&self, item: Item) -> bool {
+        let cell = self.library().cell(self.cell);
+        match item {
+            Item::Shape(id) => cell.and_then(|c| c.shape(id)).is_some(),
+            Item::Instance(id) => cell.and_then(|c| c.instance(id)).is_some(),
+        }
+    }
+
+    fn describe_selection(&self) -> String {
+        match self.selection.len() {
+            0 => "Nothing selected".into(),
+            n => {
+                let shapes = self
+                    .selection
+                    .iter()
+                    .filter(|i| matches!(i, Item::Shape(_)))
+                    .count();
+                let instances = n - shapes;
+                let mut parts = Vec::new();
+                if shapes > 0 {
+                    parts.push(plural(shapes, "shape", "shapes"));
+                }
+                if instances > 0 {
+                    parts.push(plural(instances, "instance", "instances"));
+                }
+                if n == 1
+                    && let Some(Item::Shape(id)) = self.selection.iter().next()
+                    && let Some((layer, shape)) =
+                        self.library().cell(self.cell).and_then(|c| c.shape(id))
+                {
+                    let b = shape.bbox();
+                    let name = self.library().layer_name(layer).unwrap_or("?");
+                    let lib = self.library();
+                    return format!(
+                        "Selected a {name} shape, {} × {}",
+                        length(lib, b.width()),
+                        length(lib, b.height())
+                    );
+                }
+                format!("Selected {}", parts.join(" and "))
+            }
+        }
+    }
+
+    fn box_tool(&mut self, kind: Pointer, p: Point) {
+        match (kind, self.state.clone()) {
+            (Pointer::Down, State::BoxSecondClick { anchor, .. }) => {
+                self.state = State::Idle;
+                self.finish_box(anchor, p);
+            }
+            (Pointer::Down, _) => {
+                self.state = State::BoxDrag {
+                    anchor: p,
+                    current: p,
+                }
+            }
+            (Pointer::Move, State::BoxDrag { anchor, .. }) => {
+                self.state = State::BoxDrag { anchor, current: p }
+            }
+            (Pointer::Move, State::BoxSecondClick { anchor, .. }) => {
+                self.state = State::BoxSecondClick { anchor, current: p }
+            }
+            (Pointer::Up, State::BoxDrag { anchor, .. }) => {
+                if p == anchor {
+                    // A click without a drag: wait for the opposite corner.
+                    self.state = State::BoxSecondClick { anchor, current: p };
+                    self.message = Some("Click again to place the opposite corner".into());
+                } else {
+                    self.state = State::Idle;
+                    self.finish_box(anchor, p);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn finish_box(&mut self, a: Point, b: Point) {
+        let rect = Rect::from_points(a, b);
+        if rect.is_empty() {
+            self.message =
+                Some("A rectangle needs both a width and a height: drag diagonally".into());
+            return;
+        }
+        let layer_name = self
+            .library()
+            .layer_name(self.layer)
+            .unwrap_or("?")
+            .to_owned();
+        let label = format!("Draw rectangle on {layer_name}");
+        let mut ed = self.doc.edit(label);
+        let id = ed
+            .add_shape(self.cell, self.layer, Shape::Rect(rect))
+            .expect("the edited cell exists");
+        ed.commit();
+        self.selection.set([Item::Shape(id)]);
+        let lib = self.library();
+        let size = format!(
+            "{} × {}",
+            length(lib, rect.width()),
+            length(lib, rect.height())
+        );
+        self.changed(format!("Drew a {size} rectangle on {layer_name}"));
+    }
+
+    fn move_tool(&mut self, kind: Pointer, world: [f64; 2], p: Point) {
+        match (kind, self.state.clone()) {
+            (Pointer::Down, _) => {
+                if self.selection.is_empty() {
+                    if let Some(item) = self.candidates(world).first() {
+                        self.selection.set([*item]);
+                    } else {
+                        self.message = Some("Select something to move first".into());
+                        return;
+                    }
+                }
+                self.state = State::Moving {
+                    items: self.selection.iter().collect(),
+                    start: p,
+                    current: p,
+                };
+            }
+            (Pointer::Move, State::Moving { items, start, .. }) => {
+                self.state = State::Moving {
+                    items,
+                    start,
+                    current: p,
+                }
+            }
+            (Pointer::Up, State::Moving { items, start, .. }) => {
+                self.state = State::Idle;
+                self.move_items(&items, p - start);
+            }
+            _ => {}
+        }
+    }
+
+    /// What the canvas should draw on top of the layout right now.
+    pub fn overlays(&self) -> Vec<Overlay> {
+        let mut out = Vec::new();
+        match &self.state {
+            State::RubberBand { start, current, .. } => {
+                out.push(Overlay::RubberBand(Rect::from_points(*start, *current)))
+            }
+            State::BoxDrag { anchor, current } | State::BoxSecondClick { anchor, current } => {
+                let rect = Rect::from_points(*anchor, *current);
+                if !rect.is_empty() {
+                    out.push(Overlay::Ghost {
+                        layer: self.layer,
+                        rect,
+                    });
+                }
+            }
+            State::Moving {
+                items,
+                start,
+                current,
+            } => out.push(Overlay::Moving {
+                items: items.clone(),
+                offset: *current - *start,
+            }),
+            State::Idle | State::Pressing { .. } => {}
+        }
+        if matches!(self.tool, Tool::Box)
+            && let Some(c) = self.cursor
+        {
+            out.push(Overlay::Cursor(c));
+        }
+        out
+    }
+}
+
+/// A length for people: "200 nm" below a micrometre, "1.25 µm" above.
+fn length(lib: &Library, dbu: Coord) -> String {
+    let um = dbu as f64 / f64::from(lib.dbu_per_micron());
+    if um.abs() < 1.0 {
+        format!("{} nm", (um * 1000.0 * 1000.0).round() / 1000.0)
+    } else {
+        format!("{} µm", (um * 1000.0).round() / 1000.0)
+    }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+fn describe(verb: &str, n: usize) -> String {
+    format!("{verb} {}", plural(n, "item", "items"))
+}

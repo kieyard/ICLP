@@ -1,0 +1,82 @@
+# 05: File Formats & Interoperability
+
+The Python version had its own text format and nothing else, so its designs could
+never leave the program. In the rewrite, interoperability is a requirement from
+the first milestone.
+
+## Native project format: `.iclp`
+
+- **Purpose:** keep everything GDSII can't hold: cell metadata and descriptions,
+  ports with directions, lesson links, view settings, DRC waivers, notes.
+- **Encoding:** **RON** (Rust Object Notation), a human-readable, diff-friendly
+  text format that maps directly onto the Rust data model via `serde`
+  (see [ADR-011](08-decisions.md#adr-011-native-file-format-ron)). An optional compact
+  binary encoding may be added later for very large designs. Text matters because
+  learners and educators will share designs in Git, and learners can open a file
+  to see what a layout really is.
+- **Versioned schema** with forward migration (`format_version = 1`). A reader
+  refuses versions newer than it knows, with a message asking the user to update,
+  rather than guessing.
+- **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
+  name, technology, units, layer names, and every cell's rectangles, polygons,
+  paths and named instances. Metadata, ports, waivers and the rest arrive with
+  the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
+  shows what a file looks like.
+- **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
+  parameters, along with the geometry it produced. A reader without that generator
+  (or a newer version of it) still has the geometry, and a warning says that the
+  cell can't be regenerated.
+- A project can be one file or a directory (`my_cpu.iclp/` with one file per cell)
+  for nicer Git diffs on big projects.
+
+## Industry formats
+
+| Format | Read | Write | Notes |
+|--------|------|-------|-------|
+| **GDSII** (`.gds`) | M1 ✅ | M1 ✅ | The universal tape-out format. Our own reader/writer in `iclp-io`: the format is simple, and owning the code lets every error explain itself in plain English. CI checks every export against KLayout on all three OSes (see below). |
+| **OASIS** (`.oas`) | M4 | M4 | Compact modern successor to GDSII; used by KLayout and others. |
+| **CIF** | M2 | M2 | Simple text format, good for teaching ("look, this is what a layout file is"). |
+| **LEF/DEF** | M5 | M5 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
+| **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
+| **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
+| **SVG/PNG** | — | M2 | Export pictures for reports and lessons. |
+| **Legacy ICLP Python `.txt`** | M1 ✅ | — | Import designs from the original version (rectangles + material; the example files from the `archive/python-original` branch are test fixtures). One 20-pixel grid square becomes one lambda, y is flipped, and materials map to `iclp-edu` layers. `P-substrate` is skipped with an explanation, because the substrate is never drawn. |
+
+(M-numbers refer to milestones in [07-roadmap.md](07-roadmap.md).)
+
+## GDSII support in detail
+
+Read and written: boundaries, boxes, paths with flush or square ends, cell
+references in all eight Manhattan orientations, and arrays (expanded into
+single instances on reading, with a warning). Text labels and nodes are
+skipped with a warning. Anything ICLP cannot represent exactly (magnified
+or off-angle references, round path ends, odd path widths, units that are
+not a whole fraction of a micrometre) is refused with a message naming the
+cell, never approximated silently.
+
+**Cross-checking with KLayout.** `scripts/check_with_klayout.py` converts
+designs with `iclp-cli`, reads the GDS with KLayout's Python module, and
+requires KLayout to see exactly what ICLP meant: the same cells, top cells,
+bounding boxes, flattened shape counts and merged per-layer areas, plus an
+XOR of the flattened geometry that must come out empty. KLayout then
+re-writes the file and ICLP must read KLayout's version back identically.
+CI runs this on Windows, macOS and Linux. Our UNITS record is byte-for-byte
+what KLayout writes.
+
+## GDS layer mapping
+
+GDSII stores only layer/datatype numbers. The tech file maps names ↔ numbers.
+For SKY130 and GF180 we use the official PDK numbers, so files open correctly in
+KLayout and Magic with their standard layer properties.
+
+## Working alongside other tools
+
+- **KLayout:** ICLP-written GDS should be clean in the KLayout SKY130 DRC
+  deck for the rules ICLP implements. We could also export a `.lyp` layer
+  properties file matching ICLP's colours.
+- **Magic:** GDS round-trip; reference comparisons for DRC/extraction.
+- **OpenLane/OpenROAD:** import their final GDS/DEF to view and explain; export
+  hand-built cells as LEF + GDS so they can be used as macros in an automated flow.
+- **Tiny Tapeout:** project template export matching the shuttle's expected tile
+  size, pin layout and file structure (details to be checked against their current
+  specification at implementation time, since it changes per shuttle).

@@ -1,0 +1,528 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Reversible editing: transactions, undo and redo.
+//!
+//! Every change to a library is recorded as a primitive [`Change`] that knows
+//! how to invert itself. An [`Editor`] groups changes into one transaction,
+//! applying each immediately (so later steps can see earlier ones) and
+//! recording it. Committing pushes the transaction onto the undo stack.
+
+use crate::cell::Cell;
+use crate::{CellId, Instance, InstanceId, LayerId, Library, Shape, ShapeId};
+use iclp_geom::Transform;
+
+/// Why an edit was refused. A refused edit changes nothing.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EditError {
+    /// The cell does not exist.
+    #[error("no such cell: {0:?}")]
+    NoSuchCell(CellId),
+    /// The shape does not exist in that cell.
+    #[error("no such shape {shape:?} in cell {cell:?}")]
+    NoSuchShape {
+        /// Cell searched.
+        cell: CellId,
+        /// Missing shape.
+        shape: ShapeId,
+    },
+    /// The instance does not exist in that cell.
+    #[error("no such instance {instance:?} in cell {cell:?}")]
+    NoSuchInstance {
+        /// Cell searched.
+        cell: CellId,
+        /// Missing instance.
+        instance: InstanceId,
+    },
+    /// Cell names must be unique within a library.
+    #[error("a cell named {0:?} already exists")]
+    DuplicateCellName(String),
+    /// Cell names must be non-empty and contain no whitespace or control characters.
+    #[error("{0:?} is not a valid cell name")]
+    InvalidCellName(String),
+    /// A cell cannot be deleted while other cells contain instances of it.
+    #[error("cell {cell:?} is still used by {used_by:?}")]
+    CellInUse {
+        /// Cell that was to be deleted.
+        cell: CellId,
+        /// Cells that instance it.
+        used_by: Vec<CellId>,
+    },
+    /// Placing the instance would make a cell contain itself.
+    #[error("placing {child:?} inside {parent:?} would make a cell contain itself")]
+    RecursiveInstance {
+        /// The cell receiving the instance.
+        parent: CellId,
+        /// The cell being placed.
+        child: CellId,
+    },
+}
+
+/// A primitive, reversible change.
+#[derive(Debug, Clone)]
+enum Change {
+    InsertCell(CellId, Box<Cell>),
+    RemoveCell(CellId, Box<Cell>),
+    RenameCell {
+        cell: CellId,
+        from: String,
+        to: String,
+    },
+    InsertShape {
+        cell: CellId,
+        id: ShapeId,
+        layer: LayerId,
+        shape: Shape,
+    },
+    RemoveShape {
+        cell: CellId,
+        id: ShapeId,
+        layer: LayerId,
+        shape: Shape,
+    },
+    InsertInstance {
+        cell: CellId,
+        id: InstanceId,
+        inst: Instance,
+    },
+    RemoveInstance {
+        cell: CellId,
+        id: InstanceId,
+        inst: Instance,
+    },
+}
+
+impl Change {
+    fn inverse(self) -> Change {
+        use Change::*;
+        match self {
+            InsertCell(id, c) => RemoveCell(id, c),
+            RemoveCell(id, c) => InsertCell(id, c),
+            RenameCell { cell, from, to } => RenameCell {
+                cell,
+                from: to,
+                to: from,
+            },
+            InsertShape {
+                cell,
+                id,
+                layer,
+                shape,
+            } => RemoveShape {
+                cell,
+                id,
+                layer,
+                shape,
+            },
+            RemoveShape {
+                cell,
+                id,
+                layer,
+                shape,
+            } => InsertShape {
+                cell,
+                id,
+                layer,
+                shape,
+            },
+            InsertInstance { cell, id, inst } => RemoveInstance { cell, id, inst },
+            RemoveInstance { cell, id, inst } => InsertInstance { cell, id, inst },
+        }
+    }
+
+    /// Applies a change that has already been validated. Changes are only
+    /// replayed in the exact order they were recorded, so the targets exist.
+    fn apply(&self, lib: &mut Library) {
+        use Change::*;
+        const GONE: &str = "recorded change refers to a cell that exists";
+        match self {
+            InsertCell(id, c) => lib.insert_cell(*id, (**c).clone()),
+            RemoveCell(id, _) => {
+                lib.remove_cell(*id);
+            }
+            RenameCell { cell, to, .. } => lib.cell_mut(*cell).expect(GONE).set_name(to.clone()),
+            InsertShape {
+                cell,
+                id,
+                layer,
+                shape,
+            } => lib
+                .cell_mut(*cell)
+                .expect(GONE)
+                .insert_shape(*id, *layer, shape.clone()),
+            RemoveShape { cell, id, .. } => {
+                lib.cell_mut(*cell).expect(GONE).remove_shape(*id);
+            }
+            InsertInstance { cell, id, inst } => lib
+                .cell_mut(*cell)
+                .expect(GONE)
+                .insert_instance(*id, inst.clone()),
+            RemoveInstance { cell, id, .. } => {
+                lib.cell_mut(*cell).expect(GONE).remove_instance(*id);
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Transaction {
+    label: String,
+    changes: Vec<Change>,
+}
+
+/// A library plus its undo/redo history.
+#[derive(Debug, Clone)]
+pub struct Document {
+    lib: Library,
+    undo: Vec<Transaction>,
+    redo: Vec<Transaction>,
+}
+
+impl Document {
+    /// Wraps a library with an empty history.
+    pub fn new(lib: Library) -> Self {
+        Document {
+            lib,
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
+    /// The current state of the design.
+    pub fn library(&self) -> &Library {
+        &self.lib
+    }
+
+    /// Unwraps the library, discarding the history. File loaders build a
+    /// design through an editor and then hand back just the library, so a
+    /// freshly opened file starts with nothing to undo.
+    pub fn into_library(self) -> Library {
+        self.lib
+    }
+
+    /// The id for a layer name, adding it if new. Not recorded in the history:
+    /// an unused layer name is harmless.
+    pub fn layer(&mut self, name: &str) -> LayerId {
+        self.lib.layer(name)
+    }
+
+    /// Starts a transaction. `label` is what the user sees in "Undo …" menus,
+    /// e.g. "Draw rectangle".
+    pub fn edit(&mut self, label: impl Into<String>) -> Editor<'_> {
+        Editor {
+            doc: self,
+            label: label.into(),
+            changes: Vec::new(),
+            committed: false,
+        }
+    }
+
+    /// True if there is something to undo.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// True if there is something to redo.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Label of the transaction [`undo`](Self::undo) would revert.
+    pub fn undo_label(&self) -> Option<&str> {
+        self.undo.last().map(|t| t.label.as_str())
+    }
+
+    /// Label of the transaction [`redo`](Self::redo) would reapply.
+    pub fn redo_label(&self) -> Option<&str> {
+        self.redo.last().map(|t| t.label.as_str())
+    }
+
+    /// Reverts the most recent transaction. Returns its label, or `None` if
+    /// there was nothing to undo.
+    pub fn undo(&mut self) -> Option<String> {
+        let t = self.undo.pop()?;
+        for c in t.changes.iter().rev() {
+            c.clone().inverse().apply(&mut self.lib);
+        }
+        let label = t.label.clone();
+        self.redo.push(t);
+        Some(label)
+    }
+
+    /// Reapplies the most recently undone transaction. Returns its label, or
+    /// `None` if there was nothing to redo.
+    pub fn redo(&mut self) -> Option<String> {
+        let t = self.redo.pop()?;
+        for c in &t.changes {
+            c.apply(&mut self.lib);
+        }
+        let label = t.label.clone();
+        self.undo.push(t);
+        Some(label)
+    }
+}
+
+/// An open transaction. Each method applies its change immediately.
+///
+/// Call [`commit`](Self::commit) to keep the changes as one undoable step.
+/// Dropping the editor without committing rolls every change back.
+#[must_use = "an editor that is dropped without commit() rolls back its changes"]
+pub struct Editor<'a> {
+    doc: &'a mut Document,
+    label: String,
+    changes: Vec<Change>,
+    committed: bool,
+}
+
+impl Editor<'_> {
+    /// The design as it stands, including this transaction's changes so far.
+    pub fn library(&self) -> &Library {
+        &self.doc.lib
+    }
+
+    /// The id for a layer name, adding it if new.
+    pub fn layer(&mut self, name: &str) -> LayerId {
+        self.doc.lib.layer(name)
+    }
+
+    fn record(&mut self, c: Change) {
+        c.apply(&mut self.doc.lib);
+        self.changes.push(c);
+    }
+
+    fn check_cell(&self, cell: CellId) -> Result<(), EditError> {
+        self.doc
+            .lib
+            .cell(cell)
+            .map(|_| ())
+            .ok_or(EditError::NoSuchCell(cell))
+    }
+
+    fn check_name(&self, name: &str) -> Result<(), EditError> {
+        if name.is_empty() || name.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(EditError::InvalidCellName(name.to_owned()));
+        }
+        if self.doc.lib.find_cell(name).is_some() {
+            return Err(EditError::DuplicateCellName(name.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Creates an empty cell.
+    pub fn create_cell(&mut self, name: &str) -> Result<CellId, EditError> {
+        self.check_name(name)?;
+        let id = self.doc.lib.alloc_cell_id();
+        self.record(Change::InsertCell(id, Box::new(Cell::new(name.to_owned()))));
+        Ok(id)
+    }
+
+    /// Deletes a cell and everything drawn in it. Refused while any other cell
+    /// still contains an instance of it.
+    pub fn delete_cell(&mut self, cell: CellId) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let used_by: Vec<CellId> = self
+            .doc
+            .lib
+            .parents_of(cell)
+            .into_iter()
+            .filter(|&p| p != cell)
+            .collect();
+        if !used_by.is_empty() {
+            return Err(EditError::CellInUse { cell, used_by });
+        }
+        let snapshot = self.doc.lib.cell(cell).expect("checked").clone();
+        self.record(Change::RemoveCell(cell, Box::new(snapshot)));
+        Ok(())
+    }
+
+    /// Renames a cell.
+    pub fn rename_cell(&mut self, cell: CellId, name: &str) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let from = self.doc.lib.cell(cell).expect("checked").name().to_owned();
+        if from == name {
+            return Ok(());
+        }
+        self.check_name(name)?;
+        self.record(Change::RenameCell {
+            cell,
+            from,
+            to: name.to_owned(),
+        });
+        Ok(())
+    }
+
+    /// Draws a shape on a layer in a cell.
+    pub fn add_shape(
+        &mut self,
+        cell: CellId,
+        layer: LayerId,
+        shape: Shape,
+    ) -> Result<ShapeId, EditError> {
+        self.check_cell(cell)?;
+        let id = self
+            .doc
+            .lib
+            .cell_mut(cell)
+            .expect("checked")
+            .alloc_shape_id();
+        self.record(Change::InsertShape {
+            cell,
+            id,
+            layer,
+            shape,
+        });
+        Ok(id)
+    }
+
+    /// Deletes a shape.
+    pub fn remove_shape(&mut self, cell: CellId, id: ShapeId) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let (layer, shape) = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .shape(id)
+            .map(|(l, s)| (l, s.clone()))
+            .ok_or(EditError::NoSuchShape { cell, shape: id })?;
+        self.record(Change::RemoveShape {
+            cell,
+            id,
+            layer,
+            shape,
+        });
+        Ok(())
+    }
+
+    /// Replaces a shape's geometry, keeping its id and layer.
+    pub fn replace_shape(
+        &mut self,
+        cell: CellId,
+        id: ShapeId,
+        shape: Shape,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let layer = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .shape(id)
+            .map(|(l, _)| l)
+            .ok_or(EditError::NoSuchShape { cell, shape: id })?;
+        self.remove_shape(cell, id)?;
+        self.record(Change::InsertShape {
+            cell,
+            id,
+            layer,
+            shape,
+        });
+        Ok(())
+    }
+
+    /// Moves, rotates or mirrors a shape in place.
+    pub fn transform_shape(
+        &mut self,
+        cell: CellId,
+        id: ShapeId,
+        t: &Transform,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let moved = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .shape(id)
+            .map(|(_, s)| s.transformed(t))
+            .ok_or(EditError::NoSuchShape { cell, shape: id })?;
+        self.replace_shape(cell, id, moved)
+    }
+
+    /// Places an instance of `inst.cell` inside `cell`. Refused if it would
+    /// make a cell contain itself.
+    pub fn add_instance(&mut self, cell: CellId, inst: Instance) -> Result<InstanceId, EditError> {
+        self.check_cell(cell)?;
+        self.check_cell(inst.cell)?;
+        if self.doc.lib.contains_cell(inst.cell, cell) {
+            return Err(EditError::RecursiveInstance {
+                parent: cell,
+                child: inst.cell,
+            });
+        }
+        let id = self
+            .doc
+            .lib
+            .cell_mut(cell)
+            .expect("checked")
+            .alloc_instance_id();
+        self.record(Change::InsertInstance { cell, id, inst });
+        Ok(id)
+    }
+
+    /// Removes an instance.
+    pub fn remove_instance(&mut self, cell: CellId, id: InstanceId) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let inst = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .instance(id)
+            .cloned()
+            .ok_or(EditError::NoSuchInstance { cell, instance: id })?;
+        self.record(Change::RemoveInstance { cell, id, inst });
+        Ok(())
+    }
+
+    /// Changes where an instance is placed, keeping its id.
+    pub fn set_instance_transform(
+        &mut self,
+        cell: CellId,
+        id: InstanceId,
+        transform: Transform,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let mut inst = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .instance(id)
+            .cloned()
+            .ok_or(EditError::NoSuchInstance { cell, instance: id })?;
+        self.remove_instance(cell, id)?;
+        inst.transform = transform;
+        self.record(Change::InsertInstance { cell, id, inst });
+        Ok(())
+    }
+
+    /// Keeps the changes as one undoable step. A transaction with no changes
+    /// leaves the history untouched. Committing clears the redo history.
+    pub fn commit(mut self) {
+        self.committed = true;
+        if self.changes.is_empty() {
+            return;
+        }
+        let t = Transaction {
+            label: std::mem::take(&mut self.label),
+            changes: std::mem::take(&mut self.changes),
+        };
+        self.doc.undo.push(t);
+        self.doc.redo.clear();
+    }
+
+    /// Discards every change made in this transaction.
+    pub fn rollback(self) {
+        // Dropping does the work.
+    }
+}
+
+impl Drop for Editor<'_> {
+    fn drop(&mut self) {
+        if self.committed {
+            return;
+        }
+        for c in self.changes.drain(..).rev() {
+            c.inverse().apply(&mut self.doc.lib);
+        }
+    }
+}

@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#![allow(missing_docs)]
+use iclp_tech::units::{Units, parse_area, parse_length};
+use iclp_tech::*;
+
+const U: Units = Units {
+    dbu_per_micron: 1000,
+    lambda: Some(100),
+};
+
+#[test]
+fn lengths_parse_exactly() {
+    assert_eq!(parse_length("0.21 um", U), Ok(210));
+    assert_eq!(parse_length("0.21um", U), Ok(210));
+    assert_eq!(parse_length("0.21 µm", U), Ok(210));
+    assert_eq!(parse_length("210 nm", U), Ok(210));
+    assert_eq!(parse_length("2 lambda", U), Ok(200));
+    assert_eq!(parse_length("1.5λ", U), Ok(150));
+    assert_eq!(parse_length("3 um", U), Ok(3000));
+    // 0.1 + 0.2 style floating-point surprises cannot happen:
+    assert_eq!(parse_length("0.3 um", U), Ok(300));
+}
+
+#[test]
+fn bad_lengths_are_explained() {
+    let off_grid = parse_length("0.0005 um", U).unwrap_err();
+    assert!(off_grid.contains("whole number"), "{off_grid}");
+    assert!(parse_length("2", U).unwrap_err().contains("needs a unit"));
+    assert!(
+        parse_length("2 mm", U)
+            .unwrap_err()
+            .contains("unknown length unit")
+    );
+    assert!(
+        parse_length("um", U)
+            .unwrap_err()
+            .contains("start with a number")
+    );
+    assert!(parse_length("1.2.3 um", U).is_err());
+    let no_lambda = Units { lambda: None, ..U };
+    assert!(
+        parse_length("2 lambda", no_lambda)
+            .unwrap_err()
+            .contains("does not define")
+    );
+}
+
+#[test]
+fn areas_parse_exactly() {
+    assert_eq!(parse_area("16 lambda2", U), Ok(160_000));
+    assert_eq!(parse_area("0.5 um^2", U), Ok(500_000));
+    assert_eq!(parse_area("100 nm²", U), Ok(100));
+    assert!(parse_area("1 um", U).unwrap_err().contains("area unit"));
+}
+
+#[test]
+fn bundled_iclp_edu_loads_cleanly() {
+    let tech = bundled("iclp-edu").expect("bundled");
+    assert_eq!(tech.name, "iclp-edu");
+    assert_eq!(tech.lambda, Some(100));
+    assert!(
+        tech.warnings.is_empty(),
+        "bundled techs must explain everything: {:?}",
+        tech.warnings
+    );
+    assert_eq!(tech.layers.len(), 8);
+    assert!(tech.rules.len() >= 25);
+
+    let poly = tech.layer("poly").unwrap();
+    assert_eq!(
+        tech.rule("poly.width").unwrap().check,
+        RuleCheck::Width {
+            layer: poly,
+            min: 200
+        }
+    );
+    assert_eq!(
+        tech.rule("contact.size").unwrap().check,
+        RuleCheck::ExactSize {
+            layer: tech.layer("contact").unwrap(),
+            size: 200
+        }
+    );
+    assert_eq!(
+        tech.rule("metal1.area").unwrap().check,
+        RuleCheck::Area {
+            layer: tech.layer("metal1").unwrap(),
+            min: 160_000
+        }
+    );
+    assert!(tech.rules_for(poly).count() >= 5);
+    assert_eq!(tech.to_microns(150), 0.15);
+    assert!(BUNDLED.iter().all(|n| bundled(n).is_some()));
+    assert!(bundled("nonexistent").is_none());
+}
+
+#[test]
+fn every_bundled_rule_and_layer_is_explained() {
+    for name in BUNDLED {
+        let tech = bundled(name).unwrap();
+        for r in &tech.rules {
+            assert!(
+                !r.summary.is_empty() && !r.why.is_empty() && !r.fix.is_empty(),
+                "{}",
+                r.id
+            );
+        }
+        for l in &tech.layers {
+            assert!(!l.description.is_empty(), "{}", l.name);
+        }
+    }
+}
+
+const HEADER: &str = r##"
+[technology]
+name = "test"
+dbu_per_micron = 1000
+lambda = "0.1 um"
+
+[[layer]]
+name = "a"
+gds = { layer = 1, datatype = 0 }
+description = "layer a"
+style = { color = "#112233" }
+"##;
+
+fn load(extra: &str) -> Result<Technology, TechError> {
+    Technology::from_toml(&format!("{HEADER}{extra}"))
+}
+
+fn problems(extra: &str) -> Vec<String> {
+    match load(extra) {
+        Err(TechError::Invalid(ps)) => ps.into_iter().map(|p| p.to_string()).collect(),
+        other => panic!("expected problems, got {other:?}"),
+    }
+}
+
+#[test]
+fn minimal_tech_loads_with_defaults() {
+    let t = load("").unwrap();
+    assert_eq!(t.layers[0].style.pattern, FillPattern::Solid);
+    assert_eq!(t.layers[0].style.alpha, 0.5);
+    assert_eq!(
+        t.layers[0].style.color,
+        Color {
+            r: 0x11,
+            g: 0x22,
+            b: 0x33
+        }
+    );
+}
+
+#[test]
+fn missing_explanations_are_warnings_not_errors() {
+    let t = load(
+        r#"
+[[rule]]
+id = "a.width"
+kind = "width"
+layer = "a"
+min = "2 lambda"
+"#,
+    )
+    .unwrap();
+    assert_eq!(t.rules.len(), 1);
+    assert_eq!(t.rules[0].severity, Severity::Error);
+    assert_eq!(
+        t.warnings.len(),
+        3,
+        "summary, why and fix missing: {:?}",
+        t.warnings
+    );
+}
+
+#[test]
+fn all_problems_are_reported_together() {
+    let ps = problems(
+        r##"
+[[layer]]
+name = "a"
+gds = { layer = 1, datatype = 0 }
+style = { color = "red", alpha = 2.0 }
+
+[[rule]]
+id = "r1"
+kind = "width"
+layer = "missing"
+min = "2 lambda"
+
+[[rule]]
+id = "r1"
+kind = "spacing"
+layer = "a"
+min = "0.0001 um"
+
+[[rule]]
+id = "r3"
+kind = "wobble"
+
+[[rule]]
+id = "r4"
+kind = "enclosure"
+inner = "a"
+min = "1 lambda"
+"##,
+    );
+    let all = ps.join("\n");
+    for expected in [
+        "used more than once",           // duplicate layer name
+        "already used by another layer", // duplicate GDS number
+        "should look like",              // bad colour
+        "between 0 and 1",               // bad alpha
+        "unknown layer \"missing\"",
+        "rule id is used more than once",
+        "whole number", // off-grid length
+        "unknown rule kind \"wobble\"",
+        "needs `outer`",
+    ] {
+        assert!(all.contains(expected), "missing {expected:?} in:\n{all}");
+    }
+}
+
+#[test]
+fn syntax_errors_and_unknown_fields_are_reported() {
+    assert!(matches!(
+        Technology::from_toml("not toml ["),
+        Err(TechError::Syntax(_))
+    ));
+    let typo = format!(
+        "{HEADER}\n[[rule]]\nid = \"x\"\nkind = \"width\"\nlayr = \"a\"\nmin = \"2 lambda\"\n"
+    );
+    match Technology::from_toml(&typo) {
+        Err(TechError::Syntax(msg)) => assert!(msg.contains("layr"), "{msg}"),
+        other => panic!("expected syntax error, got {other:?}"),
+    }
+}
+
+#[test]
+fn lambda_rules_need_lambda() {
+    let src = HEADER.replace("lambda = \"0.1 um\"\n", "");
+    let src = format!(
+        "{src}\n[[rule]]\nid = \"w\"\nkind = \"width\"\nlayer = \"a\"\nmin = \"2 lambda\"\n"
+    );
+    match Technology::from_toml(&src) {
+        Err(TechError::Invalid(ps)) => assert!(ps[0].message.contains("does not define")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn error_message_lists_every_problem() {
+    let err = load("[[rule]]\nid = \"x\"\nkind = \"nope\"\n").unwrap_err();
+    let text = err.to_string();
+    assert!(
+        text.starts_with("the technology file has 1 problem(s):"),
+        "{text}"
+    );
+    assert!(text.contains("rule \"x\": unknown rule kind"), "{text}");
+}

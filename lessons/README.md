@@ -1,0 +1,142 @@
+# ICLP Academy: Curriculum
+
+**From "what is a chip?" to designing your own RISC-V processor.**
+
+This folder contains the lesson plans for the ICLP Academy. Each module folder
+starts as a `README.md` lesson plan. As the engine matures (see
+[`../planning/07-roadmap.md`](../planning/07-roadmap.md)), each lesson grows into a
+`lesson.toml` plus pages, a start design and a reference solution (format in
+[`../planning/03-academy.md`](../planning/03-academy.md)).
+
+## The abstraction ladder
+
+```
+   ┌──────────────────────────────────────────────────────────┐
+ G │  Real silicon        tape-out, sign-off                  │
+ F │  The CPU             single-cycle RV32I → pipeline → HDL │
+ E │  Computing blocks    flip-flops, ALU, register file, ISA │
+ D │  Abstraction         cells, adders 1 → 2 → 8 → 32 bit    │
+ C │  Building blocks     transistor layout, gates, LVS, sim  │
+ B │  Making chips        fabrication, layers, design rules   │
+ A │  Foundations         electricity, semiconductors, MOSFET │
+   └──────────────────────────────────────────────────────────┘
+```
+
+## Where lessons happen
+
+**Every lesson takes place inside ICLP.** The Academy panel guides you step by
+step while you draw, check and simulate in the real editor. Modules that don't
+involve drawing yet (A01, E13) use interactive mini-simulations and tools built
+into ICLP.
+
+## What the "Process" column means
+
+A chip is always designed for a specific **manufacturing process**, also called a
+*technology* or *PDK* (process design kit). It's the factory's recipe: which layers
+exist, what they're made of, and the design rules every layout must follow. ICLP
+loads a process from a technology file, and the same lesson in ICLP can follow
+different rules depending on which process is selected.
+
+The Academy uses three processes:
+
+| Process | What it is | Used in |
+|---------|-----------|---------|
+| `iclp-edu` | ICLP's own simplified teaching process: few layers, generous sizes, scalable "lambda" rules, every rule explained in detail. Not a real factory. | A00–D08: learning the basics without real-world complexity |
+| `sky130` | The **SkyWater 130 nm** process: a real, commercially used manufacturing process whose full PDK SkyWater and Google released as open source in 2020. "130 nm" names the process generation; in practice its shortest transistor gate is 0.15 µm (150 nm). | D08 onward: everything you design can be made in a real factory (e.g. through Tiny Tapeout) |
+| `gf180mcu` | The **GlobalFoundries 180 nm** open-source process. | B04: comparing how rules differ between factories |
+
+Moving from `iclp-edu` to `sky130` in D08 is deliberate: you learn the ideas on
+easy rules, then redo your gates under real rules so that the adders, ALU and CPU
+you build afterwards could actually be manufactured.
+
+## Curriculum map
+
+| Part | Module | Title | Process | Key outcome |
+|------|--------|-------|------|-------------|
+| A | [A00](A00-welcome/README.md) | Welcome to chip design | iclp-edu | Know what a chip is; drive the editor; see your first DRC error |
+| A | [A01](A01-electricity/README.md) | Electricity from scratch | — | Voltage, current, resistance, capacitance, binary as voltage |
+| A | [A02](A02-semiconductors-and-the-transistor/README.md) | Semiconductors & the transistor | — | Doping, PN junction, how a MOSFET switches |
+| B | [B03](B03-fabrication-and-layers/README.md) | How chips are made | iclp-edu | Photolithography, masks, what each layer *is* |
+| B | [B04](B04-design-rules-and-drc/README.md) | Design rules & DRC | iclp-edu → sky130 | Why rules exist, breaking them on purpose, writing your own |
+| C | [C05](C05-transistor-layout/README.md) | Your first transistors | iclp-edu | Lay out NMOS and PMOS; W/L; contacts |
+| C | [C06](C06-cmos-logic-gates/README.md) | CMOS logic gates | iclp-edu | Inverter, NAND, NOR, AND, OR, XOR, from Boolean algebra to layout |
+| C | [C07](C07-verification/README.md) | Is it what I meant? | iclp-edu | Extraction, LVS, switch-level and SPICE simulation |
+| D | [D08](D08-abstraction-and-standard-cells/README.md) | Abstraction & standard cells | iclp-edu → sky130 | Hierarchy, ports, cell libraries, the standard-cell idea |
+| D | [D09](D09-adders/README.md) | Building adders | sky130 | Half → full → 2-bit → 8-bit → 32-bit; carry chains |
+| E | [E10](E10-sequential-logic/README.md) | Memory in logic: sequential circuits | sky130 | Latches, flip-flops, clocks, registers, timing |
+| E | [E11](E11-datapath-and-alu/README.md) | The ALU | sky130 | Muxes, shifters, comparators, RV32I ALU |
+| E | [E12](E12-memory-and-register-file/README.md) | Memory & the register file | sky130 | SRAM cell, arrays, the 32×32 RISC-V register file |
+| E | [E13](E13-riscv-isa/README.md) | Speaking RISC-V | — | RV32I instructions, encoding, assembly programming |
+| F | [F14](F14-single-cycle-riscv/README.md) | A single-cycle RISC-V CPU | sky130 | Datapath + control; run programs on *your* CPU |
+| F | [F15](F15-pipelining-and-performance/README.md) | Pipelining & performance | sky130 | 5-stage pipeline, hazards, forwarding, timing |
+| F | [F16](F16-hdl-and-automated-flows/README.md) | HDL & automated design flows | sky130 | Verilog, Yosys, OpenLane; mixing hand + automated layout |
+| G | [G17](G17-physical-verification-at-scale/README.md) | Physical verification at scale | sky130 | Antenna, density, latch-up, power grid, sign-off |
+| G | [G18](G18-tape-out/README.md) | Tape-out | sky130 | Submit a real design (Tiny Tapeout) |
+| G | [G19](G19-beyond/README.md) | Beyond RV32I | — | Extensions (M, C, Zicsr), caches, SoCs, the community |
+
+## The RISC-V thread
+
+RISC-V is the destination from lesson one. Every module includes a
+**"Where this goes in the CPU"** section. Here's how the modules map onto the
+final RV32I core:
+
+```
+                 ┌─────────────────────── RV32I CPU (F14) ──────────────────────┐
+                 │                                                               │
+  PC register ───┤ E10 flip-flops ──► PC ──► instruction memory (E12)            │
+                 │                     │                                         │
+  PC + 4 ────────┤ D09 adder ◄─────────┘          decoder/control (C06 gates,    │
+                 │                                 E13 encoding)                 │
+  Register file ─┤ E12 32×32 regfile ◄──► E11 ALU (D09 adder, shifter, compare)  │
+                 │                                    │                          │
+  Muxes ─────────┤ E11 muxes (C06 gates) ◄────────────┘──► data memory (E12)     │
+                 └───────────────────────────────────────────────────────────────┘
+  Every box above is built from the inverters, NANDs and NORs of C06,
+  which are built from the transistors of C05.
+```
+
+## Lesson plan template
+
+Every lesson in a module README follows this structure:
+
+```markdown
+### <ID>.<n>: <Title>
+- **Duration:** ~N min
+- **Prerequisites:** …
+- **Learning objectives:** By the end, the learner can …
+- **Concepts:** …
+- **Hands-on:** what they build/do in ICLP
+- **Planned mistake:** the error they're led into, and what they learn from it (if any)
+- **Check:** how ICLP verifies completion
+- **Where this goes in the CPU:** the RISC-V connection
+```
+
+## Writing style
+
+- **Second person, friendly, concise.** "You're about to draw your first transistor."
+- **Concrete before abstract.** Show the thing, then name it.
+- **Honest simplifications.** If something is simplified, say so in a
+  "The full story" expandable box.
+- **Mistakes are discoveries.** Never "wrong!"; prefer "You found a rule!"
+- **Physical consequence first.** "These would short together in the factory"
+  before "spacing rule metal1.2".
+- **One new idea per step.** If a step needs two new ideas, split it.
+- **Every module ends with a recap and a "you can now…" list.**
+- **Accuracy matters.** Physics explanations (especially for DRC rules) must be
+  reviewed. See the honesty notes in
+  [`../planning/02-technology-and-drc.md`](../planning/02-technology-and-drc.md#physics-behind-rules-honesty-notes-for-lesson-writers).
+
+## Suggested reading behind the curriculum
+
+These are good references for lesson authors (not required for learners):
+- Weste & Harris, *CMOS VLSI Design: A Circuits and Systems Perspective*
+- Mead & Conway, *Introduction to VLSI Systems* (lambda rules, the origin of scalable design rules)
+- Harris & Harris, *Digital Design and Computer Architecture: RISC-V Edition*
+- Patterson & Hennessy, *Computer Organization and Design: RISC-V Edition*
+- The RISC-V ISA specification (Unprivileged), riscv.org
+- SkyWater SKY130 PDK documentation
+- Nisan & Schocken, *The Elements of Computing Systems* (Nand2Tetris), for its abstraction-ladder approach
+
+## Licence
+
+Lesson content is licensed under [CC BY-SA 4.0](LICENSE.md). Code is GPL-2.0-or-later.

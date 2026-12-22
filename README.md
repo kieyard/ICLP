@@ -1,6 +1,94 @@
-# ICLP
-to make a free and open source intergrated chip layout program
+# ICLP: Integrated Circuit Layout Program
 
-our aim is to make a free and open source intergrated chip layout program to rival tht of the over priced super expensive alternatives.
-with focus on being light weight and intuative to use we want anybody and everybody to be able to pick up the art of designing intergrated chips
-for the price of air (eg. £0)
+A free and open-source integrated circuit layout program, built from the ground
+up for people with **no experience**. It has a built-in **Academy** that takes you
+from "what is a chip?" to designing and verifying your own **RISC-V** processor.
+
+> **Status:** early development. This is a ground-up rewrite in Rust for
+> Windows, macOS and Linux. Milestone 0 (foundations) is done: the geometry
+> engine, design database with undo/redo, and technology-file loader all work
+> and are tested. Milestone 1 is nearly done: the app window draws designs on
+> the GPU, and you can draw, select, move, undo, save, import designs from the
+> original Python ICLP and export GDSII. Design rule checking and the Academy
+> come next (Milestone 2).
+
+![The ICLP window showing the NOT gate imported from the original Python ICLP](docs/images/iclp-window.png)
+
+## What it will be
+
+- A real layout tool: draws valid GDSII that works with KLayout, Magic and
+  OpenLane, targeting the open SkyWater SKY130 and GF180MCU processes.
+- A design rule checker that *teaches*: every error explains what went wrong,
+  why it matters physically, and how to fix it.
+- A built-in Academy that leads you into mistakes on purpose, so you learn why each
+  rule exists, then shows you how to write your own rules.
+- A curriculum that climbs the abstraction ladder: transistors → gates → adders
+  → ALU → a working RV32I CPU → tape-out.
+
+## Building
+
+You need [Rust](https://rustup.rs) (latest stable). Then, from the repository root:
+
+```
+cargo run -p iclp-app                     # open the app
+cargo run -p iclp-app -- design.iclp      # open a design (.iclp, .gds or old .txt)
+cargo test --workspace                    # run the tests
+```
+
+On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
+software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
+
+In the app: **S** select, **B** box, **M** move, **Del** delete, **Ctrl+Z/Y** undo
+and redo, **F** zoom to fit. Scroll to zoom, and drag with the middle or right
+button to pan. Click a layer in the palette to draw on it.
+
+| Crate | What it does |
+|-------|--------------|
+| [`iclp-geom`](crates/iclp-geom) | Integer geometry: points, rectangles, polygons, wires, rotations/mirrors, and region boolean operations (AND/OR/NOT/XOR, grow/shrink) |
+| [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
+| [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
+| [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
+| [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
+| [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |
+| [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
+| [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert and inspect designs |
+
+Technology files live in [`technologies/`](technologies/); example designs,
+from a single transistor to a 2-bit adder, in [`examples/`](examples/README.md).
+
+For example, to bring a design from the original Python version into
+KLayout:
+
+```
+git show archive/python-original:test_files/NOT_GATE.txt > NOT_GATE.txt
+cargo run -p iclp-cli -- convert NOT_GATE.txt not_gate.gds
+cargo run -p iclp-cli -- info not_gate.gds
+```
+
+## Documentation
+
+- [`planning/`](planning/README.md): vision, architecture, DRC, Academy design, roadmap, decisions
+- [`lessons/`](lessons/README.md): the Academy curriculum and lesson plans
+
+## History
+
+The original Python/Tkinter prototype (2019–2020) is preserved on the
+[`archive/python-original`](https://github.com/kieyard/ICLP/tree/archive/python-original) branch.
+
+## Contributing
+
+Contributions are welcome via pull request. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Licence
+
+ICLP is free software, licensed under the **GNU General Public License,
+version 2 or (at your option) any later version** (`GPL-2.0-or-later`). See
+[`LICENSE`](LICENSE). Built copies of the app include libraries licensed
+under Apache-2.0, so they are distributed under the terms of GPL version 3
+([`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)); see
+[ADR-017](planning/08-decisions.md#adr-017-licence-gpl-20-or-later). Release
+packages also contain `THIRD-PARTY-NOTICES.txt` with every bundled library's
+licence, including the font licences of the bundled UI fonts (ADR-018).
+
+Academy lesson content in [`lessons/`](lessons/) is licensed under
+[CC BY-SA 4.0](lessons/LICENSE.md).
