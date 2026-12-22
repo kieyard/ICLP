@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Technology files for ICLP.
 //!
 //! A *technology* (also called a process or PDK) describes how chips are made

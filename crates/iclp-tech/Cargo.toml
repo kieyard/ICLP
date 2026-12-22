@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 [package]
 name = "iclp-tech"
 description = "Technology files (layers, design rules and their explanations) for ICLP"

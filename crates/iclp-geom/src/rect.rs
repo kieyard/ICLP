@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Area, Coord, Point};
 
 /// An axis-aligned rectangle. Always normalised so that `x0 <= x1` and

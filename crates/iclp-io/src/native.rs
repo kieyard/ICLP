@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! The native `.iclp` format.
 //!
 //! An `.iclp` file is plain text in [RON](https://github.com/ron-rs/ron)

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 [package]
 name = "iclp-edit"
 description = "Editing tools for ICLP: viewport maths, grid snap, picking, selection and drawing tools, with no GUI dependency"

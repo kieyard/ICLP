@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::Item;
 use iclp_db::{CellId, LayerId, Library, Shape};
 use iclp_geom::{Area, Coord, Point, Rect, Region};

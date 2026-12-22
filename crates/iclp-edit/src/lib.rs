@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Editing for ICLP, independent of any GUI toolkit.
 //!
 //! The app window turns mouse and keyboard input into calls on an

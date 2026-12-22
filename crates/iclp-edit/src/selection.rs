@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use iclp_db::{CellId, InstanceId, Library, ShapeId};
 use std::collections::BTreeSet;
 

@@ -20,7 +20,7 @@ the first milestone.
 - **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
   name, technology, units, layer names, and every cell's rectangles, polygons,
   paths and named instances. Metadata, ports, waivers and the rest arrive with
-  the features that need them. [`examples/orientations.iclp`](../examples/orientations.iclp)
+  the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
 - A project can be one file or a directory (`my_cpu.iclp/` with one file per cell)
   for nicer Git diffs on big projects.

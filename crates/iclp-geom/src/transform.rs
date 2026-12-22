@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Coord, Point, Rect};
 
 /// One of the eight orientations reachable with 90° rotations and mirroring.

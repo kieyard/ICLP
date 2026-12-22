@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Import of files saved by the original Python/Tkinter ICLP (kept on the
 //! `archive/python-original` branch).
 //!

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Parsing and validating technology TOML.
 
 use crate::units::{Units, parse_area, parse_length};

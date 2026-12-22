@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Parsing lengths and areas written in tech files, such as `"0.21 um"`,
 //! `"210 nm"` or `"2 lambda"`, into exact database units.
 //!

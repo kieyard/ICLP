@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{CellId, InstanceId, LayerId, Shape, ShapeId};
 use iclp_geom::{Rect, Transform};
 use rstar::{AABB, RTree, RTreeObject};

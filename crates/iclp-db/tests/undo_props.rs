@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 //! Random edit sequences: undo/redo must restore exact states, and the
 //! spatial index must always agree with the stored shapes.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! The ICLP design database.
 //!
 //! A [`Library`] holds [`Cell`]s. A cell contains [`Shape`]s on layers and

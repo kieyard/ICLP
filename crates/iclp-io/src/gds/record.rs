@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! The GDSII record layer: every GDSII file is a sequence of records, each a
 //! big-endian 16-bit length (including the 4-byte header), a record type
 //! byte, a data type byte, and the data.

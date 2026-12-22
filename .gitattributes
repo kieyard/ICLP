@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Keep LF line endings on every OS, so example designs and test fixtures
 # are byte-for-byte the same everywhere.
 * text=auto eol=lf

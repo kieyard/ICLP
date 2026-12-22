@@ -139,4 +139,4 @@ These are good references for lesson authors (not required for learners):
 
 ## Licence
 
-Lesson content is licensed under [CC BY-SA 4.0](LICENSE.md). Code is GPL-2.0-only.
+Lesson content is licensed under [CC BY-SA 4.0](LICENSE.md). Code is GPL-2.0-or-later.

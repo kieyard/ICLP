@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 //! Milestone 0 exit criteria (planning/07-roadmap.md): headless code creates
 //! a hierarchical design, undoes and redoes it, and queries it spatially.
