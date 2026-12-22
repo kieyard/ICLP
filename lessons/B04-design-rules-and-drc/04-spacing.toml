@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.4"
+title = "Spacing"
+module = "Design rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+Wires that carry the CPU's 32-bit numbers run side by side. The spacing rule decides how tightly they can be packed.
+"""
+
+[[step]]
+kind = "mistake"
+title = "Two poly lines"
+text = """
+In your first lesson, two metal wires came too close. Every layer you draw on has a
+spacing rule. For `poly`, it's **2λ**.
+
+Draw both outlines on `poly`. They're only 1λ apart.
+"""
+ghost = [["poly", 0, 0, 2, 20], ["poly", 3, 0, 5, 20]]
+breaks = "poly.spacing"
+broken = [["poly", 0, 0, 2, 20], ["poly", 3, 0, 5, 20]]
+after = """
+**The gap is too narrow to print.** When light can't resolve it, the gap fills in
+and the two lines become one: a **short circuit**.
+
+**Now fix it** by moving one line away.
+"""
+fixed = [["poly", 0, 0, 2, 20], ["poly", 4, 0, 6, 20]]
+hint = "Use the Move tool to drag the right-hand line one square to the right."
+
+[[step]]
+kind = "draw"
+title = "Around the corner"
+text = "Next, a trickier case. Draw this block of `metal1`."
+ghost = [["metal1", 14, 0, 22, 6]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["poly", 0, 0, 2, 20], ["poly", 4, 0, 6, 20], ["metal1", 14, 0, 22, 6]]
+hint = "Choose metal1 and trace the outline with the Box tool."
+
+[[step]]
+kind = "mistake"
+title = "Corner to corner"
+text = """
+Add a second block of `metal1`, up and to the right. It's 2λ further right and
+2λ further up. The rule for metal1 is 3λ. Will it pass?
+"""
+ghost = [["metal1", 24, 8, 32, 14]]
+breaks = "metal1.spacing"
+broken = [["poly", 0, 0, 2, 20], ["poly", 4, 0, 6, 20], ["metal1", 14, 0, 22, 6], ["metal1", 24, 8, 32, 14]]
+after = """
+**Just too close!** Corners are measured in a straight line. 2λ across and 2λ up makes
+about 2.8λ from corner to corner, and the rule asks for 3λ.
+
+That's Pythagoras at work: √(2² + 2²) ≈ 2.83.
+
+**Now fix it** by moving either block one square away from the other.
+"""
+fixed = [["poly", 0, 0, 2, 20], ["poly", 4, 0, 6, 20], ["metal1", 14, 0, 22, 6], ["metal1", 25, 8, 33, 14]]
+hint = "One square right or up is enough: 3λ across and 2λ up is about 3.6λ."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Two metal shapes overlap. Does the spacing rule complain?"
+
+[[step.choice]]
+text = "Yes, because the gap is zero"
+reply = "There's no gap at all here. Shapes on one layer that overlap are printed as a single shape."
+
+[[step.choice]]
+text = "No, because they're one shape"
+right = true
+reply = "Right. Overlapping shapes on the same layer simply join, which is how you build big shapes from boxes. But make sure you *wanted* them joined: DRC can't tell."

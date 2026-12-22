@@ -17,6 +17,7 @@ iclp-geom = { path = "crates/iclp-geom" }
 iclp-tech = { path = "crates/iclp-tech" }
 iclp-db = { path = "crates/iclp-db" }
 iclp-drc = { path = "crates/iclp-drc" }
+iclp-academy = { path = "crates/iclp-academy" }
 iclp-io = { path = "crates/iclp-io" }
 iclp-edit = { path = "crates/iclp-edit" }
 iclp-render = { path = "crates/iclp-render" }

@@ -2,10 +2,12 @@
 //! The application window: menus, toolbar, layer palette, canvas and
 //! status bar, plus file handling and keyboard shortcuts.
 
+use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
 use crate::{Args, files, palette, problems};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
+use iclp_academy::{Design, Layout, Player, Update};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Tool};
 use iclp_render::Palette;
@@ -63,6 +65,7 @@ enum Command {
     Tool(Tool),
     CheckNow,
     ToggleLiveCheck,
+    ToggleAcademy,
     About,
 }
 
@@ -72,6 +75,8 @@ enum Command {
 enum Pending {
     New,
     Open(Option<PathBuf>),
+    /// Start a lesson: its place in the list, and the step.
+    Lesson(usize, usize),
     Quit,
 }
 
@@ -112,6 +117,7 @@ pub struct IclpApp {
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
     counted: Option<(CheckKey, usize)>,
+    academy: Academy,
 }
 
 type CreateError = Box<dyn std::error::Error + Send + Sync>;
@@ -127,7 +133,22 @@ impl IclpApp {
             .as_ref()
             .ok_or("ICLP draws with wgpu, but no wgpu device could be created")?;
         canvas::install(render_state);
-        Self::build(args, outcome)
+        // Pictures must look the same on every computer, so they neither use
+        // nor change the learner's progress.
+        let remember = args.screenshot.is_none();
+        let greet = args.file.is_none() && args.lesson.is_none();
+        let mut app = Self::build(args, outcome)?;
+        if remember {
+            let first_time = match app.academy.load_progress(academy::progress_file()) {
+                Ok(found) => !found,
+                Err(e) => {
+                    app.error("Could not read your Academy progress".into(), e);
+                    false
+                }
+            };
+            app.academy.welcome = first_time && greet;
+        }
+        Ok(app)
     }
 
     /// Everything but the GPU set-up, so tests can make an app.
@@ -159,8 +180,16 @@ impl IclpApp {
             checker: Checker::new(),
             design: 0,
             counted: None,
+            academy: Academy::new(),
         };
         app.new_design();
+        if let Some(id) = args.lesson {
+            let lesson = app.academy.find(&id).ok_or_else(|| {
+                let ids: Vec<&str> = app.academy.lessons.iter().map(|l| l.id.as_str()).collect();
+                format!("there is no lesson {id:?}; choose from {}", ids.join(", "))
+            })?;
+            app.start_lesson(lesson, 0);
+        }
         if let Some(path) = args.file {
             let opened = app.open_path(path);
             if !opened && app.screenshot.is_some() {
@@ -176,6 +205,11 @@ impl IclpApp {
     }
 
     fn dirty(&self) -> bool {
+        // Drawings made for a lesson are practice: only the step is kept,
+        // unless the learner chose to save the file.
+        if self.academy.player.is_some() && self.path.is_none() {
+            return false;
+        }
         self.session.revision() != self.saved_revision
     }
 
@@ -198,6 +232,7 @@ impl IclpApp {
         self.tech = Arc::new(tech);
         self.design += 1;
         self.checker.reset();
+        self.academy.leave_lesson();
         self.saved_revision = session.revision();
         self.session = session;
         self.path = path;
@@ -341,6 +376,7 @@ impl IclpApp {
                 self.open_path(path);
             }
             Pending::Open(None) => self.pick_and_open(),
+            Pending::Lesson(lesson, step) => self.start_lesson(lesson, step),
             Pending::Quit => {
                 self.allow_close = true;
                 if let Some(ctx) = ctx {
@@ -379,7 +415,19 @@ impl IclpApp {
             Command::Delete => self.session.delete_selection(),
             Command::SelectAll => self.session.select_all(),
             Command::Cancel => self.session.cancel(),
-            Command::Fit => self.canvas.fit(&self.session),
+            Command::Fit => {
+                // In a lesson, show the outlines to trace as well.
+                let ghost = self.academy.player.iter().flat_map(|p| p.ghost());
+                if let Some(area) = ghost
+                    .map(|(_, r)| *r)
+                    .chain(self.session.extent())
+                    .reduce(|a, b| a.union_bbox(&b))
+                {
+                    self.canvas.fit_area_next_frame(area);
+                } else {
+                    self.canvas.fit_next_frame();
+                }
+            }
             Command::ZoomIn | Command::ZoomOut => {
                 let size = self.canvas.viewport.size();
                 let factor = if command == Command::ZoomIn { 2.0 } else { 0.5 };
@@ -389,6 +437,7 @@ impl IclpApp {
             }
             Command::Tool(tool) => self.session.set_tool(tool),
             Command::CheckNow => self.check_now(ctx),
+            Command::ToggleAcademy => self.academy.open = !self.academy.open,
             Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
             Command::About => self.about = true,
         }
@@ -430,8 +479,141 @@ impl IclpApp {
     /// Picks up finished checks and starts a new one if the design changed.
     fn live_check(&mut self, ctx: &egui::Context) {
         self.checker.poll();
-        if self.checker.live && self.shape_count() <= LIVE_LIMIT {
+        // Lessons are marked by the checker, so they always need it.
+        let wanted = self.checker.live || self.academy.player.is_some();
+        if wanted && self.shape_count() <= LIVE_LIMIT {
             self.check_now(ctx);
+        }
+    }
+
+    // ----------------------------------------------------------- academy
+
+    fn start_lesson(&mut self, index: usize, step: usize) {
+        let Some(lesson) = self.academy.lessons.get(index).cloned() else {
+            return;
+        };
+        self.new_design();
+        self.name = format!("{} {}", lesson.id, lesson.title);
+        self.put_on_canvas(&lesson.layout_at(step));
+        match lesson.extent() {
+            Some(a) => {
+                // Some room around the edge, to draw in and to miss in.
+                let room = 3 * self.tech.lambda.unwrap_or(0);
+                self.canvas.fit_area_next_frame(iclp_geom::Rect::new(
+                    a.x0 - room,
+                    a.y0 - room,
+                    a.x1 + room,
+                    a.y1 + room,
+                ));
+            }
+            None => self.canvas.fit_next_frame(),
+        }
+        self.academy.enter_lesson(index, Player::new(lesson, step));
+    }
+
+    /// Starts a lesson step with a fresh canvas and undo history, so undoing
+    /// never leads back into another step.
+    fn put_on_canvas(&mut self, layout: &Layout) {
+        let layer = self
+            .session
+            .library()
+            .layer_name(self.session.active_layer())
+            .unwrap_or("metal1")
+            .to_string();
+        let (tool, grid) = (self.session.tool(), *self.session.grid());
+        let mut draft = EditSession::open(new_library(&self.tech), &layer);
+        draft.replace_all("Lesson", layout);
+        let mut session = EditSession::open(draft.library().clone(), &layer);
+        session.set_tool(tool);
+        *session.grid_mut() = grid;
+        self.saved_revision = session.revision();
+        self.session = session;
+        self.path = None;
+        self.design += 1;
+        self.checker.reset();
+        self.canvas.redraw();
+    }
+
+    /// Marks the learner's work once the latest change has been checked.
+    fn mark_lesson(&mut self) {
+        let key = self.check_key();
+        let (Some(player), Some(report)) = (&mut self.academy.player, self.checker.report()) else {
+            return;
+        };
+        if !self.checker.is_current(key) || self.academy.marked == Some(key) {
+            return;
+        }
+        let update = player.update(&Design {
+            lib: self.session.library(),
+            cell: key.cell,
+            tech: &self.tech,
+            report,
+        });
+        self.academy.marked = Some(key);
+        self.academy.note_rule_met(&self.tech);
+        if let Update::MistakeMade(i) = update {
+            // Point at it straight away: this is what the step is about.
+            self.checker.select(i);
+        }
+    }
+
+    fn academy_panel(&mut self, ui: &mut egui::Ui) {
+        let broken = self
+            .checker
+            .report()
+            .is_some_and(|r| !r.violations.is_empty());
+        if self.academy.player.is_some() && broken {
+            let clicked = egui::Panel::bottom("lesson problems")
+                .resizable(true)
+                .default_size(190.0)
+                .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    problems::show_in_lesson(ui, &self.checker, &self.tech)
+                })
+                .inner;
+            if let Some(area) = clicked.and_then(|i| self.checker.select(i)) {
+                self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+            }
+        }
+        if let Some(action) = academy::show(ui, &mut self.academy, &self.tech) {
+            self.academy_action(action);
+        }
+    }
+
+    fn academy_action(&mut self, action: Action) {
+        match action {
+            Action::Start(lesson, step) => self.request(Pending::Lesson(lesson, step)),
+            Action::ShowList => {
+                // Practice drawings go; a design the learner saved stays open.
+                if self.path.is_none() {
+                    self.new_design();
+                }
+                self.academy.leave_lesson();
+            }
+            Action::Close => self.academy.open = false,
+            Action::Next => {
+                if let Some(layout) = self.academy.next_step() {
+                    self.put_on_canvas(&layout);
+                }
+            }
+            Action::Back => {
+                if let Some(layout) = self.academy.previous_step() {
+                    self.put_on_canvas(&layout);
+                }
+            }
+            Action::Answer(i) => {
+                if let Some(p) = &mut self.academy.player {
+                    p.choose(i);
+                }
+            }
+            Action::ShowMe => {
+                if let Some(layout) = self.academy.player.as_ref().and_then(|p| p.solution()) {
+                    self.session.replace_all("Show me", layout);
+                }
+            }
+        }
+        if let Err(e) = self.academy.save_progress() {
+            self.error("Could not save your Academy progress".into(), e);
         }
     }
 
@@ -595,6 +777,12 @@ impl IclpApp {
                     commands.push(Command::CheckNow);
                 }
             });
+            ui.menu_button("Learn", |ui| {
+                let mut open = self.academy.open;
+                if ui.checkbox(&mut open, "Academy").clicked() {
+                    commands.push(Command::ToggleAcademy);
+                }
+            });
             ui.menu_button("Help", |ui| {
                 if ui.button("About ICLP").clicked() {
                     commands.push(Command::About);
@@ -620,7 +808,7 @@ impl IclpApp {
                 (
                     Tool::Move,
                     "Move",
-                    "M: drag to move the selection (or the shape under the pointer)",
+                    "M: drag a shape to move it. If several are selected, they move together",
                 ),
             ] {
                 if ui
@@ -673,6 +861,15 @@ impl IclpApp {
                         }
                     }
                 });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .selectable_label(self.academy.open, "Academy")
+                    .on_hover_text("Learn chip design from the beginning, by doing it.")
+                    .clicked()
+                {
+                    commands.push(Command::ToggleAcademy);
+                }
+            });
         });
     }
 
@@ -763,6 +960,7 @@ impl IclpApp {
             let verb = match pending {
                 Pending::New => "starting a new design",
                 Pending::Open(_) => "opening another design",
+                Pending::Lesson(..) => "starting the lesson",
                 Pending::Quit => "quitting",
             };
             let modal = egui::Modal::new(egui::Id::unique("unsaved changes")).show(ctx, |ui| {
@@ -823,6 +1021,37 @@ impl IclpApp {
             }
         }
 
+        if self.academy.welcome {
+            let mut start = None;
+            egui::Modal::new(egui::Id::unique("welcome")).show(ctx, |ui| {
+                ui.set_max_width(420.0);
+                ui.heading("Welcome to ICLP");
+                ui.add_space(4.0);
+                ui.label(
+                    "ICLP is a tool for designing computer chips. Never done that before? \
+                     The Academy teaches you from the very beginning, by doing it.",
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Start the Academy").clicked() {
+                        start = Some(true);
+                    }
+                    if ui.button("Go straight to the editor").clicked() {
+                        start = Some(false);
+                    }
+                });
+            });
+            if let Some(start) = start {
+                self.academy.welcome = false;
+                // Saves progress too, so this is only asked once.
+                self.academy_action(if start {
+                    Action::Start(0, 0)
+                } else {
+                    Action::Close
+                });
+            }
+        }
+
         let mut about = self.about;
         egui::Window::new("About ICLP")
             .open(&mut about)
@@ -834,6 +1063,7 @@ impl IclpApp {
                     "The integrated circuit layout program: learn chip design by drawing one.",
                 );
                 ui.label("Free software under the GNU General Public License, version 2 or later.");
+                ui.label("The Academy's lessons are licensed under CC BY-SA 4.0.");
                 ui.hyperlink("https://github.com/kieyard/ICLP");
             });
         self.about = about;
@@ -920,10 +1150,18 @@ impl eframe::App for IclpApp {
             .default_size(190.0)
             .show(ui, |ui| self.palette_panel(ui));
         self.live_check(&ctx);
-        egui::Panel::right("problems")
-            .resizable(true)
-            .default_size(280.0)
-            .show(ui, |ui| self.problems_panel(ui));
+        self.mark_lesson();
+        if self.academy.open {
+            egui::Panel::right("academy")
+                .resizable(true)
+                .default_size(350.0)
+                .show(ui, |ui| self.academy_panel(ui));
+        } else {
+            egui::Panel::right("problems")
+                .resizable(true)
+                .default_size(280.0)
+                .show(ui, |ui| self.problems_panel(ui));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
@@ -933,6 +1171,7 @@ impl eframe::App for IclpApp {
                     selected: self.checker.selected(),
                     outdated: !self.checker.busy() && !self.checker.is_current(key),
                     tech: &self.tech,
+                    ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                 };
                 status =
                     self.canvas
@@ -1103,5 +1342,93 @@ mod tests {
         // Another design starts afresh.
         app.new_design();
         assert!(app.checker.result().is_none());
+    }
+
+    /// Runs the checker and marks the lesson, as the window does each frame.
+    fn settle(app: &mut IclpApp) {
+        let ctx = egui::Context::default();
+        app.live_check(&ctx);
+        let start = std::time::Instant::now();
+        while app.checker.busy() {
+            assert!(start.elapsed().as_secs() < 20, "no answer");
+            std::thread::sleep(std::time::Duration::from_micros(200));
+            app.live_check(&ctx);
+        }
+        app.mark_lesson();
+    }
+
+    #[test]
+    fn every_lesson_can_be_finished_in_the_app() {
+        let mut app = app();
+        // Lessons are marked even if the learner switched live checking off.
+        app.checker.live = false;
+        for i in 0..app.academy.lessons.len() {
+            app.academy_action(Action::Start(i, 0));
+            let id = app.academy.lessons[i].id.clone();
+            loop {
+                settle(&mut app);
+                let player = app.academy.player.as_ref().unwrap();
+                let at = format!("{id} step {}", player.step() + 1);
+                if let iclp_academy::StepKind::Quiz { choices } =
+                    &player.lesson().steps[player.step()].kind
+                {
+                    let right = choices.iter().position(|c| c.right).unwrap();
+                    app.academy_action(Action::Answer(right));
+                } else if !player.done() {
+                    // Once to make a mistake or draw, and once to fix it.
+                    app.academy_action(Action::ShowMe);
+                    settle(&mut app);
+                    let player = app.academy.player.as_ref().unwrap();
+                    if player.mistake_made() {
+                        assert!(app.checker.selected().is_some(), "{at}: not explained");
+                        app.academy_action(Action::ShowMe);
+                        settle(&mut app);
+                    }
+                }
+                let player = app.academy.player.as_ref().unwrap();
+                assert!(player.done(), "{at}: {:?}", player.goals());
+                assert!(!app.dirty(), "practice needn't be saved");
+                if player.is_last() {
+                    break;
+                }
+                let step = player.step();
+                app.academy_action(Action::Next);
+                assert_eq!(app.academy.player.as_ref().unwrap().step(), step + 1);
+            }
+        }
+        assert!(app.academy.progress().rules_met.len() >= 10);
+    }
+
+    #[test]
+    fn a_lesson_asks_before_replacing_unsaved_work() {
+        let mut app = app();
+        draw_something(&mut app);
+        app.academy_action(Action::Start(2, 0));
+        assert_eq!(app.confirm, Some(Pending::Lesson(2, 0)));
+        assert!(app.academy.player.is_none() && app.dirty());
+        // "Don't save".
+        app.confirm = None;
+        app.proceed(Pending::Lesson(2, 0), None);
+        assert!(app.academy.player.is_some());
+        assert_eq!(app.name, "A00.3 Driving ICLP");
+        // Leaving the lesson clears the practice drawing away.
+        app.academy_action(Action::ShowList);
+        assert!(app.academy.player.is_none());
+        assert_eq!(app.name, "untitled");
+    }
+
+    #[test]
+    fn undo_stays_inside_the_step() {
+        let mut app = app();
+        // The third step of "Extension" replaces what is on the canvas.
+        let lesson = app.academy.find("b04.6").unwrap();
+        app.start_lesson(lesson, 1);
+        let count = |app: &IclpApp| app.session.library().flat_shape_count(app.session.cell());
+        assert_eq!(count(&app), 1);
+        assert!(app.session.undo().is_none());
+        app.academy_action(Action::ShowMe);
+        assert_eq!(count(&app), 2);
+        app.session.undo();
+        assert_eq!(count(&app), 1);
     }
 }

@@ -6,6 +6,7 @@
 //! iclp-cli convert NOT_GATE.txt not_gate.gds
 //! iclp-cli info not_gate.gds --json
 //! iclp-cli drc examples/inverter.iclp
+//! iclp-cli lesson lessons/A00-welcome/3-driving-iclp.toml
 //! ```
 
 use iclp_db::Library;
@@ -24,10 +25,14 @@ USAGE:
     iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>]
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
+    iclp-cli lesson <LESSON.toml>...
 
 `drc` checks each top cell against the technology's design rules and explains
 every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
 if the check could not run.
+
+`lesson` plays Academy lessons through with their own model answers and lists
+anything that would stop a learner from finishing them.
 
 Formats are chosen by extension: .iclp (native), .gds (GDSII), .txt (files
 from the original Python ICLP; read only).
@@ -303,6 +308,44 @@ fn info(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks lesson files, for people writing them.
+fn lesson(args: &Args) -> Result<(), String> {
+    if args.files.is_empty() {
+        return Err("lesson needs at least one lesson file".into());
+    }
+    let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
+    let mut bad = 0;
+    for file in &args.files {
+        let shown = file.display();
+        let result = std::fs::read_to_string(file)
+            .map_err(|e| e.to_string())
+            .and_then(|text| {
+                iclp_academy::Lesson::from_toml(&text, &tech).map_err(|e| e.to_string())
+            })
+            .map(|l| (iclp_academy::rehearse(&l, &tech), l));
+        match result {
+            Ok((problems, l)) if problems.is_empty() => {
+                println!("{shown}: OK, {} steps", l.steps.len());
+            }
+            Ok((problems, _)) => {
+                bad += 1;
+                println!("{shown}: can't be finished as it is");
+                for p in problems {
+                    println!("  - {p}");
+                }
+            }
+            Err(e) => {
+                bad += 1;
+                println!("{shown}: {e}");
+            }
+        }
+    }
+    match bad {
+        0 => Ok(()),
+        n => Err(format!("{n} of {} lessons need fixing", args.files.len())),
+    }
+}
+
 /// Checks every top cell. Returns true if they are all clean.
 fn drc(args: &Args) -> Result<bool, String> {
     let [file] = &args.files[..] else {
@@ -446,6 +489,7 @@ fn main() -> ExitCode {
     let result = match args.command.as_str() {
         "convert" => convert(&args),
         "info" => info(&args),
+        "lesson" => lesson(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };
     match result {

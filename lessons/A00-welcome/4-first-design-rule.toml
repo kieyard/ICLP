@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.4"
+title = "Your first design rule"
+module = "Welcome to chip design"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+A CPU has a huge number of wires. One accidental join like this could make the whole chip useless, which is why every gap gets checked.
+"""
+
+[[step]]
+kind = "draw"
+title = "Two wires"
+text = """
+Draw these two metal wires. Each will carry its own signal, so they must never touch.
+"""
+ghost = [["metal1", 0, 0, 20, 4], ["metal1", 0, 12, 20, 16]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["metal1", 0, 0, 20, 4], ["metal1", 0, 12, 20, 16]]
+hint = "Choose metal1, then the Box tool, and draw one outline after the other."
+
+[[step]]
+kind = "mistake"
+title = "Too close for comfort"
+text = """
+How close can two wires get? Let's find out by going too far.
+
+With the **Move** tool, drag the top wire down to the dashed outline.
+"""
+ghost = [["metal1", 0, 6, 20, 10]]
+breaks = "metal1.spacing"
+broken = [["metal1", 0, 0, 20, 4], ["metal1", 0, 6, 20, 10]]
+after = """
+**You found a design rule!** The red area shows the gap that's too small.
+
+The factory prints wires with light, and light blurs at this scale. Two wires this close
+could smear together and become one. Your two signals would be shorted, and the chip
+wouldn't work.
+
+So the factory promises to keep wires apart only if you leave enough room. In our
+teaching process, that's 3λ. (λ, "lambda", is just our unit of length. One square
+of the grid is 1λ.)
+
+**Now fix it:** move the top wire back up until the red disappears.
+"""
+fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
+hint = "You only need a gap of 3λ, which is three grid squares. Moving the wire up by one square is enough."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "Why does the factory ask for a gap between wires?"
+
+[[step.choice]]
+text = "To make the layout look tidy"
+reply = "It does look tidier, but the factory doesn't mind about looks. Think about what blurred light does to a very small gap."
+
+[[step.choice]]
+text = "Because wires printed too close together may join up"
+right = true
+reply = "Yes. The rule is there because of a real physical limit. Every rule you meet will have a reason like that."
+
+[[step.choice]]
+text = "To use up more silicon"
+reply = "It's the opposite: silicon is expensive, so designers want the smallest gap that's still safe. The rule says how small that is."

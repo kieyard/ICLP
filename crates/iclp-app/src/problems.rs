@@ -20,6 +20,52 @@ pub struct Actions {
     pub select: Option<usize>,
 }
 
+/// Explains the chosen problem: what was found, the rule, why and the fix.
+fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) {
+    let rule = &tech.rules[v.rule];
+    for (title, text) in [
+        ("The rule", &rule.summary),
+        ("Why it matters", &rule.why),
+        ("How to fix it", &rule.fix),
+    ] {
+        if !text.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new(title).weak());
+            ui.label(text.split_whitespace().collect::<Vec<_>>().join(" "));
+        }
+    }
+}
+
+/// The short version shown below a lesson: just the problems, with the
+/// chosen one explained in place. Returns the problem clicked.
+pub fn show_in_lesson(ui: &mut egui::Ui, checker: &Checker, tech: &Technology) -> Option<usize> {
+    let report = checker.report()?;
+    ui.strong("Design check");
+    summary(ui, report, tech);
+    let mut clicked = None;
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            for (i, v) in report.violations.iter().take(MOST_SHOWN).enumerate() {
+                let chosen = checker.selected() == Some(i);
+                if row(ui, chosen, sentence(&describe(v, tech))) {
+                    clicked = Some(i);
+                }
+                if chosen {
+                    ui.indent("explanation", |ui| explanation(ui, v, tech));
+                }
+            }
+        });
+    clicked
+}
+
+fn row(ui: &mut egui::Ui, chosen: bool, text: String) -> bool {
+    let button = egui::Button::selectable(chosen, text)
+        .wrap()
+        .min_size(egui::vec2(ui.available_width(), 0.0));
+    ui.add(button).clicked()
+}
+
 /// Shows the panel. `now` is the design's current state, and `too_big` says
 /// it has too many shapes to check while drawing.
 pub fn show(
@@ -92,7 +138,6 @@ pub fn show(
     }
 
     if let Some(v) = checker.selected_violation() {
-        let rule = &tech.rules[v.rule];
         egui::Panel::bottom("explanation")
             .resizable(true)
             .default_size(300.0)
@@ -102,17 +147,7 @@ pub fn show(
                     .show(ui, |ui| {
                         ui.add_space(6.0);
                         ui.strong(sentence(&describe(v, tech)));
-                        for (title, text) in [
-                            ("The rule", &rule.summary),
-                            ("Why it matters", &rule.why),
-                            ("How to fix it", &rule.fix),
-                        ] {
-                            if !text.is_empty() {
-                                ui.add_space(8.0);
-                                ui.label(RichText::new(title).weak());
-                                ui.label(text.split_whitespace().collect::<Vec<_>>().join(" "));
-                            }
-                        }
+                        explanation(ui, v, tech);
                     });
             });
     }
@@ -134,11 +169,11 @@ pub fn show(
                     ui.add_space(6.0);
                     ui.label(RichText::new(&rule.id).monospace().weak());
                 }
-                let text = sentence(&describe(v, tech));
-                let row = egui::Button::selectable(checker.selected() == Some(i), text)
-                    .wrap()
-                    .min_size(egui::vec2(ui.available_width(), 0.0));
-                if ui.add(row).clicked() {
+                if row(
+                    ui,
+                    checker.selected() == Some(i),
+                    sentence(&describe(v, tech)),
+                ) {
                     actions.select = Some(i);
                 }
             }

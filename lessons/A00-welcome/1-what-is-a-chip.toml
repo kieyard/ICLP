@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.1"
+title = "What is a chip?"
+module = "Welcome to chip design"
+minutes = 5
+technology = "iclp-edu"
+cpu = """
+By the end of the Academy you'll design something like this yourself: a RISC-V processor.
+"""
+
+[[step]]
+kind = "read"
+title = "A city of switches"
+text = """
+A **chip**, or integrated circuit, is a small piece of silicon covered in tiny
+switches joined by wires. The switches are called **transistors**. Each one can be
+on or off, and nothing else.
+
+That sounds too simple to be useful, but a modern phone chip has more than ten
+billion of them. Join enough switches in the right pattern and they can add, remember
+and decide. That's all a computer is.
+
+You'll find chips in phones and laptops, and also in washing machines, bank cards, toys
+and light bulbs.
+"""
+
+[[step]]
+kind = "read"
+title = "How small is small?"
+text = """
+Chips are measured in **micrometres**, written µm. A thousand of them make a
+millimetre.
+
+- A human hair is about 70 µm thick.
+- The switch part of a transistor in SKY130, a real process you'll use later, is
+  0.15 µm long.
+
+So you could line up more than 400 of them across a single hair. Today's most advanced
+chips are smaller still.
+"""
+
+[[step]]
+kind = "read"
+title = "A layout is a set of blueprints"
+text = """
+Nobody builds something that small by hand. A chip is *printed*, one layer at a
+time, with light.
+
+A designer draws the shapes for every layer, looking down from above. That drawing is
+called the **layout**, and drawing layouts is what ICLP is for. The factory turns
+each layer of your drawing into a pattern on the silicon.
+
+The colours in ICLP are only there to tell the layers apart. The real thing isn't red
+and blue.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "What does a chip layout describe?"
+
+[[step.choice]]
+text = "The program the chip will run"
+reply = "Programs come later and can change every day. The layout is about the chip itself, and it's fixed once the chip is made."
+
+[[step.choice]]
+text = "The shapes to make on each layer of the chip"
+right = true
+reply = "Yes. Each layer of the drawing becomes a pattern on the silicon, and together they make the switches and wires."
+
+[[step.choice]]
+text = "What the outside of the chip looks like"
+reply = "The black plastic case is only packaging. The layout describes the silicon hidden inside."

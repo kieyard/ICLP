@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.2"
+title = "Where rules come from"
+module = "Design rules"
+minutes = 8
+technology = "iclp-edu"
+cpu = """
+Every rule your CPU has to follow was set by experiments like these.
+"""
+
+[[step]]
+kind = "read"
+title = "Ask the silicon"
+text = """
+Foundries don't guess their rules. They make **test structures** and measure them:
+
+- **Combs:** two sets of metal fingers that slot together without touching. If
+  current flows from one to the other, a gap has closed up.
+- **Snakes:** one very long, thin wire folded back and forth. If no current gets
+  through, the wire is broken somewhere.
+- **Chains:** thousands of contacts in a row. One bad contact breaks the chain.
+
+They make each of these in many sizes, thousands of times over, and count the failures.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Set a rule yourself"
+text = """
+You tested combs with different gaps. Here's how many failed (we made these numbers up,
+but the pattern is typical):
+
+- **1λ gap:** 60 in 100 failed
+- **2λ gap:** 4 in 100 failed
+- **3λ gap:** 1 in 100,000 failed
+- **4λ gap:** 1 in 110,000 failed
+
+Which minimum gap would you choose?
+"""
+
+[[step.choice]]
+text = "1λ, to fit in as many wires as possible"
+reply = "It's compact, but more than half the combs failed. Almost no chips would work."
+
+[[step.choice]]
+text = "2λ, because most of them work"
+reply = "4 in 100 sounds small, but a chip has a huge number of gaps and *all* of them have to be good."
+
+[[step.choice]]
+text = "3λ"
+right = true
+reply = "Good choice. It's the smallest gap that hardly ever fails. Going to 4λ makes the chip bigger and gains almost nothing."
+
+[[step.choice]]
+text = "4λ, to be as safe as possible"
+reply = "It's safe, but barely safer than 3λ, and every chip would be bigger and cost more."

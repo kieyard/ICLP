@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.5"
+title = "Recap"
+module = "Welcome to chip design"
+minutes = 2
+technology = "iclp-edu"
+cpu = """
+Everything between here and a working CPU is more of the same: draw, check, understand, reuse.
+"""
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- say what a chip is, and what a layout describes
+- explain why designers work one rung of the ladder at a time
+- draw, move, delete and undo in ICLP
+- spot a broken design rule, understand it and fix it
+
+That last one is most of what layout designers do all day.
+
+## Next
+
+The **Design rules** module lets you break each of the basic rules on purpose, and find out what
+would go wrong in the factory. Modules on electricity, the transistor and how chips are
+made are on their way, and will fit in between.
+"""

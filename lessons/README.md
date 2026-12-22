@@ -111,6 +111,73 @@ Every lesson in a module README follows this structure:
 - **Where this goes in the CPU:** the RISC-V connection
 ```
 
+## Writing a lesson
+
+A lesson that runs in ICLP is one TOML file in its module's folder, such as
+[`A00-welcome/4-first-design-rule.toml`](A00-welcome/4-first-design-rule.toml).
+Copying an existing one is the easiest way to start. The module READMEs are the
+plans; not every planned lesson exists yet.
+
+```toml
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "A00.4"
+title = "Your first design rule"
+module = "Welcome to chip design"
+minutes = 10
+technology = "iclp-edu"
+cpu = "Where this goes in the CPU: shown at the end."
+
+[[step]]
+kind = "mistake"
+title = "Too close for comfort"
+text = "Drag the top wire down to the dashed outline."
+ghost = [["metal1", 0, 6, 20, 10]]           # outlines to trace
+breaks = "metal1.spacing"                    # the rule to break
+broken = [["metal1", 0, 0, 20, 4], ["metal1", 0, 6, 20, 10]]
+after = "**You found a design rule!** …"     # replaces the text once it's broken
+fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
+hint = "Moving it up by one square is enough."
+```
+
+Shapes are `[layer, left, bottom, right, top]`, in lambda. Every step has a `title`
+and `text`, and may have a `start`: what to put on the canvas in place of the
+learner's drawing.
+
+| Kind | The learner… | Also needs |
+|------|--------------|------------|
+| `read` | reads | nothing |
+| `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
+| `mistake` | breaks a rule on purpose, then fixes it | `breaks`, `broken`, `after`, `fixed`, `hint`, and usually `ghost` |
+| `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
+
+`solution`, `broken` and `fixed` are the *whole* drawing at that point, not only what
+was added. ICLP uses them for "Do it for me", to pick a lesson up in the middle, and to
+test the lesson.
+
+| Check | Passes when |
+|-------|-------------|
+| `matches_ghost()` | the drawing follows the outlines, give or take 1λ |
+| `no_violations()` | no design rule is broken; add `rule='poly.width'` for only that one |
+| `exists(layer='metal1', min_w='3 lambda', min_h='20 lambda')` | one piece of the layer is at least this big |
+| `pieces(layer='contact', count=4)` | the layer has exactly this many separate pieces |
+| `crosses(a='poly', b='ndiff')` | the two layers overlap |
+
+The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
+`>` for asides.
+
+To try a lesson, check the file and then open it:
+
+```
+cargo run -p iclp-cli -- lesson lessons/A00-welcome/4-first-design-rule.toml
+cargo run -p iclp-app -- --lesson A00.4
+```
+
+The first command plays the lesson through with its own answers and tells you about anything that
+would stop a learner. The tests do the same for every lesson. A new file also has to
+be added to the list in `crates/iclp-academy/src/bundled.rs`.
+
 ## Writing style
 
 - **Second person, friendly, concise.** "You're about to draw your first transistor."

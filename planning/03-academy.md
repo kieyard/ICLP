@@ -32,6 +32,13 @@ Part G: Real silicon     Physical verification at scale, tape-out (Tiny Tapeout)
 
 ## Lesson format
 
+> **Built in M2:** the steps `read`, `draw`, `mistake` (called `planned_mistake` below)
+> and `quiz`, with a first check language. Each lesson is **one TOML file** with its
+> text inside, not a folder of pages: it's easier to write and to review. Model
+> answers are written in the file too, in place of `solution.iclp`. The format as
+> built is described in [`lessons/README.md`](../lessons/README.md#writing-a-lesson). The
+> rest of this section is the wider plan.
+
 Lessons are plain files in the repo, so anyone can contribute via pull request.
 
 ```

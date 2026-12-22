@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! The ICLP Academy: lessons that are done in the real layout editor and
+//! marked by the real design rule checker.
+//!
+//! This crate has no user interface. It loads [`Lesson`]s from TOML files,
+//! follows a learner through one with a [`Player`], and remembers their
+//! [`Progress`]. [`rehearse`] plays a lesson from start to finish with its own
+//! model answers, so a lesson that can't be completed never ships.
+//!
+//! The lesson file format is described in `lessons/README.md`.
+
+mod bundled;
+mod check;
+mod lesson;
+pub mod markdown;
+mod player;
+mod progress;
+mod rehearse;
+
+pub use bundled::{LESSON_FILES, bundled};
+pub use check::{Check, Design};
+pub use lesson::{Choice, Layout, Lesson, LessonError, Step, StepKind};
+pub use player::{Goal, Player, Update};
+pub use progress::Progress;
+pub use rehearse::rehearse;

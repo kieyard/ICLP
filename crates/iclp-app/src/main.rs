@@ -2,7 +2,7 @@
 //! ICLP, the integrated circuit layout program: the desktop application.
 //!
 //! ```text
-//! iclp [FILE] [--screenshot OUT.png] [--size WIDTHxHEIGHT]
+//! iclp [FILE | --lesson ID] [--screenshot OUT.png] [--size WIDTHxHEIGHT]
 //! ```
 //!
 //! `FILE` may be a native `.iclp` design, a GDSII `.gds` file or a legacy
@@ -13,6 +13,7 @@
 // No console window behind the app in Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod academy;
 mod app;
 mod canvas;
 mod checker;
@@ -27,11 +28,13 @@ use std::process::ExitCode;
 #[derive(Debug, Default)]
 struct Args {
     file: Option<PathBuf>,
+    /// An Academy lesson to start with, e.g. `A00.3`.
+    lesson: Option<String>,
     screenshot: Option<PathBuf>,
     size: Option<[f32; 2]>,
 }
 
-const USAGE: &str = "usage: iclp [FILE] [--screenshot OUT.png] [--size WIDTHxHEIGHT]";
+const USAGE: &str = "usage: iclp [FILE | --lesson ID] [--screenshot OUT.png] [--size WIDTHxHEIGHT]";
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut out = Args::default();
@@ -40,6 +43,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "-h" | "--help" => return Err(USAGE.into()),
             "-V" | "--version" => {
                 return Err(format!("iclp {}", env!("CARGO_PKG_VERSION")));
+            }
+            "--lesson" => {
+                out.lesson = Some(args.next().ok_or("--lesson needs a lesson, e.g. A00.3")?);
             }
             "--screenshot" => {
                 let path = args.next().ok_or("--screenshot needs a file name")?;
@@ -63,6 +69,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             _ if out.file.is_some() => return Err(format!("only one file can be opened\n{USAGE}")),
             _ => out.file = Some(arg.into()),
         }
+    }
+    if out.file.is_some() && out.lesson.is_some() {
+        return Err("open either a file or a lesson, not both".into());
     }
     Ok(out)
 }
@@ -141,6 +150,8 @@ mod tests {
         assert!(parse(&["--size", "big"]).is_err());
         assert!(parse(&["--size", "10x10"]).is_err());
         assert!(parse(&["--screenshot"]).is_err());
+        assert!(parse(&["--lesson"]).is_err());
+        assert!(parse(&["a.iclp", "--lesson", "A00.1"]).is_err());
         assert!(parse(&["--frobnicate"]).is_err());
     }
 }

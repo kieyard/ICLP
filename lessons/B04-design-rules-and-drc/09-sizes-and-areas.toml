@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.9"
+title = "Exact sizes and tiny shapes"
+module = "Design rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+Power for the whole CPU flows through contacts and vias, so designers use large groups of them.
+"""
+
+[[step]]
+kind = "mistake"
+title = "A bigger contact?"
+text = """
+Most rules set a *minimum*. This one is different.
+
+Here are `poly` and `metal1`, ready to be connected. A bigger contact should be better, so
+draw one that's 3λ by 3λ.
+"""
+start = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12]]
+ghost = [["contact", 4, 4, 7, 7]]
+breaks = "contact.size"
+broken = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12], ["contact", 4, 4, 7, 7]]
+after = """
+**Contacts come in one size only.** All the holes are cut and filled at the same time, with the
+process tuned for 2λ by 2λ. A smaller hole might not reach the bottom. A bigger one might not
+fill up.
+
+**Now fix it:** delete the contact and draw one that's exactly 2λ by 2λ.
+"""
+fixed = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12], ["contact", 3, 3, 5, 5]]
+hint = "Click the contact with the Select tool and press Delete. If you select the metal or poly instead, click again in the same place to reach the shape below."
+
+[[step]]
+kind = "draw"
+title = "Four are better than one"
+text = """
+To carry more current, use *more* contacts, not bigger ones. Make a group of four, at least
+2λ apart.
+"""
+ghost = [["contact", 3, 3, 5, 5], ["contact", 7, 3, 9, 5], ["contact", 3, 7, 5, 9], ["contact", 7, 7, 9, 9]]
+check = ["pieces(layer='contact', count=4)", "no_violations()"]
+solution = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12], ["contact", 3, 3, 5, 5], ["contact", 7, 3, 9, 5], ["contact", 3, 7, 5, 9], ["contact", 7, 7, 9, 9]]
+hint = "Each contact must be 2λ by 2λ. If your first one isn't on an outline, move it there."
+
+[[step]]
+kind = "mistake"
+title = "A tiny fleck"
+text = "Now draw a very small square of `metal1`, on its own to the right. It's 3λ by 3λ, so it's wide enough."
+ghost = [["metal1", 20, 4, 23, 7]]
+breaks = "metal1.area"
+broken = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12], ["contact", 3, 3, 5, 5], ["contact", 7, 3, 9, 5], ["contact", 3, 7, 5, 9], ["contact", 7, 7, 9, 9], ["metal1", 20, 4, 23, 7]]
+after = """
+**Wide enough, but too small.** Every piece of metal1 needs an **area** of at least 16λ², and
+this one has 9λ².
+
+A speck this small has little to hold on to. It might not print, or it might come loose and
+land somewhere else on the chip, causing a fault far away.
+
+**Now fix it** by making it bigger. 4λ by 4λ is enough.
+"""
+fixed = [["poly", 0, 0, 12, 12], ["metal1", 0, 0, 12, 12], ["contact", 3, 3, 5, 5], ["contact", 7, 3, 9, 5], ["contact", 3, 7, 5, 9], ["contact", 7, 7, 9, 9], ["metal1", 20, 4, 24, 8]]
+hint = "Draw a bigger metal1 square over the top of the small one. They'll join into one shape."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You need a connection that carries four times the current. What do you draw?"
+
+[[step.choice]]
+text = "One contact, four times the size"
+reply = "The process can only make one size. A bigger hole may not fill properly."
+
+[[step.choice]]
+text = "Four contacts side by side"
+right = true
+reply = "Yes. And if one of them turns out bad, the other three still work."

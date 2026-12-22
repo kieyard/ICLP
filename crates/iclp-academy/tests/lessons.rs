@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#![allow(missing_docs)]
+
+use iclp_academy::{
+    Check, Design, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Update, bundled,
+    markdown, rehearse,
+};
+use iclp_db::{Document, Library, Shape};
+use iclp_geom::Rect;
+use iclp_tech::Technology;
+use std::collections::BTreeSet;
+
+fn edu() -> Technology {
+    iclp_tech::bundled("iclp-edu").unwrap()
+}
+
+/// Calls `f` with a design made of `shapes`, given in lambda.
+fn with<T>(shapes: &[(&str, [i64; 4])], tech: &Technology, f: impl FnOnce(&Design) -> T) -> T {
+    let mut doc = Document::new(Library::new("t", 1000));
+    let mut ed = doc.edit("draw");
+    let cell = ed.create_cell("top").unwrap();
+    for (layer, [a, b, c, d]) in shapes {
+        let l = ed.layer(layer);
+        let r = Rect::new(a * 100, b * 100, c * 100, d * 100);
+        ed.add_shape(cell, l, Shape::Rect(r)).unwrap();
+    }
+    ed.commit();
+    let report = iclp_drc::check(doc.library(), cell, tech).unwrap();
+    f(&Design {
+        lib: doc.library(),
+        cell,
+        tech,
+        report: &report,
+    })
+}
+
+#[test]
+fn every_lesson_can_be_finished() {
+    let tech = edu();
+    let problems: Vec<String> = bundled(&tech)
+        .iter()
+        .flat_map(|l| rehearse(l, &tech))
+        .collect();
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn every_lesson_file_is_built_in_and_ids_are_unique() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lessons");
+    let mut on_disk = BTreeSet::new();
+    for module in std::fs::read_dir(&root).unwrap() {
+        let module = module.unwrap();
+        if module.path().is_dir() {
+            for file in std::fs::read_dir(module.path()).unwrap() {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                if name.ends_with(".toml") {
+                    let module = module.file_name().into_string().unwrap();
+                    on_disk.insert(format!("{module}/{name}"));
+                }
+            }
+        }
+    }
+    let built_in: BTreeSet<String> = LESSON_FILES.iter().map(|f| f.0.to_owned()).collect();
+    assert_eq!(on_disk, built_in);
+    let ids: BTreeSet<String> = bundled(&edu()).into_iter().map(|l| l.id).collect();
+    assert_eq!(ids.len(), LESSON_FILES.len());
+}
+
+#[test]
+fn the_design_rules_module_breaks_every_kind_of_rule() {
+    let tech = edu();
+    let mut kinds = BTreeSet::new();
+    for l in bundled(&tech) {
+        for s in &l.steps {
+            if let StepKind::Mistake { rule, .. } = s.kind {
+                kinds.insert(tech.rules[rule].check.kind());
+            }
+        }
+    }
+    let all: BTreeSet<&str> = tech.rules.iter().map(|r| r.check.kind()).collect();
+    assert_eq!(kinds, all);
+}
+
+#[test]
+fn the_find_the_bugs_lesson_has_as_many_bugs_as_it_says() {
+    let tech = edu();
+    let l = bundled(&tech)
+        .into_iter()
+        .find(|l| l.id == "B04.10")
+        .unwrap();
+    assert!(l.steps[0].text.contains("**six**"));
+    let shapes: Vec<(&str, [i64; 4])> = l.steps[0]
+        .start
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|(n, r)| (n.as_str(), [r.x0, r.y0, r.x1, r.y1].map(|v| v / 100)))
+        .collect();
+    let rules: Vec<String> = with(&shapes, &tech, |d| {
+        let ids = d.report.violations.iter().map(|v| &tech.rules[v.rule].id);
+        ids.cloned().collect()
+    });
+    assert_eq!(rules.len(), 6, "{rules:?}");
+}
+
+#[test]
+fn lesson_text_has_no_stray_markup() {
+    for l in bundled(&edu()) {
+        let mut texts: Vec<&str> = l.steps.iter().map(|s| s.text.as_str()).collect();
+        texts.push(&l.cpu);
+        for s in &l.steps {
+            match &s.kind {
+                StepKind::Mistake { after, hint, .. } => texts.extend([after.as_str(), hint]),
+                StepKind::Draw { hint, .. } => texts.push(hint),
+                StepKind::Quiz { choices } => {
+                    texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
+                }
+                StepKind::Read => {}
+            }
+        }
+        for text in texts {
+            for block in markdown::parse(text) {
+                let (markdown::Block::Paragraph(s)
+                | markdown::Block::Heading(s)
+                | markdown::Block::Item(_, s)
+                | markdown::Block::Note(s)) = block;
+                for span in s {
+                    let stray =
+                        span.style != markdown::Style::Code && span.text.contains(['*', '`', '#']);
+                    assert!(!stray, "{}: {:?}", l.id, span.text);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn checks_answer_questions_about_the_design() {
+    let tech = edu();
+    let shapes = [
+        ("metal1", [0, 0, 20, 4]),
+        ("metal1", [0, 4, 4, 10]),
+        ("metal1", [30, 0, 34, 4]),
+        ("poly", [2, -5, 4, 20]),
+    ];
+    let ghost: Layout = vec![("poly".into(), Rect::new(200, -500, 400, 2000))];
+    let ask = |text: &str| {
+        let c = Check::parse(text, &tech).unwrap();
+        with(&shapes, &tech, |d| c.passes(d, &ghost))
+    };
+    for (text, expected) in [
+        // The L is one piece, 20λ by 10λ.
+        (
+            "exists(layer='metal1', min_w='20 lambda', min_h='10 lambda')",
+            true,
+        ),
+        ("exists(layer='metal1', min_w='21 lambda')", false),
+        ("exists(layer='metal1', min_w='2 um')", true),
+        ("exists(layer='ndiff')", false),
+        ("pieces(layer='metal1', count=2)", true),
+        ("pieces(layer='metal1', count=3)", false),
+        ("crosses(a='poly', b='metal1')", true),
+        ("crosses(a='poly', b='ndiff')", false),
+        ("matches_ghost()", true),
+        ("no_violations()", true),
+    ] {
+        assert_eq!(ask(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn ghosts_allow_one_lambda_of_slack_and_no_more() {
+    let tech = edu();
+    let ghost: Layout = vec![("metal1".into(), Rect::new(0, 0, 2000, 400))];
+    let ok = |r: [i64; 4]| {
+        with(&[("metal1", r)], &tech, |d| {
+            Check::MatchesGhost.passes(d, &ghost)
+        })
+    };
+    assert!(ok([0, 0, 20, 4]));
+    assert!(ok([1, 1, 21, 5]));
+    assert!(!ok([2, 0, 22, 4]));
+    assert!(!ok([0, 0, 10, 4]));
+    assert!(!ok([0, 0, 30, 4]));
+}
+
+#[test]
+fn check_mistakes_are_explained() {
+    let tech = edu();
+    for (text, message) in [
+        ("exists", "should look like"),
+        ("exists()", "needs `layer`"),
+        ("exists(layer='zinc')", "unknown layer \"zinc\""),
+        ("exists(layer='poly', max='3')", "no setting called \"max\""),
+        ("exists(layer='poly', layer='poly')", "given twice"),
+        ("pieces(layer='poly', count=many)", "whole number"),
+        ("no_violations(rule='poly.wdith')", "unknown rule"),
+        ("simulate()", "unknown check"),
+    ] {
+        let e = Check::parse(text, &tech).unwrap_err();
+        assert!(e.contains(message), "{text}: {e}");
+    }
+}
+
+const SAMPLE: &str = r##"
+[lesson]
+id = "T1"
+title = "Test"
+module = "Tests"
+minutes = 1
+technology = "iclp-edu"
+
+[[step]]
+kind = "mistake"
+title = "Thin"
+text = "Draw it."
+breaks = "poly.width"
+broken = [["poly", 0, 0, 1, 10]]
+after = "Found it."
+fixed = [["poly", 0, 0, 2, 10]]
+hint = "Wider."
+
+[[step]]
+kind = "quiz"
+title = "Q"
+text = "?"
+choice = [{ text = "a", reply = "no" }, { text = "b", reply = "yes", right = true }]
+"##;
+
+#[test]
+fn a_mistake_must_be_made_and_then_really_fixed() {
+    let tech = edu();
+    let mut p = Player::new(Lesson::from_toml(SAMPLE, &tech).unwrap(), 0);
+    let draw = |p: &mut Player, shapes: &[(&str, [i64; 4])]| with(shapes, &tech, |d| p.update(d));
+    // Doing it properly first isn't what was asked.
+    assert_eq!(draw(&mut p, &[("poly", [0, 0, 2, 10])]), Update::None);
+    assert!(!p.done());
+    assert_eq!(
+        draw(&mut p, &[("poly", [0, 0, 1, 10])]),
+        Update::MistakeMade(0)
+    );
+    assert!(p.mistake_made() && !p.done());
+    assert_eq!(p.hint(), Some("Wider."));
+    // It is only announced once.
+    assert_eq!(draw(&mut p, &[("poly", [0, 0, 1, 11])]), Update::None);
+    // Deleting everything isn't a fix.
+    draw(&mut p, &[]);
+    assert!(!p.done());
+    assert!(p.next_step().is_none());
+    assert_eq!(p.step(), 0);
+    draw(&mut p, &[("poly", [0, 0, 2, 10])]);
+    assert!(p.done());
+
+    p.next_step();
+    assert_eq!(p.step(), 1);
+    assert!(!p.choose(0) && !p.done());
+    assert!(p.choose(1) && p.done() && p.is_last());
+    // Going back restores the design from there.
+    assert_eq!(p.previous_step(), Some(vec![]));
+    assert!(!p.mistake_made());
+}
+
+#[test]
+fn lessons_that_cannot_be_finished_are_caught() {
+    let tech = edu();
+    let rehearsed = |from: &str, to: &str| {
+        assert!(SAMPLE.contains(from));
+        let lesson = Lesson::from_toml(&SAMPLE.replacen(from, to, 1), &tech).unwrap();
+        rehearse(&lesson, &tech).join("\n")
+    };
+    assert_eq!(rehearsed("T1", "T2"), "");
+    let e = rehearsed("0, 0, 1, 10", "0, 0, 2, 10");
+    assert!(e.contains("doesn't break poly.width"), "{e}");
+    let e = rehearsed("0, 0, 2, 10", "0, 0, 1.5, 10");
+    assert!(e.contains("the fix still breaks"), "{e}");
+    let e = rehearsed(
+        "[[\"poly\", 0, 0, 1, 10]]",
+        "[[\"poly\", 0, 0, 1, 10], [\"metal1\", 9, 0, 11, 10]]",
+    );
+    assert!(e.contains("also breaks [\"metal1.width\"]"), "{e}");
+}
+
+#[test]
+fn every_problem_in_a_lesson_file_is_listed() {
+    let src = SAMPLE
+        .replace("breaks = \"poly.width\"", "breaks = \"poly.size\"")
+        .replace(
+            "[[\"poly\", 0, 0, 2, 10]]",
+            "[[\"zinc\", 0, 0, 2, 10], [\"poly\", 5, 0, 2, 10]]",
+        )
+        .replace(", right = true", "");
+    let e = Lesson::from_toml(&src, &edu()).unwrap_err().to_string();
+    for part in [
+        "4 problem(s)",
+        "step 1: unknown rule \"poly.size\"",
+        "step 1: unknown layer \"zinc\"",
+        "left, bottom, right and top",
+        "step 2: needs at least two choices",
+    ] {
+        assert!(e.contains(part), "{e}");
+    }
+}
+
+#[test]
+fn progress_survives_a_round_trip() {
+    let mut p = Progress::default();
+    p.reach("A00.3", 2);
+    p.reach("A00.4", 1);
+    p.finish("A00.3");
+    p.rules_met.insert("metal1.spacing".into());
+    let back = Progress::from_text(&p.to_text()).unwrap();
+    assert_eq!(back, p);
+    assert!(back.finished.contains("A00.3") && !back.reached.contains_key("A00.3"));
+    // From a newer version, or empty.
+    assert_eq!(
+        Progress::from_text("streak = 4").unwrap(),
+        Progress::default()
+    );
+    assert!(Progress::from_text("finished = 3").is_err());
+}

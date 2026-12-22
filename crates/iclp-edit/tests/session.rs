@@ -304,6 +304,36 @@ fn move_tool_grabs_what_is_under_the_pointer_if_nothing_is_selected() {
 }
 
 #[test]
+fn move_tool_moves_the_shape_that_is_dragged() {
+    let mut s = plate_and_contact();
+    click(&mut s, at(1.0, 1.0), Modifiers::NONE); // the plate
+    s.set_tool(Tool::Move);
+    // Dragging the poly moves the poly, although the plate is selected.
+    drag(&mut s, at(21.0, 5.0), at(21.0, -5.0), Modifiers::NONE);
+    let now = rects(&s);
+    assert!(now.contains(&("poly".into(), r(20.0, -10.0, 22.0, 0.0))));
+    assert!(now.contains(&("metal1".into(), r(0.0, 0.0, 10.0, 10.0))));
+    // Dragging a selected shape moves everything selected.
+    s.select_all();
+    drag(&mut s, at(1.0, 1.0), at(2.0, 1.0), Modifiers::NONE);
+    let now = rects(&s);
+    assert!(now.contains(&("poly".into(), r(21.0, -10.0, 23.0, 0.0))));
+    assert!(now.contains(&("metal1".into(), r(1.0, 0.0, 11.0, 10.0))));
+}
+
+#[test]
+fn replace_all_is_one_undoable_step() {
+    let mut s = plate_and_contact();
+    let before = rects(&s);
+    s.select_all();
+    s.replace_all("Show me", &[("poly".into(), r(0.0, 0.0, 2.0, 9.0))]);
+    assert_eq!(rects(&s), [("poly".into(), r(0.0, 0.0, 2.0, 9.0))]);
+    assert!(s.selection().is_empty());
+    assert_eq!(s.undo().as_deref(), Some("Show me"));
+    assert_eq!(rects(&s), before);
+}
+
+#[test]
 fn move_tool_moves_the_selection_from_anywhere() {
     let mut s = plate_and_contact();
     click(&mut s, at(1.0, 1.0), Modifiers::NONE); // the plate

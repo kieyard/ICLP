@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.6"
+title = "Extension"
+module = "Design rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+One transistor that can't switch off can jam a whole gate, and one jammed gate can stop the CPU.
+"""
+
+[[step]]
+kind = "draw"
+title = "Your first transistor"
+text = """
+Where `poly` crosses diffusion, you get a **transistor**. It's that simple to draw.
+
+Trace the `ndiff` outline, then the `poly` one across it. The poly in the middle is the
+**gate**. The diffusion on either side is the **source** and the **drain**. Current
+flows between them only when the gate allows it.
+"""
+ghost = [["ndiff", 0, 0, 12, 6], ["poly", 5, -2, 7, 8]]
+check = ["matches_ghost()", "crosses(a='poly', b='ndiff')", "no_violations()"]
+solution = [["ndiff", 0, 0, 12, 6], ["poly", 5, -2, 7, 8]]
+hint = "The poly must stick out 2λ above and below the diffusion. If you're not sure, trace the outline exactly."
+
+[[step]]
+kind = "mistake"
+title = "Stop at the edge"
+text = """
+The poly sticks out past the diffusion at both ends. Is that needed?
+
+Here's the diffusion again. Draw the poly so that it stops **exactly at the top edge**.
+"""
+start = [["ndiff", 0, 0, 12, 6]]
+ghost = [["poly", 5, -2, 7, 6]]
+breaks = "poly.endcap.ndiff"
+broken = [["ndiff", 0, 0, 12, 6], ["poly", 5, -2, 7, 6]]
+after = """
+**You found the endcap rule.** Printed corners come out rounded, and layers don't line
+up perfectly. So the real gate would stop just *short* of the edge.
+
+That leaves a sliver of diffusion that the gate doesn't cover. Current can slip past
+the end of the gate, and the transistor **can never switch off**.
+
+**Now fix it:** make the poly reach at least 2λ past the edge.
+"""
+fixed = [["ndiff", 0, 0, 12, 6], ["poly", 5, -2, 7, 6], ["poly", 5, 6, 7, 8]]
+hint = "Add a piece of poly, 2λ wide and 2λ tall, on top of the end of the gate."
+
+[[step]]
+kind = "mistake"
+title = "Not enough drain"
+text = """
+The diffusion has to reach past the gate as well. This time, draw the gate close to the
+right-hand end.
+"""
+start = [["ndiff", 0, 0, 12, 6]]
+ghost = [["poly", 9, -2, 11, 8]]
+breaks = "ndiff.extension.poly"
+broken = [["ndiff", 0, 0, 12, 6], ["poly", 9, -2, 11, 8]]
+after = """
+**Only 1λ of drain is left.** That's too little to connect to, and if the layers
+shift, it could disappear altogether.
+
+**Now fix it:** give the drain at least 3λ, by adding diffusion or moving the gate.
+"""
+fixed = [["ndiff", 0, 0, 12, 6], ["ndiff", 12, 0, 14, 6], ["poly", 9, -2, 11, 8]]
+hint = "Draw more ndiff on the right-hand end, the same height as the rest, or move the gate two squares to the left."
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "A gate doesn't quite reach across the diffusion. How does the transistor behave?"
+
+[[step.choice]]
+text = "It's always at least partly on"
+right = true
+reply = "Yes. There's a path around the end of the gate that nothing can close."
+
+[[step.choice]]
+text = "It's always off"
+reply = "The gate can still switch on the part it covers. The trouble is the part it doesn't cover, which it can't switch off."
