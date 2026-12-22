@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.5"
+title = "What the factory sees"
+module = "How chips are made"
+minutes = 8
+technology = "iclp-edu"
+cpu = """
+Every place in the CPU where poly crosses diffusion is a transistor, whether you meant it or not.
+"""
+
+[[step]]
+kind = "draw"
+title = "Two for one"
+text = """
+You know that a transistor is wherever `poly` crosses diffusion. So what happens with *two* strips
+of poly?
+
+Trace the outlines and find out.
+"""
+ghost = [["ndiff", 0, 0, 20, 4], ["poly", 5, -3, 7, 7], ["poly", 13, -3, 15, 7]]
+check = ["matches_ghost()", "no_violations()"]
+solution = [["ndiff", 0, 0, 20, 4], ["poly", 5, -3, 7, 7], ["poly", 13, -3, 15, 7]]
+hint = "Draw the long box on `ndiff` first. Then click `poly`, and draw both strips across it."
+
+[[step]]
+kind = "number"
+title = "Count them"
+text = "How many transistors did you draw?"
+answer = 2
+reply = "Yes, one at each crossing. The piece of ndiff in the middle belongs to both: it's the drain of one and the source of the other."
+hint = "Count the places where poly crosses ndiff."
+
+[[step]]
+kind = "read"
+title = "Layers nobody draws"
+text = """
+There's no layer called *transistor* or *gate*. You drew ndiff and poly, and the gate is where they overlap:
+
+`gate = poly AND diffusion`
+
+This is called a **derived layer**. The rule checker works these out all the time. For example, the rule
+that poly must stick out past a transistor only makes sense if it knows where the transistor is.
+
+Two transistors in a row, sharing the middle piece, is a very common trick. It saves space, and it makes
+two switches one after the other. You've met those before: they make an **AND**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You run a poly wire across the chip, and it happens to pass over some ndiff. What have you made?"
+
+[[step.choice]]
+text = "Nothing, the two layers are separate"
+reply = "They are separate layers, but the factory can't tell a wire from a gate. It dopes whatever the poly doesn't cover."
+
+[[step.choice]]
+text = "A transistor you didn't want"
+right = true
+reply = "Yes. It cuts the ndiff in two, and the voltage on your wire decides whether they're joined. You'll fix one of these in the next module."

@@ -186,6 +186,10 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `device` | `device` (0 NMOS, 1 PMOS), `gate`, `source` (0 ground, 1 VDD) | `on`, `out` (−1 if not connected) |
 | `curves` | `width`, `length`, `gate` | `ratio`, `current` |
 | `limits` | `length`, `oxide`, `insulator` (0 glass, 1 high-κ) | `channel`, `through`, `total` |
+| `wafer` | `wafer` (0 200 mm, 1 300 mm), `size` | `chips` |
+| `print` | `width`, `gap`, `light` (0 to 3, from 365 nm to 13.5 nm) | `wires`, `printed_gap` |
+| `process` | `stage` (0 to 7), `order` (0 gate first, 1 doping first) | `working` |
+| `layers` | `layer` (0 to 7, from `nwell` to `metal2`) | none |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.

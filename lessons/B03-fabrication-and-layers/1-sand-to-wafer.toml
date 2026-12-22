@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.1"
+title = "From sand to wafer"
+module = "How chips are made"
+minutes = 8
+technology = "iclp-edu"
+cpu = """
+A simple 32-bit RISC-V CPU takes up well under a square millimetre. Tens of thousands would fit on one wafer.
+"""
+
+[[step]]
+kind = "read"
+title = "Very, very pure"
+text = """
+Silicon is one of the most common elements on Earth. Sand is full of it. But chips need it
+*incredibly* pure.
+
+1. Silicon is taken from quartz rock and purified until all but about one atom in a billion is silicon.
+2. It's melted, and one huge crystal is pulled slowly out of the melt.
+3. The crystal is sliced into thin discs and polished as smooth as a mirror. Each disc is a **wafer**.
+
+A pinch of boron goes into the melt, so the wafer starts out p-type.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Fill a wafer"
+text = """
+The factory makes many copies of a chip on every wafer, then cuts them apart. A whole wafer goes
+through each step together, so the more chips that fit, the less each one costs.
+
+Your chip is 10 mm wide and can't get any smaller. Fit **600** of them on a wafer.
+"""
+sim = "wafer"
+hint = "Choose the 300 mm wafer, and leave the chip size at 10 mm."
+[step.solution]
+wafer = 1
+[[step.aim]]
+text = "At least 600 whole chips"
+reading = "chips"
+min = 600
+[[step.aim]]
+text = "Chips at least 10 mm wide"
+reading = "size"
+min = 10
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "You make a chip half as wide and half as tall. Roughly how many more fit on a wafer?"
+
+[[step.choice]]
+text = "Twice as many"
+reply = "Twice as many fit *across*, and twice as many fit *down* too."
+
+[[step.choice]]
+text = "Four times as many"
+right = true
+reply = "Yes, and a few more, because less is wasted around the edge. That's why shrinking chips has been worth so much money."

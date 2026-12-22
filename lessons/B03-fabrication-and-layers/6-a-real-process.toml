@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B03.6"
+title = "A real process: SKY130"
+module = "How chips are made"
+minutes = 6
+technology = "iclp-edu"
+cpu = """
+Later in the Academy, you'll build your CPU for SKY130, a process that a real factory runs.
+"""
+
+[[step]]
+kind = "read"
+title = "Practice chips and real ones"
+text = """
+Everything so far uses **iclp-edu**, a process made up for learning. It has eight layers and simple
+rules, and no factory can make it.
+
+**SKY130** is real. It's run by a company called SkyWater in the USA. In 2020, its rules and layers
+were published for anyone to use, which had hardly ever happened before.
+
+It's a mature process, far from the smallest there is, but it's still used for real products.
+"""
+
+[[step]]
+kind = "read"
+title = "What's different?"
+text = """
+You'll recognise almost everything. There's simply more of it:
+
+- **Five layers of metal**, instead of two.
+- **Local interconnect**, called `li1`: an extra layer for short wires, between the silicon and the first metal.
+- Diffusion is drawn as one layer, with *another* layer to say whether it's n-type or p-type.
+- Hundreds of rules, instead of about thirty.
+- Rules in nanometres. The shortest gate is 150 nm.
+
+The *ideas* are the same: wells, diffusion, gates, contacts and metal, from the bottom up.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Quick check"
+text = "In SKY130, you want to join a transistor to the first real metal layer. What's in between?"
+
+[[step.choice]]
+text = "Local interconnect"
+right = true
+reply = "Yes. You go up from the silicon to `li1`, and from there to `met1`."
+
+[[step.choice]]
+text = "Nothing. A contact goes straight there"
+reply = "That's how it works in iclp-edu. SKY130 has one extra layer on the way up."

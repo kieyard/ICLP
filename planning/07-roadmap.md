@@ -49,12 +49,11 @@ can only ship once the features they need exist.
 - ✅ Academy engine (`iclp-academy`): `read`, `draw`, `mistake` and `quiz` steps, check
   language v0, progress and a journal of the rules met. Every lesson is played through
   by the tests.
-- ✅ Lessons A00.1–A00.5, A01.1–A01.7, A02.1–A02.8 and B04.1–B04.10.
-- ✅ Mini-simulations for A01 (circuit, wire, RC, power, switches, binary) and A02
-  (silicon, doping, junction, transistor, NMOS and PMOS, I–V curves, shrinking), with
-  `experiment` and `number` steps.
-- Mini-simulations for B03, and "Show me what
-  happens" for the design rules.
+- ✅ Lessons A00.1–A00.5, A01.1–A01.7, A02.1–A02.8, B03.1–B03.7 and B04.1–B04.10.
+- ✅ Mini-simulations for A01 (circuit, wire, RC, power, switches, binary), A02
+  (silicon, doping, junction, transistor, NMOS and PMOS, I–V curves, shrinking) and B03
+  (wafer, printing, building an inverter, layers), with `experiment` and `number` steps.
+- "Show me what happens" for the design rules.
 - CIF import/export; SVG/PNG export.
 - **Lessons shippable:** Modules A00–A02, B03–B04 (foundations, fabrication, design rules).
 - **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").

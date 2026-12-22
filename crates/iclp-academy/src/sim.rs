@@ -4,6 +4,7 @@
 //! the sums; the app draws the pictures.
 
 pub mod devices;
+pub mod factory;
 
 use std::f64::consts::LN_2;
 
@@ -36,6 +37,14 @@ pub enum SimKind {
     Curves,
     /// What leaks as a transistor shrinks.
     Limits,
+    /// Cutting a wafer into chips.
+    Wafer,
+    /// Printing two wires with light.
+    Print,
+    /// Building an inverter step by step, seen from the side.
+    Process,
+    /// Finding each layer in a finished inverter.
+    Layers,
 }
 
 /// What kind of knob a control is.
@@ -139,7 +148,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 13] = [
+    pub const ALL: [(&'static str, SimKind); 17] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -153,6 +162,10 @@ impl SimKind {
         ("device", SimKind::Device),
         ("curves", SimKind::Curves),
         ("limits", SimKind::Limits),
+        ("wafer", SimKind::Wafer),
+        ("print", SimKind::Print),
+        ("process", SimKind::Process),
+        ("layers", SimKind::Layers),
     ];
 
     /// What the learner can change.
@@ -292,6 +305,53 @@ impl SimKind {
                     ]
                 }
             }
+            SimKind::Wafer => {
+                const {
+                    &[
+                        choice("wafer", "Wafer", &["200 mm", "300 mm"]),
+                        slider("size", "Chip size", "mm", (4.0, 30.0, 1.0), 10.0),
+                    ]
+                }
+            }
+            SimKind::Print => {
+                const {
+                    &[
+                        slider(
+                            "width",
+                            "Width of each wire",
+                            "nm",
+                            (20.0, 300.0, 10.0),
+                            300.0,
+                        ),
+                        slider("gap", "Gap between them", "nm", (20.0, 300.0, 10.0), 300.0),
+                        choice(
+                            "light",
+                            "Wavelength",
+                            &["365 nm", "248 nm", "193 nm", "13.5 nm"],
+                        ),
+                    ]
+                }
+            }
+            SimKind::Process => {
+                const {
+                    &[
+                        slider("stage", "Step", "", (0.0, factory::STAGES as f64, 1.0), 0.0),
+                        choice("order", "Order", &["Gate first", "Doping first"]),
+                    ]
+                }
+            }
+            SimKind::Layers => {
+                const {
+                    &[choice(
+                        "layer",
+                        "Show me",
+                        &[
+                            "nwell", "ndiff", "pdiff", "poly", "contact", "metal1", "via1",
+                            "metal2",
+                        ],
+                    )]
+                }
+            }
         }
     }
 
@@ -417,6 +477,42 @@ impl SimKind {
                     reading("total", "Total leakage", channel + gate, "nA"),
                 ]
             }
+            SimKind::Wafer => {
+                let wafer = factory::WAFERS[(v[0] as usize).min(1)];
+                let chips = factory::chips(wafer, v[1]).len();
+                vec![reading("chips", "Whole chips", chips as f64, "")]
+            }
+            SimKind::Print => {
+                let wires = factory::Print::new(v[0], v[1], v[2] as usize).wires();
+                let gap = match wires[..] {
+                    [a, b] => b.0 - a.1,
+                    _ => 0.0,
+                };
+                vec![
+                    Reading {
+                        name: "wires",
+                        label: "Printed",
+                        value: wires.len() as f64,
+                        text: match wires.len() {
+                            0 => "nothing",
+                            1 => "one blob",
+                            _ => "two wires",
+                        }
+                        .into(),
+                    },
+                    reading("printed_gap", "Printed gap", gap, "nm"),
+                ]
+            }
+            SimKind::Process => {
+                let works = v[0] >= 4.0 && v[1] == 0.0;
+                vec![reading(
+                    "working",
+                    "Working transistors",
+                    if works { 2.0 } else { 0.0 },
+                    "",
+                )]
+            }
+            SimKind::Layers => Vec::new(),
         }
     }
 }
