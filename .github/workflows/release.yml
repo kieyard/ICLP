@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Builds ICLP for Windows, macOS and Linux. Every run uploads the packages as
+# Builds the ICLP package for Linux. Windows and macOS are built only when you
+# start this workflow by hand and tick the box, because their minutes cost more
+# (ADR-020). Run it on a version tag to add them to that release. Every run uploads the packages as
 # workflow artifacts; pushing a tag such as v0.1.0 also publishes a GitHub
 # release. Each package holds the binaries, LICENSE (GPL v2),
 # LICENSES/GPL-3.0.txt, and THIRD-PARTY-NOTICES.txt with the licence and
@@ -10,6 +12,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      all_platforms:
+        description: Also build Windows and macOS (uses more Actions minutes)
+        type: boolean
+        default: false
   # Rehearse packaging when the release set-up itself changes.
   pull_request:
     paths:
@@ -17,6 +24,11 @@ on:
       - about.toml
       - about.hbs
       - Cargo.lock
+
+# A newer commit on a pull request cancels the older run. Tags never cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,13 +39,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: macos-latest
-            target: aarch64-apple-darwin
+        include: >-
+          ${{ fromJSON(inputs.all_platforms
+          && '[{"os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu"},
+               {"os":"windows-latest","target":"x86_64-pc-windows-msvc"},
+               {"os":"macos-latest","target":"aarch64-apple-darwin"}]'
+          || '[{"os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

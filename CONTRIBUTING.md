@@ -8,7 +8,7 @@ code, lessons, technology files, translations, bug reports and ideas are all wel
 - Read the [planning documents](planning/README.md), especially the
   [architecture](planning/01-architecture.md) and [decision records](planning/08-decisions.md).
 - For anything large, open an issue first so we can agree on the approach.
-- Development currently happens on the `rust-rewrite` branch.
+- Branch from `master` and open your pull request against it.
 
 ## Licensing
 
@@ -36,6 +36,17 @@ proprietary and "non-commercial" licences are not. CI checks this with `cargo-de
 All changes go through pull requests. No sign-off line or contributor agreement
 is needed: by opening a pull request you agree your contribution is licensed as
 described above.
+
+CI tests each pull request **on Linux only**, to save GitHub Actions minutes. It
+skips changes that only touch documents, and doesn't run again after merging. If you
+use Windows or macOS, please run the same checks there before opening a pull request:
+
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p iclp-app          # open an example, draw something, save it
+```
 
 ## Code guidelines
 

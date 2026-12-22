@@ -60,7 +60,7 @@ requires KLayout to see exactly what ICLP meant: the same cells, top cells,
 bounding boxes, flattened shape counts and merged per-layer areas, plus an
 XOR of the flattened geometry that must come out empty. KLayout then
 re-writes the file and ICLP must read KLayout's version back identically.
-CI runs this on Windows, macOS and Linux. Our UNITS record is byte-for-byte
+CI runs this on Linux. Our UNITS record is byte-for-byte
 what KLayout writes.
 
 ## GDS layer mapping

@@ -25,7 +25,8 @@ can only ship once the features they need exist.
 ## M1: First window: draw and save
 - ✅ `iclp-app` window with canvas, layer palette, select/box/move tools, zoom/pan,
   grid snap, undo/redo, open/save/export and an unsaved-changes prompt.
-- ✅ Release builds for Windows, macOS and Linux produced by CI
+- ✅ Release builds for Windows, macOS and Linux produced by CI (Windows and macOS
+  on request, ADR-020)
   (`.github/workflows/release.yml`).
 - ✅ Release builds include the licence and copyright notices of every bundled
   dependency (`THIRD-PARTY-NOTICES.txt`, generated with `cargo-about`).
