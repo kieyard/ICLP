@@ -41,7 +41,7 @@ On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
 software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
 In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
-net, **T** show the transistors, **P**
+net, **G** generate a transistor, contacts or a tap from its size, **T** show the transistors, **P**
 simulate, **C** compare with a netlist, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
 to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette to draw on it.
 
@@ -51,6 +51,7 @@ to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
+| [`iclp-gen`](crates/iclp-gen) | Draws transistors, contact and via arrays and taps from a few numbers, following the technology's rules |
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables and state-flow diagrams |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-gen"
+description = "Draws transistors, contact arrays and taps for ICLP from a few numbers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+iclp-db.workspace = true
+iclp-geom.workspace = true
+iclp-tech.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+iclp-drc.workspace = true
+iclp-extract.workspace = true
+proptest.workspace = true

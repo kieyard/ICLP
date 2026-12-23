@@ -25,9 +25,9 @@ import tempfile
 import klayout.db as kdb
 
 # From technologies/iclp-edu.toml.
-GDS = {"ndiff": 2, "pdiff": 3, "poly": 4, "contact": 5, "metal1": 6, "via1": 7, "metal2": 8}
+GDS = {"ndiff": 2, "pdiff": 3, "tap": 20, "poly": 4, "contact": 5, "metal1": 6, "via1": 7, "metal2": 8}
 JOINS = [
-    ("contact", ["ndiff", "pdiff", "poly", "metal1"]),
+    ("contact", ["ndiff", "pdiff", "tap", "poly", "metal1"]),
     ("via1", ["metal1", "metal2"]),
 ]
 

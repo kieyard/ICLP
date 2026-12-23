@@ -141,7 +141,7 @@ fn blur_ruins_what_is_well_below_the_limit() {
         assert!(w.fails, "{}: {}", rule.id, w.result);
         tried.insert(rule.id.as_str());
     }
-    assert_eq!(tried.len(), 14, "{tried:?}");
+    assert_eq!(tried.len(), 16, "{tried:?}");
 }
 
 /// Cases for all the rules. The first layout passes the rule, the second fails.
@@ -166,6 +166,46 @@ fn cases() -> Vec<(&'static str, Shapes<'static>, Shapes<'static>)> {
             "nwell.spacing.ndiff",
             &[("nwell", [0, 0, 200, 200]), ("ndiff", [250, 0, 300, 200])],
             &[("nwell", [0, 0, 200, 200]), ("ndiff", [249, 0, 300, 200])],
+        ),
+        (
+            "tap.width",
+            &[("tap", [0, 0, 30, 200])],
+            &[("tap", [0, 0, 29, 200])],
+        ),
+        (
+            "tap.spacing",
+            &[("tap", [0, 0, 50, 50]), ("tap", [80, 0, 130, 50])],
+            &[("tap", [0, 0, 50, 50]), ("tap", [79, 0, 130, 50])],
+        ),
+        (
+            "tap.spacing.ndiff",
+            &[("tap", [0, 0, 50, 50]), ("ndiff", [80, 0, 130, 50])],
+            &[("tap", [0, 0, 50, 50]), ("ndiff", [79, 0, 130, 50])],
+        ),
+        (
+            "tap.spacing.pdiff",
+            &[("tap", [0, 0, 50, 50]), ("pdiff", [80, 0, 130, 50])],
+            &[("tap", [0, 0, 50, 50]), ("pdiff", [79, 0, 130, 50])],
+        ),
+        (
+            "tap.spacing.poly",
+            &[("tap", [0, 0, 50, 50]), ("poly", [70, 0, 90, 50])],
+            &[("tap", [0, 0, 50, 50]), ("poly", [69, 0, 90, 50])],
+        ),
+        (
+            "nwell.enclosure.tap",
+            &[("nwell", [0, 0, 100, 100]), ("tap", [30, 30, 70, 70])],
+            &[("nwell", [0, 0, 100, 100]), ("tap", [29, 30, 70, 70])],
+        ),
+        (
+            "nwell.spacing.tap",
+            &[("nwell", [0, 0, 100, 100]), ("tap", [130, 30, 170, 70])],
+            &[("nwell", [0, 0, 100, 100]), ("tap", [129, 30, 170, 70])],
+        ),
+        (
+            "contact.enclosure.tap",
+            &[("contact", [10, 10, 30, 30]), ("tap", [0, 0, 40, 40])],
+            &[("contact", [10, 10, 30, 30]), ("tap", [1, 0, 40, 40])],
         ),
         (
             "ndiff.width",

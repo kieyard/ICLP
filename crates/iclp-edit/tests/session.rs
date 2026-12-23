@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 
-use iclp_db::{Document, Instance, Library, Shape};
-use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Tool, Viewport};
+use iclp_db::{Document, Generated, Instance, Library, Shape};
+use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Viewport};
 use iclp_geom::{Point, Rect, Transform};
 
 const L: f64 = 100.0; // one lambda in DBU; the session's default grid
@@ -528,4 +528,135 @@ fn what_was_just_clicked_can_be_dragged() {
     let cell = s.library().cell(s.cell()).unwrap();
     let boxes: Vec<_> = cell.shapes().map(|(_, _, b)| b.bbox().x0).collect();
     assert_eq!(boxes, [0, 700]);
+}
+
+/// A made-up part: a piece of poly as wide as asked.
+fn stamp(width: i64) -> Stamp {
+    Stamp {
+        name: "bar".into(),
+        generated: Generated {
+            generator: "bar".into(),
+            version: 1,
+            params: [("width".to_owned(), width.to_string())].into(),
+        },
+        shapes: vec![
+            ("poly".into(), Rect::new(0, 0, width, 100)),
+            ("contact".into(), Rect::new(0, 0, 50, 50)),
+        ],
+    }
+}
+
+/// The names of all the cells but the one being edited.
+fn parts(s: &EditSession) -> Vec<String> {
+    let others = s.library().cells().filter(|(id, _)| *id != s.cell());
+    others.map(|(_, c)| c.name().to_owned()).collect()
+}
+
+#[test]
+fn placing_a_part_follows_the_pointer_and_shares_one_cell() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    s.pointer(Pointer::Move, at(1.0, 1.0), Modifiers::NONE);
+    click(&mut s, at(1.0, 1.0), Modifiers::NONE);
+    assert_eq!(s.message(), Some("There is nothing to place yet"));
+    s.set_stamp(Some(stamp(300)));
+    s.pointer(Pointer::Move, at(5.2, 2.9), Modifiers::NONE);
+    let ghosts: Vec<Rect> = s
+        .overlays()
+        .into_iter()
+        .filter_map(|o| match o {
+            Overlay::Ghost { rect, .. } => Some(rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ghosts[0], Rect::new(500, 300, 800, 400), "on the grid");
+
+    click(&mut s, at(5.0, 3.0), Modifiers::NONE);
+    click(&mut s, at(20.0, 3.0), Modifiers::NONE);
+    assert_eq!(parts(&s), ["bar"], "both show the same cell");
+    assert_eq!(
+        s.library().bbox(s.cell()),
+        Some(Rect::new(500, 300, 2300, 400))
+    );
+    let (_, made) = s.selected_part().unwrap();
+    assert_eq!(made, &stamp(300).generated);
+
+    s.undo();
+    assert_eq!(parts(&s), ["bar"]);
+    s.undo();
+    assert!(parts(&s).is_empty());
+    assert!(!s.document().can_undo());
+}
+
+#[test]
+fn changing_a_part_leaves_the_others_and_no_unused_cells() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    s.set_stamp(Some(stamp(300)));
+    click(&mut s, at(0.0, 0.0), Modifiers::NONE);
+    click(&mut s, at(10.0, 0.0), Modifiers::NONE);
+    let (second, _) = s.selected_part().unwrap();
+    s.change_part(second, &stamp(600)).unwrap();
+    assert_eq!(parts(&s), ["bar", "bar_2"], "a new name, as bar is taken");
+    assert_eq!(s.library().bbox(s.cell()), Some(Rect::new(0, 0, 1600, 100)));
+    assert_eq!(
+        s.selected_part().unwrap().1,
+        &stamp(600).generated,
+        "still selected"
+    );
+
+    s.change_part(second, &stamp(300)).unwrap();
+    assert_eq!(parts(&s), ["bar"]);
+    s.undo();
+    assert_eq!(parts(&s), ["bar", "bar_2"]);
+
+    // Deleting the last one deletes its cell, and undo brings back both.
+    s.set_tool(Tool::Select);
+    s.select_all();
+    assert_eq!(s.selected_part(), None, "two are selected");
+    s.delete_selection();
+    assert!(parts(&s).is_empty());
+    s.undo();
+    assert_eq!(parts(&s), ["bar", "bar_2"]);
+}
+
+#[test]
+fn taking_a_part_apart_changes_nothing_you_can_see() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    s.set_stamp(Some(stamp(300)));
+    click(&mut s, at(5.0, 3.0), Modifiers::NONE);
+    let (id, _) = s.selected_part().unwrap();
+    s.take_apart(id).unwrap();
+    assert_eq!(
+        rects(&s),
+        [
+            ("contact".to_owned(), Rect::new(500, 300, 550, 350)),
+            ("poly".to_owned(), Rect::new(500, 300, 800, 400)),
+        ]
+    );
+    assert!(parts(&s).is_empty());
+    assert_eq!(s.selection().len(), 2);
+    assert!(s.take_apart(id).is_err(), "it's gone");
+    s.undo();
+    assert_eq!(parts(&s), ["bar"]);
+    assert!(rects(&s).is_empty());
+}
+
+/// Cells people drew are never tidied away, even if nothing uses them.
+#[test]
+fn only_generated_cells_are_tidied_away() {
+    let mut doc = Document::new(Library::new("t", 1000));
+    let mut ed = doc.edit("Make");
+    let top = ed.create_cell("top").unwrap();
+    let drawn = ed.create_cell("drawn").unwrap();
+    ed.add_instance(top, Instance::new(drawn, Transform::IDENTITY))
+        .unwrap();
+    ed.commit();
+    let mut s = EditSession::open(doc.into_library(), "metal1");
+    s.select_all();
+    let item = s.library().cell(top).unwrap().instances().next().unwrap().0;
+    assert_eq!(s.selected_part(), None);
+    s.take_apart(item).unwrap();
+    assert_eq!(parts(&s), ["drawn"]);
 }

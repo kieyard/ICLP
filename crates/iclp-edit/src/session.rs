@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::pick::{item_bbox, shape_hits};
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
-use iclp_db::{CellId, Document, EditError, Label, LabelId, LayerId, Library, Shape};
+use iclp_db::{
+    Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label, LabelId,
+    LayerId, Library, Shape,
+};
 use iclp_geom::{Coord, Point, Rect, Transform};
 use std::collections::BTreeSet;
 
@@ -27,6 +30,20 @@ pub enum Tool {
     /// Click a wire to change or explain its level in a simulation. The app
     /// gets the clicks in the same way as for `Net`.
     Probe,
+    /// Click to place a part made by a generator, which follows the pointer.
+    /// See [`EditSession::set_stamp`].
+    Place,
+}
+
+/// A part made by a generator, ready to be placed as a cell of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    /// What to call the cell. A number is added if the name is taken.
+    pub name: String,
+    /// How it was made. Parts made the same way share one cell.
+    pub generated: Generated,
+    /// The shapes, by layer name, around the point where it is placed.
+    pub shapes: Vec<(String, Rect)>,
 }
 
 /// Where the user clicked with the label tool.
@@ -143,6 +160,9 @@ pub struct EditSession {
     last_click: Option<(Point, usize)>,
     label_request: Option<LabelRequest>,
     net_request: Option<Point>,
+    stamp: Option<Stamp>,
+    /// The shapes of the stamp, on the design's own layers.
+    ghost: Vec<(LayerId, Rect)>,
 }
 
 impl EditSession {
@@ -175,6 +195,8 @@ impl EditSession {
             last_click: None,
             label_request: None,
             net_request: None,
+            stamp: None,
+            ghost: Vec::new(),
         }
     }
 
@@ -369,6 +391,7 @@ impl EditSession {
             ),
             None => return,
         };
+        let made = self.generated_cells();
         let mut ed = self.doc.edit(label);
         // These ids were just listed, and empty rectangles are left out.
         for id in old {
@@ -384,6 +407,7 @@ impl EditSession {
             let layer = ed.layer(layer);
             let _ = ed.add_shape(cell, layer, Shape::Rect(*rect));
         }
+        tidy(&mut ed, &made);
         ed.commit();
         self.selection.clear();
         self.changed(label.to_owned());
@@ -398,6 +422,7 @@ impl EditSession {
         let items: Vec<Item> = self.selection.iter().collect();
         let label = describe("Delete", items.len());
         let cell = self.cell;
+        let made = self.generated_cells();
         let mut ed = self.doc.edit(label.clone());
         for item in items {
             // Items come from the selection, which only holds existing ids.
@@ -407,9 +432,115 @@ impl EditSession {
                 Item::Label(id) => ed.remove_label(cell, id),
             };
         }
+        tidy(&mut ed, &made);
         ed.commit();
         self.selection.clear();
         self.changed(label);
+    }
+
+    // ----------------------------------------------------- generated parts
+
+    /// The part that the `Place` tool puts down.
+    pub fn stamp(&self) -> Option<&Stamp> {
+        self.stamp.as_ref()
+    }
+
+    /// Chooses the part that the `Place` tool puts down.
+    pub fn set_stamp(&mut self, stamp: Option<Stamp>) {
+        if self.stamp == stamp {
+            return;
+        }
+        let shapes = stamp.iter().flat_map(|s| &s.shapes);
+        self.ghost = shapes.map(|(l, r)| (self.doc.layer(l), *r)).collect();
+        self.stamp = stamp;
+    }
+
+    fn place(&mut self, at: Point) {
+        let Some(stamp) = self.stamp.clone() else {
+            self.message = Some("There is nothing to place yet".into());
+            return;
+        };
+        let label = format!("Place {}", stamp.name);
+        let mut ed = self.doc.edit(label);
+        let placed = master(&mut ed, &stamp).and_then(|master| {
+            let there = Instance::new(master, Transform::translate(at.x, at.y));
+            ed.add_instance(self.cell, there)
+        });
+        match placed {
+            Ok(id) => {
+                ed.commit();
+                self.selection.set([Item::Instance(id)]);
+                self.changed(format!("Placed {}", stamp.name));
+            }
+            Err(e) => {
+                ed.rollback();
+                self.message = Some(format!("Could not place it: {e}"));
+            }
+        }
+    }
+
+    /// The part that is selected, if one generated part is and nothing else.
+    pub fn selected_part(&self) -> Option<(InstanceId, &Generated)> {
+        let Some(Item::Instance(id)) = self.selection.iter().next() else {
+            return None;
+        };
+        if self.selection.len() != 1 {
+            return None;
+        }
+        let placed = self.library().cell(self.cell)?.instance(id)?;
+        Some((id, self.library().cell(placed.cell)?.generated()?))
+    }
+
+    /// Changes a placed part into another one, in the same place, as one
+    /// undoable step. Other parts that were made the same way stay as they are.
+    pub fn change_part(&mut self, id: InstanceId, stamp: &Stamp) -> Result<(), EditError> {
+        let made = self.generated_cells();
+        let label = format!("Change to {}", stamp.name);
+        let mut ed = self.doc.edit(label);
+        let master = master(&mut ed, stamp)?;
+        ed.set_instance_cell(self.cell, id, master)?;
+        tidy(&mut ed, &made);
+        ed.commit();
+        self.changed(format!("Changed to {}", stamp.name));
+        Ok(())
+    }
+
+    /// Replaces a placed cell with the shapes in it, which can then be edited
+    /// one by one, as one undoable step.
+    pub fn take_apart(&mut self, id: InstanceId) -> Result<(), EditError> {
+        let cell = self.cell;
+        let lib = self.library();
+        let placed = lib.cell(cell).and_then(|c| c.instance(id));
+        let missing = EditError::NoSuchInstance { cell, instance: id };
+        let placed = placed.ok_or(missing)?.clone();
+        let mut shapes = Vec::new();
+        flatten(lib, placed.cell, &placed.transform, &mut shapes);
+        let made = self.generated_cells();
+        let mut ed = self.doc.edit("Turn into shapes");
+        ed.remove_instance(cell, id)?;
+        let mut items = Vec::new();
+        for (layer, shape) in shapes {
+            items.push(Item::Shape(ed.add_shape(cell, layer, shape)?));
+        }
+        tidy(&mut ed, &made);
+        ed.commit();
+        let n = plural(items.len(), "shape", "shapes");
+        self.selection.set(items);
+        self.changed(format!("Turned into {n}"));
+        Ok(())
+    }
+
+    /// Generated cells that are placed somewhere now.
+    fn generated_cells(&self) -> Vec<CellId> {
+        let lib = self.library();
+        let made = lib.cells().filter(|(_, c)| c.generated().is_some());
+        let used: BTreeSet<CellId> = lib
+            .cells()
+            .flat_map(|(_, c)| c.instances().map(|(_, i)| i.cell))
+            .collect();
+        made.map(|(id, _)| id)
+            .filter(|id| used.contains(id))
+            .collect()
     }
 
     /// Removes one label as an undoable step.
@@ -564,6 +695,11 @@ impl EditSession {
             Tool::Box => self.box_tool(kind, snapped),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
+            Tool::Place => {
+                if kind == Pointer::Up {
+                    self.place(snapped);
+                }
+            }
             Tool::Net | Tool::Probe => {
                 if kind == Pointer::Up {
                     let [x, y] = world.map(|v| v.round() as Coord);
@@ -889,6 +1025,14 @@ impl EditSession {
             }),
             State::Idle | State::Pressing { .. } => {}
         }
+        if self.tool == Tool::Place
+            && let Some(c) = self.cursor
+        {
+            out.extend(self.ghost.iter().map(|&(layer, r)| Overlay::Ghost {
+                layer,
+                rect: Rect::new(r.x0 + c.x, r.y0 + c.y, r.x1 + c.x, r.y1 + c.y),
+            }));
+        }
         if matches!(self.tool, Tool::Box | Tool::Label)
             && let Some(c) = self.cursor
         {
@@ -918,4 +1062,42 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 fn describe(verb: &str, n: usize) -> String {
     format!("{verb} {}", plural(n, "item", "items"))
+}
+
+/// The cell that holds a part: one that was made the same way, or a new one.
+fn master(ed: &mut Editor<'_>, stamp: &Stamp) -> Result<CellId, EditError> {
+    let lib = ed.library();
+    let same = |c: &Cell| c.generated() == Some(&stamp.generated);
+    if let Some((id, _)) = lib.cells().find(|(_, c)| same(c)) {
+        return Ok(id);
+    }
+    let numbered = (2..).map(|n| format!("{}_{n}", stamp.name));
+    let name = std::iter::once(stamp.name.clone())
+        .chain(numbered)
+        .find(|n| lib.find_cell(n).is_none())
+        .expect("there is always another number");
+    let id = ed.create_cell(&name)?;
+    ed.set_generated(id, Some(stamp.generated.clone()))?;
+    for (layer, rect) in &stamp.shapes {
+        let layer = ed.layer(layer);
+        ed.add_shape(id, layer, Shape::Rect(*rect))?;
+    }
+    Ok(id)
+}
+
+/// Deletes generated cells that this edit left with no use. Left in the file,
+/// they would look like designs of their own.
+fn tidy(ed: &mut Editor<'_>, made: &[CellId]) {
+    for &id in made {
+        // Refused, as it should be, if it is still used.
+        let _ = ed.delete_cell(id);
+    }
+}
+
+fn flatten(lib: &Library, cell: CellId, t: &Transform, out: &mut Vec<(LayerId, Shape)>) {
+    let Some(c) = lib.cell(cell) else { return };
+    out.extend(c.shapes().map(|(_, l, s)| (l, s.transformed(t))));
+    for (_, i) in c.instances() {
+        flatten(lib, i.cell, &t.compose(&i.transform), out);
+    }
 }

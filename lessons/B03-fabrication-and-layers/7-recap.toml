@@ -17,7 +17,7 @@ text = """
 - describe how a wafer is made, and why small chips are cheaper
 - explain how light prints a layout, and why shapes can't be too thin or too close
 - build an inverter in the right order, and say why the gate comes before the doping
-- point to all eight layers in a chip seen from the side
+- point to the eight layers of an inverter seen from the side
 - find the transistors in a layout, though nobody draws a layer for them
 
 A layout isn't a picture any more. It's a stack of instructions.

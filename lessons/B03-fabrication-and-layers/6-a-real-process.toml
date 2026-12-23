@@ -14,7 +14,7 @@ Later in the Academy, you'll build your CPU for SKY130, a process that a real fa
 kind = "read"
 title = "Practice chips and real ones"
 text = """
-Everything so far uses **iclp-edu**, a process made up for learning. It has eight layers and simple
+Everything so far uses **iclp-edu**, a process made up for learning. It has nine layers and simple
 rules, and no factory can make it.
 
 **SKY130** is real. It's run by a company called SkyWater in the USA. In 2020, its rules and layers

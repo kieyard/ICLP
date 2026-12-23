@@ -72,8 +72,10 @@ A single setting (changeable at any time) that tunes the UI:
 - ✅ **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
   of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
   while probing and re-simulates immediately.
-- **Device generator** (M3): a small form (W, L, fingers) with a live preview that
-  follows the cursor; double-click a generated device to change its parameters.
+- ✅ **Device generator** (M3): the Generate tool has a small form (W, L, fingers) and a
+  live preview that follows the cursor. It also places contacts, vias and taps. Select a
+  generated part to change its numbers, or to turn it into ordinary shapes. The tool is
+  off while the Academy is open, until C05.5 unlocks it.
 - **Layer palette** shows each layer's colour/pattern, visibility, lock and selectability,
   plus an ⓘ for "what is this layer physically?".
 

@@ -20,6 +20,7 @@ iclp-tech.workspace = true
 iclp-academy.workspace = true
 iclp-drc.workspace = true
 iclp-extract.workspace = true
+iclp-gen.workspace = true
 iclp-sim.workspace = true
 iclp-io.workspace = true
 iclp-edit.workspace = true

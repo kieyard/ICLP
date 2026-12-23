@@ -52,6 +52,7 @@ iclp/
 │   ├── iclp-db/            # design database
 │   ├── iclp-tech/          # technology file parsing & model
 │   ├── iclp-drc/           # design rule checking
+│   ├── iclp-gen/           # device generators: transistors, contact arrays, taps
 │   ├── iclp-extract/       # connectivity, device extraction, LVS
 │   ├── iclp-sim/           # simulation (switch-level, logic, SPICE bridge)
 │   ├── iclp-io/            # file formats

@@ -346,3 +346,24 @@ request on three systems, and again after merging, used up the allowance.
 - If `master` moves on after a pull request was tested, the combination isn't
   tested. Update the pull request's branch before merging when that matters.
 - Standard runners are free for public repositories, so revisit this if ICLP goes public.
+
+---
+
+## ADR-021: `iclp-edu` draws taps on a layer of their own
+**Status:** Accepted
+
+**Context:** The device generators (ADR-019) include taps, which join the wafer to GND
+and an n-well to VDD. `iclp-edu` draws n-type and p-type diffusion directly, so a wafer
+tap would be p-diffusion outside a well. That is exactly the beginner's mistake that
+`nwell.enclosure.pdiff` exists to catch, and the rule can't tell the two apart.
+
+**Decision:** Add a ninth layer, `tap`, for silicon doped the same way as what it sits
+in. It is p-type in the bare wafer and n-type in an n-well. SKY130 also draws taps on
+their own layer, so this carries over. Its distances follow the same lambda style as the
+other rules. In the tech file, each `[[device]]` can name its `tap` and `well`.
+
+**Consequences:**
+- Existing designs and lessons are unaffected, since none of them uses the new layer.
+- Nothing requires a tap yet. The `tap_distance` rule is still to come.
+- Extraction treats a tap as a wire, but doesn't follow the well or the wafer, so a tap
+  wired to the wrong supply isn't reported yet.

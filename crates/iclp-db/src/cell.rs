@@ -26,6 +26,19 @@ impl Instance {
     }
 }
 
+/// How a cell was made, if a generator drew it instead of a person: enough to
+/// make it again with something changed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Generated {
+    /// The generator's name, e.g. `transistor`.
+    pub generator: String,
+    /// Goes up when the generator starts to draw something else for the same
+    /// parameters.
+    pub version: u32,
+    /// What it was asked for, by name.
+    pub params: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct IndexEntry {
     id: ShapeId,
@@ -53,6 +66,7 @@ pub struct Cell {
     index: BTreeMap<LayerId, RTree<IndexEntry>>,
     instances: BTreeMap<InstanceId, Instance>,
     labels: BTreeMap<LabelId, Label>,
+    generated: Option<Generated>,
     next_shape: u64,
     next_instance: u64,
     next_label: u64,
@@ -66,6 +80,7 @@ impl Cell {
             index: BTreeMap::new(),
             instances: BTreeMap::new(),
             labels: BTreeMap::new(),
+            generated: None,
             next_shape: 0,
             next_instance: 0,
             next_label: 0,
@@ -75,6 +90,11 @@ impl Cell {
     /// The cell's name, unique within its library.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// How the cell was made, if a generator drew it.
+    pub fn generated(&self) -> Option<&Generated> {
+        self.generated.as_ref()
     }
 
     /// Number of shapes drawn directly in this cell (not counting instances).
@@ -170,6 +190,10 @@ impl Cell {
 
     pub(crate) fn remove_label(&mut self, id: LabelId) -> Option<Label> {
         self.labels.remove(&id)
+    }
+
+    pub(crate) fn set_generated(&mut self, generated: Option<Generated>) {
+        self.generated = generated;
     }
 
     pub(crate) fn set_name(&mut self, name: String) {

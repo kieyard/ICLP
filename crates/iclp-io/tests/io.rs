@@ -567,3 +567,30 @@ fn native_labels_survive_and_need_version_2() {
     let bad = native::from_str(&text.replace("carry", "two words")).unwrap_err();
     assert!(bad.to_string().contains("two words"), "{bad}");
 }
+
+#[test]
+fn how_a_cell_was_generated_survives_and_needs_version_3() {
+    let mut doc = Document::new(sample());
+    let id = doc.library().top_cells()[0];
+    let made = iclp_db::Generated {
+        generator: "transistor".into(),
+        version: 1,
+        params: [("device", "nmos"), ("fingers", "2")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into(),
+    };
+    let mut ed = doc.edit("generate");
+    ed.set_generated(id, Some(made.clone())).unwrap();
+    ed.commit();
+    let text = native::to_string(doc.library());
+    assert!(text.contains("format_version: 3,"));
+    let back = native::from_str(&text).unwrap().library;
+    let cell = back.cell(back.top_cells()[0]).unwrap();
+    assert_eq!(cell.generated(), Some(&made));
+    assert_eq!(native::to_string(&back), text);
+    doc.undo();
+    assert_eq!(
+        native::to_string(doc.library()),
+        native::to_string(&sample())
+    );
+}
