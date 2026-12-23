@@ -1453,6 +1453,7 @@ dependencies = [
  "iclp-geom",
  "iclp-io",
  "iclp-render",
+ "iclp-sim",
  "iclp-tech",
  "rfd",
 ]
@@ -1546,6 +1547,18 @@ dependencies = [
  "iclp-tech",
  "pollster",
  "wgpu",
+]
+
+[[package]]
+name = "iclp-sim"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-extract",
+ "iclp-geom",
+ "iclp-io",
+ "iclp-tech",
+ "proptest",
 ]
 
 [[package]]

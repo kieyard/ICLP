@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::nets::{Nets, nets};
 use iclp_db::{CellId, Library};
-use iclp_geom::{Coord, Point, Region};
+use iclp_geom::{Coord, Point, Rect, Region};
 use iclp_tech::{Device, LayerIndex, Technology};
 use std::collections::BTreeMap;
 
@@ -19,6 +19,10 @@ pub struct Transistor {
     pub source: usize,
     /// The net on the other side.
     pub drain: usize,
+    /// The middle of the edge between the channel and the source.
+    pub source_at: Point,
+    /// The middle of the edge between the channel and the drain.
+    pub drain_at: Point,
     /// How wide the channel is, in database units: the side along the gate,
     /// which more current flows across the longer it is.
     pub width: f64,
@@ -93,22 +97,45 @@ pub fn circuit(lib: &Library, cell: CellId, tech: &Technology) -> Circuit {
     out
 }
 
+/// The diffusion on one side of a channel.
+#[derive(Clone, Copy)]
+struct Side {
+    net: usize,
+    /// How long an edge they share.
+    edge: Coord,
+    /// The longest straight part of that edge.
+    door: Rect,
+}
+
+impl Side {
+    fn middle(&self) -> Point {
+        let r = self.door;
+        Point::new((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+    }
+}
+
 impl Circuit {
     fn add_channel(&mut self, device: usize, d: &Device, channel: Region) {
         // The pieces of diffusion along the edge of the channel, and how much
         // of the edge each has.
-        let mut sides: BTreeMap<usize, (usize, Coord)> = BTreeMap::new();
+        let mut sides: BTreeMap<usize, Side> = BTreeMap::new();
         for r in channel.rects() {
-            for (piece, net, edge) in self.nets.beside(d.diffusion, r) {
-                sides.entry(piece).or_insert((net, 0)).1 += edge;
+            for (shape, net, door) in self.nets.beside(d.diffusion, r) {
+                let side = sides.entry(shape).or_insert(Side { net, edge: 0, door });
+                // One of the two is 0.
+                let length = |r: Rect| r.width() + r.height();
+                side.edge += length(door);
+                if length(door) > length(side.door) {
+                    side.door = door;
+                }
             }
         }
-        let sides: Vec<(usize, Coord)> = sides.into_values().collect();
+        let sides: Vec<Side> = sides.into_values().collect();
         let gate = channel
             .rects()
             .next()
             .and_then(|r| self.nets.at_on(d.gate, Point::new(r.x0, r.y0)));
-        let (&[(a, one), (b, two)], Some(gate)) = (&sides[..], gate) else {
+        let (&[a, b], Some(gate)) = (&sides[..], gate) else {
             self.bad_gates.push(BadGate {
                 device,
                 channel,
@@ -120,18 +147,20 @@ impl Circuit {
             let names = self.nets.net(net).map_or(&[][..], |n| &n.names);
             names.iter().any(|n| n.eq_ignore_ascii_case(&d.body))
         };
-        let (source, drain) = if on_supply(b) && !on_supply(a) {
+        let (source, drain) = if on_supply(b.net) && !on_supply(a.net) {
             (b, a)
         } else {
             (a, b)
         };
         // The two sides can differ in width, so take the average.
-        let width = (one + two) as f64 / 2.0;
+        let width = (a.edge + b.edge) as f64 / 2.0;
         self.transistors.push(Transistor {
             device,
             gate,
-            source,
-            drain,
+            source: source.net,
+            drain: drain.net,
+            source_at: source.middle(),
+            drain_at: drain.middle(),
             width,
             length: channel.area() as f64 / width,
             channel,

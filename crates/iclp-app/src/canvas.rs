@@ -5,11 +5,13 @@
 
 use crate::nets::Highlight;
 use crate::palette as swatches;
+use crate::probe;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use eframe::egui_wgpu::{self, wgpu};
 use iclp_drc::Violation;
 use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Tool, Viewport};
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
+use iclp_sim::{Level, Switch};
 use iclp_tech::Technology;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -100,6 +102,8 @@ pub struct Marks<'a> {
     pub net: Option<&'a Highlight>,
     /// The circuit, to point out its transistors.
     pub circuit: Option<&'a iclp_extract::Circuit>,
+    /// The levels of the wires, while simulating.
+    pub probe: Option<probe::View<'a>>,
     /// The transistor picked from the list, or the bad gate after them all.
     pub picked: Option<usize>,
 }
@@ -249,6 +253,9 @@ impl Canvas {
                 },
             },
         ));
+        if let Some(view) = marks.probe {
+            self.draw_levels(&painter, rect, view, marks.tech, hidden);
+        }
         if let Some(net) = marks.net {
             self.draw_net(&painter, rect, net, palette, hidden);
         }
@@ -258,12 +265,22 @@ impl Canvas {
         if let Some(net) = marks.net {
             self.draw_route(&painter, rect, net);
         }
+        if let Some(view) = marks.probe {
+            self.draw_flow(&painter, rect, view);
+        }
         let transistor = marks
             .circuit
             .and_then(|c| self.draw_transistors(&painter, rect, c, marks, palette, pointer));
-        self.draw_labels(&painter, rect, session, palette, hidden);
+        self.draw_labels(&painter, rect, session, palette, hidden, marks.probe);
+        if marks.probe.is_some() && marks.net.is_none() {
+            let text = match session.tool() {
+                Tool::Probe => "Simulating  ·  click an input to switch it  ·  Esc to stop",
+                _ => "Simulating  ·  P to use the probe again",
+            };
+            draw_caption(&painter, rect, text.to_owned());
+        }
         if let Some(net) = marks.net {
-            self.draw_caption(&painter, rect, net);
+            draw_caption(&painter, rect, format!("{}  ·  Esc to stop", net.title));
         }
         self.draw_overlays(&painter, rect, session, palette);
         // Say what is wrong when pointing at a mark, but not while drawing.
@@ -273,7 +290,7 @@ impl Canvas {
         {
             response.on_hover_text_at_pointer(iclp_drc::describe(v, marks.tech));
         } else if let Some(text) = transistor
-            && matches!(session.tool(), Tool::Select | Tool::Net)
+            && matches!(session.tool(), Tool::Select | Tool::Net | Tool::Probe)
             && !self.primary_held
         {
             response.on_hover_text_at_pointer(text);
@@ -593,6 +610,107 @@ impl Canvas {
         }
     }
 
+    /// Fades everything, then draws every wire again in the colour of its
+    /// level. X has stripes and Z isn't filled, for anyone who can't tell the
+    /// colours apart.
+    fn draw_levels(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        view: probe::View<'_>,
+        tech: &Technology,
+        hidden: &BTreeSet<String>,
+    ) {
+        painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.85));
+        let shown = |layer| !hidden.contains(tech.layer_name(layer));
+        let mut fill = egui::Mesh::default();
+        for (level, layer, r) in view.rects() {
+            let r = self.screen_rect(rect, r);
+            if !shown(layer) || !r.intersects(rect) {
+                continue;
+            }
+            match level {
+                Level::One | Level::Zero => {
+                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(0.4));
+                }
+                Level::Floating => {}
+                Level::Fight | Level::Unknown => {
+                    let r = r.intersect(rect);
+                    let line = Stroke::new(1.5, probe::color(level).gamma_multiply(0.7));
+                    stripes(r, |a, b| {
+                        painter.line_segment([a, b], line);
+                    });
+                }
+            }
+        }
+        painter.add(fill);
+        for (level, layer, outline) in view.outlines() {
+            if !shown(layer) {
+                continue;
+            }
+            let line = Stroke::new(1.5, probe::color(level));
+            for (a, b) in outline {
+                let a = self.to_screen(rect, [a.x as f64, a.y as f64]);
+                let b = self.to_screen(rect, [b.x as f64, b.y as f64]);
+                if Rect::from_two_pos(a, b).intersects(rect) {
+                    painter.line_segment([a, b], line);
+                }
+            }
+        }
+        for (level, r) in view.tags() {
+            let r = self.screen_rect(rect, r);
+            if r.width().min(r.height()) >= 14.0 && r.intersects(rect) {
+                let font = egui::FontId::proportional(12.0);
+                let color = probe::color(level);
+                painter.circle_filled(r.center(), 8.0, Color32::from_white_alpha(230));
+                painter.text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    level.symbol(),
+                    font,
+                    color,
+                );
+            }
+        }
+    }
+
+    /// Arrows from where a level is held to the wire that was clicked.
+    fn draw_flow(&self, painter: &egui::Painter, rect: Rect, view: probe::View<'_>) {
+        for route in view.routes() {
+            let level = if route.level { Level::One } else { Level::Zero };
+            let line = Stroke::new(3.5, probe::color(level));
+            let parts: Vec<([Pos2; 2], bool)> = route
+                .parts
+                .iter()
+                .map(|p| {
+                    let ends = [p.from, p.to];
+                    let ends = ends.map(|p| self.to_screen(rect, [p.x as f64, p.y as f64]));
+                    (ends, p.over)
+                })
+                .collect();
+            for (ends, _) in &parts {
+                painter.line_segment(*ends, Stroke::new(7.0, Color32::WHITE));
+            }
+            for (ends, over) in parts {
+                match over {
+                    true => painter.extend(egui::Shape::dashed_line(&ends, line, 5.0, 5.0)),
+                    false => {
+                        painter.line_segment(ends, line);
+                    }
+                }
+                let along = ends[1] - ends[0];
+                if over || along.length() < 24.0 {
+                    continue;
+                }
+                let (tip, d) = (ends[0] + along * 0.6, along.normalized());
+                let side = d.rot90() * 8.0;
+                let head = vec![tip + d * 7.0, tip - d * 7.0 + side, tip - d * 7.0 - side];
+                let edge = Stroke::new(1.0, Color32::WHITE);
+                painter.add(egui::Shape::convex_polygon(head, line.color, edge));
+            }
+        }
+    }
+
     /// Outlines every transistor's channel in the colour of its diffusion, with
     /// its kind and size if there is room. Returns what to say about the one
     /// under the pointer.
@@ -616,7 +734,12 @@ impl Canvas {
             if !r.intersects(rect) {
                 continue;
             }
+            let state = marks.probe.filter(|_| t.is_some()).map(|v| v.switch(i));
             let color = match t {
+                Some(_) if state.is_some() => match state {
+                    Some(Switch::On) => Color32::from_rgb(0, 120, 60),
+                    _ => Color32::from_gray(90),
+                },
                 Some(t) => {
                     let diffusion = tech.devices[t.device].diffusion;
                     swatches::color(&palette.style(tech.layer_name(diffusion)).1, 1.0)
@@ -630,7 +753,17 @@ impl Canvas {
             painter.rect_stroke(r, 0.0, Stroke::new(width, ring), StrokeKind::Outside);
             if pointer.is_some_and(|p| r.expand(3.0).contains(p)) {
                 hovered = Some(match t {
-                    Some(t) => crate::nets::describe(t, &circuit.nets, tech),
+                    Some(t) => {
+                        let text = crate::nets::describe(t, &circuit.nets, tech);
+                        match state {
+                            None => text,
+                            Some(Switch::On) => format!("{text}\nIt is on now."),
+                            Some(Switch::Off) => format!("{text}\nIt is off now."),
+                            Some(Switch::Unknown) => {
+                                format!("{text}\nIt could be on or off now.")
+                            }
+                        }
+                    }
                     None => circuit.bad_gates[i - circuit.transistors.len()]
                         .explain()
                         .to_owned(),
@@ -644,6 +777,9 @@ impl Canvas {
                     let um = |v: f64| (v / f64::from(tech.dbu_per_micron) * 1e3).round() / 1e3;
                     match size {
                         s if s < 14.0 => continue,
+                        _ if state == Some(Switch::On) => "ON".to_owned(),
+                        _ if state == Some(Switch::Off) => "OFF".to_owned(),
+                        _ if state.is_some() => "?".to_owned(),
                         s if s < 45.0 => name.chars().take(1).collect(),
                         _ => format!("{name}\n{} / {}", um(t.width), um(t.length)),
                     }
@@ -681,17 +817,6 @@ impl Canvas {
         }
     }
 
-    /// Says what is lit up.
-    fn draw_caption(&self, painter: &egui::Painter, rect: Rect, net: &Highlight) {
-        let text = format!("{}  ·  Esc to stop", net.title);
-        let font = egui::FontId::proportional(13.0);
-        let text = painter.layout(text, font, Color32::WHITE, (rect.width() - 40.0).max(50.0));
-        let at = rect.center_top() + Vec2::new(-text.size().x / 2.0, 12.0);
-        let back = Rect::from_min_size(at, text.size()).expand2(Vec2::new(10.0, 5.0));
-        painter.rect_filled(back, 6.0, Color32::from_black_alpha(210));
-        painter.galley(at, text, Color32::WHITE);
-    }
-
     /// The edited cell's labels, always the same size on screen.
     fn draw_labels(
         &self,
@@ -700,6 +825,7 @@ impl Canvas {
         session: &EditSession,
         palette: &Palette,
         hidden: &BTreeSet<String>,
+        levels: Option<probe::View<'_>>,
     ) {
         let lib = session.library();
         let Some(cell) = lib.cell(session.cell()) else {
@@ -718,7 +844,8 @@ impl Canvas {
             }
             left -= 1;
             let selected = session.selection().contains(Item::Label(id));
-            draw_label(painter, at, label, &palette.style(layer).1, selected);
+            let level = levels.and_then(|v| v.label(id));
+            draw_label(painter, at, label, &palette.style(layer).1, selected, level);
         }
     }
 
@@ -790,6 +917,16 @@ impl Canvas {
     }
 }
 
+/// Says what the canvas is showing.
+fn draw_caption(painter: &egui::Painter, rect: Rect, text: String) {
+    let font = egui::FontId::proportional(13.0);
+    let text = painter.layout(text, font, Color32::WHITE, (rect.width() - 40.0).max(50.0));
+    let at = rect.center_top() + Vec2::new(-text.size().x / 2.0, 12.0);
+    let back = Rect::from_min_size(at, text.size()).expand2(Vec2::new(10.0, 5.0));
+    painter.rect_filled(back, 6.0, Color32::from_black_alpha(210));
+    painter.galley(at, text, Color32::WHITE);
+}
+
 /// One label: black on white with a border in the colour of its layer. Pins
 /// have a thicker border and square corners.
 fn draw_label(
@@ -798,19 +935,39 @@ fn draw_label(
     label: &iclp_db::Label,
     style: &iclp_tech::LayerStyle,
     selected: bool,
+    level: Option<Level>,
 ) {
     let font = egui::FontId::proportional(12.0);
-    let text = painter.layout_no_wrap(label.text.clone(), font, Color32::BLACK);
+    let text = match level {
+        Some(l) => format!("{}={}", label.text, l.symbol()),
+        None => label.text.clone(),
+    };
+    let text = painter.layout_no_wrap(text, font, Color32::BLACK);
     let back = Rect::from_center_size(at, text.size() + Vec2::new(8.0, 2.0));
     let (width, corner) = if label.pin { (2.0, 0.0) } else { (1.0, 6.0) };
     let border = if selected {
         Stroke::new(3.0, SELECTION)
     } else {
-        Stroke::new(width, swatches::color(style, 1.0))
+        let color = level.map_or(swatches::color(style, 1.0), probe::color);
+        Stroke::new(width, color)
     };
     painter.rect_filled(back, corner, Color32::from_white_alpha(225));
     painter.rect_stroke(back, corner, border, StrokeKind::Outside);
     painter.galley(back.min + Vec2::new(4.0, 1.0), text, Color32::BLACK);
+}
+
+/// Diagonal lines across `r`, a few pixels apart. They line up between
+/// neighbouring rectangles.
+fn stripes(r: Rect, mut draw: impl FnMut(Pos2, Pos2)) {
+    const APART: f32 = 7.0;
+    // Each line is where x + y has the same value.
+    let mut sum = ((r.min.x + r.min.y) / APART).ceil() * APART;
+    while sum < r.max.x + r.max.y {
+        let x0 = r.min.x.max(sum - r.max.y);
+        let x1 = r.max.x.min(sum - r.min.y);
+        draw(Pos2::new(x0, sum - x0), Pos2::new(x1, sum - x1));
+        sum += APART;
+    }
 }
 
 #[cfg(test)]
@@ -867,6 +1024,7 @@ mod tests {
                     net: None,
                     circuit: None,
                     picked: None,
+                    probe: None,
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -998,6 +1156,7 @@ mod tests {
             net: None,
             circuit: None,
             picked: None,
+            probe: None,
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let at = |x, y| {

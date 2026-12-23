@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Simulates the circuit in a layout, treating each transistor as a switch.
+//!
+//! An NMOS is on when its gate is 1 and a PMOS when its gate is 0. A wire takes
+//! the level of whatever it is joined to through switches that are on. That is
+//! enough to tell what a circuit computes, but not how fast it is or how much
+//! power it needs.
+//!
+//! What it leaves out: every switch is perfect, whatever its size, so an NMOS
+//! passes a 1 as well as a PMOS does. A wire that nothing drives is floating
+//! at once, although a real one would hold its charge for a while.
+
+mod explain;
+mod simulator;
+
+pub use explain::explain;
+pub use simulator::{Level, Path, Simulator, Step, Switch};

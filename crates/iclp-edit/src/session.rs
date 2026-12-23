@@ -24,6 +24,9 @@ pub enum Tool {
     /// Click a wire to light up everything joined to it. The app does that: see
     /// [`EditSession::take_net_request`].
     Net,
+    /// Click a wire to change or explain its level in a simulation. The app
+    /// gets the clicks in the same way as for `Net`.
+    Probe,
 }
 
 /// Where the user clicked with the label tool.
@@ -467,7 +470,7 @@ impl EditSession {
         self.label_request.take()
     }
 
-    /// Where the user clicked with the net tool, once for each click.
+    /// Where the user clicked with the net or probe tool, once for each click.
     pub fn take_net_request(&mut self) -> Option<Point> {
         self.net_request.take()
     }
@@ -561,7 +564,7 @@ impl EditSession {
             Tool::Box => self.box_tool(kind, snapped),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
-            Tool::Net => {
+            Tool::Net | Tool::Probe => {
                 if kind == Pointer::Up {
                     let [x, y] = world.map(|v| v.round() as Coord);
                     self.net_request = Some(Point::new(x, y));

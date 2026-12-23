@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-sim"
+description = "Simulates the circuit in an ICLP layout, treating each transistor as a switch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+iclp-extract.workspace = true
+iclp-tech.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+iclp-db.workspace = true
+iclp-geom.workspace = true
+iclp-io.workspace = true
+proptest.workspace = true

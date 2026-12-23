@@ -260,14 +260,6 @@ impl NetView {
     }
 }
 
-/// What a net is called, for reading.
-fn wire_name(nets: &Nets, net: usize) -> String {
-    match nets.net(net).map_or(&[][..], |n| &n.names) {
-        [] => "a wire with no name".to_owned(),
-        names => names.join(" = "),
-    }
-}
-
 /// A length without the noise of binary fractions, in micrometres.
 fn microns(dbu: f64, tech: &Technology) -> f64 {
     (dbu / f64::from(tech.dbu_per_micron) * 1e4).round() / 1e4
@@ -291,17 +283,16 @@ pub fn describe(t: &Transistor, nets: &Nets, tech: &Technology) -> String {
         lambda(t.width),
         microns(t.length, tech),
         lambda(t.length),
-        wire_name(nets, t.gate),
-        wire_name(nets, t.source),
-        wire_name(nets, t.drain),
+        nets.name(t.gate),
+        nets.name(t.source),
+        nets.name(t.drain),
     )
 }
 
 impl NetView {
-    /// The circuit, if the transistors are to be pointed out.
+    /// The circuit, if it has been worked out.
     pub fn circuit(&self) -> Option<&Circuit> {
-        let (_, circuit, _) = self.found.as_ref().filter(|_| self.transistors)?;
-        Some(circuit)
+        self.found.as_ref().map(|f| &f.1)
     }
 
     /// The transistor picked from the list.
@@ -462,8 +453,6 @@ mod tests {
         s.replace_all("draw", &shapes);
         let mut v = NetView::default();
         v.refresh(key(&s), s.library(), &tech);
-        assert!(v.circuit().is_none(), "only when asked for");
-        v.transistors = true;
         let c = v.circuit().unwrap();
         assert_eq!(
             describe(&c.transistors[0], &c.nets, &tech),
