@@ -99,6 +99,9 @@ high resistance, or the contact etch punches through to whatever is beneath.
   edge isn't enough. `cut_by` names a layer that interrupts a wire, as poly does diffusion.
 - **Device definitions:** how to recognise transistors, resistors, diodes
   (e.g. `nmos = gate inside ndiff; terminals: g=poly, s/d=ndiff, b=substrate`).
+  **Implemented (M3), for transistors:** each `[[device]]` entry names the `gate` layer, the
+  `diffusion` layer it cuts, whether the channel is `n` or `p`, and the supply its `body`
+  belongs on.
 - **Layer stack (M3):** for the cross-section viewer, each layer says how it is
   made and where it sits vertically: `stack = { kind = "implant", depth = "0.3 um" }`
   for wells and diffusion, `{ kind = "deposit", z = "0.35 um", thickness = "0.2 um" }`

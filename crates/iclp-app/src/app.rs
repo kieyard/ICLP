@@ -58,6 +58,7 @@ enum Command {
     ExportGds,
     ExportCif,
     ExportPicture,
+    ExportNetlist,
     Quit,
     Undo,
     Redo,
@@ -71,6 +72,7 @@ enum Command {
     CheckNow,
     ToggleLiveCheck,
     ToggleAcademy,
+    ToggleTransistors,
     About,
 }
 
@@ -402,6 +404,47 @@ impl IclpApp {
         }
     }
 
+    /// Saves the circuit of the open cell for simulators.
+    fn export_netlist(&mut self) {
+        let (lib, cell) = (self.session.library(), self.session.cell());
+        let circuit = iclp_extract::circuit(lib, cell, &self.tech);
+        if circuit.transistors.is_empty() {
+            self.error(
+                "Nothing to export".into(),
+                "There are no transistors in this cell yet. There is one wherever poly \
+                 crosses diffusion."
+                    .into(),
+            );
+            return;
+        }
+        let text = iclp_extract::spice(&circuit, lib, cell, &self.tech);
+        let picked = rfd::FileDialog::new()
+            .set_title("Export SPICE netlist")
+            .add_filter("SPICE netlist", &["sp", "spice", "cir"])
+            .set_file_name(self.export_name("sp"))
+            .save_file();
+        let Some(path) = picked else { return };
+        let path = files::with_extension(path, "sp");
+        if let Err(e) = std::fs::write(&path, &text) {
+            self.error(
+                format!("Could not export {}", path.display()),
+                e.to_string(),
+            );
+            return;
+        }
+        let lines: Vec<String> = text
+            .lines()
+            .filter_map(|l| l.strip_prefix("* WARNING: "))
+            .map(str::to_owned)
+            .collect();
+        if !lines.is_empty() {
+            self.notice = Some(Notice {
+                title: "Exported with notes".into(),
+                lines,
+            });
+        }
+    }
+
     fn picture(&self) -> Option<Picture> {
         let lib = self.session.library();
         let visible = |name: &str| !self.hidden.contains(name);
@@ -479,6 +522,7 @@ impl IclpApp {
             Command::ExportGds => self.export("GDSII", "gds"),
             Command::ExportCif => self.export("CIF", "cif"),
             Command::ExportPicture => self.export_picture(),
+            Command::ExportNetlist => self.export_netlist(),
             Command::Quit => {
                 if self.dirty() {
                     self.confirm = Some(Pending::Quit);
@@ -509,6 +553,7 @@ impl IclpApp {
             Command::CheckNow => self.check_now(ctx),
             Command::ToggleAcademy => self.academy.open = !self.academy.open,
             Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
+            Command::ToggleTransistors => self.nets.transistors = !self.nets.transistors,
             Command::About => self.about = true,
         }
     }
@@ -566,7 +611,8 @@ impl IclpApp {
             .library()
             .cell(key.cell)
             .is_some_and(|c| c.labels().next().is_some());
-        let keep_up = (labelled || self.nets.is_on()) && self.shape_count() <= LIVE_LIMIT;
+        let keep_up = (labelled || self.nets.is_on() || self.nets.transistors)
+            && self.shape_count() <= LIVE_LIMIT;
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
         } else {
@@ -734,19 +780,14 @@ impl IclpApp {
     }
 
     fn problems_panel(&mut self, ui: &mut egui::Ui) {
-        if let Some(area) = self.nets.panel(ui, &self.tech) {
-            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
-        }
         let shapes = self.shape_count();
         let now = self.check_key();
-        let actions = problems::show(
-            ui,
-            &mut self.checker,
-            &self.tech,
-            now,
-            shapes > LIVE_LIMIT,
-            shapes == 0,
-        );
+        let too_big = shapes > LIVE_LIMIT;
+        let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
+        if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
+            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+        }
+        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
         self.problem_actions(ui.ctx(), &actions);
     }
 
@@ -851,6 +892,7 @@ impl IclpApp {
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
+                    (Key::T, Command::ToggleTransistors),
                     (Key::F, Command::Fit),
                     (Key::F5, Command::CheckNow),
                     (Key::Plus, Command::ZoomIn),
@@ -902,6 +944,9 @@ impl IclpApp {
                 if item(ui, "Export Picture…", None, true) {
                     commands.push(Command::ExportPicture);
                 }
+                if item(ui, "Export SPICE Netlist…", None, true) {
+                    commands.push(Command::ExportNetlist);
+                }
                 ui.separator();
                 if item(ui, "Quit", Some(&QUIT), true) {
                     commands.push(Command::Quit);
@@ -951,6 +996,11 @@ impl IclpApp {
                     .clicked()
                 {
                     commands.push(Command::ZoomOut);
+                }
+                ui.separator();
+                let mut on = self.nets.transistors;
+                if ui.checkbox(&mut on, "Show Transistors").clicked() {
+                    commands.push(Command::ToggleTransistors);
                 }
             });
             ui.menu_button("Check", |ui| {
@@ -1018,6 +1068,17 @@ impl IclpApp {
                 {
                     commands.push(Command::Tool(tool));
                 }
+            }
+            ui.separator();
+            if ui
+                .selectable_label(self.nets.transistors, "Transistors")
+                .on_hover_text(
+                    "T: point out every transistor, with its width and length. Hold the \
+                     pointer over one to see which wires it joins",
+                )
+                .clicked()
+            {
+                commands.push(Command::ToggleTransistors);
             }
             ui.separator();
 
@@ -1389,6 +1450,8 @@ impl eframe::App for IclpApp {
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                     derived: &self.derived,
                     net: self.nets.highlight(),
+                    circuit: self.nets.circuit(),
+                    picked: self.nets.picked(),
                 };
                 status =
                     self.canvas

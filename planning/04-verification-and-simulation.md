@@ -10,14 +10,19 @@ DRC answers "can this be manufactured?". Two more questions matter:
 1. **Connectivity:** using the tech file's connectivity table, merge touching
    shapes on connected layers into **nets**. Labels/ports name the nets.
    **Implemented (M3).** Shapes that share an edge are joined; shapes that only meet at a
-   corner are not. `scripts/check_nets_with_klayout.py` compares every net with KLayout's,
+   corner are not. `scripts/check_nets_with_klayout.py` compares every net and transistor with KLayout's,
    in the examples and in random designs, and runs in CI. Layers with diagonal shapes
    can't be followed yet and are reported.
 2. **Device recognition:** using derived layers and device definitions, find
    transistors (`gate = poly AND diff`), their terminals, and their W/L.
+   **Implemented (M3).** A gate must have exactly two pieces of diffusion beside it. W is the
+   average length of the two edges they share with it, and L is the gate's area divided by W,
+   as in KLayout. Bodies aren't drawn in `iclp-edu` until well taps arrive, so netlists put
+   them on the supplies.
 3. **Parasitics (later):** area/perimeter capacitance and wire resistance
    estimates from the tech file. Enough for teaching timing intuition. Not sign-off.
 4. **Output:** an in-memory netlist plus SPICE export.
+   **Implemented (M3).** The cell is written as one flat `.subckt`, with its pins as ports.
 
 ### Beginner features
 

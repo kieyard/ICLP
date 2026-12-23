@@ -62,6 +62,8 @@ pub struct Technology {
     pub derived: Vec<Derived>,
     /// Which layers join which others.
     pub connections: Vec<Connection>,
+    /// The kinds of transistor.
+    pub devices: Vec<Device>,
     /// Design rules.
     pub rules: Vec<Rule>,
     /// Non-fatal issues found while loading, such as rules without explanations.
@@ -103,6 +105,31 @@ pub struct Connection {
     pub via: LayerIndex,
     /// The layers a hole joins, wherever it is over them. Always wires.
     pub between: Vec<LayerIndex>,
+}
+
+/// Which way a transistor works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Channel {
+    /// On when its gate is 1.
+    N,
+    /// On when its gate is 0.
+    P,
+}
+
+/// A kind of transistor: what to look for in a layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Device {
+    /// Its name, which is also what a netlist calls it, e.g. `nmos`.
+    pub name: String,
+    /// Which way it works.
+    pub channel: Channel,
+    /// The layer of the gate. It cuts `diffusion` in two.
+    pub gate: LayerIndex,
+    /// The layer of the source and drain.
+    pub diffusion: LayerIndex,
+    /// The name of the supply that the silicon under it is joined to.
+    pub body: String,
 }
 
 /// GDSII layer/datatype pair.

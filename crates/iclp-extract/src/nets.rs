@@ -47,6 +47,8 @@ struct Piece {
     layer: LayerIndex,
     rect: Rect,
     net: usize,
+    /// The connected shape on its own layer that it is part of.
+    shape: usize,
 }
 
 /// One layer's pieces, arranged so that those near a point are quick to find.
@@ -123,6 +125,10 @@ pub fn nets(lib: &Library, cell: CellId, tech: &Technology) -> Nets {
     for (l, region) in &regions {
         out.add_layer(*l, region);
     }
+    // Before the layers are joined to each other.
+    for (piece, shape) in out.groups().into_iter().enumerate() {
+        out.pieces[piece].shape = shape;
+    }
     for c in &tech.connections {
         let Some(vias) = out.layers.get(&c.via) else {
             continue;
@@ -170,6 +176,7 @@ impl Nets {
                 layer,
                 rect: Rect::new(x0, y0, x1, y1),
                 net: 0,
+                shape: 0,
             }));
             let here = start..self.pieces.len();
             if let Some((_, end, before)) = out.strips.last()
@@ -194,7 +201,9 @@ impl Nets {
         self.layers.insert(layer, out);
     }
 
-    fn number_nets(&mut self) {
+    /// Numbers the groups of pieces that are joined so far: a number for each
+    /// piece, counting up from 0.
+    fn groups(&self) -> Vec<usize> {
         let mut parent: Vec<usize> = (0..self.pieces.len()).collect();
         fn root(parent: &mut [usize], mut a: usize) -> usize {
             while parent[a] != a {
@@ -208,15 +217,42 @@ impl Nets {
             parent[a.max(b)] = a.min(b);
         }
         let mut numbers = HashMap::new();
-        for i in 0..self.pieces.len() {
-            let r = root(&mut parent, i);
-            let net = *numbers.entry(r).or_insert_with(|| {
-                self.nets.push(Net::default());
-                self.nets.len() - 1
-            });
+        (0..self.pieces.len())
+            .map(|i| {
+                let next = numbers.len();
+                *numbers.entry(root(&mut parent, i)).or_insert(next)
+            })
+            .collect()
+    }
+
+    fn number_nets(&mut self) {
+        let groups = self.groups();
+        let count = groups.iter().max().map_or(0, |n| n + 1);
+        self.nets = vec![Net::default(); count];
+        for (i, net) in groups.into_iter().enumerate() {
             self.pieces[i].net = net;
             self.nets[net].pieces.push(i);
         }
+    }
+
+    /// What there is on `layer` along the edges of `r`: for each piece, its
+    /// connected shape, its net and the length of edge they share.
+    pub(crate) fn beside(
+        &self,
+        layer: LayerIndex,
+        r: Rect,
+    ) -> impl Iterator<Item = (usize, usize, i64)> {
+        let around = Rect::new(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1);
+        let strips = self.layers.get(&layer).into_iter();
+        strips
+            .flat_map(move |s| s.overlapping(&self.pieces, around))
+            .filter_map(move |i| {
+                let p = &self.pieces[i];
+                let door = shared(r, p.rect);
+                // One of the two is 0. Corners share nothing.
+                let edge = door.width() + door.height();
+                (edge > 0).then_some((p.shape, p.net, edge))
+            })
     }
 
     /// The piece of `layer` at `p`. Edges count.

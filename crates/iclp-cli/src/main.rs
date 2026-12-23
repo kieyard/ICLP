@@ -7,6 +7,7 @@
 //! iclp-cli info not_gate.gds --json
 //! iclp-cli drc examples/inverter.iclp
 //! iclp-cli nets examples/inverter.iclp
+//! iclp-cli netlist examples/inverter.iclp inverter.sp
 //! iclp-cli lesson lessons/A00-welcome/3-driving-iclp.toml
 //! ```
 
@@ -28,6 +29,7 @@ USAGE:
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
+    iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
 
 `drc` checks each top cell against the technology's design rules and explains
@@ -36,7 +38,11 @@ if the check could not run.
 
 `nets` lists the wires of each top cell: which shapes are joined together, on
 which layers, and what their labels call them. It also points out names that
-are joined to each other and names in several separate parts.
+are joined to each other and names in several separate parts, and counts the
+transistors.
+
+`netlist` writes the circuit of one cell as a SPICE netlist, for circuit
+simulators. Without an output file it is printed.
 
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
@@ -50,8 +56,8 @@ OPTIONS:
                     technology .toml file. It supplies the names and
                     numbers other formats use for layers and, for old .txt files, the size of one grid square.
                     Default: the technology the design names, else iclp-edu.
-    --cell <CELL>   The cell to draw, when converting to a picture. Default:
-                    the top cell.
+    --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
+                    top cell.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -154,6 +160,25 @@ fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String>
     }
 }
 
+/// The cell chosen with `--cell`, or the only top cell.
+fn one_cell(args: &Args, lib: &Library) -> Result<iclp_db::CellId, String> {
+    match (&args.cell, &lib.top_cells()[..]) {
+        (Some(name), _) => lib
+            .find_cell(name)
+            .ok_or_else(|| format!("there is no cell called {name:?}")),
+        (None, [top]) => Ok(*top),
+        (None, []) => Err("the design has no cells".into()),
+        (None, tops) => {
+            let names: Vec<_> = tops.iter().filter_map(|t| lib.cell(*t)).collect();
+            let names: Vec<_> = names.iter().map(|c| c.name()).collect();
+            Err(format!(
+                "the design has several top cells; choose one with --cell: {}",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
 fn convert(args: &Args) -> Result<(), String> {
     let [input, output] = &args.files[..] else {
         return Err("convert needs an input and an output file".into());
@@ -165,21 +190,7 @@ fn convert(args: &Args) -> Result<(), String> {
     let fail = |e: Error| format!("{}: {e}", output.display());
     if PictureFormat::from_path(output).is_some() {
         let lib = &loaded.library;
-        let cell = match (&args.cell, &lib.top_cells()[..]) {
-            (Some(name), _) => lib
-                .find_cell(name)
-                .ok_or_else(|| format!("there is no cell called {name:?}"))?,
-            (None, [top]) => *top,
-            (None, []) => return Err("the design has no cells to draw".into()),
-            (None, tops) => {
-                let names: Vec<_> = tops.iter().filter_map(|t| lib.cell(*t)).collect();
-                let names: Vec<_> = names.iter().map(|c| c.name()).collect();
-                return Err(format!(
-                    "the design has several top cells; choose one with --cell: {}",
-                    names.join(", ")
-                ));
-            }
-        };
+        let cell = one_cell(args, lib)?;
         Picture::new(lib, cell, &tech, &|_| true, &|_| false)
             .ok_or("the cell is empty, so there is nothing to draw")?
             .save(output)
@@ -534,21 +545,25 @@ fn nets(args: &Args) -> Result<(), String> {
     let mut cells = Vec::new();
     for id in lib.top_cells() {
         let name = lib.cell(id).map_or("", |c| c.name());
-        cells.push((name, iclp_extract::nets(lib, id, &tech)));
+        cells.push((name, iclp_extract::circuit(lib, id, &tech)));
     }
     if args.json {
         let cells: Vec<String> = cells
             .iter()
-            .map(|(name, nets)| {
+            .map(|(name, circuit)| {
+                let nets = &circuit.nets;
                 let list: Vec<String> =
                     nets.iter().enumerate().map(net_json(nets, &tech)).collect();
                 let problems = nets.problems();
                 let problems: Vec<String> =
                     problems.iter().map(|p| json_str(&p.title(nets))).collect();
                 format!(
-                    "\n  {{\"name\": {}, \"nets\": [{}], \"problems\": [{}]}}",
+                    "\n  {{\"name\": {}, \"nets\": [{}], \"transistors\": [{}], \
+                     \"bad_gates\": {}, \"problems\": [{}]}}",
                     json_str(name),
                     list.join(", "),
+                    transistors_json(circuit, &tech),
+                    circuit.bad_gates.len(),
                     problems.join(", ")
                 )
             })
@@ -560,7 +575,8 @@ fn nets(args: &Args) -> Result<(), String> {
     for w in &loaded.warnings {
         println!("warning: {w}");
     }
-    for (name, nets) in &cells {
+    for (name, circuit) in &cells {
+        let nets = &circuit.nets;
         for l in &nets.unchecked {
             println!(
                 "{name}: layer {} has diagonal edges, which can't be followed yet, so some wires \
@@ -580,9 +596,68 @@ fn nets(args: &Args) -> Result<(), String> {
             let layers: Vec<_> = regions.keys().map(|l| tech.layer_name(*l)).collect();
             println!("  {:<10} {}", net.names.join(" = "), layers.join(", "));
         }
+        let counts = circuit.counts(&tech);
+        let counts: Vec<String> = counts.iter().map(|(d, n)| format!("{n} {d}")).collect();
+        println!("  transistors: {}", counts.join(", "));
+        for b in &circuit.bad_gates {
+            if let Some(r) = b.channel.bbox() {
+                println!(
+                    "\n  The gate at x {}, y {} µm doesn't make a transistor",
+                    tech.to_microns(r.x0),
+                    tech.to_microns(r.y0)
+                );
+                println!("    {}", b.explain());
+            }
+        }
         for p in nets.problems() {
             println!("\n  {}", p.title(nets));
             println!("    {}", p.explain());
+        }
+    }
+    Ok(())
+}
+
+/// The transistors, with their nets as places in the list of nets.
+fn transistors_json(circuit: &iclp_extract::Circuit, tech: &Technology) -> String {
+    let list = circuit.transistors.iter().map(|t| {
+        format!(
+            "{{\"kind\": {}, \"width_dbu\": {}, \"length_dbu\": {}, \"gate\": {}, \
+             \"source\": {}, \"drain\": {}}}",
+            json_str(&tech.devices[t.device].name),
+            t.width,
+            t.length,
+            t.gate,
+            t.source,
+            t.drain
+        )
+    });
+    list.collect::<Vec<_>>().join(", ")
+}
+
+/// Writes one cell as a SPICE netlist.
+fn netlist(args: &Args) -> Result<(), String> {
+    let (input, output) = match &args.files[..] {
+        [input] => (input, None),
+        [input, output] => (input, Some(output)),
+        _ => return Err("netlist needs an input file, and can have an output file".into()),
+    };
+    let (loaded, tech) = read(input, args.tech.as_deref())?;
+    for w in &loaded.warnings {
+        eprintln!("warning: {w}");
+    }
+    let lib = &loaded.library;
+    let cell = one_cell(args, lib)?;
+    let circuit = iclp_extract::circuit(lib, cell, &tech);
+    let text = iclp_extract::spice(&circuit, lib, cell, &tech);
+    // Warnings are in the file too, but nobody would see them there.
+    for line in text.lines().filter_map(|l| l.strip_prefix("* WARNING: ")) {
+        eprintln!("warning: {line}");
+    }
+    match output {
+        None => print!("{text}"),
+        Some(path) => {
+            std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+            eprintln!("wrote {}", path.display());
         }
     }
     Ok(())
@@ -682,6 +757,7 @@ fn main() -> ExitCode {
         "convert" => convert(&args),
         "info" => info(&args),
         "nets" => nets(&args),
+        "netlist" => netlist(&args),
         "lesson" => lesson(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };

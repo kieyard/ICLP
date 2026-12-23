@@ -66,7 +66,8 @@ can only ship once the features they need exist.
 - ✅ Nets: click a wire with the Net tool to light up everything joined to it. Names that
   are joined, in several parts or not on a wire are listed, and a line shows the way
   between two names that are joined. `iclp-cli nets` lists them, checked against KLayout.
-- Device recognition, SPICE export.
+- ✅ Transistors: every NMOS and PMOS is found and measured, shown on the canvas with its
+  width and length, and can be exported as a SPICE netlist. Checked against KLayout.
 - LVS v1 against SPICE/text netlists, with friendly mismatch reports.
 - Switch-level simulator + truth-table runner + waveform viewer.
 - **Live probe mode** (ADR-019): set input pins to 0 or 1 on the canvas and

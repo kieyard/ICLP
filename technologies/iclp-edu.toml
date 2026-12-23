@@ -104,6 +104,26 @@ between = ["ndiff", "pdiff", "poly", "metal1"]
 via = "via1"
 between = ["metal1", "metal2"]
 
+# ---------------------------------------------------------- transistors
+#
+# There is a transistor wherever `gate` cuts `diffusion` in two. `channel` is n
+# for one that is on when its gate is 1, and p for one that is on when it is 0.
+# `body` is the supply that the silicon underneath belongs on.
+
+[[device]]
+name = "nmos"
+channel = "n"
+gate = "poly"
+diffusion = "ndiff"
+body = "GND"
+
+[[device]]
+name = "pmos"
+channel = "p"
+gate = "poly"
+diffusion = "pdiff"
+body = "VDD"
+
 # -------------------------------------------------------- derived layers
 #
 # Nobody draws these: they are worked out from the layers above. A formula
