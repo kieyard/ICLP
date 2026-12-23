@@ -6,6 +6,7 @@ use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
 use crate::labels::{self, Choice};
+use crate::nets::NetView;
 use crate::{Args, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
@@ -123,6 +124,8 @@ pub struct IclpApp {
     what_happens: Option<what_happens::Window>,
     /// The window that asks for a label's name.
     label: Option<labels::Window>,
+    /// The wire that is lit up, and problems with wires' names.
+    nets: NetView,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -191,6 +194,7 @@ impl IclpApp {
             checker: Checker::new(),
             what_happens: None,
             label: None,
+            nets: NetView::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -490,6 +494,8 @@ impl IclpApp {
             }
             Command::Delete => self.session.delete_selection(),
             Command::SelectAll => self.session.select_all(),
+            // One thing at a time: first the light, then the selection.
+            Command::Cancel if self.nets.is_on() => self.nets.clear(),
             Command::Cancel => self.session.cancel(),
             Command::Fit => self.fit_view(),
             Command::ZoomIn | Command::ZoomOut => {
@@ -547,6 +553,29 @@ impl IclpApp {
         let wanted = self.checker.live || self.academy.player.is_some();
         if wanted && self.shape_count() <= LIVE_LIMIT {
             self.check_now(ctx);
+        }
+    }
+
+    /// Keeps up with the wires, and lights up one that was clicked. A very big
+    /// design is only looked at when asked, like the design check.
+    fn follow_nets(&mut self) {
+        let key = self.check_key();
+        let clicked = self.session.take_net_request();
+        let labelled = self
+            .session
+            .library()
+            .cell(key.cell)
+            .is_some_and(|c| c.labels().next().is_some());
+        let keep_up = (labelled || self.nets.is_on()) && self.shape_count() <= LIVE_LIMIT;
+        if clicked.is_some() || keep_up {
+            self.nets.refresh(key, self.session.library(), &self.tech);
+        } else {
+            self.nets.forget_old(key);
+        }
+        if let Some(p) = clicked {
+            let hidden = |name: &str| self.hidden.contains(name);
+            let tolerance = self.session.pick_tolerance();
+            self.nets.click(p, tolerance, &self.tech, &hidden);
         }
     }
 
@@ -705,6 +734,9 @@ impl IclpApp {
     }
 
     fn problems_panel(&mut self, ui: &mut egui::Ui) {
+        if let Some(area) = self.nets.panel(ui, &self.tech) {
+            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+        }
         let shapes = self.shape_count();
         let now = self.check_key();
         let actions = problems::show(
@@ -815,6 +847,7 @@ impl IclpApp {
                     (Key::B, Command::Tool(Tool::Box)),
                     (Key::M, Command::Tool(Tool::Move)),
                     (Key::L, Command::Tool(Tool::Label)),
+                    (Key::N, Command::Tool(Tool::Net)),
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
@@ -970,6 +1003,12 @@ impl IclpApp {
                     "Label",
                     "L: click a wire to give it a name, such as VDD or A. Click a label to \
                      change it",
+                ),
+                (
+                    Tool::Net,
+                    "Net",
+                    "N: click a wire to light up everything joined to it, on every layer. Where \
+                     wires cross, click again for the next one down",
                 ),
             ] {
                 if ui
@@ -1321,6 +1360,7 @@ impl eframe::App for IclpApp {
                 .show(ui, |ui| self.palette_panel(ui));
         }
         self.live_check(&ctx);
+        self.follow_nets();
         self.mark_lesson();
         if self.academy.open {
             egui::Panel::right("academy")
@@ -1348,6 +1388,7 @@ impl eframe::App for IclpApp {
                     tech: &self.tech,
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                     derived: &self.derived,
+                    net: self.nets.highlight(),
                 };
                 status =
                     self.canvas

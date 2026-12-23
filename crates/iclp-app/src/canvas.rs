@@ -3,6 +3,7 @@
 //! grid and the editing overlays drawn by egui on top, and the mouse input
 //! that drives the [`EditSession`].
 
+use crate::nets::Highlight;
 use crate::palette as swatches;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use eframe::egui_wgpu::{self, wgpu};
@@ -95,6 +96,8 @@ pub struct Marks<'a> {
     pub ghost: &'a [(String, iclp_geom::Rect)],
     /// Derived layers to show, by name.
     pub derived: &'a BTreeSet<String>,
+    /// A net to light up while the rest steps back.
+    pub net: Option<&'a Highlight>,
 }
 
 /// What the status bar shows about the canvas.
@@ -242,10 +245,19 @@ impl Canvas {
                 },
             },
         ));
+        if let Some(net) = marks.net {
+            self.draw_net(&painter, rect, net, palette, hidden);
+        }
         // Again without the fill, so outlines show on top of other layers.
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
         let hovered = self.draw_marks(&painter, rect, marks, pointer);
+        if let Some(net) = marks.net {
+            self.draw_route(&painter, rect, net);
+        }
         self.draw_labels(&painter, rect, session, palette, hidden);
+        if let Some(net) = marks.net {
+            self.draw_caption(&painter, rect, net);
+        }
         self.draw_overlays(&painter, rect, session, palette);
         // Say what is wrong when pointing at a mark, but not while drawing.
         if let Some(v) = hovered
@@ -532,6 +544,70 @@ impl Canvas {
         }
     }
 
+    /// Fades everything, then draws the net again on top.
+    fn draw_net(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        net: &Highlight,
+        palette: &Palette,
+        hidden: &BTreeSet<String>,
+    ) {
+        if net.layers.is_empty() {
+            return;
+        }
+        painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.8));
+        for (layer, region) in &net.layers {
+            if hidden.contains(layer) {
+                continue;
+            }
+            let style = palette.style(layer).1;
+            let mut fill = egui::Mesh::default();
+            for r in region.rects() {
+                let r = self.screen_rect(rect, &r);
+                if r.intersects(rect) {
+                    fill.add_colored_rect(r, swatches::color(&style, 0.45));
+                }
+            }
+            painter.add(fill);
+            let line = Stroke::new(2.0, swatches::color(&style, 1.0));
+            for (a, b) in region.outline() {
+                let a = self.to_screen(rect, [a.x as f64, a.y as f64]);
+                let b = self.to_screen(rect, [b.x as f64, b.y as f64]);
+                if Rect::from_two_pos(a, b).intersects(rect) {
+                    painter.line_segment([a, b], line);
+                }
+            }
+        }
+    }
+
+    /// The way from one label to another, or a ring round a single place.
+    fn draw_route(&self, painter: &egui::Painter, rect: Rect, net: &Highlight) {
+        let points: Vec<Pos2> = net
+            .route
+            .iter()
+            .map(|p| self.to_screen(rect, [p.x as f64, p.y as f64]))
+            .collect();
+        if let [only] = points[..] {
+            painter.circle_stroke(only, 22.0, Stroke::new(3.0, PROBLEM));
+        } else {
+            for (width, color) in [(7.0, Color32::WHITE), (3.0, PROBLEM)] {
+                painter.add(egui::Shape::line(points.clone(), Stroke::new(width, color)));
+            }
+        }
+    }
+
+    /// Says what is lit up.
+    fn draw_caption(&self, painter: &egui::Painter, rect: Rect, net: &Highlight) {
+        let text = format!("{}  ·  Esc to stop", net.title);
+        let font = egui::FontId::proportional(13.0);
+        let text = painter.layout(text, font, Color32::WHITE, (rect.width() - 40.0).max(50.0));
+        let at = rect.center_top() + Vec2::new(-text.size().x / 2.0, 12.0);
+        let back = Rect::from_min_size(at, text.size()).expand2(Vec2::new(10.0, 5.0));
+        painter.rect_filled(back, 6.0, Color32::from_black_alpha(210));
+        painter.galley(at, text, Color32::WHITE);
+    }
+
     /// The edited cell's labels, always the same size on screen.
     fn draw_labels(
         &self,
@@ -704,6 +780,7 @@ mod tests {
                     tech: &self.tech,
                     ghost: &[],
                     derived: &BTreeSet::new(),
+                    net: None,
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -832,6 +909,7 @@ mod tests {
             tech: &h.tech,
             ghost: &[],
             derived: &BTreeSet::new(),
+            net: None,
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let at = |x, y| {

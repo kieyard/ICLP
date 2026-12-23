@@ -40,7 +40,8 @@ cargo test --workspace                    # run the tests
 On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
 software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
-In the app: **S** select, **B** box, **M** move, **L** label, **Del** delete, **Ctrl+Z/Y** undo
+In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
+net, **Del** delete, **Ctrl+Z/Y** undo
 and redo, **F** zoom to fit. Scroll to zoom, and drag with the middle or right
 button to pan. Click a layer in the palette to draw on it.
 
@@ -50,6 +51,7 @@ button to pan. Click a layer in the palette to draw on it.
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
+| [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
@@ -80,6 +82,12 @@ To check a design against the rules, with an explanation of every mistake:
 
 ```
 cargo run -p iclp-cli -- drc examples/inverter.iclp
+```
+
+To list the wires, with their names and anything odd about them:
+
+```
+cargo run -p iclp-cli -- nets examples/xor2.iclp
 ```
 
 To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),

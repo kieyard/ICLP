@@ -6,6 +6,7 @@
 //! iclp-cli convert NOT_GATE.txt not_gate.gds
 //! iclp-cli info not_gate.gds --json
 //! iclp-cli drc examples/inverter.iclp
+//! iclp-cli nets examples/inverter.iclp
 //! iclp-cli lesson lessons/A00-welcome/3-driving-iclp.toml
 //! ```
 
@@ -26,11 +27,16 @@ USAGE:
     iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>] [--cell <CELL>]
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
+    iclp-cli nets <FILE> [--tech <TECH>] [--json]
     iclp-cli lesson <LESSON.toml>...
 
 `drc` checks each top cell against the technology's design rules and explains
 every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
 if the check could not run.
+
+`nets` lists the wires of each top cell: which shapes are joined together, on
+which layers, and what their labels call them. It also points out names that
+are joined to each other and names in several separate parts.
 
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
@@ -518,6 +524,90 @@ fn drc(args: &Args) -> Result<bool, String> {
     Ok(clean)
 }
 
+/// Lists the wires of every top cell.
+fn nets(args: &Args) -> Result<(), String> {
+    let [file] = &args.files[..] else {
+        return Err("nets needs exactly one file".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let mut cells = Vec::new();
+    for id in lib.top_cells() {
+        let name = lib.cell(id).map_or("", |c| c.name());
+        cells.push((name, iclp_extract::nets(lib, id, &tech)));
+    }
+    if args.json {
+        let cells: Vec<String> = cells
+            .iter()
+            .map(|(name, nets)| {
+                let list: Vec<String> =
+                    nets.iter().enumerate().map(net_json(nets, &tech)).collect();
+                let problems = nets.problems();
+                let problems: Vec<String> =
+                    problems.iter().map(|p| json_str(&p.title(nets))).collect();
+                format!(
+                    "\n  {{\"name\": {}, \"nets\": [{}], \"problems\": [{}]}}",
+                    json_str(name),
+                    list.join(", "),
+                    problems.join(", ")
+                )
+            })
+            .collect();
+        println!("{{\"cells\": [{}\n]}}", cells.join(","));
+        return Ok(());
+    }
+
+    for w in &loaded.warnings {
+        println!("warning: {w}");
+    }
+    for (name, nets) in &cells {
+        for l in &nets.unchecked {
+            println!(
+                "{name}: layer {} has diagonal edges, which can't be followed yet, so some wires \
+                 may be in several parts",
+                tech.layer_name(*l)
+            );
+        }
+        let mut named: Vec<_> = nets
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| !n.names.is_empty())
+            .collect();
+        named.sort_by_key(|(_, n)| &n.names);
+        println!("{name}: {} wires, {} with a name", nets.len(), named.len());
+        for (i, net) in named {
+            let regions = nets.regions(i);
+            let layers: Vec<_> = regions.keys().map(|l| tech.layer_name(*l)).collect();
+            println!("  {:<10} {}", net.names.join(" = "), layers.join(", "));
+        }
+        for p in nets.problems() {
+            println!("\n  {}", p.title(nets));
+            println!("    {}", p.explain());
+        }
+    }
+    Ok(())
+}
+
+/// One net: its names, and its area on each layer.
+fn net_json(
+    nets: &iclp_extract::Nets,
+    tech: &Technology,
+) -> impl Fn((usize, &iclp_extract::Net)) -> String {
+    move |(i, net)| {
+        let names: Vec<String> = net.names.iter().map(|n| json_str(n)).collect();
+        let areas: Vec<String> = nets
+            .regions(i)
+            .iter()
+            .map(|(l, r)| format!("{}: {}", json_str(tech.layer_name(*l)), r.area()))
+            .collect();
+        format!(
+            "{{\"names\": [{}], \"area_dbu2\": {{{}}}}}",
+            names.join(", "),
+            areas.join(", ")
+        )
+    }
+}
+
 fn drc_json(reports: &[(String, iclp_drc::Report)], tech: &Technology, clean: bool) -> String {
     let cells: Vec<String> = reports
         .iter()
@@ -591,6 +681,7 @@ fn main() -> ExitCode {
     let result = match args.command.as_str() {
         "convert" => convert(&args),
         "info" => info(&args),
+        "nets" => nets(&args),
         "lesson" => lesson(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };

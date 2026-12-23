@@ -63,7 +63,10 @@ can only ship once the features they need exist.
 ## M3: Extraction, LVS, switch-level sim
 - ✅ Labels and pins: name a wire with the Label tool. Saved in `.iclp` files, and kept in
   GDSII and CIF. Every example has them.
-- Connectivity, net highlighting, device recognition, SPICE export.
+- ✅ Nets: click a wire with the Net tool to light up everything joined to it. Names that
+  are joined, in several parts or not on a wire are listed, and a line shows the way
+  between two names that are joined. `iclp-cli nets` lists them, checked against KLayout.
+- Device recognition, SPICE export.
 - LVS v1 against SPICE/text netlists, with friendly mismatch reports.
 - Switch-level simulator + truth-table runner + waveform viewer.
 - **Live probe mode** (ADR-019): set input pins to 0 or 1 on the canvas and

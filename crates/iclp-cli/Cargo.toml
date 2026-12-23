@@ -17,6 +17,7 @@ path = "src/main.rs"
 iclp-academy.workspace = true
 iclp-db.workspace = true
 iclp-drc.workspace = true
+iclp-extract.workspace = true
 iclp-geom.workspace = true
 iclp-io.workspace = true
 iclp-tech.workspace = true

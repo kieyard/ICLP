@@ -20,6 +20,7 @@ mod canvas;
 mod checker;
 mod files;
 mod labels;
+mod nets;
 mod palette;
 mod problems;
 mod sims;

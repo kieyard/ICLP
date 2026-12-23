@@ -94,6 +94,9 @@ high resistance, or the contact etch punches through to whatever is beneath.
   brackets is refused rather than guessed at. A formula can use any layer above it.
 - **Connectivity:** which layers connect through which via/contact layers
   (`metal1 <-> li1 via mcon`). Used by extraction, LVS and net highlighting.
+  **Implemented (M3):** each `[[connect]]` entry names the layer of the holes (`via`) and
+  the layers they join (`between`). A hole must overlap a wire to join it: touching its
+  edge isn't enough. `cut_by` names a layer that interrupts a wire, as poly does diffusion.
 - **Device definitions:** how to recognise transistors, resistors, diodes
   (e.g. `nmos = gate inside ndiff; terminals: g=poly, s/d=ndiff, b=substrate`).
 - **Layer stack (M3):** for the cross-section viewer, each layer says how it is
