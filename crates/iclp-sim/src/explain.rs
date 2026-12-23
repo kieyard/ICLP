@@ -44,6 +44,23 @@ pub fn explain(sim: &Simulator, net: usize, circuit: &Circuit, tech: &Technology
                 follow(&p, &mut out);
             }
             out.push(format!("So {} is {}.", name(net), level.symbol()));
+            let other = level == Level::Zero;
+            let off: Vec<String> = sim
+                .blockers(net, other)
+                .iter()
+                .map(|t| format!("M{}", t + 1))
+                .collect();
+            if !off.is_empty() {
+                out.push(format!(
+                    "Nothing joins it to a {}, because {} off.",
+                    u8::from(other),
+                    match &off[..] {
+                        [one] => format!("{one} is"),
+                        [most @ .., last] => format!("{} and {last} are", most.join(", ")),
+                        [] => String::new(),
+                    }
+                ));
+            }
         }
         Level::Fight => {
             for p in sim.paths(net) {

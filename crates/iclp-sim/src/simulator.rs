@@ -167,6 +167,74 @@ impl Simulator {
         self.drives[net].filter(|d| d.zero != d.one).map(|d| d.one)
     }
 
+    /// The levels of all the wires, to go back to later with
+    /// [`restore`](Self::restore).
+    pub fn levels(&self) -> &[Level] {
+        &self.levels
+    }
+
+    /// Goes back to levels from before, of the same circuit.
+    pub fn restore(&mut self, levels: &[Level]) {
+        self.levels = levels.to_vec();
+    }
+
+    /// Lets go of everything but the supplies.
+    pub fn let_go(&mut self) {
+        for (drive, supply) in self.drives.iter_mut().zip(&self.supply) {
+            if !supply {
+                *drive = None;
+            }
+        }
+    }
+
+    /// The transistors that keep a wire from a level: those that are off, at
+    /// the edge of everything it is joined to, with a way on to a supply of that
+    /// level behind them.
+    pub fn blockers(&self, net: usize, level: bool) -> Vec<usize> {
+        let mut here = vec![false; self.levels.len()];
+        here[net] = true;
+        let mut todo = vec![net];
+        let mut edge = Vec::new();
+        while let Some(at) = todo.pop() {
+            for &t in &self.ends_on[at] {
+                let next = self.other_end(t, at);
+                match self.switch(t) {
+                    Switch::Off => edge.push((t, next)),
+                    _ if !here[next] && self.drives[next].is_none() => {
+                        here[next] = true;
+                        todo.push(next);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // Everything with a way to the level that doesn't come back through here.
+        let holds = |d: &Drive| if level { d.one } else { d.zero };
+        let mut behind: Vec<bool> = self
+            .drives
+            .iter()
+            .map(|d| d.as_ref().is_some_and(holds))
+            .collect();
+        let mut todo: Vec<usize> = (0..behind.len()).filter(|i| behind[*i]).collect();
+        while let Some(at) = todo.pop() {
+            for &t in &self.ends_on[at] {
+                let next = self.other_end(t, at);
+                if !behind[next] && !here[next] && self.drives[next].is_none() {
+                    behind[next] = true;
+                    todo.push(next);
+                }
+            }
+        }
+        let mut out: Vec<usize> = edge
+            .into_iter()
+            .filter(|(_, next)| behind[*next] && !here[*next])
+            .map(|e| e.0)
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// The level of a wire.
     pub fn level(&self, net: usize) -> Level {
         self.levels[net]

@@ -147,10 +147,13 @@ input state at a time: which transistors are on, which are off, and the path by
 which VDD or GND reaches the output. Every gate lesson includes these
 **state-flow diagrams**, one for each row of the gate's truth table.
 
-![XOR2 with A = 1, B = 0](../lessons/C06-cmos-logic-gates/assets/xor2-flow-A1-B0.png)
+![XOR2 with A = 1, B = 0](../lessons/C06-cmos-logic-gates/assets/xor2-flow-A1-B0.svg)
 
 *Example from C06.8: the XOR2 from the adder demo with A = 1, B = 0. The full
 set of four is in [`lessons/C06-cmos-logic-gates/assets`](../lessons/C06-cmos-logic-gates/assets).*
+
+ICLP draws them itself: **Save this picture** in probe mode, or
+`iclp-cli flow xor2.iclp out.svg --set A=1,B=0`.
 
 What every diagram shows:
 
@@ -160,9 +163,9 @@ What every diagram shows:
 - **An ON or OFF badge on every transistor**, with the reminder "pMOS conducts
   when its gate is 0, nMOS when its gate is 1".
 - **The conducting path**, drawn as arrows from the supply rail to the output and
-  numbered in the order of the explanation. Paths that are blocked are drawn up to
-  the transistor that blocks them, marked with a cross.
-- **Internal nodes** (such as N inside the XOR) with their values, and a second
+  numbered in the order of the explanation. The transistors that keep the other level
+  away are marked with a cross.
+- **Internal nodes** (such as N inside the XOR) with their values. *Still to come:* a second
   path in another colour when an internal node is what decides the output.
 - **A numbered explanation** below the picture, one sentence per step.
 

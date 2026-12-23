@@ -30,6 +30,9 @@ USAGE:
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
     iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
+    iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
+    iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
+                  [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
 
 `drc` checks each top cell against the technology's design rules and explains
@@ -43,6 +46,12 @@ transistors.
 
 `netlist` writes the circuit of one cell as a SPICE netlist, for circuit
 simulators. Without an output file it is printed.
+
+`truth` tries every combination of a cell's inputs and prints its truth table.
+With --expect it exits with 1 if an output is wrong anywhere.
+
+`flow` draws a state-flow diagram: every wire in the colour of its level, every
+transistor marked ON or OFF, and how the level reaches one wire.
 
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
@@ -58,6 +67,11 @@ OPTIONS:
                     Default: the technology the design names, else iclp-edu.
     --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
                     top cell.
+    --expect <FORMULA>
+                    What an output should be, such as \"Y = not (A and B)\".
+                    Can be given once for each output.
+    --set <LEVELS>  Levels for the inputs, such as A=1,B=0. The others are 0.
+    --show <WIRE>   The wire to explain. Default: the first output.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -72,6 +86,9 @@ struct Args {
     cell: Option<String>,
     json: bool,
     geometry: bool,
+    expect: Vec<String>,
+    set: Option<String>,
+    show: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -82,11 +99,17 @@ fn parse_args() -> Result<Args, String> {
     let mut cell = None;
     let mut json = false;
     let mut geometry = false;
+    let mut expect = Vec::new();
+    let mut set = None;
+    let mut show = None;
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => return Err(String::new()),
             "--json" => json = true,
             "--geometry" => geometry = true,
+            "--expect" => expect.push(args.next().ok_or("--expect needs a formula")?),
+            "--set" => set = Some(args.next().ok_or("--set needs levels")?),
+            "--show" => show = Some(args.next().ok_or("--show needs a name")?),
             "--cell" => cell = Some(args.next().ok_or("--cell needs a value")?),
             "--tech" => tech = Some(args.next().ok_or("--tech needs a value")?),
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
@@ -101,6 +124,9 @@ fn parse_args() -> Result<Args, String> {
         cell,
         json,
         geometry,
+        expect,
+        set,
+        show,
     })
 }
 
@@ -663,6 +689,88 @@ fn netlist(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Prints a cell's truth table. Returns true if it is as expected.
+fn truth(args: &Args) -> Result<bool, String> {
+    let [file] = &args.files[..] else {
+        return Err("truth needs exactly one file".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let circuit = iclp_extract::circuit(lib, one_cell(args, lib)?, &tech);
+    let table = iclp_sim::TruthTable::new(&circuit, &tech)?;
+    let outputs = &table.pins.outputs;
+    let mut wanted = vec![None; outputs.len()];
+    for text in &args.expect {
+        let (name, formula) = iclp_sim::Formula::parse_assignment(text)
+            .map_err(|e| format!("--expect {text:?}: {e}"))?;
+        let same = |p: &iclp_sim::Pin| p.name.eq_ignore_ascii_case(&name);
+        let i = outputs
+            .iter()
+            .position(same)
+            .ok_or_else(|| format!("there is no output called {name}"))?;
+        wanted[i] = Some(table.expected(&formula)?);
+    }
+
+    let header = table.header();
+    println!("{header}");
+    let rule = |c| if c == '|' { '+' } else { '-' };
+    println!("{}", header.chars().map(rule).collect::<String>());
+    let mut wrong = 0;
+    for (r, row) in table.rows.iter().enumerate() {
+        let mut line = table.line(r);
+        for (i, want) in wanted.iter().enumerate() {
+            if let Some(want) = want
+                && row.outputs[i].bit() != Some(want[r])
+            {
+                wrong += 1;
+                line += &format!("  <- {} should be {}", outputs[i].name, u8::from(want[r]));
+            }
+        }
+        println!("{}", line.trim_end());
+    }
+    for (i, pin) in outputs.iter().enumerate() {
+        if let Some(gate) = table.gate(i) {
+            println!("{} is the {gate} of the inputs", pin.name);
+        }
+    }
+    if !args.expect.is_empty() {
+        println!(
+            "{}",
+            if wrong == 0 {
+                "as expected"
+            } else {
+                "not as expected"
+            }
+        );
+    }
+    Ok(wrong == 0)
+}
+
+/// Draws a state-flow diagram.
+fn flow(args: &Args) -> Result<(), String> {
+    let [input, output] = &args.files[..] else {
+        return Err("flow needs an input and an output file".into());
+    };
+    if output.extension().is_none_or(|e| e != "svg") {
+        return Err("flow can only write .svg files".into());
+    }
+    let (loaded, tech) = read(input, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let id = one_cell(args, lib)?;
+    let circuit = iclp_extract::circuit(lib, id, &tech);
+    let name = lib.cell(id).map_or("", |c| c.name());
+    let svg = iclp_sim::flow_diagram(
+        name,
+        &circuit,
+        &tech,
+        args.set.as_deref().unwrap_or(""),
+        args.show.as_deref(),
+    )?;
+    std::fs::write(output, svg).map_err(|e| format!("{}: {e}", output.display()))?;
+    eprintln!("wrote {}", output.display());
+    Ok(())
+}
+
 /// One net: its names, and its area on each layer.
 fn net_json(
     nets: &iclp_extract::Nets,
@@ -743,8 +851,14 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if args.command == "drc" {
-        return match drc(&args) {
+    // These two can also say that a design is wrong.
+    let verdict = match args.command.as_str() {
+        "drc" => Some(drc(&args)),
+        "truth" => Some(truth(&args)),
+        _ => None,
+    };
+    if let Some(verdict) = verdict {
+        return match verdict {
             Ok(true) => ExitCode::SUCCESS,
             Ok(false) => ExitCode::FAILURE,
             Err(msg) => {
@@ -758,6 +872,7 @@ fn main() -> ExitCode {
         "info" => info(&args),
         "nets" => nets(&args),
         "netlist" => netlist(&args),
+        "flow" => flow(&args),
         "lesson" => lesson(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };

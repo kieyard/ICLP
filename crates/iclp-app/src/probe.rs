@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Probe mode: simulates the open cell and shows every wire's level on the
-//! canvas. Clicking an input switches it between 0 and 1.
+//! canvas. Clicking an input switches it between 0 and 1. Every change of an
+//! input is a step, which the waveform viewer can go back to.
 
 use crate::checker::Key;
+use crate::waves::{self, Wave};
 use eframe::egui::{self, Color32, RichText};
 use iclp_db::LabelId;
 use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
-use iclp_sim::{Level, Path, Simulator, Switch, explain};
+use iclp_sim::{
+    Formula, Level, Pins, Route, Simulator, Switch, TruthTable, diagram, explain, routes,
+};
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
 
@@ -25,23 +29,6 @@ pub fn color(level: Level) -> Color32 {
 /// Edges, as pairs of end points.
 type Outline = Vec<(Point, Point)>;
 
-/// A way that current takes, from a supply to a wire.
-pub struct Route {
-    /// The level at the start.
-    pub level: bool,
-    /// The straight parts, in order.
-    pub parts: Vec<Part>,
-}
-
-/// One straight part of a route.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Part {
-    pub from: Point,
-    pub to: Point,
-    /// It passes over a transistor on metal, and not through it.
-    pub over: bool,
-}
-
 /// The parts of the drawing that don't depend on the levels.
 #[derive(Default)]
 struct Shapes {
@@ -53,14 +40,51 @@ struct Shapes {
     labels: HashMap<LabelId, usize>,
 }
 
-/// Probe mode.
-#[derive(Default)]
-pub struct Probe {
-    on: bool,
+/// The most steps to remember.
+const MOST_STEPS: usize = 100;
+
+/// What is held, and what that led to.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Step {
     /// The levels that named wires are held at.
     named: BTreeMap<String, bool>,
     /// The same for wires without a name, by a place on each.
     places: Vec<(LayerIndex, Point, bool)>,
+    levels: Vec<Level>,
+}
+
+impl Step {
+    /// Sets the wires, without working out what follows from it.
+    fn apply(&self, sim: &mut Simulator, circuit: &Circuit) {
+        for (i, net) in circuit.nets.iter().enumerate() {
+            let held = net.names.iter().find_map(|n| self.named.get(n)).copied();
+            // Inputs start at 0, so that there is something to see at once.
+            let start = (sim.is_input(i) && !net.names.is_empty()).then_some(false);
+            sim.set(i, held.or(start));
+        }
+        for (layer, p, level) in &self.places {
+            if let Some(net) = circuit.nets.at_on(*layer, *p) {
+                sim.set(net, Some(*level));
+            }
+        }
+    }
+}
+
+impl Step {
+    /// The level of a signal, from its wires.
+    fn level(&self, nets: &[usize]) -> Level {
+        iclp_sim::join_levels(nets.iter().filter_map(|n| self.levels.get(*n).copied()))
+    }
+}
+
+/// Probe mode.
+#[derive(Default)]
+pub struct Probe {
+    on: bool,
+    /// What was held, step by step.
+    steps: Vec<Step>,
+    /// The step that is shown.
+    at: usize,
     /// The simulation, and the state of the design it belongs to.
     sim: Option<(Key, Simulator)>,
     shapes: Shapes,
@@ -68,6 +92,14 @@ pub struct Probe {
     asked: Option<(LayerIndex, Point)>,
     /// The ways that current takes to it.
     routes: Vec<Route>,
+    show_waves: bool,
+    show_table: bool,
+    /// The table, and the state of the design it belongs to.
+    table: Option<(Key, Result<TruthTable, String>)>,
+    /// What each output should be, as typed.
+    wanted: BTreeMap<String, String>,
+    /// A diagram that the user wants to save.
+    picture: Option<String>,
 }
 
 impl Probe {
@@ -102,21 +134,21 @@ impl Probe {
         if old.is_some_and(|k| (k.design, k.cell) != (now.design, now.cell)) {
             self.start();
         }
+        // The same steps again, in the circuit as it is now.
         let mut sim = Simulator::new(circuit, tech);
-        for (i, net) in circuit.nets.iter().enumerate() {
-            let held = net.names.iter().find_map(|n| self.named.get(n)).copied();
-            // Inputs start at 0, so that there is something to see at once.
-            let start = (sim.is_input(i) && !net.names.is_empty()).then_some(false);
-            sim.set(i, held.or(start));
+        if self.steps.is_empty() {
+            self.steps.push(Step::default());
         }
-        self.places.retain(|(layer, p, level)| {
-            let net = circuit.nets.at_on(*layer, *p);
-            if let Some(net) = net {
-                sim.set(net, Some(*level));
-            }
-            net.is_some()
-        });
-        sim.settle();
+        for step in &mut self.steps {
+            let mut on_wire =
+                |p: &(LayerIndex, Point, bool)| circuit.nets.at_on(p.0, p.1).is_some();
+            step.places.retain(&mut on_wire);
+            step.apply(&mut sim, circuit);
+            sim.settle();
+            step.levels = sim.levels().to_vec();
+        }
+        self.steps[self.at].apply(&mut sim, circuit);
+        sim.restore(&self.steps[self.at].levels);
         self.sim = Some((now, sim));
         self.shapes = Shapes::new(circuit);
         self.trace(circuit, tech);
@@ -130,47 +162,267 @@ impl Probe {
     /// Works out the lines that show where the asked wire's level comes from.
     fn trace(&mut self, circuit: &Circuit, tech: &Technology) {
         self.routes.clear();
-        let (Some(net), Some(to)) = (self.asked_net(circuit), self.asked) else {
+        let (Some(_), Some(to)) = (self.asked_net(circuit), self.asked) else {
             self.asked = None;
             return;
         };
         let Some((_, sim)) = &self.sim else { return };
-        for path in sim.paths(net) {
-            self.routes.push(Route {
-                level: path.level,
-                parts: line(&path, circuit, tech, to),
-            });
-        }
+        self.routes = routes(sim, circuit, tech, to);
     }
 
     /// Holds a wire at a level, or lets it go.
     fn hold(&mut self, net: usize, level: Option<bool>, circuit: &Circuit, tech: &Technology) {
+        let mut next = self.steps[self.at].clone();
+        let names = circuit.nets.net(net).map_or(&[][..], |n| &n.names);
+        if let Some(name) = names.first() {
+            // The same name elsewhere in the cell is meant to be the same wire.
+            match level {
+                Some(l) => next.named.insert(name.clone(), l),
+                None => next.named.remove(name),
+            };
+        } else {
+            let other = |p: &(LayerIndex, Point, bool)| circuit.nets.at_on(p.0, p.1) != Some(net);
+            next.places.retain(other);
+            let place = circuit.nets.pieces().find(|p| p.2 == net);
+            if let (Some((layer, r, _)), Some(l)) = (place, level) {
+                next.places.push((layer, Point::new(r.x0, r.y0), l));
+            }
+        }
+        self.step(next, circuit, tech);
+    }
+
+    /// Goes on from the step that is shown. Later steps are dropped, as they
+    /// would have gone differently.
+    fn step(&mut self, mut next: Step, circuit: &Circuit, tech: &Technology) {
         let Some((_, sim)) = &mut self.sim else {
             return;
         };
-        let names = circuit.nets.net(net).map_or(&[][..], |n| &n.names);
-        if let Some(name) = names.first() {
-            match level {
-                Some(l) => self.named.insert(name.clone(), l),
-                None => self.named.remove(name),
-            };
-            // The same name elsewhere in the cell is meant to be the same wire.
-            for (i, n) in circuit.nets.iter().enumerate() {
-                if n.names.contains(name) {
-                    sim.set(i, level);
-                }
-            }
-        } else {
-            self.places
-                .retain(|(l, p, _)| circuit.nets.at_on(*l, *p) != Some(net));
-            let place = circuit.nets.pieces().find(|p| p.2 == net);
-            if let (Some((layer, r, _)), Some(l)) = (place, level) {
-                self.places.push((layer, Point::new(r.x0, r.y0), l));
-            }
-            sim.set(net, level);
+        let before: Vec<Option<bool>> = (0..circuit.nets.len()).map(|i| sim.held(i)).collect();
+        next.apply(sim, circuit);
+        if (0..circuit.nets.len()).all(|i| sim.held(i) == before[i]) {
+            return;
         }
         sim.settle();
+        next.levels = sim.levels().to_vec();
+        self.steps.truncate(self.at + 1);
+        self.steps.push(next);
+        if self.steps.len() > MOST_STEPS {
+            self.steps.remove(0);
+        }
+        self.at = self.steps.len() - 1;
         self.trace(circuit, tech);
+    }
+
+    /// Shows a step from before.
+    fn go_to(&mut self, at: usize, circuit: &Circuit, tech: &Technology) {
+        let (Some((_, sim)), Some(step)) = (&mut self.sim, self.steps.get(at)) else {
+            return;
+        };
+        step.apply(sim, circuit);
+        sim.restore(&step.levels);
+        self.at = at;
+        self.trace(circuit, tech);
+    }
+
+    /// Forgets all steps but the one that is shown.
+    fn clear_steps(&mut self) {
+        self.steps = vec![self.steps.swap_remove(self.at)];
+        self.at = 0;
+    }
+
+    /// Goes to a row of the truth table.
+    fn try_row(&mut self, pins: &Pins, row: &[bool], circuit: &Circuit, tech: &Technology) {
+        let mut next = self.steps[self.at].clone();
+        for (pin, level) in pins.inputs.iter().zip(row) {
+            next.named.insert(pin.name.clone(), *level);
+        }
+        self.step(next, circuit, tech);
+    }
+
+    /// Whether the waveforms should be shown.
+    pub fn shows_waves(&self) -> bool {
+        self.on && self.show_waves && self.sim.is_some()
+    }
+
+    /// The panel under the canvas, with the waveforms.
+    pub fn waves_panel(&mut self, ui: &mut egui::Ui, circuit: &Circuit, tech: &Technology) {
+        let Some((_, sim)) = &self.sim else { return };
+        let pins = Pins::new(circuit, sim);
+        let mut signals: Vec<(String, Vec<usize>)> = Vec::new();
+        for pin in pins.inputs.iter().chain(&pins.outputs) {
+            signals.push((pin.name.clone(), pin.nets.clone()));
+        }
+        if let Some(net) = self.asked_net(circuit)
+            && !signals.iter().any(|s| s.1.contains(&net))
+        {
+            signals.push((circuit.nets.name(net), vec![net]));
+        }
+        let waves: Vec<Wave> = signals
+            .into_iter()
+            .map(|(name, nets)| Wave {
+                name,
+                levels: self.steps.iter().map(|s| s.level(&nets)).collect(),
+            })
+            .collect();
+        let mut clear = false;
+        ui.horizontal(|ui| {
+            ui.strong("Waveforms");
+            let hint = match self.at + 1 < self.steps.len() {
+                true => "Changing an input now goes on from here, and drops the later steps.",
+                false => "Every change of an input is a step. Click a step to go back to it.",
+            };
+            ui.label(RichText::new(hint).small().weak());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                clear = ui.button("Clear").clicked();
+            });
+        });
+        let clicked = waves::show(ui, &waves, self.at);
+        if clear {
+            self.clear_steps();
+        } else if let Some(at) = clicked {
+            self.go_to(at, circuit, tech);
+        }
+    }
+
+    /// The truth table, with a place to type what each output should be.
+    fn table_panel(&mut self, ui: &mut egui::Ui, circuit: &Circuit, tech: &Technology) {
+        let Some((key, sim)) = &self.sim else { return };
+        if self.table.as_ref().is_none_or(|t| t.0 != *key) {
+            self.table = Some((*key, TruthTable::new(circuit, tech)));
+        }
+        let table = match &self.table {
+            Some((_, Ok(table))) => table,
+            Some((_, Err(why))) => {
+                ui.label(why);
+                return;
+            }
+            None => return,
+        };
+        let mut wanted = Vec::new();
+        for (i, pin) in table.pins.outputs.iter().enumerate() {
+            if let Some(gate) = table.gate(i) {
+                ui.label(format!("{} is the {gate} of the inputs.", pin.name));
+            }
+            let text = self.wanted.entry(pin.name.clone()).or_default();
+            ui.horizontal(|ui| {
+                let label = ui.label(format!("{} should be", pin.name));
+                let hint = egui::TextEdit::singleline(text).hint_text("not (A and B)");
+                ui.add(hint).labelled_by(label.id);
+            });
+            if text.trim().is_empty() {
+                continue;
+            }
+            match Formula::parse(text).and_then(|f| table.expected(&f)) {
+                Ok(want) => wanted.push((i, want)),
+                Err(e) => {
+                    ui.label(RichText::new(format!("Not yet: {e}.")).small().weak());
+                }
+            }
+        }
+        let is_wrong = |row: usize, i: usize, want: &[bool]| {
+            table.rows[row].outputs[i].bit() != Some(want[row])
+        };
+        let rows = 0..table.rows.len();
+        let wrong = rows
+            .filter(|r| wanted.iter().any(|(i, w)| is_wrong(*r, *i, w)))
+            .count();
+        let good = if ui.visuals().dark_mode {
+            Color32::from_rgb(110, 210, 130)
+        } else {
+            Color32::from_rgb(0, 110, 40)
+        };
+        let bad = if ui.visuals().dark_mode {
+            Color32::from_rgb(255, 120, 120)
+        } else {
+            Color32::from_rgb(180, 0, 30)
+        };
+        match (wanted.is_empty(), wrong) {
+            (true, _) => {}
+            (_, 0) => {
+                ui.colored_label(good, "Every row is right.");
+            }
+            (_, 1) => {
+                ui.colored_label(bad, "1 row is wrong. Click it to see why.");
+            }
+            (_, n) => {
+                ui.colored_label(bad, format!("{n} rows are wrong. Click one to see why."));
+            }
+        }
+        let held = |pin: &iclp_sim::Pin| sim.held(pin.nets[0]);
+        let now: Vec<Option<bool>> = table.pins.inputs.iter().map(held).collect();
+        let mut chosen = None;
+        egui::ScrollArea::horizontal()
+            .id_salt("truth table")
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    // In line with the rows, which are buttons.
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(ui.spacing().button_padding.x);
+                    ui.monospace(RichText::new(table.header()).strong());
+                });
+                let height = ui.text_style_height(&egui::TextStyle::Monospace)
+                    + 2.0 * ui.spacing().button_padding.y;
+                egui::ScrollArea::vertical()
+                    .id_salt("truth rows")
+                    .max_height(220.0)
+                    .show_rows(ui, height, table.rows.len(), |ui, rows| {
+                        for r in rows {
+                            let row = &table.rows[r];
+                            let mut text = table.line(r);
+                            let mut wrong = false;
+                            for (i, want) in &wanted {
+                                if is_wrong(r, *i, want) {
+                                    wrong = true;
+                                    let name = &table.pins.outputs[*i].name;
+                                    text += &format!("  {name} should be {}", u8::from(want[r]));
+                                }
+                            }
+                            let here = row.inputs.iter().zip(&now).all(|(a, b)| Some(*a) == *b);
+                            let mut text = RichText::new(text).monospace();
+                            // Red is hard to read on the colour of a chosen row.
+                            if wrong && !here {
+                                text = text.color(bad);
+                            }
+                            if ui.selectable_label(here, text).clicked() {
+                                chosen = Some(row.inputs.clone());
+                            }
+                        }
+                    });
+            });
+        if let Some(row) = chosen {
+            let pins = table.pins.clone();
+            // Explain the first wrong output, or the first one.
+            let mut outputs = wanted.iter();
+            let bad_one = outputs.find(|(i, w)| {
+                let at = table.rows.iter().position(|r| r.inputs == row);
+                at.is_some_and(|r| is_wrong(r, *i, w))
+            });
+            let show = &pins.outputs[bad_one.map_or(0, |w| w.0)];
+            let labels = circuit
+                .nets
+                .net(show.nets[0])
+                .map_or(&[][..], |n| &n.labels);
+            self.asked = labels.iter().find_map(|l| circuit.nets.label_place(*l));
+            self.try_row(&pins, &row, circuit, tech);
+            self.trace(circuit, tech);
+        }
+    }
+
+    /// Takes the diagram that the user asked to save.
+    pub fn take_picture(&mut self) -> Option<String> {
+        self.picture.take()
+    }
+
+    /// A diagram of what is shown now.
+    fn diagram(&self, circuit: &Circuit, tech: &Technology) -> Option<String> {
+        let (_, sim) = self.sim.as_ref()?;
+        let given: Vec<String> = Pins::new(circuit, sim)
+            .inputs
+            .iter()
+            .map(|p| format!("{} = {}", p.name, sim.pin_level(p).symbol()))
+            .collect();
+        let to = self.asked?;
+        Some(diagram(&given.join(", "), sim, circuit, tech, to))
     }
 
     /// A click on the canvas: switches an input, and explains any other wire.
@@ -237,40 +489,34 @@ impl Probe {
             ));
         }
         let mut change = None;
-        let mut pins: Vec<(usize, &str)> = Vec::new();
-        for (i, net) in circuit.nets.iter().enumerate() {
-            let is_pin = |l: &LabelId| circuit.nets.label(*l).is_some_and(|l| l.pin);
-            if let Some(name) = net.names.first()
-                && !sim.is_supply(i)
-                && (net.labels.iter().any(is_pin) || sim.is_input(i))
-            {
-                pins.push((i, name));
-            }
-        }
-        pins.sort_by_key(|(i, name)| (!sim.is_input(*i), *name));
-        let hint = match pins.iter().any(|p| sim.is_input(p.0)) {
-            true => "Click an input to switch it, or any other wire to see why it has its level.",
-            false => "Click a wire to see why it has its level.",
+        let mut wants_picture = false;
+        let pins = Pins::new(circuit, sim);
+        let hint = match pins.inputs.is_empty() {
+            false => "Click an input to switch it, or any other wire to see why it has its level.",
+            true => "Click a wire to see why it has its level.",
         };
         ui.label(RichText::new(hint).small().weak());
+        ui.horizontal(|ui| {
+            ui.toggle_value(&mut self.show_table, "Truth table")
+                .on_hover_text("What comes out for every combination of the inputs");
+            ui.toggle_value(&mut self.show_waves, "Waveforms")
+                .on_hover_text("How the levels changed with every step");
+        });
         egui::ScrollArea::vertical()
             .id_salt("simulation")
-            .max_height(ui.available_height() * 0.6)
+            .max_height(ui.available_height() * if self.show_table { 0.45 } else { 0.6 })
             .show(ui, |ui| {
                 egui::Grid::new("pins").num_columns(2).show(ui, |ui| {
-                    for (i, name) in &pins {
-                        ui.label(*name);
-                        if sim.is_input(*i) {
-                            ui.horizontal(|ui| level_buttons(ui, sim, *i, &mut change));
-                        } else {
-                            let held = if sim.held(*i).is_some() {
-                                " (held)"
-                            } else {
-                                ""
-                            };
-                            let level = sim.level(*i);
-                            ui.label(format!("{}{held}", level.symbol()));
-                        }
+                    for pin in &pins.inputs {
+                        ui.label(&pin.name);
+                        ui.horizontal(|ui| level_buttons(ui, sim, pin.nets[0], &mut change));
+                        ui.end_row();
+                    }
+                    for pin in &pins.outputs {
+                        let held = pin.nets.iter().any(|n| sim.held(*n).is_some());
+                        let held = if held { " (held)" } else { "" };
+                        ui.label(&pin.name);
+                        ui.label(format!("{}{held}", sim.pin_level(pin).symbol()));
                         ui.end_row();
                     }
                 });
@@ -288,6 +534,9 @@ impl Probe {
                                 through it.";
                     ui.label(RichText::new(note).small().weak());
                 }
+                let save = ui.button("Save this picture\u{2026}");
+                let what = "Saves the layout as it is shown, with this explanation under it.";
+                wants_picture = save.on_hover_text(what).clicked();
                 if !sim.is_supply(net) {
                     ui.horizontal(|ui| {
                         ui.label("Hold it at");
@@ -298,10 +547,17 @@ impl Probe {
                     });
                 }
             });
-        ui.separator();
+        if wants_picture {
+            self.picture = self.diagram(circuit, tech);
+        }
         if let Some((net, level)) = change {
             self.hold(net, level, circuit, tech);
         }
+        if self.show_table {
+            ui.separator();
+            self.table_panel(ui, circuit, tech);
+        }
+        ui.separator();
     }
 }
 
@@ -337,51 +593,6 @@ fn missing_supplies(circuit: &Circuit, tech: &Technology) -> Vec<String> {
         }
     }
     out
-}
-
-/// The way that current takes along a path, from a label on the wire where it
-/// starts to the place that was clicked.
-fn line(path: &Path, circuit: &Circuit, tech: &Technology, to: (LayerIndex, Point)) -> Vec<Part> {
-    let nets = &circuit.nets;
-    let mut out = Vec::new();
-    let labels = nets.net(path.start).map_or(&[][..], |n| &n.labels);
-    let mut at = labels.iter().find_map(|l| nets.label_place(*l));
-    let along = |from: Option<(LayerIndex, Point)>, to, out: &mut Vec<Part>| {
-        let Some(from) = from else { return };
-        for w in nets.way(from, to).windows(2) {
-            let area = Rect::from_points(w[0], w[1]);
-            // Wires never go through a channel, so this is above it.
-            let channels = circuit.transistors.iter().map(|t| &t.channel);
-            let mut boxes = channels.filter_map(|c| c.bbox());
-            out.push(Part {
-                from: w[0],
-                to: w[1],
-                over: boxes.any(|c| crosses(&area, &c)),
-            });
-        }
-    };
-    for s in &path.steps {
-        let t = &circuit.transistors[s.transistor];
-        let layer = tech.devices[t.device].diffusion;
-        let (enter, leave) = match t.source == s.from {
-            true => (t.source_at, t.drain_at),
-            false => (t.drain_at, t.source_at),
-        };
-        along(at, (layer, enter), &mut out);
-        out.push(Part {
-            from: enter,
-            to: leave,
-            over: false,
-        });
-        at = Some((layer, leave));
-    }
-    along(at, to, &mut out);
-    out
-}
-
-/// Whether a level or upright line goes through the inside of `r`.
-fn crosses(line: &Rect, r: &Rect) -> bool {
-    line.x0 < r.x1 && line.x1 > r.x0 && line.y0 < r.y1 && line.y1 > r.y0
 }
 
 impl Shapes {
@@ -534,12 +745,73 @@ mod tests {
         let parts = &p.view().unwrap().routes()[0].parts;
         assert!(parts.iter().any(|p| p.over));
         // Only two parts go through a channel: the two switches.
-        let through = |p: &&Part| {
+        let through = |p: &&iclp_sim::Part| {
             let line = Rect::from_points(p.from, p.to);
             let mut boxes = c.transistors.iter().filter_map(|t| t.channel.bbox());
-            !p.over && boxes.any(|b| crosses(&line, &b))
+            !p.over && boxes.any(|b| iclp_sim::crosses(&line, &b))
         };
         assert_eq!(parts.iter().filter(through).count(), 2);
+    }
+
+    #[test]
+    fn steps_can_be_gone_back_to_and_are_repeated_after_an_edit() {
+        let (_, c, tech, key) = example("nand2");
+        let net = |name: &str| c.nets.iter().position(|n| n.names == [name]).unwrap();
+        let y = |p: &Probe| -> Vec<Level> {
+            let steps = p.steps.iter();
+            steps.map(|s| s.level(&[net("Y")])).collect()
+        };
+        let mut p = Probe::default();
+        p.start();
+        p.refresh(key, &c, &tech);
+        p.hold(net("A"), Some(true), &c, &tech);
+        p.hold(net("A"), Some(true), &c, &tech);
+        assert_eq!(p.steps.len(), 2, "nothing changed the second time");
+        p.hold(net("B"), Some(true), &c, &tech);
+        assert_eq!(y(&p), [Level::One, Level::One, Level::Zero]);
+
+        // Without its supplies' names, Y floats at every step.
+        let mut cut = c.clone();
+        cut.transistors.clear();
+        p.refresh(Key { revision: 1, ..key }, &cut, &tech);
+        assert_eq!(y(&p), [Level::Floating; 3]);
+        p.refresh(Key { revision: 2, ..key }, &c, &tech);
+        assert_eq!(y(&p), [Level::One, Level::One, Level::Zero]);
+
+        // Going on from an earlier step drops the later ones.
+        p.go_to(0, &c, &tech);
+        let level = |p: &Probe, name| p.view().unwrap().sim.level(net(name));
+        assert_eq!((level(&p, "A"), level(&p, "Y")), (Level::Zero, Level::One));
+        p.hold(net("B"), Some(true), &c, &tech);
+        assert_eq!(p.steps.len(), 2);
+        assert_eq!((level(&p, "A"), level(&p, "B")), (Level::Zero, Level::One));
+
+        for i in 0..2 * MOST_STEPS {
+            p.hold(net("A"), Some(i % 2 == 0), &c, &tech);
+        }
+        assert_eq!((p.steps.len(), p.at), (MOST_STEPS, MOST_STEPS - 1));
+        p.clear_steps();
+        assert_eq!((p.steps.len(), p.at), (1, 0));
+        assert_eq!(level(&p, "B"), Level::One);
+    }
+
+    #[test]
+    fn a_row_of_the_truth_table_sets_the_inputs() {
+        let (_, c, tech, key) = example("xor2");
+        let mut p = Probe::default();
+        p.start();
+        p.refresh(key, &c, &tech);
+        let table = TruthTable::new(&c, &tech).unwrap();
+        for row in &table.rows {
+            p.try_row(&table.pins, &row.inputs, &c, &tech);
+            let sim = p.view().unwrap().sim;
+            assert_eq!(sim.pin_level(&table.pins.outputs[0]), row.outputs[0]);
+        }
+        assert!(p.diagram(&c, &tech).is_none(), "nothing is being explained");
+        let y = c.nets.net(table.pins.outputs[0].nets[0]).unwrap().labels[0];
+        p.asked = c.nets.label_place(y);
+        let svg = p.diagram(&c, &tech).unwrap();
+        assert!(svg.contains("A = 1, B = 1") && svg.contains("So Y is 0."));
     }
 
     #[test]

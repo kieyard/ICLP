@@ -159,3 +159,46 @@ fn lesson_files_can_be_checked() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("unknown check \"simulate\""));
 }
+
+#[test]
+fn truth_tables_and_flow_diagrams() {
+    let nand = repo("examples/nand2.iclp");
+    let truth = |expect: &str| {
+        let out = cli()
+            .arg("truth")
+            .arg(&nand)
+            .args(["--expect", expect])
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let (code, text) = truth("Y = not (A and B)");
+    assert_eq!(code, Some(0), "{text}");
+    for part in [
+        "A B | Y",
+        "1 1 | 0",
+        "the NAND of the inputs",
+        "as expected",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+    let (code, text) = truth("Y = not (A or B)");
+    assert_eq!(code, Some(1));
+    assert!(text.contains("0 1 | 1  <- Y should be 0"), "{text}");
+    assert_eq!(truth("Z = A").0, Some(2));
+    assert_eq!(truth("Y = A and").0, Some(2));
+
+    let svg = scratch("flow.svg");
+    let out = cli()
+        .arg("flow")
+        .args([&nand, &svg])
+        .args(["--set", "A=1,B=1"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        std::fs::read_to_string(&svg)
+            .unwrap()
+            .contains("So Y is 0.")
+    );
+}
