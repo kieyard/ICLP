@@ -1450,6 +1450,7 @@ dependencies = [
  "iclp-drc",
  "iclp-edit",
  "iclp-extract",
+ "iclp-gen",
  "iclp-geom",
  "iclp-io",
  "iclp-render",
@@ -1513,6 +1514,18 @@ dependencies = [
  "iclp-db",
  "iclp-geom",
  "iclp-io",
+ "iclp-tech",
+ "proptest",
+]
+
+[[package]]
+name = "iclp-gen"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-drc",
+ "iclp-extract",
+ "iclp-geom",
  "iclp-tech",
  "proptest",
 ]

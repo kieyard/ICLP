@@ -20,10 +20,11 @@ the first milestone.
 - **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
   name, technology, units, layer names, and every cell's rectangles, polygons,
   paths and named instances. Version 2 (M3) adds labels, each marked as a pin or
-  not; a design without labels is still saved as version 1. Metadata, waivers and
+  not; a design without labels is still saved as version 1. Version 3 (M3) adds how
+  generated cells were made, and is only used for designs that have one. Metadata, waivers and
   the rest arrive with the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
-- **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
+- ✅ **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
   parameters, along with the geometry it produced. A reader without that generator
   (or a newer version of it) still has the geometry, and a warning says that the
   cell can't be regenerated.

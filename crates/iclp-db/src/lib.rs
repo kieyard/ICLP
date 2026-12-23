@@ -33,7 +33,7 @@ mod label;
 mod library;
 mod shape;
 
-pub use cell::{Cell, Instance};
+pub use cell::{Cell, Generated, Instance};
 pub use edit::{Document, EditError, Editor};
 pub use label::Label;
 pub use library::{FlatShape, Library, NonManhattanShape};

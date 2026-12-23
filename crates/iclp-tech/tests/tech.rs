@@ -63,7 +63,7 @@ fn bundled_iclp_edu_loads_cleanly() {
         "bundled techs must explain everything: {:?}",
         tech.warnings
     );
-    assert_eq!(tech.layers.len(), 8);
+    assert_eq!(tech.layers.len(), 9);
     assert!(tech.rules.len() >= 25);
 
     let poly = tech.layer("poly").unwrap();
@@ -266,7 +266,7 @@ fn landing_rules_and_overlap_only_enclosures_load() {
         tech.rule("contact.landing").unwrap().check,
         RuleCheck::Landing {
             layer: l("contact"),
-            on: vec![l("ndiff"), l("pdiff"), l("poly")]
+            on: vec![l("ndiff"), l("pdiff"), l("tap"), l("poly")]
         }
     );
     let only_overlapping = |id: &str| match tech.rule(id).unwrap().check {
@@ -339,7 +339,7 @@ fn connections_name_a_hole_and_the_wires_it_joins() {
     assert_eq!(
         joins,
         [
-            ("contact", vec!["ndiff", "pdiff", "poly", "metal1"]),
+            ("contact", vec!["ndiff", "pdiff", "tap", "poly", "metal1"]),
             ("via1", vec!["metal1", "metal2"]),
         ]
     );
@@ -373,6 +373,12 @@ fn connections_name_a_hole_and_the_wires_it_joins() {
             "no drawn layer",
         ),
         ("body = \"VDD\"", "body = \"\"", "must name a supply"),
+        ("well = \"nwell\"", "well = \"tin\"", "no drawn layer"),
+        (
+            "tap = \"tap\"\nwell",
+            "tap = \"nwell\"\nwell",
+            "`tap` must be a wire",
+        ),
     ] {
         assert!(src.contains(from), "{from}");
         let e = iclp_tech::Technology::from_toml(&src.replace(from, to)).unwrap_err();

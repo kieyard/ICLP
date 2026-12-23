@@ -7,7 +7,9 @@
 //! recording it. Committing pushes the transaction onto the undo stack.
 
 use crate::cell::Cell;
-use crate::{CellId, Instance, InstanceId, Label, LabelId, LayerId, Library, Shape, ShapeId};
+use crate::{
+    CellId, Generated, Instance, InstanceId, Label, LabelId, LayerId, Library, Shape, ShapeId,
+};
 use iclp_geom::Transform;
 
 /// Why an edit was refused. A refused edit changes nothing.
@@ -77,6 +79,11 @@ enum Change {
         from: String,
         to: String,
     },
+    SetGenerated {
+        cell: CellId,
+        from: Option<Generated>,
+        to: Option<Generated>,
+    },
     InsertShape {
         cell: CellId,
         id: ShapeId,
@@ -122,6 +129,11 @@ impl Change {
                 from: to,
                 to: from,
             },
+            SetGenerated { cell, from, to } => SetGenerated {
+                cell,
+                from: to,
+                to: from,
+            },
             InsertShape {
                 cell,
                 id,
@@ -162,6 +174,9 @@ impl Change {
                 lib.remove_cell(*id);
             }
             RenameCell { cell, to, .. } => lib.cell_mut(*cell).expect(GONE).set_name(to.clone()),
+            SetGenerated { cell, to, .. } => {
+                lib.cell_mut(*cell).expect(GONE).set_generated(to.clone());
+            }
             InsertShape {
                 cell,
                 id,
@@ -379,6 +394,25 @@ impl Editor<'_> {
         Ok(())
     }
 
+    /// Records how a cell was made, or that it is drawn by hand from now on.
+    pub fn set_generated(
+        &mut self,
+        cell: CellId,
+        generated: Option<Generated>,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let current = self.doc.lib.cell(cell).expect("checked").generated();
+        let from = current.cloned();
+        if from != generated {
+            self.record(Change::SetGenerated {
+                cell,
+                from,
+                to: generated,
+            });
+        }
+        Ok(())
+    }
+
     /// Draws a shape on a layer in a cell.
     pub fn add_shape(
         &mut self,
@@ -521,6 +555,32 @@ impl Editor<'_> {
             .ok_or(EditError::NoSuchInstance { cell, instance: id })?;
         self.remove_instance(cell, id)?;
         inst.transform = transform;
+        self.record(Change::InsertInstance { cell, id, inst });
+        Ok(())
+    }
+
+    /// Makes an instance show another cell in the same place, keeping its id.
+    /// Refused if it would make a cell contain itself.
+    pub fn set_instance_cell(
+        &mut self,
+        cell: CellId,
+        id: InstanceId,
+        shows: CellId,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        self.check_cell(shows)?;
+        if self.doc.lib.contains_cell(shows, cell) {
+            return Err(EditError::RecursiveInstance {
+                parent: cell,
+                child: shows,
+            });
+        }
+        let old = self.doc.lib.cell(cell).expect("checked").instance(id);
+        let mut inst = old
+            .cloned()
+            .ok_or(EditError::NoSuchInstance { cell, instance: id })?;
+        self.remove_instance(cell, id)?;
+        inst.cell = shows;
         self.record(Change::InsertInstance { cell, id, inst });
         Ok(())
     }

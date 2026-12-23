@@ -65,10 +65,10 @@ power supply straight to ground. This is called **latch-up**. It only stops when
 power is cut, and it can destroy the chip.
 
 The cure is to connect the well to the power supply, and the wafer to ground, in many places. These
-connections are called **taps**.
+connections are called **taps**, and they're drawn on the `tap` layer.
 
-> **The full story:** `iclp-edu` doesn't check for taps yet, so ICLP won't remind you.
-> Real processes do have rules for them.
+> **The full story:** ICLP checks the taps you draw, but it won't tell you if you leave them out.
+> Real processes have a rule for that too: no transistor may be too far from a tap.
 """
 
 [[step]]

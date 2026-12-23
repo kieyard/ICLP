@@ -130,6 +130,10 @@ pub struct Device {
     pub diffusion: LayerIndex,
     /// The name of the supply that the silicon under it is joined to.
     pub body: String,
+    /// The layer that joins that silicon to its supply.
+    pub tap: Option<LayerIndex>,
+    /// The layer the transistor sits in, if it isn't the bare wafer.
+    pub well: Option<LayerIndex>,
 }
 
 /// GDSII layer/datatype pair.

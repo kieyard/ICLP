@@ -17,8 +17,8 @@ DRC answers "can this be manufactured?". Two more questions matter:
    transistors (`gate = poly AND diff`), their terminals, and their W/L.
    **Implemented (M3).** A gate must have exactly two pieces of diffusion beside it. W is the
    average length of the two edges they share with it, and L is the gate's area divided by W,
-   as in KLayout. Bodies aren't drawn in `iclp-edu` until well taps arrive, so netlists put
-   them on the supplies.
+   as in KLayout. Taps can be drawn, but the well and the
+   wafer aren't followed as wires yet, so netlists always put the bodies on the supplies.
 3. **Parasitics (later):** area/perimeter capacitance and wire resistance
    estimates from the tech file. Enough for teaching timing intuition. Not sign-off.
 4. **Output:** an in-memory netlist plus SPICE export.

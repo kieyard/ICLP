@@ -7,15 +7,15 @@ module = "How chips are made"
 minutes = 10
 technology = "iclp-edu"
 cpu = """
-The CPU's power rails, signal wires, gates and transistors are all drawn on these eight layers.
+The CPU's power rails, signal wires, gates and transistors are all drawn on these layers.
 """
 
 [[step]]
 kind = "read"
 title = "Eight layers"
 text = """
-These are the layers you've seen in the list beside the canvas. Each one is a real part of the
-chip, at its own height.
+You've seen these in the list beside the canvas. Each one is a real part of the chip, at its own
+height. (The list has a ninth, `tap`. This inverter doesn't use it, and you'll meet it in B04.8.)
 
 In this lesson, you get a description, and you find the layer. Choose a layer to see where it is
 in the finished inverter.

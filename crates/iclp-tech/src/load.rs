@@ -88,6 +88,8 @@ struct RawDevice {
     gate: String,
     diffusion: String,
     body: String,
+    tap: Option<String>,
+    well: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -493,6 +495,14 @@ pub(crate) fn load(
             found
         };
         let (gate, diffusion) = (layer("gate", &d.gate), layer("diffusion", &d.diffusion));
+        let tap = d.tap.as_deref().and_then(|name| layer("tap", name));
+        let well = d.well.as_deref().and_then(|name| layer("well", name));
+        if tap.is_some_and(|t| !layers[t.0].wire) {
+            cx.err(
+                &loc,
+                "`tap` must be a wire; add `wire = true` to that layer",
+            );
+        }
         let (Some(gate), Some(diffusion)) = (gate, diffusion) else {
             continue;
         };
@@ -512,6 +522,8 @@ pub(crate) fn load(
             gate,
             diffusion,
             body: d.body,
+            tap,
+            well,
         });
     }
 

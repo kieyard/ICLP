@@ -38,20 +38,32 @@
 //!
 //! `format_version` changes only when old readers could misread a new file.
 //! A reader refuses versions newer than it understands rather than guessing.
-//! Version 2 added labels; a design without any is still saved as version 1.
+//! Version 2 added labels, and version 3 cells drawn by a generator, which look
+//! like this and keep their shapes as well:
+//!
+//! ```text
+//! generated: Some((
+//!     generator: "transistor",
+//!     version: 1,
+//!     params: {"device": "nmos", "fingers": "2", "length": "200", "width": "800"},
+//! )),
+//! ```
+//!
+//! A design is saved as the oldest version that can hold it.
 
 use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Library, Shape};
+use iclp_db::{Generated, Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The value of the `format` field in every `.iclp` file.
 pub const FORMAT_NAME: &str = "iclp-layout";
 
 /// The newest `format_version` this build reads. It writes the oldest one that
 /// can hold the design.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,12 +92,22 @@ struct Header {
 #[serde(deny_unknown_fields)]
 struct FileCell {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    generated: Option<FileGenerated>,
     #[serde(default)]
     shapes: Vec<FileShape>,
     #[serde(default)]
     instances: Vec<FileInstance>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     labels: Vec<FileLabel>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileGenerated {
+    generator: String,
+    version: u32,
+    params: BTreeMap<String, String>,
 }
 
 type Xy = (i64, i64);
@@ -195,6 +217,11 @@ pub fn to_string(lib: &Library) -> String {
         .cells()
         .map(|(_, cell)| FileCell {
             name: cell.name().to_owned(),
+            generated: cell.generated().map(|g| FileGenerated {
+                generator: g.generator.clone(),
+                version: g.version,
+                params: g.params.clone(),
+            }),
             shapes: cell
                 .shapes()
                 .map(|(_, l, s)| {
@@ -242,7 +269,9 @@ pub fn to_string(lib: &Library) -> String {
         .collect();
     let file = NativeFile {
         format: FORMAT_NAME.to_owned(),
-        format_version: if cells.iter().any(|c| !c.labels.is_empty()) {
+        format_version: if cells.iter().any(|c| c.generated.is_some()) {
+            3
+        } else if cells.iter().any(|c| !c.labels.is_empty()) {
             2
         } else {
             1
@@ -342,6 +371,11 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
             shapes,
             instances,
             labels,
+            generated: c.generated.map(|g| Generated {
+                generator: g.generator,
+                version: g.version,
+                params: g.params,
+            }),
         });
     }
     let library = build(RawLibrary {

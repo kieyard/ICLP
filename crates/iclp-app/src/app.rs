@@ -6,6 +6,7 @@ use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
 use crate::compare::Compare;
+use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::NetView;
 use crate::probe::Probe;
@@ -135,6 +136,7 @@ pub struct IclpApp {
     /// Shows the level of every wire.
     probe: Probe,
     compare: Compare,
+    generate: Generate,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -206,6 +208,7 @@ impl IclpApp {
             nets: NetView::default(),
             probe: Probe::default(),
             compare: Compare::default(),
+            generate: Generate::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -253,6 +256,8 @@ impl IclpApp {
 
     fn start(&mut self, lib: Library, path: Option<PathBuf>, name: String, warnings: Vec<String>) {
         let (tech, tech_warning) = files::technology_for(&lib);
+        let mut warnings = warnings;
+        warnings.extend(generate::warnings(&lib));
         let keep = self
             .session
             .library()
@@ -591,6 +596,9 @@ impl IclpApp {
                     self.toggle_probe();
                 }
             }
+            Command::Cancel if self.session.tool() == Tool::Place => {
+                self.session.set_tool(Tool::Select);
+            }
             Command::Cancel => self.session.cancel(),
             Command::Fit => self.fit_view(),
             Command::ZoomIn | Command::ZoomOut => {
@@ -600,6 +608,9 @@ impl IclpApp {
                     .viewport
                     .zoom_at([size[0] / 2.0, size[1] / 2.0], factor);
             }
+            // Its panel is where the Academy is, and in a lesson you draw things
+            // yourself.
+            Command::Tool(Tool::Place) if self.academy.open => {}
             Command::Tool(tool) => self.session.set_tool(tool),
             Command::CheckNow => self.check_now(ctx),
             Command::ToggleAcademy => self.academy.open = !self.academy.open,
@@ -871,6 +882,8 @@ impl IclpApp {
         let shapes = self.shape_count();
         let now = self.check_key();
         let too_big = shapes > LIVE_LIMIT;
+        self.generate
+            .panel(ui, &mut self.session, &self.tech, self.design);
         self.probe
             .panel(ui, self.nets.circuit(), &self.tech, too_big);
         if let Some(svg) = self.probe.take_picture() {
@@ -991,6 +1004,7 @@ impl IclpApp {
                     (Key::M, Command::Tool(Tool::Move)),
                     (Key::L, Command::Tool(Tool::Label)),
                     (Key::N, Command::Tool(Tool::Net)),
+                    (Key::G, Command::Tool(Tool::Place)),
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
@@ -1180,6 +1194,19 @@ impl IclpApp {
                 {
                     commands.push(Command::Tool(tool));
                 }
+            }
+            let placing = self.session.tool() == Tool::Place;
+            let button = egui::Button::selectable(placing, "Generate");
+            if ui
+                .add_enabled(!self.academy.open, button)
+                .on_hover_text(
+                    "G: place a transistor, contacts or a tap by typing its size. Click one \
+                     with Select to change it",
+                )
+                .on_disabled_hover_text("Close the Academy to use this")
+                .clicked()
+            {
+                commands.push(Command::Tool(Tool::Place));
             }
             ui.separator();
             if ui
@@ -1552,6 +1579,9 @@ impl eframe::App for IclpApp {
         self.live_check(&ctx);
         self.follow_nets();
         self.mark_lesson();
+        if self.academy.open && self.session.tool() == Tool::Place {
+            self.session.set_tool(Tool::Select);
+        }
         if self.academy.open {
             egui::Panel::right("academy")
                 .resizable(true)

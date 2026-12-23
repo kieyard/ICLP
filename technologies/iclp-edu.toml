@@ -54,6 +54,15 @@ description = "Heavily doped p-type silicon (p+). Forms the source and drain of 
 style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
+name = "tap"
+# Leaves 9 onwards free for more metals.
+gds = { layer = 20, datatype = 0 }
+cif = "TP"
+wire = true
+description = "Silicon doped the same way as what it sits in, so that metal can connect to it. In the bare wafer it joins the wafer to GND; in an n-well it joins the well to VDD."
+style = { color = "#12A5A5", pattern = "hatch", alpha = 0.55 }
+
+[[layer]]
 name = "poly"
 gds = { layer = 4, datatype = 0 }
 cif = "PO"
@@ -98,7 +107,7 @@ style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
 
 [[connect]]
 via = "contact"
-between = ["ndiff", "pdiff", "poly", "metal1"]
+between = ["ndiff", "pdiff", "tap", "poly", "metal1"]
 
 [[connect]]
 via = "via1"
@@ -108,7 +117,9 @@ between = ["metal1", "metal2"]
 #
 # There is a transistor wherever `gate` cuts `diffusion` in two. `channel` is n
 # for one that is on when its gate is 1, and p for one that is on when it is 0.
-# `body` is the supply that the silicon underneath belongs on.
+# `body` is the supply that the silicon underneath belongs on, `tap` the layer
+# that joins it to that supply, and `well` what the transistor must sit in, if
+# not the bare wafer.
 
 [[device]]
 name = "nmos"
@@ -116,6 +127,7 @@ channel = "n"
 gate = "poly"
 diffusion = "ndiff"
 body = "GND"
+tap = "tap"
 
 [[device]]
 name = "pmos"
@@ -123,6 +135,8 @@ channel = "p"
 gate = "poly"
 diffusion = "pdiff"
 body = "VDD"
+tap = "tap"
+well = "nwell"
 
 # -------------------------------------------------------- derived layers
 #
@@ -200,6 +214,106 @@ or punch through between them. Keeping them apart also reduces the parasitic \
 structures behind latch-up.
 """
 fix = "Move the n-diffusion further from the well."
+
+# --- taps ---
+
+[[rule]]
+id = "tap.width"
+kind = "width"
+layer = "tap"
+min = "3 lambda"
+summary = "A tap must be at least 3λ wide."
+why = """
+A tap is doped silicon, printed and etched like any other diffusion. Below this \
+width it can't be made reliably, and the well or wafer could lose its connection \
+to the supply.
+"""
+fix = "Widen the tap."
+
+[[rule]]
+id = "tap.spacing"
+kind = "spacing"
+layer = "tap"
+min = "3 lambda"
+summary = "Separate taps must be at least 3λ apart."
+why = """
+The insulating region between areas of doped silicon must be wide enough to \
+print. Too narrow, and it may not form at all.
+"""
+fix = "Move the taps apart, or join them into one."
+
+[[rule]]
+id = "tap.spacing.ndiff"
+kind = "spacing"
+layer = "tap"
+other = "ndiff"
+min = "3 lambda"
+summary = "A tap must be at least 3λ from n-diffusion."
+why = """
+The tap and the diffusion are separate areas of silicon on different wires. If \
+the insulating region between them doesn't form properly, current leaks from \
+one to the other. The two are also doped with different masks, which can be \
+slightly misaligned.
+"""
+fix = "Move the tap away from the diffusion."
+
+[[rule]]
+id = "tap.spacing.pdiff"
+kind = "spacing"
+layer = "tap"
+other = "pdiff"
+min = "3 lambda"
+summary = "A tap must be at least 3λ from p-diffusion."
+why = """
+The tap and the diffusion are separate areas of silicon on different wires. If \
+the insulating region between them doesn't form properly, current leaks from \
+one to the other. The two are also doped with different masks, which can be \
+slightly misaligned.
+"""
+fix = "Move the tap away from the diffusion."
+
+[[rule]]
+id = "tap.spacing.poly"
+kind = "spacing"
+layer = "tap"
+other = "poly"
+min = "2 lambda"
+summary = "Poly must be at least 2λ from a tap."
+why = """
+Poly over doped silicon keeps the dopants out of the silicon underneath, so a \
+tap crossed by poly would be cut in two. The gap allows for the masks being \
+slightly misaligned.
+"""
+fix = "Move the tap or the poly."
+
+[[rule]]
+id = "nwell.enclosure.tap"
+kind = "enclosure"
+inner = "tap"
+outer = "nwell"
+min = "3 lambda"
+where_overlapping = true
+summary = "The n-well must surround a tap inside it by at least 3λ."
+why = """
+A tap in an n-well is n-type, like the well, and joins it to VDD. The well's \
+edge is blurred by sideways diffusion, so a tap too near the edge may end up \
+partly outside, where it would touch the p-type wafer instead.
+"""
+fix = "Grow the n-well, or move the tap further inside it."
+
+[[rule]]
+id = "nwell.spacing.tap"
+kind = "spacing"
+layer = "nwell"
+other = "tap"
+min = "3 lambda"
+summary = "A tap outside the well must be at least 3λ from the n-well."
+why = """
+A tap in the bare wafer is p-type, and joins the wafer to GND. The well is on \
+VDD, and its edge is blurred by sideways diffusion. If the two meet, current \
+can leak between the supplies.
+"""
+fix = "Move the tap further from the well."
 
 # --- diffusion ---
 
@@ -378,8 +492,8 @@ fix = "Space the contacts further apart."
 id = "contact.landing"
 kind = "landing"
 layer = "contact"
-on = ["ndiff", "pdiff", "poly"]
-summary = "A contact must sit on exactly one of n-diffusion, p-diffusion or poly."
+on = ["ndiff", "pdiff", "tap", "poly"]
+summary = "A contact must sit on exactly one of n-diffusion, p-diffusion, a tap or poly."
 why = """
 A contact is a hole etched down until it reaches poly or diffusion. With \
 nothing underneath, the etch carries on into the insulating oxide and connects \
@@ -433,6 +547,21 @@ diffusion only just covers the contact, a slight misalignment lands part of \
 the contact off the diffusion, giving a high-resistance or broken connection.
 """
 fix = "Grow the diffusion around the contact."
+
+[[rule]]
+id = "contact.enclosure.tap"
+kind = "enclosure"
+inner = "contact"
+outer = "tap"
+min = "1 lambda"
+where_overlapping = true
+summary = "A tap must surround a contact by at least 1λ."
+why = """
+Masks are aligned to each other with limited precision (overlay error). If the \
+tap only just covers the contact, a slight misalignment lands part of the \
+contact off it, giving a high-resistance or broken connection.
+"""
+fix = "Grow the tap around the contact."
 
 [[rule]]
 id = "contact.enclosure.poly"

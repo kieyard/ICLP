@@ -20,6 +20,7 @@ mod canvas;
 mod checker;
 mod compare;
 mod files;
+mod generate;
 mod labels;
 mod nets;
 mod palette;

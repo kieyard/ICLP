@@ -30,7 +30,7 @@ import klayout.db as kdb
 
 # The short names in technologies/iclp-edu.toml.
 CIF_NAMES = {
-    "nwell": "NW", "ndiff": "ND", "pdiff": "PD", "poly": "PO",
+    "nwell": "NW", "ndiff": "ND", "pdiff": "PD", "tap": "TP", "poly": "PO",
     "contact": "CO", "metal1": "M1", "via1": "V1", "metal2": "M2",
 }
 
