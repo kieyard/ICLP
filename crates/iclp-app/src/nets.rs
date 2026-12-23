@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Lights up everything joined to a wire, and lists what is odd about the
-//! wires' names.
+//! Lights up everything joined to a wire, lists what is odd about the wires'
+//! names, and points out the transistors.
 
 use crate::checker::Key;
 use eframe::egui::{self, RichText};
 use iclp_db::Library;
-use iclp_extract::{Nets, Problem};
+use iclp_extract::{Circuit, Nets, Problem, Transistor};
 use iclp_geom::{Point, Rect, Region};
 use iclp_tech::Technology;
 use std::collections::BTreeMap;
@@ -62,8 +62,12 @@ fn key_of(problem: &Problem, nets: &Nets) -> ProblemKey {
 /// The nets of the open cell and what is lit up.
 #[derive(Default)]
 pub struct NetView {
-    /// The nets, and the state of the design they belong to.
-    found: Option<(Key, Nets, Vec<Problem>)>,
+    /// Point out the transistors.
+    pub transistors: bool,
+    /// The circuit, and the state of the design it belongs to.
+    found: Option<(Key, Circuit, Vec<Problem>)>,
+    /// The transistor picked from the list.
+    picked: Option<usize>,
     shown: Option<Shown>,
     highlight: Option<Highlight>,
 }
@@ -88,6 +92,7 @@ impl NetView {
     pub fn forget_old(&mut self, now: Key) {
         if self.found.as_ref().is_some_and(|f| f.0 != now) {
             self.found = None;
+            self.picked = None;
             self.clear();
         }
     }
@@ -99,9 +104,10 @@ impl NetView {
         if old == Some(now) {
             return;
         }
-        let nets = iclp_extract::nets(lib, now.cell, tech);
-        let problems = nets.problems();
-        self.found = Some((now, nets, problems));
+        let circuit = iclp_extract::circuit(lib, now.cell, tech);
+        let problems = circuit.nets.problems();
+        self.found = Some((now, circuit, problems));
+        self.picked = None;
         if old.is_none_or(|k| (k.design, k.cell) != (now.design, now.cell)) {
             self.clear();
         }
@@ -117,7 +123,7 @@ impl NetView {
         tech: &Technology,
         hidden: &dyn Fn(&str) -> bool,
     ) {
-        let Some((_, nets, _)) = &self.found else {
+        let Some((_, Circuit { nets, .. }, _)) = &self.found else {
             return;
         };
         let mut here = Vec::new();
@@ -144,7 +150,7 @@ impl NetView {
 
     /// Lights up what a problem is about, and returns where it is.
     fn select(&mut self, index: usize, tech: &Technology) -> Option<Rect> {
-        let (_, nets, problems) = self.found.as_ref()?;
+        let (_, Circuit { nets, .. }, problems) = self.found.as_ref()?;
         self.shown = Some(Shown::Problem(key_of(problems.get(index)?, nets)));
         self.light(tech);
         let light = self.highlight.as_ref()?;
@@ -162,7 +168,7 @@ impl NetView {
     /// Works out what to draw. If what was shown has gone, the light goes off.
     fn light(&mut self, tech: &Technology) {
         self.highlight = self.shown.as_ref().and_then(|shown| {
-            let (_, nets, problems) = self.found.as_ref()?;
+            let (_, Circuit { nets, .. }, problems) = self.found.as_ref()?;
             let (title, lit, route) = match shown {
                 Shown::Wire(l, p) => {
                     let net = nets.at_on(*l, *p)?;
@@ -207,7 +213,7 @@ impl NetView {
     /// Lists the problems with names, if there are any. Returns the area to
     /// bring into view when one is clicked.
     pub fn panel(&mut self, ui: &mut egui::Ui, tech: &Technology) -> Option<Rect> {
-        let (_, nets, problems) = self.found.as_ref()?;
+        let (_, Circuit { nets, .. }, problems) = self.found.as_ref()?;
         if problems.is_empty() {
             return None;
         }
@@ -251,6 +257,140 @@ impl NetView {
             return None;
         }
         self.select(clicked, tech)
+    }
+}
+
+/// What a net is called, for reading.
+fn wire_name(nets: &Nets, net: usize) -> String {
+    match nets.net(net).map_or(&[][..], |n| &n.names) {
+        [] => "a wire with no name".to_owned(),
+        names => names.join(" = "),
+    }
+}
+
+/// A length without the noise of binary fractions, in micrometres.
+fn microns(dbu: f64, tech: &Technology) -> f64 {
+    (dbu / f64::from(tech.dbu_per_micron) * 1e4).round() / 1e4
+}
+
+/// Everything about a transistor, in a few lines.
+pub fn describe(t: &Transistor, nets: &Nets, tech: &Technology) -> String {
+    let d = &tech.devices[t.device];
+    let on = match d.channel {
+        iclp_tech::Channel::N => 1,
+        iclp_tech::Channel::P => 0,
+    };
+    let lambda = |dbu: f64| match tech.lambda {
+        Some(l) => format!(" ({}λ)", (dbu / l as f64 * 100.0).round() / 100.0),
+        None => String::new(),
+    };
+    format!(
+        "{}: on when its gate is {on}\nWidth {} µm{}, length {} µm{}\nGate: {}\nJoins: {} and {}",
+        d.name.to_uppercase(),
+        microns(t.width, tech),
+        lambda(t.width),
+        microns(t.length, tech),
+        lambda(t.length),
+        wire_name(nets, t.gate),
+        wire_name(nets, t.source),
+        wire_name(nets, t.drain),
+    )
+}
+
+impl NetView {
+    /// The circuit, if the transistors are to be pointed out.
+    pub fn circuit(&self) -> Option<&Circuit> {
+        let (_, circuit, _) = self.found.as_ref().filter(|_| self.transistors)?;
+        Some(circuit)
+    }
+
+    /// The transistor picked from the list.
+    pub fn picked(&self) -> Option<usize> {
+        self.picked
+    }
+
+    /// Lists the transistors. Returns the area to bring into view when one is
+    /// clicked. `too_big` says that the design has too many shapes to follow.
+    pub fn transistor_panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        tech: &Technology,
+        too_big: bool,
+    ) -> Option<Rect> {
+        if !self.transistors {
+            return None;
+        }
+        ui.strong("Transistors");
+        if too_big {
+            ui.label("This design has too many shapes to point them out.");
+            ui.separator();
+            return None;
+        }
+        let (_, circuit, _) = self.found.as_ref()?;
+        let counts = circuit.counts(tech);
+        let counts: Vec<String> = counts
+            .iter()
+            .map(|(name, n)| format!("{n} {}", name.to_uppercase()))
+            .collect();
+        ui.label(counts.join(", "));
+        let mut clicked = None;
+        let row = |ui: &mut egui::Ui, chosen: bool, text: RichText| {
+            let button = egui::Button::selectable(chosen, text)
+                .wrap()
+                .min_size(egui::vec2(ui.available_width(), 0.0));
+            ui.add(button).clicked()
+        };
+        // The number of the row, and the place it is about.
+        let good = circuit.transistors.len();
+        egui::ScrollArea::vertical()
+            .id_salt("transistors")
+            .max_height(ui.available_height() * 0.5)
+            .show(ui, |ui| {
+                for (i, b) in circuit.bad_gates.iter().take(MOST_SHOWN).enumerate() {
+                    let i = good + i;
+                    let color = ui.visuals().error_fg_color;
+                    let text = RichText::new("This gate doesn't make a transistor");
+                    let chosen = self.picked == Some(i);
+                    let text = if chosen { text } else { text.color(color) };
+                    if row(ui, chosen, text) {
+                        clicked = Some(i);
+                    }
+                    if chosen {
+                        ui.label(b.explain());
+                    }
+                }
+                for (i, t) in circuit.transistors.iter().take(MOST_SHOWN).enumerate() {
+                    let chosen = self.picked == Some(i);
+                    let text = format!(
+                        "M{} {}, W {} L {} µm",
+                        i + 1,
+                        tech.devices[t.device].name.to_uppercase(),
+                        microns(t.width, tech),
+                        microns(t.length, tech)
+                    );
+                    if row(ui, chosen, RichText::new(text)) {
+                        clicked = Some(i);
+                    }
+                    if chosen {
+                        ui.label(describe(t, &circuit.nets, tech));
+                    }
+                }
+                if good > MOST_SHOWN {
+                    ui.label(format!("…and {} more.", good - MOST_SHOWN));
+                }
+            });
+        ui.separator();
+        let clicked = clicked?;
+        if self.picked == Some(clicked) {
+            self.picked = None;
+            return None;
+        }
+        self.picked = Some(clicked);
+        let channel = match clicked.checked_sub(good) {
+            Some(bad) => &circuit.bad_gates[bad].channel,
+            None => &circuit.transistors[clicked].channel,
+        };
+        channel.bbox()
     }
 }
 
@@ -309,5 +449,26 @@ mod tests {
         assert!(v.is_on());
         v.click(Point::new(9000, 9000), 10, &tech, &seen);
         assert!(!v.is_on());
+    }
+
+    #[test]
+    fn a_transistor_is_described_in_plain_words() {
+        let tech = iclp_tech::bundled("iclp-edu").unwrap();
+        let mut s = EditSession::open(Library::new("t", 1000), "metal1");
+        let shapes = [
+            ("pdiff".to_string(), Rect::new(0, 0, 1000, 600)),
+            ("poly".to_string(), Rect::new(400, -200, 600, 800)),
+        ];
+        s.replace_all("draw", &shapes);
+        let mut v = NetView::default();
+        v.refresh(key(&s), s.library(), &tech);
+        assert!(v.circuit().is_none(), "only when asked for");
+        v.transistors = true;
+        let c = v.circuit().unwrap();
+        assert_eq!(
+            describe(&c.transistors[0], &c.nets, &tech),
+            "PMOS: on when its gate is 0\nWidth 0.6 µm (6λ), length 0.2 µm (2λ)\n\
+             Gate: a wire with no name\nJoins: a wire with no name and a wire with no name"
+        );
     }
 }

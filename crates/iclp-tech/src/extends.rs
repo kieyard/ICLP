@@ -11,10 +11,11 @@ use toml::{Table, Value};
 const DEEPEST: usize = 10;
 
 /// The parts of a file that are lists of named things, and what names them.
-const LISTS: [(&str, &str); 4] = [
+const LISTS: [(&str, &str); 5] = [
     ("layer", "name"),
     ("derived", "name"),
     ("connect", "via"),
+    ("device", "name"),
     ("rule", "id"),
 ];
 

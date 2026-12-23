@@ -98,6 +98,10 @@ pub struct Marks<'a> {
     pub derived: &'a BTreeSet<String>,
     /// A net to light up while the rest steps back.
     pub net: Option<&'a Highlight>,
+    /// The circuit, to point out its transistors.
+    pub circuit: Option<&'a iclp_extract::Circuit>,
+    /// The transistor picked from the list, or the bad gate after them all.
+    pub picked: Option<usize>,
 }
 
 /// What the status bar shows about the canvas.
@@ -254,6 +258,9 @@ impl Canvas {
         if let Some(net) = marks.net {
             self.draw_route(&painter, rect, net);
         }
+        let transistor = marks
+            .circuit
+            .and_then(|c| self.draw_transistors(&painter, rect, c, marks, palette, pointer));
         self.draw_labels(&painter, rect, session, palette, hidden);
         if let Some(net) = marks.net {
             self.draw_caption(&painter, rect, net);
@@ -265,6 +272,11 @@ impl Canvas {
             && !self.primary_held
         {
             response.on_hover_text_at_pointer(iclp_drc::describe(v, marks.tech));
+        } else if let Some(text) = transistor
+            && matches!(session.tool(), Tool::Select | Tool::Net)
+            && !self.primary_held
+        {
+            response.on_hover_text_at_pointer(text);
         }
 
         let cursor = pointer.map(|p| session.grid().snap(self.to_world(rect, p)));
@@ -581,6 +593,78 @@ impl Canvas {
         }
     }
 
+    /// Outlines every transistor's channel in the colour of its diffusion, with
+    /// its kind and size if there is room. Returns what to say about the one
+    /// under the pointer.
+    fn draw_transistors(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        circuit: &iclp_extract::Circuit,
+        marks: &Marks<'_>,
+        palette: &Palette,
+        pointer: Option<Pos2>,
+    ) -> Option<String> {
+        let tech = marks.tech;
+        let mut hovered = None;
+        let good = circuit.transistors.iter().map(|t| (&t.channel, Some(t)));
+        let bad = circuit.bad_gates.iter().map(|b| (&b.channel, None));
+        for (i, (channel, t)) in good.chain(bad).enumerate() {
+            let Some(r) = channel.bbox().map(|b| self.screen_rect(rect, &b)) else {
+                continue;
+            };
+            if !r.intersects(rect) {
+                continue;
+            }
+            let color = match t {
+                Some(t) => {
+                    let diffusion = tech.devices[t.device].diffusion;
+                    swatches::color(&palette.style(tech.layer_name(diffusion)).1, 1.0)
+                }
+                None => PROBLEM,
+            };
+            let picked = marks.picked == Some(i);
+            let ring = if picked { SELECTION } else { color };
+            painter.rect_filled(r, 0.0, Color32::from_white_alpha(120));
+            let width = if picked { 4.0 } else { 2.5 };
+            painter.rect_stroke(r, 0.0, Stroke::new(width, ring), StrokeKind::Outside);
+            if pointer.is_some_and(|p| r.expand(3.0).contains(p)) {
+                hovered = Some(match t {
+                    Some(t) => crate::nets::describe(t, &circuit.nets, tech),
+                    None => circuit.bad_gates[i - circuit.transistors.len()]
+                        .explain()
+                        .to_owned(),
+                });
+            }
+            let size = r.width().max(r.height());
+            let text = match t {
+                None => "?".to_owned(),
+                Some(t) => {
+                    let name = tech.devices[t.device].name.to_uppercase();
+                    let um = |v: f64| (v / f64::from(tech.dbu_per_micron) * 1e3).round() / 1e3;
+                    match size {
+                        s if s < 14.0 => continue,
+                        s if s < 45.0 => name.chars().take(1).collect(),
+                        _ => format!("{name}\n{} / {}", um(t.width), um(t.length)),
+                    }
+                }
+            };
+            let font = egui::FontId::proportional(11.0);
+            let mut job = egui::text::LayoutJob::simple(text, font, Color32::BLACK, f32::INFINITY);
+            job.halign = egui::Align::Center;
+            let text = painter.layout_job(job);
+            let back = Rect::from_center_size(r.center(), text.size() + Vec2::new(6.0, 2.0));
+            painter.rect_filled(back, 3.0, Color32::from_white_alpha(235));
+            painter.rect_stroke(back, 3.0, Stroke::new(1.0, color), StrokeKind::Outside);
+            painter.galley(
+                back.center_top() + Vec2::new(0.0, 1.0),
+                text,
+                Color32::BLACK,
+            );
+        }
+        hovered
+    }
+
     /// The way from one label to another, or a ring round a single place.
     fn draw_route(&self, painter: &egui::Painter, rect: Rect, net: &Highlight) {
         let points: Vec<Pos2> = net
@@ -781,6 +865,8 @@ mod tests {
                     ghost: &[],
                     derived: &BTreeSet::new(),
                     net: None,
+                    circuit: None,
+                    picked: None,
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -910,6 +996,8 @@ mod tests {
             ghost: &[],
             derived: &BTreeSet::new(),
             net: None,
+            circuit: None,
+            picked: None,
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let at = |x, y| {

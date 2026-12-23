@@ -4,8 +4,8 @@
 use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
-    Color, Connection, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule, RuleCheck,
-    Severity, Technology,
+    Channel, Color, Connection, Device, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule,
+    RuleCheck, Severity, Technology,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -55,6 +55,8 @@ struct RawTech {
     #[serde(default)]
     connect: Vec<RawConnect>,
     #[serde(default)]
+    device: Vec<RawDevice>,
+    #[serde(default)]
     rule: Vec<RawRule>,
 }
 
@@ -76,6 +78,16 @@ struct RawInfo {
 struct RawConnect {
     via: String,
     between: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDevice {
+    name: String,
+    channel: Channel,
+    gate: String,
+    diffusion: String,
+    body: String,
 }
 
 #[derive(Deserialize)]
@@ -210,6 +222,7 @@ fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
     let layer = list(&mut file, "layer", "name", &mut problems);
     let derived = list(&mut file, "derived", "name", &mut problems);
     let connect = list(&mut file, "connect", "via", &mut problems);
+    let device = list(&mut file, "device", "name", &mut problems);
     let rule = list(&mut file, "rule", "id", &mut problems);
     for key in file.keys() {
         problems.push(Problem {
@@ -223,6 +236,7 @@ fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
             layer,
             derived,
             connect,
+            device,
             rule,
         }),
         _ => Err(TechError::Invalid(problems)),
@@ -451,6 +465,56 @@ pub(crate) fn load(
         layers[layer].cut_by = Some(by);
     }
 
+    // ---- devices ----
+    let mut devices: Vec<Device> = Vec::new();
+    for d in raw.device {
+        let loc = format!("device {:?}", d.name);
+        let letters = d
+            .name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !letters || !d.name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            cx.err(
+                &loc,
+                "names may use only letters, digits and underscores, and can't start with a digit",
+            );
+        }
+        if devices.iter().any(|x| x.name == d.name) {
+            cx.err(&loc, "there is already a device with this name");
+        }
+        if d.body.trim().is_empty() {
+            cx.err(&loc, "`body` must name a supply, such as \"GND\"");
+        }
+        let mut layer = |key: &str, name: &str| {
+            let found = position(&layers, &[], name);
+            if found.is_none() {
+                cx.err(&loc, format!("`{key}`: there is no drawn layer {name:?}"));
+            }
+            found
+        };
+        let (gate, diffusion) = (layer("gate", &d.gate), layer("diffusion", &d.diffusion));
+        let (Some(gate), Some(diffusion)) = (gate, diffusion) else {
+            continue;
+        };
+        let (g, s) = (&layers[gate.0], &layers[diffusion.0]);
+        if !g.wire || !s.wire || s.cut_by != Some(gate) {
+            cx.err(
+                &loc,
+                format!(
+                    "{:?} and {:?} must both be wires, and {:?} needs `cut_by = {:?}`",
+                    d.gate, d.diffusion, d.diffusion, d.gate
+                ),
+            );
+        }
+        devices.push(Device {
+            name: d.name,
+            channel: d.channel,
+            gate,
+            diffusion,
+            body: d.body,
+        });
+    }
+
     // ---- derived layers ----
     let mut derived: Vec<Derived> = Vec::with_capacity(raw.derived.len());
     for d in raw.derived {
@@ -672,6 +736,7 @@ pub(crate) fn load(
         layers,
         derived,
         connections,
+        devices,
         rules,
         warnings: cx.warnings,
     })

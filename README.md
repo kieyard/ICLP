@@ -41,9 +41,8 @@ On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
 software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
 In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
-net, **Del** delete, **Ctrl+Z/Y** undo
-and redo, **F** zoom to fit. Scroll to zoom, and drag with the middle or right
-button to pan. Click a layer in the palette to draw on it.
+net, **T** show the transistors, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
+to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette to draw on it.
 
 | Crate | What it does |
 |-------|--------------|
@@ -51,7 +50,7 @@ button to pan. Click a layer in the palette to draw on it.
 | [`iclp-db`](crates/iclp-db) | The design database: cells, shapes, hierarchical instances, spatial queries, undo/redo transactions |
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
-| [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires |
+| [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
@@ -88,6 +87,12 @@ To list the wires, with their names and anything odd about them:
 
 ```
 cargo run -p iclp-cli -- nets examples/xor2.iclp
+```
+
+To write the circuit as a SPICE netlist, for circuit simulators:
+
+```
+cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.sp
 ```
 
 To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),

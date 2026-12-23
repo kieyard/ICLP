@@ -364,6 +364,15 @@ fn connections_name_a_hole_and_the_wires_it_joins() {
             "no drawn layer",
         ),
         ("cut_by = \"poly\"", "cut_by = \"tin\"", "no drawn layer"),
+        ("name = \"pmos\"", "name = \"nmos\"", "already a device"),
+        ("name = \"pmos\"", "name = \"p mos\"", "letters, digits"),
+        ("gate = \"poly\"", "gate = \"metal1\"", "needs `cut_by"),
+        (
+            "diffusion = \"pdiff\"",
+            "diffusion = \"tin\"",
+            "no drawn layer",
+        ),
+        ("body = \"VDD\"", "body = \"\"", "must name a supply"),
     ] {
         assert!(src.contains(from), "{from}");
         let e = iclp_tech::Technology::from_toml(&src.replace(from, to)).unwrap_err();

@@ -95,8 +95,8 @@ jobs:
       # Same idea for the design rules: both tools must find the same mistakes.
       - name: Cross-check the design rule checker with KLayout
         run: python scripts/check_drc_with_klayout.py target/debug/iclp-cli 2000
-      # And for the wires: both must join the same shapes.
-      - name: Cross-check the wires with KLayout
+      # And for the circuit: both must find the same wires and transistors.
+      - name: Cross-check the wires and transistors with KLayout
         run: >
           python scripts/check_nets_with_klayout.py target/debug/iclp-cli 500
           examples/*.iclp

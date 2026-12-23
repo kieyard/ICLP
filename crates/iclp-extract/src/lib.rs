@@ -7,6 +7,9 @@
 //! technology's `[[connect]]` entries say. Diffusion stops at a transistor's
 //! gate.
 //!
+//! [`circuit`] also finds the transistors, wherever poly cuts diffusion in two,
+//! and [`spice`] writes the result for circuit simulators.
+//!
 //! ```
 //! use iclp_db::{Document, Library, Shape};
 //! use iclp_geom::{Point, Rect};
@@ -30,6 +33,10 @@
 //! assert_eq!(nets.at(Point::new(1900, 200)), [0]);
 //! ```
 
+mod devices;
 mod nets;
+mod spice;
 
+pub use devices::{BadGate, Circuit, Transistor, circuit};
 pub use nets::{Net, Nets, Problem, nets};
+pub use spice::spice;

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Check that ICLP and KLayout find the same wires in a layout.
+"""Check that ICLP and KLayout find the same circuit in a layout.
 
-Both work out which shapes are joined, in the example designs and in random
-ones. They must agree on every wire: how many there are, the area each covers
-on every layer, and its names.
+Both work out which shapes are joined and where the transistors are, in the
+example designs and in random ones. They must agree on every wire (the area it
+covers on every layer, and its names) and on every transistor (its kind, width
+and length, and the wires at its gate, source and drain).
+
+KLayout also reads the SPICE netlist ICLP writes for each example, and must find
+that it is the same circuit as the one it worked out itself.
 
 Usage:
     pip install klayout
@@ -28,8 +32,11 @@ JOINS = [
 ]
 
 
-def klayout_nets(path):
-    """Sorted [(names, ((layer, area), ...))] for the only top cell."""
+DEVICES = {"nmos": "ndiff", "pmos": "pdiff"}
+
+
+def klayout_circuit(path):
+    """The circuit of the only top cell, and KLayout's own netlist of it."""
     layout = kdb.Layout()
     layout.read(path)
     top = layout.top_cell()
@@ -48,11 +55,18 @@ def klayout_nets(path):
         layers[name] = l2n.make_layer(li, name)
         labels[name] = l2n.make_text_layer(li, name + "_text")
     poly = layers["poly"]
+    gates = {}
     # Diffusion under poly is a transistor's channel, not a wire.
-    for name in ("ndiff", "pdiff"):
-        cut = layers[name] - poly
-        l2n.register(cut, name + "_cut")
+    for device, name in DEVICES.items():
+        gates[device] = l2n.make_layer(name + "_gate")
+        gates[device].insert(layers[name] & poly)
+        cut = l2n.make_layer(name + "_cut")
+        cut.insert(layers[name] - poly)
         layers[name] = cut
+        l2n.extract_devices(
+            kdb.DeviceExtractorMOS3Transistor(device),
+            {"SD": cut, "G": gates[device], "P": poly},
+        )
     for name, region in layers.items():
         l2n.connect(region)
         l2n.connect(region, labels[name])
@@ -60,8 +74,9 @@ def klayout_nets(path):
         for other in others:
             l2n.connect(layers[via], layers[other])
     l2n.extract_netlist()
-    out = []
-    circuit = l2n.netlist().circuit_by_name(top.name)
+    netlist = l2n.netlist()
+    nets = {}
+    circuit = netlist.circuit_by_name(top.name)
     for net in circuit.each_net() if circuit else []:
         areas = []
         for name, region in layers.items():
@@ -70,14 +85,66 @@ def klayout_nets(path):
                 areas.append((name, area))
         if areas:
             names = sorted(set(net.name.split(","))) if net.name else []
-            out.append((names, tuple(sorted(areas))))
-    return sorted(out)
+            nets[net.cluster_id] = (names, tuple(sorted(areas)))
+    transistors = []
+    for d in circuit.each_device() if circuit else []:
+        at = [nets[d.net_for_terminal(t).cluster_id] for t in "SGD"]
+        # The length is the area divided by the width. Areas are whole numbers,
+        # so comparing those avoids rounding.
+        w, l = (d.parameter(p) * 1000 for p in "WL")
+        size = [round(2 * w), round(w * l)]
+        # Source and drain can be either way round.
+        transistors.append((d.device_class().name, *size, at[1], sorted([at[0], at[2]])))
+    return (sorted(nets.values()), sorted(transistors)), netlist.dup()
 
 
-def iclp_nets(cli, path):
+def iclp_circuit(cli, path):
     text = subprocess.run([cli, "nets", "--json", path], check=True, capture_output=True, text=True)
     [cell] = json.loads(text.stdout)["cells"]
-    return sorted((n["names"], tuple(sorted(n["area_dbu2"].items()))) for n in cell["nets"])
+    nets = [(n["names"], tuple(sorted(n["area_dbu2"].items()))) for n in cell["nets"]]
+    transistors = [
+        (
+            t["kind"],
+            round(2 * t["width_dbu"]),
+            round(t["width_dbu"] * t["length_dbu"]),
+            nets[t["gate"]],
+            sorted([nets[t["source"]], nets[t["drain"]]]),
+        )
+        for t in cell["transistors"]
+    ]
+    return sorted(nets), sorted(transistors)
+
+
+class ThreeTerminals(kdb.NetlistSpiceReaderDelegate):
+    """Reads transistors without their body, which the layout doesn't show."""
+
+    def element(self, circuit, el, name, model, value, nets, params):
+        cls = circuit.netlist().device_class_by_name(model)
+        if cls is None:
+            cls = kdb.DeviceClassMOS3Transistor()
+            cls.name = model
+            circuit.netlist().add(cls)
+        device = circuit.create_device(cls, name)
+        for terminal, net in zip("DGS", nets):
+            device.connect_terminal(terminal, net)
+        for p in "WL":
+            device.set_parameter(p, params[p] * 1e6)
+        return True
+
+
+def same_netlist(cli, path, expected, tmp):
+    """Whether the SPICE netlist ICLP writes is the circuit KLayout found."""
+    sp = os.path.join(tmp, "design.sp")
+    subprocess.run([cli, "netlist", path, sp], check=True, capture_output=True)
+    written = kdb.Netlist()
+    written.read(sp, kdb.NetlistSpiceReader(ThreeTerminals()))
+    [circuit] = written.each_circuit()
+    [other] = expected.each_circuit()
+    pins = sorted(p.name() for p in circuit.each_pin())
+    names = sorted(n.name.upper() for n in other.each_net() if n.name)
+    comparer = kdb.NetlistComparer()
+    comparer.same_circuits(expected.circuit_by_name(other.name), circuit)
+    return comparer.compare(expected, written) and pins == names
 
 
 def random_design(rng, path):
@@ -118,33 +185,43 @@ def main():
         return 2
     cli, count, designs = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
     print(f"KLayout {getattr(kdb, '__version__', '')}".strip())
-    bad = total = 0
+    bad = wires = transistors = 0
     with tempfile.TemporaryDirectory() as tmp:
         gds = os.path.join(tmp, "design.gds")
 
         def compare(label):
-            ours, theirs = iclp_nets(cli, gds), klayout_nets(gds)
-            if ours == theirs:
-                return len(ours), 0
-            print(f"FAIL {label}: ICLP finds {len(ours)} wires and KLayout {len(theirs)}")
-            for n in [n for n in ours if n not in theirs][:3]:
-                print(f"  only ICLP:    {n}")
-            for n in [n for n in theirs if n not in ours][:3]:
-                print(f"  only KLayout: {n}")
-            return len(ours), 1
+            ours = iclp_circuit(cli, gds)
+            theirs, netlist = klayout_circuit(gds)
+            wrong = 0
+            for what, a, b in zip(("wires", "transistors"), ours, theirs):
+                if a != b:
+                    wrong = 1
+                    print(f"FAIL {label}: ICLP finds {len(a)} {what} and KLayout {len(b)}")
+                    for n in [n for n in a if n not in b][:3]:
+                        print(f"  only ICLP:    {n}")
+                    for n in [n for n in b if n not in a][:3]:
+                        print(f"  only KLayout: {n}")
+            return [len(x) for x in ours], wrong, netlist
 
         for d in designs:
             subprocess.run([cli, "convert", d, gds], check=True, capture_output=True)
-            n, wrong = compare(d)
+            (n, m), wrong, netlist = compare(d)
+            if not wrong and not same_netlist(cli, gds, netlist, tmp):
+                wrong = 1
+                print(f"FAIL {d}: the SPICE netlist is a different circuit")
             bad += wrong
             if not wrong:
-                print(f"ok   {d}: {n} wires")
+                print(f"ok   {d}: {n} wires, {m} transistors, same netlist")
         for seed in range(count):
             random_design(random.Random(seed), gds)
-            n, wrong = compare(f"random design {seed}")
-            total += n
+            (n, m), wrong, _ = compare(f"random design {seed}")
+            wires += n
+            transistors += m
             bad += wrong
-    print(f"{count} random designs with {total} wires; {bad} designs differ")
+    print(
+        f"{count} random designs with {wires} wires and {transistors} transistors; "
+        f"{bad} designs differ"
+    )
     return 1 if bad else 0
 
 
