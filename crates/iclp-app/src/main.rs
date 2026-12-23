@@ -18,6 +18,7 @@ mod academy;
 mod app;
 mod canvas;
 mod checker;
+mod compare;
 mod files;
 mod labels;
 mod nets;

@@ -68,7 +68,9 @@ can only ship once the features they need exist.
   between two names that are joined. `iclp-cli nets` lists them, checked against KLayout.
 - ✅ Transistors: every NMOS and PMOS is found and measured, shown on the canvas with its
   width and length, and can be exported as a SPICE netlist. Checked against KLayout.
-- LVS v1 against SPICE/text netlists, with friendly mismatch reports.
+- ✅ LVS v1: compare a cell with a SPICE netlist, or with a ready-made one for each common
+  gate. Differences are explained in plain words and lit up on the layout. Also
+  `iclp-cli lvs`.
 - ✅ Truth tables: every combination of the inputs, compared with a formula such as
   `not (A and B)`. Clicking a row shows it on the layout. Also `iclp-cli truth`.
 - ✅ Waveforms: every change of an input is a step, and clicking a step goes back to it.

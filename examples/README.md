@@ -25,3 +25,6 @@ join its inputs, because the adder's own wiring does that job.
 
 The simple teaching process has no well or substrate taps yet, so these cells have none
 either; a real chip needs them.
+
+[`netlists/`](netlists) has the circuit of each gate and adder as a SPICE netlist, written by
+hand. ICLP's **Compare** button checks a layout against them.

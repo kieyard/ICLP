@@ -5,6 +5,7 @@
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
+use crate::compare::Compare;
 use crate::labels::{self, Choice};
 use crate::nets::NetView;
 use crate::probe::Probe;
@@ -75,6 +76,7 @@ enum Command {
     ToggleAcademy,
     ToggleTransistors,
     ToggleProbe,
+    ToggleCompare,
     About,
 }
 
@@ -132,6 +134,7 @@ pub struct IclpApp {
     nets: NetView,
     /// Shows the level of every wire.
     probe: Probe,
+    compare: Compare,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -202,6 +205,7 @@ impl IclpApp {
             label: None,
             nets: NetView::default(),
             probe: Probe::default(),
+            compare: Compare::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -466,6 +470,26 @@ impl IclpApp {
         }
     }
 
+    /// Opens a netlist to compare the cell with.
+    fn open_netlist(&mut self) {
+        let picked = rfd::FileDialog::new()
+            .set_title("Compare with a netlist")
+            .add_filter(
+                "SPICE netlist",
+                &["sp", "spice", "cir", "ckt", "net", "cdl"],
+            )
+            .pick_file();
+        let Some(path) = picked else { return };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let text = String::from_utf8_lossy(&bytes);
+                self.compare.set(&name, None, &text);
+            }
+            Err(e) => self.error(format!("Could not open {}", path.display()), e.to_string()),
+        }
+    }
+
     fn picture(&self) -> Option<Picture> {
         let lib = self.session.library();
         let visible = |name: &str| !self.hidden.contains(name);
@@ -560,6 +584,7 @@ impl IclpApp {
             Command::Delete => self.session.delete_selection(),
             Command::SelectAll => self.session.select_all(),
             // One thing at a time: first the light, then the selection.
+            Command::Cancel if self.compare.highlight().is_some() => self.compare.unpick(),
             Command::Cancel if self.nets.is_on() => self.nets.clear(),
             Command::Cancel if self.session.tool() == Tool::Probe => {
                 if !self.probe.forget_wire() {
@@ -581,6 +606,10 @@ impl IclpApp {
             Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
             Command::ToggleTransistors => self.nets.transistors = !self.nets.transistors,
             Command::ToggleProbe => self.toggle_probe(),
+            Command::ToggleCompare => {
+                self.compare.on = !self.compare.on;
+                self.compare.unpick();
+            }
             Command::About => self.about = true,
         }
     }
@@ -652,7 +681,8 @@ impl IclpApp {
             .library()
             .cell(key.cell)
             .is_some_and(|c| c.labels().next().is_some());
-        let watching = self.nets.is_on() || self.nets.transistors || self.probe.is_on();
+        let watching =
+            self.nets.is_on() || self.nets.transistors || self.probe.is_on() || self.compare.on;
         let keep_up = (labelled || watching) && self.shape_count() <= LIVE_LIMIT;
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
@@ -664,6 +694,11 @@ impl IclpApp {
         {
             self.probe.refresh(key, c, &self.tech);
         }
+        if let Some(c) = self.nets.circuit() {
+            let lib = self.session.library();
+            let name = lib.cell(key.cell).map_or("", |c| c.name());
+            self.compare.refresh(key, name, c, &self.tech);
+        }
         if let Some(p) = clicked {
             let hidden = |name: &str| self.hidden.contains(name);
             if self.session.tool() == Tool::Probe {
@@ -672,6 +707,7 @@ impl IclpApp {
                 }
             } else {
                 let tolerance = self.session.pick_tolerance();
+                self.compare.unpick();
                 self.nets.click(p, tolerance, &self.tech, &hidden);
             }
         }
@@ -840,6 +876,15 @@ impl IclpApp {
         if let Some(svg) = self.probe.take_picture() {
             self.save_diagram(&svg);
         }
+        let circuit = self.nets.circuit();
+        let compared = self.compare.panel(ui, circuit, &self.tech, too_big);
+        if compared.open {
+            self.open_netlist();
+        }
+        if let Some(area) = compared.reveal {
+            self.nets.clear();
+            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+        }
         let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
         if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
@@ -951,6 +996,7 @@ impl IclpApp {
                     (Key::Escape, Command::Cancel),
                     (Key::T, Command::ToggleTransistors),
                     (Key::P, Command::ToggleProbe),
+                    (Key::C, Command::ToggleCompare),
                     (Key::F, Command::Fit),
                     (Key::F5, Command::CheckNow),
                     (Key::Plus, Command::ZoomIn),
@@ -1076,6 +1122,10 @@ impl IclpApp {
                 {
                     commands.push(Command::CheckNow);
                 }
+                let mut on = self.compare.on;
+                if ui.checkbox(&mut on, "Compare With a Netlist (C)").clicked() {
+                    commands.push(Command::ToggleCompare);
+                }
             });
             ui.menu_button("Learn", |ui| {
                 let mut open = self.academy.open;
@@ -1151,6 +1201,13 @@ impl IclpApp {
                 .clicked()
             {
                 commands.push(Command::ToggleProbe);
+            }
+            if ui
+                .selectable_label(self.compare.on, "Compare")
+                .on_hover_text("C: check that this is the circuit you meant to draw")
+                .clicked()
+            {
+                commands.push(Command::ToggleCompare);
             }
             ui.separator();
 
@@ -1523,6 +1580,8 @@ impl eframe::App for IclpApp {
                     return;
                 }
                 let key = self.check_key();
+                // What differs is told by the transistors' numbers.
+                let comparing = self.compare.highlight().is_some();
                 let marks = canvas::Marks {
                     violations: self.checker.report().map_or(&[], |r| &r.violations),
                     selected: self.checker.selected(),
@@ -1530,11 +1589,12 @@ impl eframe::App for IclpApp {
                     tech: &self.tech,
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                     derived: &self.derived,
-                    net: self.nets.highlight(),
+                    net: self.compare.highlight().or(self.nets.highlight()),
                     circuit: self
                         .nets
                         .circuit()
-                        .filter(|_| self.nets.transistors || self.probe.is_on()),
+                        .filter(|_| self.nets.transistors || self.probe.is_on() || comparing),
+                    numbers: comparing && !self.nets.transistors,
                     probe: self.probe.view(),
                     picked: self.nets.picked(),
                 };

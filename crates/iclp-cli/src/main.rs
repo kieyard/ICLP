@@ -30,6 +30,7 @@ USAGE:
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
     iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
+    iclp-cli lvs <FILE> --netlist <NETLIST.sp> [--tech <TECH>] [--cell <CELL>]
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
@@ -46,6 +47,10 @@ transistors.
 
 `netlist` writes the circuit of one cell as a SPICE netlist, for circuit
 simulators. Without an output file it is printed.
+
+`lvs` compares a cell's circuit with a SPICE netlist (layout versus schematic),
+and exits with 1 if they differ. If the netlist has several subcircuits, the one
+with the cell's name is used.
 
 `truth` tries every combination of a cell's inputs and prints its truth table.
 With --expect it exits with 1 if an output is wrong anywhere.
@@ -67,6 +72,8 @@ OPTIONS:
                     Default: the technology the design names, else iclp-edu.
     --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
                     top cell.
+    --netlist <FILE>
+                    The circuit that the cell should be.
     --expect <FORMULA>
                     What an output should be, such as \"Y = not (A and B)\".
                     Can be given once for each output.
@@ -86,6 +93,7 @@ struct Args {
     cell: Option<String>,
     json: bool,
     geometry: bool,
+    netlist: Option<PathBuf>,
     expect: Vec<String>,
     set: Option<String>,
     show: Option<String>,
@@ -99,6 +107,7 @@ fn parse_args() -> Result<Args, String> {
     let mut cell = None;
     let mut json = false;
     let mut geometry = false;
+    let mut netlist = None;
     let mut expect = Vec::new();
     let mut set = None;
     let mut show = None;
@@ -107,6 +116,9 @@ fn parse_args() -> Result<Args, String> {
             "-h" | "--help" => return Err(String::new()),
             "--json" => json = true,
             "--geometry" => geometry = true,
+            "--netlist" => {
+                netlist = Some(args.next().ok_or("--netlist needs a file")?.into());
+            }
             "--expect" => expect.push(args.next().ok_or("--expect needs a formula")?),
             "--set" => set = Some(args.next().ok_or("--set needs levels")?),
             "--show" => show = Some(args.next().ok_or("--show needs a name")?),
@@ -124,6 +136,7 @@ fn parse_args() -> Result<Args, String> {
         cell,
         json,
         geometry,
+        netlist,
         expect,
         set,
         show,
@@ -689,6 +702,46 @@ fn netlist(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Compares a cell with a netlist. Returns true if they are the same circuit.
+fn lvs(args: &Args) -> Result<bool, String> {
+    let ([file], Some(netlist)) = (&args.files[..], &args.netlist) else {
+        return Err("lvs needs one file, and --netlist with the circuit it should be".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let id = one_cell(args, lib)?;
+    let name = lib.cell(id).map(|c| c.name());
+    let at = |e: String| format!("{}: {e}", netlist.display());
+    let bytes = std::fs::read(netlist).map_err(|e| at(e.to_string()))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let wanted = iclp_extract::Netlist::from_spice(&text, name, &tech).map_err(at)?;
+    let circuit = iclp_extract::circuit(lib, id, &tech);
+    let result = iclp_extract::compare(&circuit, &wanted, &tech);
+    for (kind, mine, theirs) in &result.counts {
+        println!("{kind}: {mine} in the layout, {theirs} in the netlist");
+    }
+    for d in &result.differences {
+        println!("\n{}\n    {}", d.title, d.advice);
+        for t in &d.transistors {
+            if let Some(b) = circuit.transistors[*t].channel.bbox() {
+                let um = |v: i64| v as f64 / f64::from(tech.dbu_per_micron);
+                println!("    M{} is at x {} y {} \u{b5}m", t + 1, um(b.x0), um(b.y0));
+            }
+        }
+    }
+    for note in &result.notes {
+        println!("\nnote: {note}");
+    }
+    let same = result.differences.is_empty();
+    let verdict = match result.differences.len() {
+        0 => format!("the same circuit as {}", wanted.name),
+        1 => "1 difference".into(),
+        n => format!("{n} differences"),
+    };
+    println!("\n{verdict}");
+    Ok(same)
+}
+
 /// Prints a cell's truth table. Returns true if it is as expected.
 fn truth(args: &Args) -> Result<bool, String> {
     let [file] = &args.files[..] else {
@@ -851,9 +904,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    // These two can also say that a design is wrong.
+    // These can also say that a design is wrong.
     let verdict = match args.command.as_str() {
         "drc" => Some(drc(&args)),
+        "lvs" => Some(lvs(&args)),
         "truth" => Some(truth(&args)),
         _ => None,
     };

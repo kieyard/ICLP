@@ -42,7 +42,7 @@ software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
 In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
 net, **T** show the transistors, **P**
-simulate, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
+simulate, **C** compare with a netlist, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
 to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette to draw on it.
 
 | Crate | What it does |
@@ -95,6 +95,12 @@ To write the circuit as a SPICE netlist, for circuit simulators:
 
 ```
 cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.sp
+```
+
+To check that a layout is the circuit you meant (LVS):
+
+```
+cargo run -p iclp-cli -- lvs examples/nand2.iclp --netlist examples/netlists/nand2.sp
 ```
 
 To see a cell's truth table, check it against a formula, or draw how the level reaches the output:
