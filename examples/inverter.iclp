@@ -1,6 +1,6 @@
 (
     format: "iclp-layout",
-    format_version: 1,
+    format_version: 2,
     name: "inverter",
     technology: Some("iclp-edu"),
     dbu_per_micron: 1000,
@@ -34,6 +34,12 @@
                 Rect(layer: "metal1", rect: (200, 1600, 600, 2000)),
             ],
             instances: [],
+            labels: [
+                (text: "A", layer: "metal1", at: (400, 1800), pin: true),
+                (text: "Y", layer: "metal1", at: (1500, 3000), pin: true),
+                (text: "VDD", layer: "metal1", at: (1100, 4700), pin: true),
+                (text: "GND", layer: "metal1", at: (1100, 200), pin: true),
+            ],
         ),
     ],
 )

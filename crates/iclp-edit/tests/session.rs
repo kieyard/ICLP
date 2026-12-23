@@ -77,6 +77,7 @@ fn selected_layers(s: &EditSession) -> Vec<String> {
                 .unwrap()
                 .to_owned(),
             Item::Instance(_) => "instance".to_owned(),
+            Item::Label(_) => "label".to_owned(),
         })
         .collect()
 }
@@ -445,4 +446,86 @@ fn the_imported_not_gate_can_be_edited() {
     s.pointer(Pointer::Up, view.to_world(poly_gate), Modifiers::NONE);
     assert_eq!(selected_layers(&s), ["poly"]);
     assert_eq!(s.message(), Some("Selected a poly shape, 200 nm × 1.4 µm"));
+}
+
+#[test]
+fn labels_are_added_picked_moved_and_deleted() {
+    let mut s = EditSession::open(Library::new("t", 1000), "metal1");
+    s.replace_all("draw", &[("metal1".into(), Rect::new(0, 0, 4000, 1000))]);
+    s.set_pick_tolerance(20);
+    let click = |s: &mut EditSession, x: f64, y: f64| {
+        s.pointer(Pointer::Down, [x, y], Modifiers::NONE);
+        s.pointer(Pointer::Up, [x, y], Modifiers::NONE);
+    };
+    s.set_tool(Tool::Label);
+    click(&mut s, 510.0, 480.0);
+    let request = s.take_label_request().unwrap();
+    assert_eq!((request.at, request.existing), (Point::new(500, 500), None));
+    assert!(s.take_label_request().is_none(), "only once");
+    let metal1 = s.active_layer();
+    assert_eq!(s.layers_at(request.at), [metal1]);
+    assert_eq!(
+        s.layers_at(Point::new(4000, 1000)),
+        [metal1],
+        "an edge counts"
+    );
+    assert!(s.layers_at(Point::new(5000, 500)).is_empty());
+    s.put_label(None, "metal1", "VDD", request.at, true)
+        .unwrap();
+    assert_eq!(s.message(), Some("Added the label VDD"));
+
+    // Clicking its text finds it again, though the shape is there too.
+    click(&mut s, 560.0, 520.0);
+    let id = s.take_label_request().unwrap().existing;
+    assert!(id.is_some());
+    let before = s.revision();
+    s.put_label(id, "metal1", "VDD", request.at, true).unwrap();
+    assert_eq!(s.revision(), before, "nothing changed");
+
+    s.set_tool(Tool::Select);
+    click(&mut s, 510.0, 480.0);
+    assert_eq!(s.message(), Some("Selected the label VDD on metal1"));
+    s.move_selection(Point::new(1000, 0));
+    let at = |s: &EditSession| {
+        let cell = s.library().cell(s.cell()).unwrap();
+        cell.labels().map(|(_, l)| l.at).next()
+    };
+    assert_eq!(at(&s), Some(Point::new(1500, 500)));
+
+    // Hiding the wire hides its label.
+    s.set_hidden(metal1, true);
+    assert!(s.selection().is_empty());
+    click(&mut s, 1500.0, 500.0);
+    assert!(s.selection().is_empty());
+    s.set_hidden(metal1, false);
+
+    s.select_all();
+    assert_eq!(s.selection().len(), 2);
+    s.delete_selection();
+    assert_eq!(at(&s), None);
+    s.undo();
+    assert_eq!(at(&s), Some(Point::new(1500, 500)));
+    s.replace_all("Show me", &[]);
+    assert_eq!(at(&s), None, "a model answer starts from nothing");
+}
+
+#[test]
+fn what_was_just_clicked_can_be_dragged() {
+    // Two shapes on top of each other: a second press in the same place would
+    // pick the one underneath, but a drag should move the selected one.
+    let mut s = new_session();
+    s.replace_all(
+        "draw",
+        &[
+            ("metal1".into(), Rect::new(0, 0, 4000, 1000)),
+            ("poly".into(), Rect::new(400, 400, 600, 600)),
+        ],
+    );
+    let p = at(5.0, 5.0);
+    s.pointer(Pointer::Down, p, Modifiers::NONE);
+    s.pointer(Pointer::Up, p, Modifiers::NONE);
+    drag(&mut s, p, at(8.0, 5.0), Modifiers::NONE);
+    let cell = s.library().cell(s.cell()).unwrap();
+    let boxes: Vec<_> = cell.shapes().map(|(_, _, b)| b.bbox().x0).collect();
+    assert_eq!(boxes, [0, 700]);
 }

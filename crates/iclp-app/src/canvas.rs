@@ -7,7 +7,7 @@ use crate::palette as swatches;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use eframe::egui_wgpu::{self, wgpu};
 use iclp_drc::Violation;
-use iclp_edit::{EditSession, Modifiers, Overlay, Pointer, Tool, Viewport};
+use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Tool, Viewport};
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
 use iclp_tech::Technology;
 use std::collections::BTreeSet;
@@ -16,6 +16,8 @@ use std::sync::Arc;
 /// Light background: closer to a printed drawing, and what the lessons'
 /// pictures use.
 pub const BACKGROUND: Color32 = Color32::from_rgb(250, 250, 247);
+/// The most labels to draw at once. More than this and nobody could read them.
+const MOST_LABELS: usize = 2000;
 const GRID_DOT: Color32 = Color32::from_rgb(190, 190, 185);
 const AXIS: Color32 = Color32::from_rgb(215, 215, 210);
 const SELECTION: Color32 = Color32::from_rgb(255, 140, 0);
@@ -243,6 +245,7 @@ impl Canvas {
         // Again without the fill, so outlines show on top of other layers.
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
         let hovered = self.draw_marks(&painter, rect, marks, pointer);
+        self.draw_labels(&painter, rect, session, palette, hidden);
         self.draw_overlays(&painter, rect, session, palette);
         // Say what is wrong when pointing at a mark, but not while drawing.
         if let Some(v) = hovered
@@ -529,6 +532,36 @@ impl Canvas {
         }
     }
 
+    /// The edited cell's labels, always the same size on screen.
+    fn draw_labels(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        session: &EditSession,
+        palette: &Palette,
+        hidden: &BTreeSet<String>,
+    ) {
+        let lib = session.library();
+        let Some(cell) = lib.cell(session.cell()) else {
+            return;
+        };
+        let seen = rect.expand(100.0);
+        let mut left = MOST_LABELS;
+        for (id, label) in cell.labels() {
+            let at = self.to_screen(rect, [label.at.x as f64, label.at.y as f64]);
+            let layer = lib.layer_name(label.layer).unwrap_or("");
+            if !seen.contains(at) || hidden.contains(layer) {
+                continue;
+            }
+            if left == 0 {
+                break;
+            }
+            left -= 1;
+            let selected = session.selection().contains(Item::Label(id));
+            draw_label(painter, at, label, &palette.style(layer).1, selected);
+        }
+    }
+
     fn draw_overlays(
         &self,
         painter: &egui::Painter,
@@ -538,7 +571,9 @@ impl Canvas {
     ) {
         // Selection: an orange outline round each selected item.
         for item in session.selection().iter() {
-            if let Some(b) = session.item_bbox(item) {
+            if !matches!(item, Item::Label(_))
+                && let Some(b) = session.item_bbox(item)
+            {
                 let r = self.screen_rect(rect, &b).expand(1.0);
                 painter.rect_stroke(r, 0.0, Stroke::new(2.0, SELECTION), StrokeKind::Outside);
             }
@@ -571,7 +606,10 @@ impl Canvas {
                                 b.x1 + offset.x,
                                 b.y1 + offset.y,
                             );
-                            let r = self.screen_rect(rect, &moved);
+                            let mut r = self.screen_rect(rect, &moved);
+                            if matches!(item, Item::Label(_)) {
+                                r = r.expand(6.0);
+                            }
                             painter.rect_stroke(
                                 r,
                                 0.0,
@@ -590,6 +628,29 @@ impl Canvas {
             }
         }
     }
+}
+
+/// One label: black on white with a border in the colour of its layer. Pins
+/// have a thicker border and square corners.
+fn draw_label(
+    painter: &egui::Painter,
+    at: Pos2,
+    label: &iclp_db::Label,
+    style: &iclp_tech::LayerStyle,
+    selected: bool,
+) {
+    let font = egui::FontId::proportional(12.0);
+    let text = painter.layout_no_wrap(label.text.clone(), font, Color32::BLACK);
+    let back = Rect::from_center_size(at, text.size() + Vec2::new(8.0, 2.0));
+    let (width, corner) = if label.pin { (2.0, 0.0) } else { (1.0, 6.0) };
+    let border = if selected {
+        Stroke::new(3.0, SELECTION)
+    } else {
+        Stroke::new(width, swatches::color(style, 1.0))
+    };
+    painter.rect_filled(back, corner, Color32::from_white_alpha(225));
+    painter.rect_stroke(back, corner, border, StrokeKind::Outside);
+    painter.galley(back.min + Vec2::new(4.0, 1.0), text, Color32::BLACK);
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use crate::Item;
 use iclp_db::{CellId, LayerId, Library, Shape};
 use iclp_geom::{Area, Coord, Point, Rect, Region};
 
-/// The bounding box of an item in its cell's coordinates.
+/// The bounding box of an item in its cell's coordinates. A label is a point.
 pub(crate) fn item_bbox(lib: &Library, cell: CellId, item: Item) -> Option<Rect> {
     let c = lib.cell(cell)?;
     match item {
@@ -12,11 +12,19 @@ pub(crate) fn item_bbox(lib: &Library, cell: CellId, item: Item) -> Option<Rect>
             let inst = c.instance(id)?;
             lib.bbox(inst.cell).map(|b| inst.transform.apply_rect(&b))
         }
+        Item::Label(id) => c.label(id).map(|l| Rect::from_points(l.at, l.at)),
     }
 }
 
+/// How far a label reaches to each side of its point and above and below it, as
+/// a multiple of the picking tolerance. Labels are the same size on screen at
+/// every zoom, and so is the tolerance.
+fn label_reach(text: &str) -> (Coord, Coord) {
+    (text.chars().count() as Coord + 1, 2)
+}
+
 /// True if the shape covers any part of `probe`.
-fn shape_hits(shape: &Shape, probe: &Rect) -> bool {
+pub(crate) fn shape_hits(shape: &Shape, probe: &Rect) -> bool {
     match shape {
         Shape::Rect(r) => r.overlaps(probe) || (r.is_empty() && r.touches(probe)),
         other => match other.to_region() {
@@ -32,7 +40,8 @@ fn shape_hits(shape: &Shape, probe: &Rect) -> bool {
 /// `tolerance` (in database units, normally a few pixels' worth at the
 /// current zoom) makes thin wires and small contacts easy to click. Only
 /// shapes on layers for which `selectable` returns true are considered;
-/// instances are picked by their bounding box. Smaller items come first, so
+/// instances are picked by their bounding box. Labels come before anything
+/// else, as they are drawn on top. Smaller items come first, so
 /// clicking on a contact inside a large metal plate picks the contact, and
 /// clicking again with the next candidate lets the user reach what is
 /// underneath.
@@ -64,6 +73,12 @@ pub fn pick(
             hits.push((b.area(), item));
         }
     }
+    for (id, l) in c.labels().filter(|(_, l)| selectable(l.layer)) {
+        let (w, h) = label_reach(&l.text);
+        if (l.at.x - p.x).abs() <= w * t && (l.at.y - p.y).abs() <= h * t {
+            hits.push((0, Item::Label(id)));
+        }
+    }
     hits.sort();
     hits.into_iter().map(|(_, item)| item).collect()
 }
@@ -93,6 +108,13 @@ pub fn pick_in_rect(
             items.push(item);
         }
     }
+    items.extend(
+        c.labels()
+            .filter(|(_, l)| {
+                selectable(l.layer) && area.contains_rect(&Rect::from_points(l.at, l.at))
+            })
+            .map(|(id, _)| Item::Label(id)),
+    );
     items.sort();
     items
 }

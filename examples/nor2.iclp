@@ -1,6 +1,6 @@
 (
     format: "iclp-layout",
-    format_version: 1,
+    format_version: 2,
     name: "nor2",
     technology: Some("iclp-edu"),
     dbu_per_micron: 1000,
@@ -42,6 +42,13 @@
                 Rect(layer: "metal1", rect: (2400, 1600, 2800, 2000)),
             ],
             instances: [],
+            labels: [
+                (text: "A", layer: "metal1", at: (400, 1800), pin: true),
+                (text: "B", layer: "metal1", at: (2600, 1800), pin: true),
+                (text: "Y", layer: "metal1", at: (1500, 1800), pin: true),
+                (text: "VDD", layer: "metal1", at: (1500, 4700), pin: true),
+                (text: "GND", layer: "metal1", at: (1500, 200), pin: true),
+            ],
         ),
     ],
 )

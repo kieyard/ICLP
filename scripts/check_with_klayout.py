@@ -6,7 +6,7 @@ For each source design (.iclp, .txt or .gds), ICLP converts it to GDSII and
 KLayout reads the result. What `iclp-cli info --json` reports for the
 *source* must match what KLayout sees in the export: cell names, top cells,
 bounding boxes, flattened shape counts, the merged area of every layer in
-every cell, and, for top cells, the geometry itself (an XOR that must be
+every cell, labels, and, for top cells, the geometry itself (an XOR that must be
 empty, so an instance mirrored the wrong way fails). This checks the writer.
 
 Then KLayout writes the layout out again and ICLP reads KLayout's file; that
@@ -43,16 +43,34 @@ def iclp_info(cli, path):
 
 
 def iclp_summary(info):
-    """{cell: (top, bbox, flat_shapes, {gds_layer: area})} from iclp-cli."""
+    """{cell: (top, bbox, flat_shapes, {gds_layer: area}, labels)} from iclp-cli."""
     return {
         c["name"]: (
             c["top"],
             tuple(c["bbox"]) if c["bbox"] else None,
             c["flat_shapes"],
             {l["gds"]: l["area_dbu2"] for l in c["layers"]},
+            sorted((l["text"], l["gds"], *l["at"]) for l in c["labels"]),
         )
         for c in info["cells"]
     }
+
+
+def klayout_labels(layout, cell, layer_name):
+    """Every label written directly in a cell."""
+    return sorted(
+        (s.text_string, layer_name(layout.get_info(li)), s.text_pos.x, s.text_pos.y)
+        for li in layout.layer_indexes()
+        for s in cell.shapes(li).each(kdb.Shapes.STexts)
+    )
+
+
+def klayout_box(cell):
+    """The bounding box of a cell's shapes. KLayout's own includes labels."""
+    box = kdb.Box()
+    for li in cell.layout().layer_indexes():
+        box += kdb.Region(cell.begin_shapes_rec(li)).bbox()
+    return box
 
 
 def klayout_summary(path):
@@ -67,16 +85,17 @@ def klayout_summary(path):
             info = layout.get_info(li)
             it = cell.begin_shapes_rec(li)
             while not it.at_end():
-                flat += 1
+                flat += not it.shape().is_text()
                 it.next()
             region = kdb.Region(cell.begin_shapes_rec(li))
             region.merge()
             area = region.area()
             if area:
                 areas[f"{info.layer}/{info.datatype}"] = area
-        box = cell.bbox()
+        box = klayout_box(cell)
         bbox = None if box.empty() else (box.left, box.bottom, box.right, box.top)
-        out[cell.name] = (cell.cell_index() in tops, bbox, flat, areas)
+        labels = klayout_labels(layout, cell, lambda i: f"{i.layer}/{i.datatype}")
+        out[cell.name] = (cell.cell_index() in tops, bbox, flat, areas, labels)
     return out, layout
 
 
@@ -121,6 +140,11 @@ def cif_problems(cli, info, layout, tmp):
         if same is None:
             problems.append(f"cell {c['name']} is missing from KLayout's CIF")
             continue
+        labels = sorted((l["text"], CIF_NAMES[l["layer"]], *l["at"]) for l in c["labels"])
+        if klayout_labels(seen, seen.cell(c["name"]), lambda i: i.name) != labels:
+            problems.append(f"cell {c['name']}: KLayout sees different labels in ICLP's CIF")
+        if sorted((l["text"], CIF_NAMES[l["layer"]], *l["at"]) for l in same["labels"]) != labels:
+            problems.append(f"cell {c['name']}: the labels differ in KLayout's CIF")
         for l in c["layers"]:
             numbers = [int(v) for v in l["gds"].split("/")]
             want = kdb.Region(layout.cell(c["name"]).begin_shapes_rec(layout.find_layer(*numbers)))
@@ -140,7 +164,7 @@ def compare(label, ours, theirs):
     if set(ours) != set(theirs):
         problems.append(f"cells differ: ICLP {sorted(ours)} vs KLayout {sorted(theirs)}")
     for name in sorted(set(ours) & set(theirs)):
-        for field, a, b in zip(("top", "bbox", "flat shapes", "areas"), ours[name], theirs[name]):
+        for field, a, b in zip(("top", "bbox", "flat shapes", "areas", "labels"), ours[name], theirs[name]):
             if a != b:
                 problems.append(f"cell {name}: {field} ICLP {a} vs KLayout {b}")
     for p in problems:

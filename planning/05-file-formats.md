@@ -19,8 +19,9 @@ the first milestone.
   rather than guessing.
 - **Status (M1):** version 1 is implemented in `iclp-io`. It holds the library
   name, technology, units, layer names, and every cell's rectangles, polygons,
-  paths and named instances. Metadata, ports, waivers and the rest arrive with
-  the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
+  paths and named instances. Version 2 (M3) adds labels, each marked as a pin or
+  not; a design without labels is still saved as version 1. Metadata, waivers and
+  the rest arrive with the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
 - **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
   parameters, along with the geometry it produced. A reader without that generator
@@ -48,8 +49,10 @@ the first milestone.
 
 Read and written: boundaries, boxes, paths with flush or square ends, cell
 references in all eight Manhattan orientations, and arrays (expanded into
-single instances on reading, with a warning). Text labels and nodes are
-skipped with a warning. Anything ICLP cannot represent exactly (magnified
+single instances on reading, with a warning), and text, which becomes labels. A
+GDSII file can't say which labels are pins, so they are all read as pins. A label
+whose text type isn't in the technology goes on the drawn layer with the same layer
+number, if there is only one. Nodes are skipped with a warning. Anything ICLP cannot represent exactly (magnified
 or off-angle references, round path ends, odd path widths, units that are
 not a whole fraction of a micrometre) is refused with a message naming the
 cell, never approximated silently.
@@ -69,7 +72,8 @@ Read and written: boxes, polygons and calls to other symbols in all eight
 orientations. Our files use the largest unit that fits the design exactly, so
 the numbers stay short enough to read. Each layer's short name comes from the
 technology file (`cif = "M1"`); a layer without one uses its GDSII numbers, as
-in `L66D20`.
+in `L66D20`. Labels use the `94` command, which many programs share; like GDSII, it
+can't say which are pins.
 
 CIF wires officially have round ends, but most programs give them square ones.
 ICLP writes wires as boxes to leave no doubt, and reads them with square ends
@@ -80,7 +84,7 @@ both directions.
 ## Pictures
 
 An SVG or PNG shows one cell and everything in it, in the app's colours and
-patterns. The app leaves out layers that are hidden.
+patterns. The app leaves out layers that are hidden. Labels aren't drawn yet.
 
 ## GDS layer mapping
 

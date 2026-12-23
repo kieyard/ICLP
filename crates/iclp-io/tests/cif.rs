@@ -216,7 +216,7 @@ fn shapes_outside_symbols_get_a_cell() {
 #[test]
 fn oddities_are_reported() {
     let l = read(
-        "DS 1; 9 my cell; L PO; B 2 2 1 1; B 0 4 0 0; 94 in 3 4 PO; 95 x; DF;\
+        "DS 1; 9 my cell; L PO; B 2 2 1 1; B 0 4 0 0; 94 in; 94 a b 3 4; 95 x; DF;\
          DS 2; L PO; B 2 2 1 1; DF; E",
     );
     let names: Vec<_> = l.library.cells().map(|(_, c)| c.name()).collect();
@@ -224,7 +224,7 @@ fn oddities_are_reported() {
     let all = l.warnings.join("\n");
     for part in [
         "my_cell",
-        "1 text label",
+        "2 text labels",
         "1 command",
         "1 shape with no area",
     ] {
@@ -266,4 +266,36 @@ fn problems_are_explained() {
     ed.commit();
     let e = cif::write(doc.library(), &map()).unwrap_err().to_string();
     assert!(e.contains("rename"), "{e}");
+}
+
+#[test]
+fn labels_survive_and_every_dialect_is_understood() {
+    let labels = |lib: &Library| -> Vec<String> {
+        let (_, cell) = lib.cells().next().unwrap();
+        cell.labels()
+            .map(|(_, l)| {
+                let on = lib.layer_name(l.layer).unwrap();
+                format!("{} {on} {} {} {}", l.text, l.at.x, l.at.y, l.pin)
+            })
+            .collect()
+    };
+    let body =
+        "L PO; B 2 2 1 1; 94 A 1 1; 94 B[0] 1 1 M1; 94 'C' 1,-1 0; 94 \"two words\" 2 2 2.5;";
+    let l = read(&symbol(body));
+    let want = [
+        "A poly 10 10 true",
+        "B[0] metal1 10 10 true",
+        "C poly 10 -10 true",
+        "two_words poly 20 20 true",
+    ];
+    assert_eq!(labels(&l.library), want);
+    assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
+    let text = cif::write(&l.library, &map()).unwrap();
+    assert!(
+        text.contains("94 A 1 1;\nL M1;\n94 B[0] 1 1;\nL PO;\n"),
+        "{text}"
+    );
+    let again = read(&text);
+    assert_eq!(labels(&again.library), want);
+    assert!(again.warnings.is_empty());
 }

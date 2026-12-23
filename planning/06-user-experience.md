@@ -61,6 +61,9 @@ A single setting (changeable at any time) that tunes the UI:
 - Live dimensions while drawing (width × height in µm and λ).
 - Snapping indicators (grid, edge, vertex, min-width).
 - Hover over any shape: layer name, size, net name (if extracted).
+- **Labels:** click a wire with the Label tool and type its name. Labels stay the same
+  size at every zoom, with a border in the colour of their layer. Pins have square corners
+  and a thicker border.
 - **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
   of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
   while probing and re-simulates immediately.

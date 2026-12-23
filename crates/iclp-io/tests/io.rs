@@ -540,3 +540,30 @@ fn examples_are_well_formed() {
     }
     assert!(seen >= 10, "only {seen} examples found");
 }
+
+#[test]
+fn native_labels_survive_and_need_version_2() {
+    let mut doc = Document::new(sample());
+    let id = doc.library().top_cells()[0];
+    let mut ed = doc.edit("label");
+    let layer = ed.layer("metal1");
+    for (text, pin) in [("VDD", true), ("carry", false)] {
+        let label = iclp_db::Label {
+            layer,
+            text: text.into(),
+            at: Point::new(-5, 7),
+            pin,
+        };
+        ed.add_label(id, label).unwrap();
+    }
+    ed.commit();
+    let text = native::to_string(doc.library());
+    // Older versions of ICLP then say that they are too old.
+    assert!(text.contains("format_version: 2,"));
+    assert!(text.contains(r#"(text: "carry", layer: "metal1", at: (-5, 7), pin: false),"#));
+    let back = native::from_str(&text).unwrap().library;
+    assert_eq!(native::to_string(&back), text);
+
+    let bad = native::from_str(&text.replace("carry", "two words")).unwrap_err();
+    assert!(bad.to_string().contains("two words"), "{bad}");
+}

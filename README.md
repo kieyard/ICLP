@@ -40,7 +40,7 @@ cargo test --workspace                    # run the tests
 On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
 software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
-In the app: **S** select, **B** box, **M** move, **Del** delete, **Ctrl+Z/Y** undo
+In the app: **S** select, **B** box, **M** move, **L** label, **Del** delete, **Ctrl+Z/Y** undo
 and redo, **F** zoom to fit. Scroll to zoom, and drag with the middle or right
 button to pan. Click a layer in the palette to draw on it.
 

@@ -26,6 +26,8 @@ pub(crate) mod rt {
     pub const ENDEL: u8 = 0x11;
     pub const SNAME: u8 = 0x12;
     pub const COLROW: u8 = 0x13;
+    pub const TEXTTYPE: u8 = 0x16;
+    pub const STRING: u8 = 0x19;
     pub const NODE: u8 = 0x15;
     pub const STRANS: u8 = 0x1A;
     pub const MAG: u8 = 0x1B;

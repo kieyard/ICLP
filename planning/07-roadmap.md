@@ -61,6 +61,8 @@ can only ship once the features they need exist.
 - **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").
 
 ## M3: Extraction, LVS, switch-level sim
+- ✅ Labels and pins: name a wire with the Label tool. Saved in `.iclp` files, and kept in
+  GDSII and CIF. Every example has them.
 - Connectivity, net highlighting, device recognition, SPICE export.
 - LVS v1 against SPICE/text netlists, with friendly mismatch reports.
 - Switch-level simulator + truth-table runner + waveform viewer.
@@ -81,7 +83,7 @@ can only ship once the features they need exist.
   layer-stack description added to the tech file (order and nominal thickness of
   each layer), starting with `iclp-edu`. Probe mode colours work in it too.
   C05.1 uses it to map the A02 transistor cross-section onto a real layout.
-- Polygon and path (wire) tools; ports and labels; edit-in-place hierarchy.
+- Polygon and path (wire) tools; edit-in-place hierarchy.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
 
 ## M4: Hierarchy at scale + SKY130

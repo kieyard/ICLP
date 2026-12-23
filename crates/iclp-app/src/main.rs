@@ -19,6 +19,7 @@ mod app;
 mod canvas;
 mod checker;
 mod files;
+mod labels;
 mod palette;
 mod problems;
 mod sims;

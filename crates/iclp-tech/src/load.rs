@@ -86,6 +86,8 @@ struct RawLayer {
     gds: RawGds,
     cif: Option<String>,
     #[serde(default)]
+    wire: bool,
+    #[serde(default)]
     description: String,
     style: RawStyle,
     explain: Option<String>,
@@ -384,6 +386,7 @@ pub(crate) fn load(
                 datatype: l.gds.datatype,
             },
             cif: l.cif,
+            wire: l.wire,
             description: l.description,
             style,
             explain: l.explain,

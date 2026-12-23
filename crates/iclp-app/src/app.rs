@@ -5,6 +5,7 @@
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
+use crate::labels::{self, Choice};
 use crate::{Args, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
@@ -120,6 +121,8 @@ pub struct IclpApp {
     checker: Checker,
     /// The "Show me what happens" window.
     what_happens: Option<what_happens::Window>,
+    /// The window that asks for a label's name.
+    label: Option<labels::Window>,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -187,6 +190,7 @@ impl IclpApp {
             outcome,
             checker: Checker::new(),
             what_happens: None,
+            label: None,
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -743,6 +747,36 @@ impl IclpApp {
         }
     }
 
+    /// Asks for the name of a wire clicked with the label tool.
+    fn label_window(&mut self, ctx: &egui::Context) {
+        if let Some(request) = self.session.take_label_request() {
+            let window = labels::Window::new(request, &self.session, &self.tech, self.design);
+            self.label = Some(window);
+        }
+        let Some(window) = &mut self.label else {
+            return;
+        };
+        if self.session.tool() != Tool::Label || !window.is_current(&self.session, self.design) {
+            self.label = None;
+            return;
+        }
+        let Some(choice) = window.show(ctx) else {
+            return;
+        };
+        let problem = match (choice, window.existing()) {
+            (Choice::Apply, _) => window.apply(&mut self.session).err(),
+            (Choice::Remove, Some(id)) => {
+                self.session.remove_label(id);
+                None
+            }
+            _ => None,
+        };
+        self.label = None;
+        if let Some(e) = problem {
+            self.error("Could not add the label".into(), e.to_string());
+        }
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) -> Vec<Command> {
         let mut out = Vec::new();
         if self.confirm.is_some() {
@@ -780,6 +814,7 @@ impl IclpApp {
                     (Key::S, Command::Tool(Tool::Select)),
                     (Key::B, Command::Tool(Tool::Box)),
                     (Key::M, Command::Tool(Tool::Move)),
+                    (Key::L, Command::Tool(Tool::Label)),
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
@@ -929,6 +964,12 @@ impl IclpApp {
                     Tool::Move,
                     "Move",
                     "M: drag a shape to move it. If several are selected, they move together",
+                ),
+                (
+                    Tool::Label,
+                    "Label",
+                    "L: click a wire to give it a name, such as VDD or A. Click a label to \
+                     change it",
                 ),
             ] {
                 if ui
@@ -1326,6 +1367,7 @@ impl eframe::App for IclpApp {
             self.run(command, &ctx);
         }
         self.what_happens_window(&ctx);
+        self.label_window(&ctx);
         self.dialogs(&ctx);
         self.update_title(&ctx);
         self.screenshot_step(&ctx);

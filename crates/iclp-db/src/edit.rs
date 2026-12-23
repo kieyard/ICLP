@@ -7,7 +7,7 @@
 //! recording it. Committing pushes the transaction onto the undo stack.
 
 use crate::cell::Cell;
-use crate::{CellId, Instance, InstanceId, LayerId, Library, Shape, ShapeId};
+use crate::{CellId, Instance, InstanceId, Label, LabelId, LayerId, Library, Shape, ShapeId};
 use iclp_geom::Transform;
 
 /// Why an edit was refused. A refused edit changes nothing.
@@ -32,6 +32,17 @@ pub enum EditError {
         /// Missing instance.
         instance: InstanceId,
     },
+    /// The label does not exist in that cell.
+    #[error("no such label {label:?} in cell {cell:?}")]
+    NoSuchLabel {
+        /// Cell searched.
+        cell: CellId,
+        /// Missing label.
+        label: LabelId,
+    },
+    /// See [`Label::is_valid`].
+    #[error("{0:?} can't be a label")]
+    InvalidLabel(String),
     /// Cell names must be unique within a library.
     #[error("a cell named {0:?} already exists")]
     DuplicateCellName(String),
@@ -88,6 +99,16 @@ enum Change {
         id: InstanceId,
         inst: Instance,
     },
+    InsertLabel {
+        cell: CellId,
+        id: LabelId,
+        label: Label,
+    },
+    RemoveLabel {
+        cell: CellId,
+        id: LabelId,
+        label: Label,
+    },
 }
 
 impl Change {
@@ -125,6 +146,8 @@ impl Change {
             },
             InsertInstance { cell, id, inst } => RemoveInstance { cell, id, inst },
             RemoveInstance { cell, id, inst } => InsertInstance { cell, id, inst },
+            InsertLabel { cell, id, label } => RemoveLabel { cell, id, label },
+            RemoveLabel { cell, id, label } => InsertLabel { cell, id, label },
         }
     }
 
@@ -157,6 +180,13 @@ impl Change {
                 .insert_instance(*id, inst.clone()),
             RemoveInstance { cell, id, .. } => {
                 lib.cell_mut(*cell).expect(GONE).remove_instance(*id);
+            }
+            InsertLabel { cell, id, label } => lib
+                .cell_mut(*cell)
+                .expect(GONE)
+                .insert_label(*id, label.clone()),
+            RemoveLabel { cell, id, .. } => {
+                lib.cell_mut(*cell).expect(GONE).remove_label(*id);
             }
         }
     }
@@ -492,6 +522,53 @@ impl Editor<'_> {
         self.remove_instance(cell, id)?;
         inst.transform = transform;
         self.record(Change::InsertInstance { cell, id, inst });
+        Ok(())
+    }
+
+    /// Writes a label in a cell. Refused if the text isn't
+    /// [valid](Label::is_valid).
+    pub fn add_label(&mut self, cell: CellId, label: Label) -> Result<LabelId, EditError> {
+        self.check_cell(cell)?;
+        if !Label::is_valid(&label.text) {
+            return Err(EditError::InvalidLabel(label.text));
+        }
+        let id = self
+            .doc
+            .lib
+            .cell_mut(cell)
+            .expect("checked")
+            .alloc_label_id();
+        self.record(Change::InsertLabel { cell, id, label });
+        Ok(id)
+    }
+
+    /// Removes a label.
+    pub fn remove_label(&mut self, cell: CellId, id: LabelId) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let label = self
+            .doc
+            .lib
+            .cell(cell)
+            .expect("checked")
+            .label(id)
+            .cloned()
+            .ok_or(EditError::NoSuchLabel { cell, label: id })?;
+        self.record(Change::RemoveLabel { cell, id, label });
+        Ok(())
+    }
+
+    /// Changes a label, keeping its id.
+    pub fn replace_label(
+        &mut self,
+        cell: CellId,
+        id: LabelId,
+        label: Label,
+    ) -> Result<(), EditError> {
+        if !Label::is_valid(&label.text) {
+            return Err(EditError::InvalidLabel(label.text));
+        }
+        self.remove_label(cell, id)?;
+        self.record(Change::InsertLabel { cell, id, label });
         Ok(())
     }
 

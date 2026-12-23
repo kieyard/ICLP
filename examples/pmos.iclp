@@ -1,6 +1,6 @@
 (
     format: "iclp-layout",
-    format_version: 1,
+    format_version: 2,
     name: "pmos",
     technology: Some("iclp-edu"),
     dbu_per_micron: 1000,
@@ -27,6 +27,11 @@
                 Rect(layer: "metal1", rect: (900, 1600, 1300, 2000)),
             ],
             instances: [],
+            labels: [
+                (text: "S", layer: "metal1", at: (700, 1000), pin: true),
+                (text: "G", layer: "metal1", at: (1100, 1800), pin: true),
+                (text: "D", layer: "metal1", at: (1500, 1000), pin: true),
+            ],
         ),
     ],
 )

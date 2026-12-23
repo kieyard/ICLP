@@ -1,6 +1,6 @@
 (
     format: "iclp-layout",
-    format_version: 1,
+    format_version: 2,
     name: "full_adder",
     technology: Some("iclp-edu"),
     dbu_per_micron: 1000,
@@ -76,6 +76,15 @@
                 Rect(layer: "metal2", rect: (3900, 3800, 5900, 4200)),
             ],
             instances: [],
+            labels: [
+                (text: "A", layer: "metal1", at: (400, 1800), pin: true),
+                (text: "B", layer: "metal1", at: (2600, 1800), pin: true),
+                (text: "A", layer: "metal1", at: (4800, 1800), pin: true),
+                (text: "B", layer: "metal1", at: (5600, 1800), pin: true),
+                (text: "Y", layer: "metal1", at: (3700, 3200), pin: true),
+                (text: "VDD", layer: "metal1", at: (3700, 4700), pin: true),
+                (text: "GND", layer: "metal1", at: (3700, 200), pin: true),
+            ],
         ),
         (
             name: "nand2",
@@ -105,6 +114,13 @@
                 Rect(layer: "metal1", rect: (2400, 1600, 2800, 2000)),
             ],
             instances: [],
+            labels: [
+                (text: "A", layer: "metal1", at: (400, 1800), pin: true),
+                (text: "B", layer: "metal1", at: (2600, 1800), pin: true),
+                (text: "Y", layer: "metal1", at: (1500, 1800), pin: true),
+                (text: "VDD", layer: "metal1", at: (1500, 4700), pin: true),
+                (text: "GND", layer: "metal1", at: (1500, 200), pin: true),
+            ],
         ),
         (
             name: "full_adder",
@@ -185,6 +201,15 @@
                 (cell: "xor2_core", name: Some("X2"), orient: R0, at: (9400, 0)),
                 (cell: "nand2", name: Some("N2"), orient: R0, at: (15800, 0)),
                 (cell: "nand2", name: Some("N3"), orient: R0, at: (18800, 0)),
+            ],
+            labels: [
+                (text: "A", layer: "metal2", at: (400, -3800), pin: true),
+                (text: "B", layer: "metal2", at: (2600, -3800), pin: true),
+                (text: "S", layer: "metal2", at: (13100, -3800), pin: true),
+                (text: "CIN", layer: "metal2", at: (15000, -3800), pin: true),
+                (text: "COUT", layer: "metal2", at: (20300, -3800), pin: true),
+                (text: "VDD", layer: "metal1", at: (3700, 4700), pin: true),
+                (text: "GND", layer: "metal1", at: (3700, 200), pin: true),
             ],
         ),
     ],
