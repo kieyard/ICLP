@@ -11,7 +11,8 @@
 ### C07.1: DRC-clean is not enough
 - **Duration:** ~10 min
 - **Learning objectives:** Explain that a layout can pass every design rule and
-  still be the wrong circuit (recall the accidental transistor of B04.7).
+  still be the wrong circuit (recall the accidental transistor of B04.7 and the
+  crossed wires of C05.6).
 - **Hands-on:** A DRC-clean "NAND" that's secretly a NOR. Can you spot it by eye?
 - **Check:** identify the bug
 

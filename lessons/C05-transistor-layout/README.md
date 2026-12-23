@@ -50,13 +50,26 @@
 ### C05.6: Wiring: metal, contacts and vias
 - **Duration:** ~20 min
 - **Learning objectives:** Route between transistors on metal1/metal2 using
-  contacts and vias; understand layer resistance (sheet resistance from A01.2).
+  contacts and vias; understand layer resistance (sheet resistance from A01.2);
+  find a short circuit with the Net tool, and explain why DRC doesn't catch it.
 - **Hands-on:** Connect the drains of your NMOS and PMOS with metal1; cross over another
   wire using metal2 + via.
-- **Planned mistake:** cross two metal1 wires at the same point (short!). Net
-  highlighting shows them merged, and a state-flow diagram shows what the short
-  does when the circuit runs: both supplies fight over one net, which shows as X.
-- **Check:** connectivity matches the target netlist
+- **Planned mistake: a short circuit the design check can't see.**
+  1. Name two wires A and B with the Label tool, then cross them on metal1.
+  2. Look at the design check: it still says "No rules broken". Why? The factory can
+     make this perfectly well, and it can't know that you wanted two wires. (Recall
+     "Clean isn't the same as correct" from B04.7.)
+  3. Look at the list of wire names: "A and B are joined together". Click it and
+     follow the red line to where they meet. Light up A with the Net tool: B lights
+     up too.
+  4. Fix it by taking one wire over the other on metal2, with a via at each end, and
+     watch the light split back into two nets.
+- **What the short does:** a state-flow diagram shows the circuit running: both
+  supplies fight over one net, which shows as X.
+- **Remember:** ICLP can only point out joined names if the wires have names, so
+  label your wires early. C07.3 shows how LVS finds the same mistake by comparing the
+  layout with the circuit you meant to draw.
+- **Check:** A and B are separate nets; connectivity matches the target netlist
 
 ### C05.7: Recap
 - **You can now:** draw NMOS/PMOS transistors, set W/L, use fingers, and wire with
