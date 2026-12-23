@@ -90,7 +90,9 @@ the "wrong" kind of transistor, transistor strength, and charge left on a floati
 
 ### Simulation UI
 
-- **Waveform viewer** built in: digital and analog traces.
+- **Waveform viewer** built in: digital (✅ M3) and analog (M4) traces. In switch-level
+  simulation time is counted in steps, one for every change of an input. After an edit
+  the same steps are simulated again.
 - ✅ **Live probe mode (M3, ADR-019):** the canvas becomes the simulator. Click an
   input pin to set it to 0 or 1 and every net takes the colour of its logic level
   (1, 0, X contention, Z floating, never colour alone). Each transistor shows ON or
@@ -100,8 +102,10 @@ the "wrong" kind of transistor, transistor strength, and charge left on a floati
   break a wire and watch the output become Z. The Academy's
   [state-flow diagrams](03-academy.md#state-flow-diagrams) are snapshots of this view.
   Clicking a signal in the waveform viewer selects the same moment in probe mode.
-- **Truth-table runner:** automatically sweeps all inputs of a small cell and
-  compares the result with the expected function. Great for gates and adders.
+- ✅ **Truth-table runner (M3):** automatically sweeps all inputs of a small cell and
+  compares the result with the expected function. Great for gates and adders. Up to 10 inputs. Every row starts
+  afresh, so a latch shows X where it would remember. Formulas use `not`, `and`, `or`,
+  `xor` and brackets.
 - **RISC-V program runner (Part E/F):** load a tiny RV32I program, run it on the
   logic simulation of the learner's datapath, and step cycle by cycle, watching
   register values, the PC and memory.

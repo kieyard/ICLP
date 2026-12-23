@@ -10,14 +10,14 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+iclp-db.workspace = true
 iclp-extract.workspace = true
+iclp-geom.workspace = true
 iclp-tech.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-iclp-db.workspace = true
-iclp-geom.workspace = true
 iclp-io.workspace = true
 proptest.workspace = true

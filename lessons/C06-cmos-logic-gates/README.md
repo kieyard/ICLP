@@ -82,10 +82,10 @@
   transistor-level XOR); compare transistor counts and area.
 - **State-flow diagrams:** all four rows of the compact 10-transistor XOR2
   (a NOR feeding an AOI21). They show the internal node N deciding the output:
-  - [A = 0, B = 0](assets/xor2-flow-A0-B0.png): the NOR makes N = 1, and N's nMOS pulls Y to GND.
-  - [A = 0, B = 1](assets/xor2-flow-A0-B1.png): VDD reaches Y through the A pMOS and N's pMOS.
-  - [A = 1, B = 0](assets/xor2-flow-A1-B0.png): VDD goes through the B pMOS and back over the metal2 strap.
-  - [A = 1, B = 1](assets/xor2-flow-A1-B1.png): both pMOS are off; the A–B nMOS chain pulls Y to GND.
+  - [A = 0, B = 0](assets/xor2-flow-A0-B0.svg): the NOR makes N = 1, and N's nMOS pulls Y to GND.
+  - [A = 0, B = 1](assets/xor2-flow-A0-B1.svg): VDD reaches Y through the A pMOS and N's pMOS.
+  - [A = 1, B = 0](assets/xor2-flow-A1-B0.svg): VDD goes through the B pMOS and back over the metal2 strap.
+  - [A = 1, B = 1](assets/xor2-flow-A1-B1.svg): both pMOS are off; the A–B nMOS chain pulls Y to GND.
 - **Predict step:** before each diagram, "which transistors are on?"
 - **Explore step:** "Make your XOR as small as possible while staying DRC clean."
   Area leaderboard against reference solutions.

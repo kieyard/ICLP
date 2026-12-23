@@ -316,8 +316,8 @@ L-Edit also showed that three features every professional expects were listed on
   bindings fit ADR-017. The desktop app will need to bundle or detect a Python
   runtime for its console; that is decided when M4 starts.
 - The four XOR2 state-flow pictures in `lessons/C06-cmos-logic-gates/assets`
-  come from a throwaway prototype and an M1 screenshot. They will be regenerated
-  by the real probe engine in M3.
+  came from a throwaway prototype and an M1 screenshot. The real probe engine
+  has replaced them (M3).
 
 ---
 

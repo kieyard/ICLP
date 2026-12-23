@@ -173,11 +173,15 @@ fn an_explanation_follows_the_path() {
     sim.settle();
     let y = net(&c, "Y");
     let why = explain(&sim, y, &c, &tech());
-    assert_eq!(why.len(), 4, "{why:?}");
+    assert_eq!(why.len(), 5, "{why:?}");
     assert_eq!(why[0], "Start at GND, which is 0.");
     assert!(why[1].contains("it is an NMOS and its gate, "), "{why:?}");
     assert!(why[2].ends_with("That leads to Y."), "{why:?}");
     assert_eq!(why[3], "So Y is 0.");
+    assert!(
+        why[4].starts_with("Nothing joins it to a 1, because M"),
+        "{why:?}"
+    );
 }
 
 #[test]

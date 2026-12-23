@@ -52,7 +52,7 @@ to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a
 | [`iclp-tech`](crates/iclp-tech) | Technology files: layers, design rules and their explanations, with friendly error reports |
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
-| [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level |
+| [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables and state-flow diagrams |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
@@ -95,6 +95,13 @@ To write the circuit as a SPICE netlist, for circuit simulators:
 
 ```
 cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.sp
+```
+
+To see a cell's truth table, check it against a formula, or draw how the level reaches the output:
+
+```sh
+cargo run -p iclp-cli -- truth examples/nand2.iclp --expect "Y = not (A and B)"
+cargo run -p iclp-cli -- flow examples/xor2.iclp xor2.svg --set A=1,B=0
 ```
 
 To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),

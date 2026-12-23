@@ -1468,6 +1468,7 @@ dependencies = [
  "iclp-extract",
  "iclp-geom",
  "iclp-io",
+ "iclp-sim",
  "iclp-tech",
 ]
 

@@ -777,9 +777,18 @@ impl Canvas {
                     let um = |v: f64| (v / f64::from(tech.dbu_per_micron) * 1e3).round() / 1e3;
                     match size {
                         s if s < 14.0 => continue,
-                        _ if state == Some(Switch::On) => "ON".to_owned(),
-                        _ if state == Some(Switch::Off) => "OFF".to_owned(),
-                        _ if state.is_some() => "?".to_owned(),
+                        s if state.is_some() => {
+                            let state = match state {
+                                Some(Switch::On) => "ON",
+                                Some(Switch::Off) => "OFF",
+                                _ => "?",
+                            };
+                            // The number that explanations use.
+                            match s < 45.0 {
+                                true => state.to_owned(),
+                                false => format!("M{}\n{state}", i + 1),
+                            }
+                        }
                         s if s < 45.0 => name.chars().take(1).collect(),
                         _ => format!("{name}\n{} / {}", um(t.width), um(t.length)),
                     }

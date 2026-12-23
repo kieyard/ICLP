@@ -409,6 +409,22 @@ impl IclpApp {
         }
     }
 
+    /// Saves a state-flow diagram.
+    fn save_diagram(&mut self, svg: &str) {
+        let picked = rfd::FileDialog::new()
+            .set_title("Save this picture")
+            .add_filter("SVG drawing", &["svg"])
+            .set_file_name(self.export_name("svg"))
+            .save_file();
+        if let Some(path) = picked {
+            let path = files::with_extension(path, "svg");
+            self.exported(
+                &path,
+                std::fs::write(&path, svg).map_err(iclp_io::Error::from),
+            );
+        }
+    }
+
     /// Saves the circuit of the open cell for simulators.
     fn export_netlist(&mut self) {
         let (lib, cell) = (self.session.library(), self.session.cell());
@@ -821,6 +837,9 @@ impl IclpApp {
         let too_big = shapes > LIVE_LIMIT;
         self.probe
             .panel(ui, self.nets.circuit(), &self.tech, too_big);
+        if let Some(svg) = self.probe.take_picture() {
+            self.save_diagram(&svg);
+        }
         let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
         if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
@@ -1486,6 +1505,15 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(280.0)
                 .show(ui, |ui| self.problems_panel(ui));
+        }
+        if !simulating
+            && self.probe.shows_waves()
+            && let Some(circuit) = self.nets.circuit()
+        {
+            egui::Panel::bottom("waves")
+                .resizable(true)
+                .default_size(160.0)
+                .show(ui, |ui| self.probe.waves_panel(ui, circuit, &self.tech));
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
