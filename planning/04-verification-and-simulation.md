@@ -40,13 +40,18 @@ or a Verilog gate-level netlist for standard-cell designs).
 
 - **Algorithm:** graph isomorphism with iterative partition refinement (as in
   Netgen and similar tools), seeded by port/label names.
-- **Hierarchical LVS:** compare cell by cell when both sides share hierarchy.
+- ✅ **LVS v1 (M3):** the whole cell is compared at once. Pins are paired up by name and
+  the rest by what it is joined to. Swapping source and drain, reordering transistors in
+  a chain, and splitting a wide transistor into several side by side make no difference.
+  Sizes are compared if the netlist gives them, to within 1%. The body isn't compared,
+  as it isn't drawn. Random circuits are checked against a brute-force comparison.
+- **Hierarchical LVS** (later): compare cell by cell when both sides share hierarchy.
 - **Friendly mismatch reports:**
   - "Your layout has 3 transistors; the schematic has 4. Missing: a PMOS connected
     between VDD and Y."
   - "Net A in your layout connects to 2 gates; in the schematic, 3."
   - Mismatched W/L tolerance reports.
-- **Cross-check in CI** against Netgen on reference designs.
+- **Cross-check in CI** against Netgen on reference designs (later).
 
 ### Schematic entry
 

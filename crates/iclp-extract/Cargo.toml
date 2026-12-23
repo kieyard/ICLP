@@ -19,3 +19,4 @@ workspace = true
 
 [dev-dependencies]
 iclp-io.workspace = true
+proptest.workspace = true

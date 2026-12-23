@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Compares the open cell with the circuit it should be, which chip designers
+//! call LVS: layout versus schematic.
+
+use crate::checker::Key;
+use crate::nets::Highlight;
+use eframe::egui::{self, Color32, RichText};
+use iclp_extract::{Circuit, Comparison, Difference, Netlist};
+use iclp_geom::{Rect, Region};
+use iclp_tech::Technology;
+use std::collections::BTreeMap;
+
+/// The most differences listed at once.
+const MOST_SHOWN: usize = 50;
+
+macro_rules! known {
+    ($($title:literal $file:literal),* $(,)?) => {
+        [$(($title, $file, include_str!(concat!("../../../examples/netlists/", $file, ".sp")))),*]
+    };
+}
+
+/// Circuits to choose from without having a file: a title, the name of the
+/// subcircuit, and the netlist.
+const KNOWN: [(&str, &str, &str); 8] = known![
+    "Inverter (NOT)" "inverter",
+    "NAND, 2 inputs" "nand2",
+    "NOR, 2 inputs" "nor2",
+    "AND, 2 inputs" "and2",
+    "OR, 2 inputs" "or2",
+    "XOR, 2 inputs" "xor2",
+    "Full adder" "full_adder",
+    "Adder, 2 bits" "adder2",
+];
+
+/// What the cell should be.
+struct Wanted {
+    title: String,
+    /// The subcircuit to take. If there is none, the one with the name of the
+    /// open cell, or else the outermost one.
+    subcircuit: Option<String>,
+    text: String,
+}
+
+/// What the user asked for in the panel.
+#[derive(Debug, Default, PartialEq)]
+pub struct Actions {
+    /// Open a netlist from a file.
+    pub open: bool,
+    /// Bring this area into view.
+    pub reveal: Option<Rect>,
+}
+
+/// The comparison and what is picked from it.
+#[derive(Default)]
+pub struct Compare {
+    pub on: bool,
+    wanted: Option<Wanted>,
+    /// The result, and the state of the design it belongs to.
+    result: Option<(Key, Result<Comparison, String>)>,
+    /// The name of the subcircuit it was compared with.
+    with: String,
+    chosen: Option<usize>,
+    highlight: Option<Highlight>,
+}
+
+impl Compare {
+    /// Chooses what the cell should be.
+    pub fn set(&mut self, title: &str, subcircuit: Option<&str>, text: &str) {
+        self.wanted = Some(Wanted {
+            title: title.into(),
+            subcircuit: subcircuit.map(Into::into),
+            text: text.into(),
+        });
+        self.result = None;
+        self.unpick();
+    }
+
+    /// Turns the light on the chosen difference off.
+    pub fn unpick(&mut self) {
+        self.chosen = None;
+        self.highlight = None;
+    }
+
+    pub fn highlight(&self) -> Option<&Highlight> {
+        self.highlight.as_ref().filter(|_| self.on)
+    }
+
+    /// Compares the circuit as it is now, unless that is already done. `cell`
+    /// is the open cell's name.
+    pub fn refresh(&mut self, now: Key, cell: &str, circuit: &Circuit, tech: &Technology) {
+        let Some(wanted) = &self.wanted else { return };
+        if !self.on || self.result.as_ref().is_some_and(|r| r.0 == now) {
+            return;
+        }
+        let title = self.picked().map(|d| d.title.clone());
+        let subcircuit = wanted.subcircuit.as_deref().unwrap_or(cell);
+        let result = Netlist::from_spice(&wanted.text, Some(subcircuit), tech).map(|n| {
+            self.with.clone_from(&n.name);
+            iclp_extract::compare(circuit, &n, tech)
+        });
+        // The same difference stays chosen while the user works on it.
+        let again = result.as_ref().ok().and_then(|r| {
+            let mut all = r.differences.iter();
+            all.position(|d| Some(&d.title) == title.as_ref())
+        });
+        self.result = Some((now, result));
+        self.pick(again, circuit, tech);
+    }
+
+    fn picked(&self) -> Option<&Difference> {
+        let (_, result) = self.result.as_ref()?;
+        result.as_ref().ok()?.differences.get(self.chosen?)
+    }
+
+    fn pick(&mut self, index: Option<usize>, circuit: &Circuit, tech: &Technology) {
+        self.chosen = index;
+        self.highlight = self.picked().map(|d| light(d, circuit, tech));
+    }
+
+    /// The panel beside the canvas.
+    pub fn panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        circuit: Option<&Circuit>,
+        tech: &Technology,
+        too_big: bool,
+    ) -> Actions {
+        let mut actions = Actions::default();
+        if !self.on {
+            return actions;
+        }
+        ui.strong("Compare");
+        let hint = "Is this the circuit you meant to draw? Choose what it should be.";
+        ui.label(RichText::new(hint).small().weak());
+        let title = self.wanted.as_ref().map_or("Choose\u{2026}", |w| &w.title);
+        let mut set = None;
+        egui::ComboBox::from_id_salt("wanted circuit")
+            .selected_text(title)
+            .width(ui.available_width() - 10.0)
+            // Room for the whole list.
+            .height(400.0)
+            .show_ui(ui, |ui| {
+                for (name, subcircuit, text) in KNOWN {
+                    if ui.selectable_label(title == name, name).clicked() {
+                        set = Some((name, subcircuit, text));
+                    }
+                }
+                ui.separator();
+                let open = ui.selectable_label(false, "From a SPICE netlist\u{2026}");
+                actions.open = open.clicked();
+            });
+        if let Some((name, subcircuit, text)) = set {
+            self.set(name, Some(subcircuit), text);
+        }
+        if too_big {
+            ui.label("This design has too many shapes to compare.");
+        } else if let (Some(circuit), Some((_, result))) = (circuit, &self.result) {
+            match result {
+                Err(why) => {
+                    ui.colored_label(bad(ui), format!("This netlist can't be read: {why}."));
+                }
+                Ok(result) => {
+                    if self.wanted.as_ref().is_some_and(|w| w.subcircuit.is_none()) {
+                        let note = format!("Compared with {} in this file", self.with);
+                        ui.label(RichText::new(note).small().weak());
+                    }
+                    if let Some(index) = show(ui, result, self.chosen) {
+                        let index = Some(index).filter(|i| self.chosen != Some(*i));
+                        self.pick(index, circuit, tech);
+                        actions.reveal = self.highlight.as_ref().and_then(area);
+                    }
+                }
+            }
+        }
+        ui.separator();
+        actions
+    }
+}
+
+fn bad(ui: &egui::Ui) -> Color32 {
+    match ui.visuals().dark_mode {
+        true => Color32::from_rgb(255, 120, 120),
+        false => Color32::from_rgb(180, 0, 30),
+    }
+}
+
+fn good(ui: &egui::Ui) -> Color32 {
+    match ui.visuals().dark_mode {
+        true => Color32::from_rgb(110, 210, 130),
+        false => Color32::from_rgb(0, 110, 40),
+    }
+}
+
+/// Lists the differences. Returns one that was clicked.
+fn show(ui: &mut egui::Ui, result: &Comparison, chosen: Option<usize>) -> Option<usize> {
+    match result.differences.len() {
+        0 => ui.colored_label(good(ui), "It is the same circuit."),
+        1 => ui.colored_label(bad(ui), "1 difference"),
+        n => ui.colored_label(bad(ui), format!("{n} differences")),
+    };
+    egui::Grid::new("transistor counts")
+        .num_columns(3)
+        .spacing([16.0, 2.0])
+        .show(ui, |ui| {
+            for text in ["", "Layout", "Netlist"] {
+                ui.label(RichText::new(text).weak());
+            }
+            ui.end_row();
+            for (kind, mine, theirs) in &result.counts {
+                ui.label(kind);
+                ui.label(mine.to_string());
+                ui.label(theirs.to_string());
+                ui.end_row();
+            }
+        });
+    let mut clicked = None;
+    egui::ScrollArea::vertical()
+        .id_salt("differences")
+        .max_height(ui.available_height() * 0.6)
+        .show(ui, |ui| {
+            for (i, d) in result.differences.iter().take(MOST_SHOWN).enumerate() {
+                let button = egui::Button::selectable(chosen == Some(i), &d.title)
+                    .wrap()
+                    .min_size(egui::vec2(ui.available_width(), 0.0));
+                if ui.add(button).clicked() {
+                    clicked = Some(i);
+                }
+                if chosen == Some(i) {
+                    ui.label(&d.advice);
+                }
+            }
+            if result.differences.len() > MOST_SHOWN {
+                let more = result.differences.len() - MOST_SHOWN;
+                ui.label(format!("\u{2026}and {more} more."));
+            }
+            for note in &result.notes {
+                ui.label(RichText::new(note).small().weak());
+            }
+        });
+    clicked
+}
+
+/// What to light up for a difference.
+fn light(d: &Difference, circuit: &Circuit, tech: &Technology) -> Highlight {
+    let mut layers: BTreeMap<_, Vec<Rect>> = BTreeMap::new();
+    for net in &d.nets {
+        for (l, region) in circuit.nets.regions(*net) {
+            layers.entry(l).or_default().extend(region.rects());
+        }
+    }
+    for t in d.transistors.iter().map(|t| &circuit.transistors[*t]) {
+        let gate = tech.devices[t.device].gate;
+        layers.entry(gate).or_default().extend(t.channel.rects());
+    }
+    let layers = layers
+        .into_iter()
+        .map(|(l, rects)| (tech.layer_name(l).to_owned(), Region::from_rects(rects)));
+    Highlight {
+        title: d.title.clone(),
+        layers: layers.collect(),
+        route: d
+            .labels
+            .map_or(Vec::new(), |(a, b)| circuit.nets.route(a, b)),
+    }
+}
+
+/// The area that is lit up.
+fn area(light: &Highlight) -> Option<Rect> {
+    let areas = light.layers.iter().filter_map(|(_, r)| r.bbox());
+    areas.reduce(|a, b| a.union_bbox(&b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_difference_stays_chosen_and_lights_up() {
+        let tech = iclp_tech::bundled("iclp-edu").unwrap();
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/nand2.iclp");
+        let lib = iclp_io::native::load(path.as_ref()).unwrap().library;
+        let cell = lib.top_cells()[0];
+        let c = iclp_extract::circuit(&lib, cell, &tech);
+        let key = |revision| Key {
+            design: 1,
+            revision,
+            cell,
+        };
+        let count = |p: &Compare| match &p.result {
+            Some((_, Ok(r))) => r.differences.len(),
+            _ => panic!("no result"),
+        };
+        let mut p = Compare {
+            on: true,
+            ..Compare::default()
+        };
+        p.refresh(key(0), "nand2", &c, &tech);
+        assert!(p.result.is_none(), "nothing to compare with yet");
+        for (title, subcircuit, text) in KNOWN {
+            p.set(title, Some(subcircuit), text);
+            p.refresh(key(0), "nand2", &c, &tech);
+            assert_eq!(count(&p) == 0, title.starts_with("NAND"), "{title}");
+        }
+
+        let (title, _, text) = KNOWN[1];
+        p.set(title, None, &text.replace("MP2 Y   B VDD VDD pmos\n", ""));
+        p.refresh(key(0), "nand2", &c, &tech);
+        assert_eq!((count(&p), p.highlight()), (1, None));
+        p.pick(Some(0), &c, &tech);
+        assert_eq!(p.highlight().unwrap().layers[0].0, "poly");
+        assert!(area(p.highlight().unwrap()).is_some());
+        p.refresh(key(1), "nand2", &c, &tech);
+        assert!(p.highlight().is_some());
+
+        p.set("mine", None, "nonsense");
+        p.refresh(key(1), "nand2", &c, &tech);
+        assert!(matches!(p.result, Some((_, Err(_)))) && p.highlight().is_none());
+    }
+}

@@ -102,6 +102,8 @@ pub struct Marks<'a> {
     pub net: Option<&'a Highlight>,
     /// The circuit, to point out its transistors.
     pub circuit: Option<&'a iclp_extract::Circuit>,
+    /// Only write the transistors' numbers on them.
+    pub numbers: bool,
     /// The levels of the wires, while simulating.
     pub probe: Option<probe::View<'a>>,
     /// The transistor picked from the list, or the bad gate after them all.
@@ -789,8 +791,9 @@ impl Canvas {
                                 false => format!("M{}\n{state}", i + 1),
                             }
                         }
+                        _ if marks.numbers => format!("M{}", i + 1),
                         s if s < 45.0 => name.chars().take(1).collect(),
-                        _ => format!("{name}\n{} / {}", um(t.width), um(t.length)),
+                        _ => format!("M{} {name}\n{} / {}", i + 1, um(t.width), um(t.length)),
                     }
                 }
             };
@@ -1032,6 +1035,7 @@ mod tests {
                     derived: &BTreeSet::new(),
                     net: None,
                     circuit: None,
+                    numbers: false,
                     picked: None,
                     probe: None,
                 };
@@ -1164,6 +1168,7 @@ mod tests {
             derived: &BTreeSet::new(),
             net: None,
             circuit: None,
+            numbers: false,
             picked: None,
             probe: None,
         };

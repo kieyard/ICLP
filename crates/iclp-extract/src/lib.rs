@@ -8,7 +8,9 @@
 //! gate.
 //!
 //! [`circuit`] also finds the transistors, wherever poly cuts diffusion in two,
-//! and [`spice`] writes the result for circuit simulators.
+//! and [`spice`] writes the result for circuit simulators. [`compare`] checks
+//! that it is the circuit that was meant, which is called LVS: layout versus
+//! schematic.
 //!
 //! ```
 //! use iclp_db::{Document, Library, Shape};
@@ -34,9 +36,13 @@
 //! ```
 
 mod devices;
+mod lvs;
+mod netlist;
 mod nets;
 mod spice;
 
 pub use devices::{BadGate, Circuit, Transistor, circuit};
+pub use lvs::{Comparison, Difference, Kind, compare};
+pub use netlist::{Netlist, Part};
 pub use nets::{Net, Nets, Problem, nets};
 pub use spice::spice;

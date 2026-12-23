@@ -202,3 +202,20 @@ fn truth_tables_and_flow_diagrams() {
             .contains("So Y is 0.")
     );
 }
+
+#[test]
+fn a_layout_can_be_compared_with_a_netlist() {
+    let lvs = |netlist: &str| {
+        let mut run = cli();
+        run.arg("lvs").arg(repo("examples/nand2.iclp"));
+        let out = run.arg("--netlist").arg(repo(netlist)).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let (code, text) = lvs("examples/netlists/nand2.sp");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("the same circuit as nand2"), "{text}");
+    let (code, text) = lvs("examples/netlists/nor2.sp");
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("difference"), "{text}");
+    assert_eq!(lvs("README.md").0, Some(2));
+}
