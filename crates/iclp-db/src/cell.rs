@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{CellId, InstanceId, LayerId, Shape, ShapeId};
+use crate::{CellId, InstanceId, Label, LabelId, LayerId, Shape, ShapeId};
 use iclp_geom::{Rect, Transform};
 use rstar::{AABB, RTree, RTreeObject};
 use std::collections::BTreeMap;
@@ -52,8 +52,10 @@ pub struct Cell {
     shapes: BTreeMap<ShapeId, (LayerId, Shape)>,
     index: BTreeMap<LayerId, RTree<IndexEntry>>,
     instances: BTreeMap<InstanceId, Instance>,
+    labels: BTreeMap<LabelId, Label>,
     next_shape: u64,
     next_instance: u64,
+    next_label: u64,
 }
 
 impl Cell {
@@ -63,8 +65,10 @@ impl Cell {
             shapes: BTreeMap::new(),
             index: BTreeMap::new(),
             instances: BTreeMap::new(),
+            labels: BTreeMap::new(),
             next_shape: 0,
             next_instance: 0,
+            next_label: 0,
         }
     }
 
@@ -121,6 +125,16 @@ impl Cell {
         self.instances.iter().map(|(id, i)| (*id, i))
     }
 
+    /// A label by id.
+    pub fn label(&self, id: LabelId) -> Option<&Label> {
+        self.labels.get(&id)
+    }
+
+    /// All labels written directly in this cell.
+    pub fn labels(&self) -> impl Iterator<Item = (LabelId, &Label)> {
+        self.labels.iter().map(|(id, l)| (*id, l))
+    }
+
     /// Bounding box of this cell's own shapes, ignoring instances.
     pub fn local_bbox(&self) -> Option<Rect> {
         self.shapes
@@ -141,6 +155,21 @@ impl Cell {
         let id = InstanceId(self.next_instance);
         self.next_instance += 1;
         id
+    }
+
+    pub(crate) fn alloc_label_id(&mut self) -> LabelId {
+        let id = LabelId(self.next_label);
+        self.next_label += 1;
+        id
+    }
+
+    pub(crate) fn insert_label(&mut self, id: LabelId, label: Label) {
+        self.next_label = self.next_label.max(id.0 + 1);
+        self.labels.insert(id, label);
+    }
+
+    pub(crate) fn remove_label(&mut self, id: LabelId) -> Option<Label> {
+        self.labels.remove(&id)
     }
 
     pub(crate) fn set_name(&mut self, name: String) {

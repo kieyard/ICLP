@@ -81,6 +81,8 @@ pub struct Layer {
     /// Short name used in CIF files, such as `"M1"`: up to four capital letters
     /// and digits.
     pub cif: Option<String>,
+    /// Whether wires can be drawn on it, so that a label can name one.
+    pub wire: bool,
     /// What the layer physically is, in one or two plain sentences.
     pub description: String,
     /// How the layer is drawn on screen.

@@ -3,8 +3,8 @@
 //! stores) into a [`Library`].
 
 use crate::Error;
-use iclp_db::{CellId, Document, Instance, Library, Shape};
-use iclp_geom::Transform;
+use iclp_db::{CellId, Document, Instance, Label, Library, Shape};
+use iclp_geom::{Point, Transform};
 use std::collections::HashMap;
 
 /// A cell as read from a file: everything refers to other cells and layers
@@ -14,6 +14,15 @@ pub(crate) struct RawCell {
     pub name: String,
     pub shapes: Vec<(String, Shape)>,
     pub instances: Vec<RawInstance>,
+    pub labels: Vec<RawLabel>,
+}
+
+#[derive(Debug)]
+pub(crate) struct RawLabel {
+    pub layer: String,
+    pub text: String,
+    pub at: Point,
+    pub pin: bool,
 }
 
 #[derive(Debug)]
@@ -67,6 +76,15 @@ pub(crate) fn build(raw: RawLibrary) -> Result<Library, Error> {
         for (layer, shape) in c.shapes {
             let l = ed.layer(&layer);
             ed.add_shape(id, l, shape).map_err(design)?;
+        }
+        for l in c.labels {
+            let label = Label {
+                layer: ed.layer(&l.layer),
+                text: l.text,
+                at: l.at,
+                pin: l.pin,
+            };
+            ed.add_label(id, label).map_err(design)?;
         }
         for inst in c.instances {
             let Some(&master) = ids.get(&inst.cell) else {

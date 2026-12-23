@@ -9,7 +9,7 @@
 //! ```text
 //! (
 //!     format: "iclp-layout",
-//!     format_version: 1,
+//!     format_version: 2,
 //!     name: "demo",
 //!     technology: Some("iclp-edu"),
 //!     dbu_per_micron: 1000,
@@ -21,6 +21,9 @@
 //!                 Rect(layer: "poly", rect: (0, 0, 200, 1000)),
 //!             ],
 //!             instances: [],
+//!             labels: [
+//!                 (text: "A", layer: "poly", at: (100, 500), pin: true),
+//!             ],
 //!         ),
 //!         (
 //!             name: "top",
@@ -35,8 +38,9 @@
 //!
 //! `format_version` changes only when old readers could misread a new file.
 //! A reader refuses versions newer than it understands rather than guessing.
+//! Version 2 added labels; a design without any is still saved as version 1.
 
-use crate::build::{RawCell, RawInstance, RawLibrary, build};
+use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
 use iclp_db::{Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
@@ -45,8 +49,9 @@ use serde::{Deserialize, Serialize};
 /// The value of the `format` field in every `.iclp` file.
 pub const FORMAT_NAME: &str = "iclp-layout";
 
-/// The newest `format_version` this build reads and the one it writes.
-pub const FORMAT_VERSION: u32 = 1;
+/// The newest `format_version` this build reads. It writes the oldest one that
+/// can hold the design.
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +84,8 @@ struct FileCell {
     shapes: Vec<FileShape>,
     #[serde(default)]
     instances: Vec<FileInstance>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<FileLabel>,
 }
 
 type Xy = (i64, i64);
@@ -119,6 +126,15 @@ struct FileInstance {
     #[serde(default)]
     orient: FileOrient,
     at: Xy,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileLabel {
+    text: String,
+    layer: String,
+    at: Xy,
+    pin: bool,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone, Copy)]
@@ -175,7 +191,7 @@ fn pt((x, y): Xy) -> Point {
 /// Writes a library as `.iclp` text.
 pub fn to_string(lib: &Library) -> String {
     let layer_name = |l| lib.layer_name(l).unwrap_or("?").to_owned();
-    let cells = lib
+    let cells: Vec<FileCell> = lib
         .cells()
         .map(|(_, cell)| FileCell {
             name: cell.name().to_owned(),
@@ -213,11 +229,24 @@ pub fn to_string(lib: &Library) -> String {
                     at: xy(i.transform.offset),
                 })
                 .collect(),
+            labels: cell
+                .labels()
+                .map(|(_, l)| FileLabel {
+                    text: l.text.clone(),
+                    layer: layer_name(l.layer),
+                    at: xy(l.at),
+                    pin: l.pin,
+                })
+                .collect(),
         })
         .collect();
     let file = NativeFile {
         format: FORMAT_NAME.to_owned(),
-        format_version: FORMAT_VERSION,
+        format_version: if cells.iter().any(|c| !c.labels.is_empty()) {
+            2
+        } else {
+            1
+        },
         name: lib.name().to_owned(),
         technology: lib.technology().map(str::to_owned),
         dbu_per_micron: lib.dbu_per_micron(),
@@ -298,10 +327,21 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
                 name: i.name,
             })
             .collect();
+        let labels = c
+            .labels
+            .into_iter()
+            .map(|l| RawLabel {
+                layer: l.layer,
+                text: l.text,
+                at: pt(l.at),
+                pin: l.pin,
+            })
+            .collect();
         cells.push(RawCell {
             name: c.name,
             shapes,
             instances,
+            labels,
         });
     }
     let library = build(RawLibrary {

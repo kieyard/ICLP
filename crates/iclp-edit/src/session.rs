@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::pick::item_bbox;
+use crate::pick::{item_bbox, shape_hits};
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
-use iclp_db::{CellId, Document, LayerId, Library, Shape};
+use iclp_db::{CellId, Document, EditError, Label, LabelId, LayerId, Library, Shape};
 use iclp_geom::{Coord, Point, Rect, Transform};
 use std::collections::BTreeSet;
 
@@ -18,6 +18,18 @@ pub enum Tool {
     /// Drag anywhere to move the selection (or the item under the pointer
     /// if nothing is selected).
     Move,
+    /// Click a wire to name it, or a label to change it. The app asks for the
+    /// name: see [`EditSession::take_label_request`].
+    Label,
+}
+
+/// Where the user clicked with the label tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LabelRequest {
+    /// Where the label goes.
+    pub at: Point,
+    /// The label that was clicked, if there was one.
+    pub existing: Option<LabelId>,
 }
 
 /// What the pointer did.
@@ -123,6 +135,7 @@ pub struct EditSession {
     /// Where the last click landed and which of the candidates it picked,
     /// so clicking again in the same place picks the next one down.
     last_click: Option<(Point, usize)>,
+    label_request: Option<LabelRequest>,
 }
 
 impl EditSession {
@@ -153,6 +166,7 @@ impl EditSession {
             message: None,
             cursor: None,
             last_click: None,
+            label_request: None,
         }
     }
 
@@ -239,6 +253,7 @@ impl EditSession {
     /// Switches tool, abandoning anything half-done with the old one.
     pub fn set_tool(&mut self, tool: Tool) {
         self.state = State::Idle;
+        self.label_request = None;
         self.tool = tool;
     }
 
@@ -270,6 +285,9 @@ impl EditSession {
                         .and_then(|c| c.shape(*id))
                         .is_some_and(|(l, _)| l == layer),
                     Item::Instance(_) => false,
+                    Item::Label(id) => cell
+                        .and_then(|c| c.label(*id))
+                        .is_some_and(|l| l.layer == layer),
                 })
                 .collect();
             for item in on_layer {
@@ -334,10 +352,11 @@ impl EditSession {
     /// as one undoable step. The Academy uses it to show a model answer.
     pub fn replace_all(&mut self, label: &str, shapes: &[(String, Rect)]) {
         let cell = self.cell;
-        let (old, placed): (Vec<_>, Vec<_>) = match self.library().cell(cell) {
+        let (old, placed, labels): (Vec<_>, Vec<_>, Vec<_>) = match self.library().cell(cell) {
             Some(c) => (
                 c.shapes().map(|(id, _, _)| id).collect(),
                 c.instances().map(|(id, _)| id).collect(),
+                c.labels().map(|(id, _)| id).collect(),
             ),
             None => return,
         };
@@ -348,6 +367,9 @@ impl EditSession {
         }
         for id in placed {
             let _ = ed.remove_instance(cell, id);
+        }
+        for id in labels {
+            let _ = ed.remove_label(cell, id);
         }
         for (layer, rect) in shapes {
             let layer = ed.layer(layer);
@@ -373,11 +395,20 @@ impl EditSession {
             let _ = match item {
                 Item::Shape(id) => ed.remove_shape(cell, id),
                 Item::Instance(id) => ed.remove_instance(cell, id),
+                Item::Label(id) => ed.remove_label(cell, id),
             };
         }
         ed.commit();
         self.selection.clear();
         self.changed(label);
+    }
+
+    /// Removes one label as an undoable step.
+    pub fn remove_label(&mut self, id: LabelId) {
+        if self.exists(Item::Label(id)) {
+            self.selection.set([Item::Label(id)]);
+            self.delete_selection();
+        }
     }
 
     /// Moves the selected items by `offset` as one undoable step.
@@ -408,10 +439,80 @@ impl EditSession {
                         None => continue,
                     }
                 }
+                Item::Label(id) => {
+                    let current = ed.library().cell(cell).and_then(|c| c.label(id));
+                    match current.cloned() {
+                        Some(mut l) => {
+                            l.at = shift.apply(l.at);
+                            ed.replace_label(cell, id, l)
+                        }
+                        None => continue,
+                    }
+                }
             };
         }
         ed.commit();
         self.changed(label);
+    }
+
+    /// Where the label tool was last clicked, once: the app then asks for the
+    /// name and calls [`put_label`](Self::put_label).
+    pub fn take_label_request(&mut self) -> Option<LabelRequest> {
+        self.label_request.take()
+    }
+
+    /// The visible layers with something drawn at `p`, here or in a cell
+    /// placed here. Edges count.
+    pub fn layers_at(&self, p: Point) -> Vec<LayerId> {
+        let probe = Rect::new(p.x - 1, p.y - 1, p.x + 1, p.y + 1);
+        let lib = self.library();
+        lib.layer_names()
+            .map(|(id, _)| id)
+            .filter(|id| !self.is_hidden(*id))
+            .filter(|id| {
+                lib.query(self.cell, *id, probe)
+                    .iter()
+                    .any(|f| shape_hits(&f.shape, &probe))
+            })
+            .collect()
+    }
+
+    /// Writes a label, or changes the one given by `existing`, and selects it.
+    pub fn put_label(
+        &mut self,
+        existing: Option<LabelId>,
+        layer: &str,
+        text: &str,
+        at: Point,
+        pin: bool,
+    ) -> Result<(), EditError> {
+        let layer = self.doc.layer(layer);
+        let label = Label {
+            layer,
+            text: text.to_owned(),
+            at,
+            pin,
+        };
+        let same = existing.and_then(|id| self.library().cell(self.cell)?.label(id));
+        if same == Some(&label) {
+            return Ok(());
+        }
+        let (step, done) = match existing {
+            None => ("Add label", "Added"),
+            Some(_) => ("Change label", "Changed"),
+        };
+        let mut ed = self.doc.edit(format!("{step} {text}"));
+        let id = match existing {
+            None => ed.add_label(self.cell, label)?,
+            Some(id) => {
+                ed.replace_label(self.cell, id, label)?;
+                id
+            }
+        };
+        ed.commit();
+        self.selection.set([Item::Label(id)]);
+        self.changed(format!("{done} the label {text}"));
+        Ok(())
     }
 
     fn changed(&mut self, message: String) {
@@ -419,6 +520,7 @@ impl EditSession {
         // changed or vanished (Delete pressed with the button held down).
         self.state = State::Idle;
         self.last_click = None;
+        self.label_request = None;
         self.revision += 1;
         self.message = Some(message);
     }
@@ -442,6 +544,7 @@ impl EditSession {
             Tool::Select => self.select_tool(kind, world, snapped, modifiers),
             Tool::Box => self.box_tool(kind, snapped),
             Tool::Move => self.move_tool(kind, world, snapped),
+            Tool::Label => self.label_tool(kind, world, snapped),
         }
     }
 
@@ -467,7 +570,7 @@ impl EditSession {
                     shift: m.shift,
                 };
             }
-            (Pointer::Move, State::Pressing { start, hit, shift }) => {
+            (Pointer::Move, State::Pressing { start, shift, .. }) => {
                 if !self.is_drag(start, world) {
                     return;
                 }
@@ -476,15 +579,18 @@ impl EditSession {
                 // something already selected. Otherwise it draws a selection
                 // box, even over a large shape, so a box-select never shoves
                 // a metal plate by accident.
-                match hit.filter(|&item| self.selection.contains(item)) {
-                    Some(_) => {
+                // The press may have picked the next item down, so look at
+                // everything that was under it.
+                let under = self.candidates(start);
+                match under.iter().any(|i| self.selection.contains(*i)) {
+                    true => {
                         self.state = State::Moving {
                             items: self.selection.iter().collect(),
                             start: start_snapped,
                             current: snapped,
                         };
                     }
-                    None => {
+                    false => {
                         let start =
                             Point::new(start[0].round() as Coord, start[1].round() as Coord);
                         let current =
@@ -574,6 +680,7 @@ impl EditSession {
         match item {
             Item::Shape(id) => cell.and_then(|c| c.shape(id)).is_some(),
             Item::Instance(id) => cell.and_then(|c| c.instance(id)).is_some(),
+            Item::Label(id) => cell.and_then(|c| c.label(id)).is_some(),
         }
     }
 
@@ -581,18 +688,26 @@ impl EditSession {
         match self.selection.len() {
             0 => "Nothing selected".into(),
             n => {
-                let shapes = self
-                    .selection
-                    .iter()
-                    .filter(|i| matches!(i, Item::Shape(_)))
-                    .count();
-                let instances = n - shapes;
+                let count = |f: fn(&Item) -> bool| self.selection.iter().filter(f).count();
+                let shapes = count(|i| matches!(i, Item::Shape(_)));
+                let instances = count(|i| matches!(i, Item::Instance(_)));
+                let labels = n - shapes - instances;
                 let mut parts = Vec::new();
                 if shapes > 0 {
                     parts.push(plural(shapes, "shape", "shapes"));
                 }
                 if instances > 0 {
                     parts.push(plural(instances, "instance", "instances"));
+                }
+                if labels > 0 {
+                    parts.push(plural(labels, "label", "labels"));
+                }
+                if n == 1
+                    && let Some(Item::Label(id)) = self.selection.iter().next()
+                    && let Some(l) = self.library().cell(self.cell).and_then(|c| c.label(id))
+                {
+                    let name = self.library().layer_name(l.layer).unwrap_or("?");
+                    return format!("Selected the label {} on {name}", l.text);
                 }
                 if n == 1
                     && let Some(Item::Shape(id)) = self.selection.iter().next()
@@ -708,6 +823,21 @@ impl EditSession {
         }
     }
 
+    fn label_tool(&mut self, kind: Pointer, world: [f64; 2], p: Point) {
+        if kind != Pointer::Up {
+            return;
+        }
+        let hit = self.candidates(world).into_iter().find_map(|i| match i {
+            Item::Label(id) => Some(id),
+            _ => None,
+        });
+        let hit = hit.and_then(|id| Some((id, self.library().cell(self.cell)?.label(id)?.at)));
+        self.label_request = Some(LabelRequest {
+            at: hit.map_or(p, |h| h.1),
+            existing: hit.map(|h| h.0),
+        });
+    }
+
     /// What the canvas should draw on top of the layout right now.
     pub fn overlays(&self) -> Vec<Overlay> {
         let mut out = Vec::new();
@@ -734,7 +864,7 @@ impl EditSession {
             }),
             State::Idle | State::Pressing { .. } => {}
         }
-        if matches!(self.tool, Tool::Box)
+        if matches!(self.tool, Tool::Box | Tool::Label)
             && let Some(c) = self.cursor
         {
             out.push(Overlay::Cursor(c));

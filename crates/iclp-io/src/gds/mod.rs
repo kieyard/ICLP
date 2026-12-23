@@ -8,15 +8,16 @@
 //!
 //! Supported: boundaries, boxes, paths with flush or square ends, cell
 //! references (SREF) and arrays (AREF, expanded into single instances), with
-//! any of the eight Manhattan orientations. Text labels and nodes are skipped
+//! any of the eight Manhattan orientations. Text becomes labels. GDSII has no
+//! way to say which labels are pins, so all are read as pins. Nodes are skipped
 //! with a warning. Magnified or off-angle references, round path ends and
 //! odd path widths are refused, because ICLP cannot represent them exactly.
 
 mod record;
 
-use crate::build::{RawCell, RawInstance, RawLibrary, build};
+use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Library, Shape};
+use iclp_db::{Label, Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Transform};
 use iclp_tech::Technology;
 use record::{RecordReader, RecordWriter, rt};
@@ -77,6 +78,19 @@ impl LayerMap {
             .get(&(layer, datatype))
             .cloned()
             .unwrap_or_else(|| format!("{layer}/{datatype}"))
+    }
+
+    /// The layer a label belongs to. Text often has a number of its own next
+    /// to that of the wire it names, so if only one known layer has the same
+    /// layer number, it is that one.
+    fn label_name(&self, layer: u16, texttype: u16) -> String {
+        if !self.by_number.contains_key(&(layer, texttype)) {
+            let mut same = self.by_number.iter().filter(|(n, _)| n.0 == layer);
+            if let (Some((_, name)), None) = (same.next(), same.next()) {
+                return name.clone();
+            }
+        }
+        self.name(layer, texttype)
     }
 }
 
@@ -208,7 +222,7 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
     let mut numbers = HashMap::new();
     let mut unmapped = Vec::new();
     for (_, cell) in lib.cells() {
-        for l in cell.layers() {
+        for l in cell.layers().chain(cell.labels().map(|(_, l)| l.layer)) {
             let name = lib.layer_name(l).unwrap_or("?");
             match map.numbers(name) {
                 Some(n) => {
@@ -315,6 +329,20 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
             }
         }
 
+        for (_, label) in cell.labels() {
+            let (gl, gd) = numbers[&label.layer];
+            let what = || format!("the label {:?} in cell {cell_name:?}", label.text);
+            w.none(rt::TEXT);
+            w.i16s(rt::LAYER, &[gl as i16]);
+            w.i16s(rt::TEXTTYPE, &[gd as i16]);
+            w.i32s(
+                rt::XY,
+                &[coord(label.at.x, &what)?, coord(label.at.y, &what)?],
+            );
+            w.string(rt::STRING, &label.text);
+            w.none(rt::ENDEL);
+        }
+
         for (_, inst) in cell.instances() {
             let master = lib
                 .cell(inst.cell)
@@ -363,6 +391,7 @@ struct Element {
     bgnextn: Option<i32>,
     endextn: Option<i32>,
     sname: Option<String>,
+    text: Option<String>,
     strans: u16,
     mag: Option<f64>,
     angle: Option<f64>,
@@ -372,6 +401,7 @@ struct Element {
 #[derive(Default)]
 struct Skipped {
     texts: usize,
+    renamed: Vec<String>,
     nodes: usize,
     properties: usize,
     degenerate: usize,
@@ -414,7 +444,7 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
                     convert_element(el, cell, map, &mut skipped, &mut layer_order)?;
                 }
                 rt::LAYER => el.layer = *rec.i16s().first().unwrap_or(&0) as u16,
-                rt::DATATYPE | 0x16 /* TEXTTYPE */ | 0x2A /* NODETYPE */ | 0x2E /* BOXTYPE */ => {
+                rt::DATATYPE | rt::TEXTTYPE | 0x2A /* NODETYPE */ | 0x2E /* BOXTYPE */ => {
                     el.datatype = *rec.i16s().first().unwrap_or(&0) as u16
                 }
                 rt::XY => el.xy = rec.i32s(),
@@ -423,6 +453,7 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
                 rt::BGNEXTN => el.bgnextn = rec.i32s().first().copied(),
                 rt::ENDEXTN => el.endextn = rec.i32s().first().copied(),
                 rt::SNAME => el.sname = Some(rec.string()),
+                rt::STRING => el.text = Some(rec.string()),
                 rt::STRANS => el.strans = rec.bits(),
                 rt::MAG => el.mag = rec.reals().first().copied(),
                 rt::ANGLE => el.angle = rec.reals().first().copied(),
@@ -433,7 +464,7 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
                     }
                 }
                 rt::PROPATTR => skipped.properties += 1,
-                _ => {} // ELFLAGS, PLEX, STRING, PRESENTATION, PROPVALUE…
+                _ => {} // ELFLAGS, PLEX, PRESENTATION, PROPVALUE…
             }
             continue;
         }
@@ -516,10 +547,11 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
     };
     if skipped.texts > 0 {
         warnings.push(format!(
-            "skipped {} (ICLP does not support labels yet)",
+            "skipped {} with nothing in them",
             plural(skipped.texts, "text label", "text labels")
         ));
     }
+    warnings.append(&mut skipped.renamed);
     if skipped.nodes > 0 {
         warnings.push(format!(
             "skipped {} (used only by some old tools)",
@@ -582,7 +614,27 @@ fn convert_element(
         n
     };
     match el.kind {
-        rt::TEXT => skipped.texts += 1,
+        rt::TEXT => {
+            let given = el.text.unwrap_or_default();
+            let (Some(text), Some(&at)) = (Label::clean(&given), points.first()) else {
+                skipped.texts += 1;
+                return Ok(());
+            };
+            if text != given {
+                let note = format!("changed the label {given:?} to {text:?}");
+                skipped.renamed.push(note);
+            }
+            let layer = map.label_name(el.layer, el.datatype);
+            if !layers.contains(&layer) {
+                layers.push(layer.clone());
+            }
+            cell.labels.push(RawLabel {
+                layer,
+                text,
+                at,
+                pin: true,
+            });
+        }
         rt::NODE => skipped.nodes += 1,
         rt::BOUNDARY | rt::BOX => {
             let mut pts = points;
@@ -865,21 +917,58 @@ mod tests {
     }
 
     #[test]
-    fn labels_are_skipped_with_a_warning() {
+    fn labels_find_the_layer_they_name() {
+        let bytes = file(|w| {
+            for (texttype, text) in [(0, "VDD"), (5, "A b"), (0, "Y")] {
+                w.none(rt::TEXT);
+                w.i16s(rt::LAYER, &[6]);
+                w.i16s(rt::TEXTTYPE, &[texttype]);
+                w.i32s(rt::XY, &[30, -40]);
+                w.string(rt::STRING, text);
+                w.none(rt::ENDEL);
+            }
+        });
+        let labels = |map: &LayerMap| {
+            let loaded = read(&bytes, map).unwrap();
+            assert_eq!(loaded.warnings, ["changed the label \"A b\" to \"A_b\""]);
+            // Written out and read back, nothing changes.
+            let again = write(&loaded.library, map, &WriteOptions::default()).unwrap();
+            let again = read(&again, map).unwrap();
+            assert!(again.warnings.is_empty());
+            [loaded.library, again.library].map(|lib| {
+                let cell = lib.cell(lib.find_cell("TOP").unwrap()).unwrap();
+                cell.labels()
+                    .map(|(_, l)| {
+                        assert_eq!((l.at, l.pin), (Point::new(30, -40), true));
+                        format!("{} {}", l.text, lib.layer_name(l.layer).unwrap())
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        // Text type 5 isn't in the technology, but 6 can only be metal1.
+        let edu = LayerMap::from_technology(&iclp_tech::bundled("iclp-edu").unwrap());
+        let want = ["VDD metal1", "A_b metal1", "Y metal1"];
+        assert_eq!(labels(&edu), [want, want]);
+        let want = ["VDD 6/0", "A_b 6/5", "Y 6/0"];
+        assert_eq!(labels(&LayerMap::new()), [want, want]);
+    }
+
+    #[test]
+    fn empty_labels_are_skipped_with_a_warning() {
         let bytes = file(|w| {
             for _ in 0..2 {
                 w.none(rt::TEXT);
                 w.i16s(rt::LAYER, &[1]);
-                w.i16s(0x16, &[0]);
+                w.i16s(rt::TEXTTYPE, &[0]);
                 w.i32s(rt::XY, &[0, 0]);
-                w.string(0x19, "VDD");
+                w.string(rt::STRING, " ");
                 w.none(rt::ENDEL);
             }
         });
         let loaded = read(&bytes, &LayerMap::new()).unwrap();
         assert_eq!(
             loaded.warnings,
-            ["skipped 2 text labels (ICLP does not support labels yet)"]
+            ["skipped 2 text labels with nothing in them"]
         );
     }
 

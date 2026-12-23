@@ -23,6 +23,9 @@ dbu_per_micron = 1000
 lambda = "0.1 um"
 
 # ---------------------------------------------------------------- layers
+#
+# `wire = true` marks the layers that carry signals from place to place, which
+# are the ones a label can name.
 
 [[layer]]
 name = "nwell"
@@ -35,6 +38,7 @@ style = { color = "#9ACD32", pattern = "dots", alpha = 0.3 }
 name = "ndiff"
 gds = { layer = 2, datatype = 0 }
 cif = "ND"
+wire = true
 description = "Heavily doped n-type silicon (n+). Forms the source and drain of NMOS transistors."
 style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
 
@@ -42,6 +46,7 @@ style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
 name = "pdiff"
 gds = { layer = 3, datatype = 0 }
 cif = "PD"
+wire = true
 description = "Heavily doped p-type silicon (p+). Forms the source and drain of PMOS transistors."
 style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
 
@@ -49,6 +54,7 @@ style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
 name = "poly"
 gds = { layer = 4, datatype = 0 }
 cif = "PO"
+wire = true
 description = "Polysilicon. Where it crosses diffusion it forms a transistor gate; elsewhere it is a short wire."
 style = { color = "#E03030", pattern = "solid", alpha = 0.6 }
 
@@ -63,6 +69,7 @@ style = { color = "#202020", pattern = "cross-hatch", alpha = 0.9 }
 name = "metal1"
 gds = { layer = 6, datatype = 0 }
 cif = "M1"
+wire = true
 description = "The first layer of metal wiring, above the transistors."
 style = { color = "#4169E1", pattern = "back-hatch", alpha = 0.5 }
 
@@ -77,6 +84,7 @@ style = { color = "#708090", pattern = "cross-hatch", alpha = 0.9 }
 name = "metal2"
 gds = { layer = 8, datatype = 0 }
 cif = "M2"
+wire = true
 description = "The second layer of metal wiring, above metal1. Lets wires cross over each other."
 style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
 

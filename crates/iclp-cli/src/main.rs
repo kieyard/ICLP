@@ -203,11 +203,20 @@ fn convert(args: &Args) -> Result<(), String> {
 }
 
 /// Per-cell summary: flattened shape count and merged area for every layer.
+struct LabelInfo {
+    text: String,
+    layer: String,
+    gds: String,
+    at: (i64, i64),
+    pin: bool,
+}
+
 struct CellInfo {
     name: String,
     top: bool,
     bbox: Option<iclp_geom::Rect>,
     flat_shapes: u64,
+    labels: Vec<LabelInfo>,
     /// (layer name, GDSII "layer/datatype", merged region, or None if the
     /// layer has diagonal edges)
     layers: Vec<(String, String, Option<iclp_geom::Region>)>,
@@ -215,6 +224,10 @@ struct CellInfo {
 
 fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
     let map = LayerMap::from_technology(tech);
+    let gds_numbers = |name: &str| {
+        map.numbers(name)
+            .map_or("?".to_owned(), |(a, b)| format!("{a}/{b}"))
+    };
     let tops = lib.top_cells();
     lib.cells()
         .map(|(id, cell)| {
@@ -225,10 +238,7 @@ fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
                     if region.as_ref().is_some_and(|r| r.area() == 0) {
                         return None;
                     }
-                    let gds = map
-                        .numbers(name)
-                        .map_or("?".to_owned(), |(a, b)| format!("{a}/{b}"));
-                    Some((name.to_owned(), gds, region))
+                    Some((name.to_owned(), gds_numbers(name), region))
                 })
                 .collect();
             CellInfo {
@@ -236,6 +246,19 @@ fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
                 top: tops.contains(&id),
                 bbox: lib.bbox(id),
                 flat_shapes: lib.flat_shape_count(id),
+                labels: cell
+                    .labels()
+                    .map(|(_, l)| {
+                        let name = lib.layer_name(l.layer).unwrap_or("?");
+                        LabelInfo {
+                            text: l.text.clone(),
+                            layer: name.to_owned(),
+                            gds: gds_numbers(name),
+                            at: (l.at.x, l.at.y),
+                            pin: l.pin,
+                        }
+                    })
+                    .collect(),
                 layers,
             }
         })
@@ -310,13 +333,29 @@ fn info(args: &Args) -> Result<(), String> {
                     )
                 })
                 .collect();
+            let labels: Vec<String> = c
+                .labels
+                .iter()
+                .map(|l| {
+                    format!(
+                        "{{\"text\": {}, \"layer\": {}, \"gds\": {}, \"at\": [{}, {}], \"pin\": {}}}",
+                        json_str(&l.text),
+                        json_str(&l.layer),
+                        json_str(&l.gds),
+                        l.at.0,
+                        l.at.1,
+                        l.pin
+                    )
+                })
+                .collect();
             let _ = write!(
                 s,
-                "{}\n  {{\"name\": {}, \"top\": {}, \"bbox\": {bbox}, \"flat_shapes\": {}, \"layers\": [{}]}}",
+                "{}\n  {{\"name\": {}, \"top\": {}, \"bbox\": {bbox}, \"flat_shapes\": {}, \"labels\": [{}], \"layers\": [{}]}}",
                 if i == 0 { "" } else { "," },
                 json_str(&c.name),
                 c.top,
                 c.flat_shapes,
+                labels.join(", "),
                 layers.join(", ")
             );
         }
@@ -355,6 +394,17 @@ fn info(args: &Args) -> Result<(), String> {
                 format!("{:.4} µm²", a as f64 / (dbu * dbu))
             });
             println!("    {name:<10} {gds:<7} {area}");
+        }
+        for (what, pin) in [("pins", true), ("other labels", false)] {
+            let names: Vec<_> = c
+                .labels
+                .iter()
+                .filter(|l| l.pin == pin)
+                .map(|l| format!("{} ({})", l.text, l.layer))
+                .collect();
+            if !names.is_empty() {
+                println!("    {what}: {}", names.join(", "));
+            }
         }
     }
     Ok(())

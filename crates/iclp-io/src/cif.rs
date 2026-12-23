@@ -8,6 +8,7 @@
 //! 9 gate;                 its name
 //! L PO;                   on the poly layer:
 //! B 4 28 8 10;            a box 4 wide and 28 high, centred on (8, 10)
+//! 94 A 8 10;              the label "A" at (8, 10), naming the poly there
 //! C 2 R 0 1 T 20 0;       symbol 2, turned to point up, moved right by 20
 //! DF;                     end of the symbol
 //! C 1;                    draw symbol 1
@@ -18,9 +19,9 @@
 //! ones. To leave no doubt, wires are written as boxes, which every program
 //! draws the same way.
 
-use crate::build::{RawCell, RawInstance, RawLibrary, build};
+use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Library, Shape};
+use iclp_db::{Label, Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use iclp_tech::Technology;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -110,7 +111,10 @@ pub fn write(lib: &Library, map: &LayerMap) -> Result<String, Error> {
     let mut layers = BTreeMap::new();
     let mut taken: HashMap<String, &str> = HashMap::new();
     let mut unmapped = Vec::new();
-    let used: BTreeSet<_> = lib.cells().flat_map(|(_, c)| c.layers()).collect();
+    let used: BTreeSet<_> = lib
+        .cells()
+        .flat_map(|(_, c)| c.layers().chain(c.labels().map(|(_, l)| l.layer)))
+        .collect();
     for (id, name) in lib.layer_names().filter(|(id, _)| used.contains(id)) {
         let Some(cif) = map.cif(name) else {
             unmapped.push(name);
@@ -192,6 +196,10 @@ pub fn write(lib: &Library, map: &LayerMap) -> Result<String, Error> {
                 Shape::Path(_) => unreachable!("paths became boxes above"),
             }
         }
+        for (_, l) in cell.labels() {
+            fit(l.at.x.saturating_mul(2))?;
+            fit(l.at.y.saturating_mul(2))?;
+        }
         for (_, i) in cell.instances() {
             fit(i.transform.offset.x.saturating_mul(2))?;
             fit(i.transform.offset.y.saturating_mul(2))?;
@@ -235,6 +243,16 @@ pub fn write(lib: &Library, map: &LayerMap) -> Result<String, Error> {
                 }
                 Shape::Path(_) => unreachable!("paths became boxes above"),
             }
+        }
+        for (_, l) in cell.labels() {
+            // Some programs also put the layer on the end, but KLayout expects
+            // the size of the text there.
+            if on != Some(l.layer) {
+                on = Some(l.layer);
+                let _ = writeln!(out, "L {};", layers[&l.layer]);
+            }
+            let (x, y) = (2 * l.at.x / unit, 2 * l.at.y / unit);
+            let _ = writeln!(out, "94 {} {x} {y};", l.text);
         }
         for (_, i) in cell.instances() {
             let turn = match i.transform.orient {
@@ -316,6 +334,11 @@ enum Item {
     Call {
         symbol: i64,
         transform: Transform,
+    },
+    Label {
+        layer: String,
+        text: String,
+        at: Point,
     },
 }
 
@@ -461,6 +484,7 @@ struct Notes {
     extensions: usize,
     empty: usize,
     renamed: Vec<String>,
+    relabelled: Vec<String>,
 }
 
 /// Reads a CIF file.
@@ -471,7 +495,7 @@ pub fn load(path: &std::path::Path, map: &LayerMap) -> Result<Loaded, Error> {
 /// Decodes CIF.
 ///
 /// Round shapes, and turns other than quarter turns, are refused rather than
-/// approximated. Text labels are skipped with a warning.
+/// approximated. CIF can't say which labels are pins, so all are read as pins.
 pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
     let mut notes = Notes::default();
     let (top, symbols) = parse(bytes, map, &mut notes)?;
@@ -493,6 +517,7 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
     })?;
 
     let mut warnings = notes.renamed;
+    warnings.append(&mut notes.relabelled);
     let mut note = |n: usize, one: &str, many: &str| match n {
         0 => {}
         1 => warnings.push(one.to_owned()),
@@ -505,8 +530,8 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
     );
     note(
         notes.labels,
-        "skipped 1 text label (ICLP does not support labels yet)",
-        "skipped # text labels (ICLP does not support labels yet)",
+        "skipped 1 text label that has no name, place or layer",
+        "skipped # text labels that have no name, place or layer",
     );
     note(
         notes.extensions,
@@ -685,7 +710,26 @@ fn parse(bytes: &[u8], map: &LayerMap, notes: &mut Notes) -> Result<(Symbol, Vec
                             s.name = Some(text);
                         }
                     }
-                    b"94" => notes.labels += 1,
+                    b"94" => {
+                        let Some((given, at, on)) = label(&text) else {
+                            notes.labels += 1;
+                            continue;
+                        };
+                        let (symbol, current) = match &mut open {
+                            Some((s, l)) => (s, l),
+                            None => (&mut top, &mut top_layer),
+                        };
+                        let layer = on.map(|l| map.name(&l)).or(current.clone());
+                        let (Some(layer), Some(text)) = (layer, Label::clean(&given)) else {
+                            notes.labels += 1;
+                            continue;
+                        };
+                        if text != given {
+                            let note = format!("changed the label {given:?} to {text:?}");
+                            notes.relabelled.push(note);
+                        }
+                        symbol.items.push((line, Item::Label { layer, text, at }));
+                    }
                     _ => notes.extensions += 1,
                 }
             }
@@ -694,6 +738,23 @@ fn parse(bytes: &[u8], map: &LayerMap, notes: &mut Notes) -> Result<(Symbol, Vec
             }
         }
     }
+}
+
+/// The text, place and layer of a 94 command. Some programs put quotes round
+/// the text. After the place, some give the layer and some the size of the text.
+fn label(command: &str) -> Option<(String, Point, Option<String>)> {
+    let command = command.trim();
+    let (text, rest) = match command.strip_prefix(['"', '\'']) {
+        Some(quoted) => quoted.split_once(&command[..1])?,
+        None => command.split_once(char::is_whitespace)?,
+    };
+    let mut rest = rest
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|s| !s.is_empty());
+    let mut number = || rest.next()?.parse().ok().filter(|v: &i64| v.abs() <= FAR);
+    let at = Point::new(number()?, number()?);
+    let layer = rest.next().filter(|s| s.parse::<f64>().is_err());
+    Some((text.to_owned(), at, layer.map(str::to_owned)))
 }
 
 /// The turns and moves of a C command, which apply one after another.
@@ -818,6 +879,18 @@ fn cells(
                         cell: cell_name.clone(),
                         transform: Transform::new(transform.orient, place(transform.offset, line)?),
                         name: None,
+                    });
+                    continue;
+                }
+                Item::Label { layer, text, at } => {
+                    if !layers.contains(layer) {
+                        layers.push(layer.clone());
+                    }
+                    cell.labels.push(RawLabel {
+                        layer: layer.clone(),
+                        text: text.clone(),
+                        at: place(*at, line)?,
+                        pin: true,
                     });
                     continue;
                 }

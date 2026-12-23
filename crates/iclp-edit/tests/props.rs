@@ -84,6 +84,7 @@ proptest! {
                 match item {
                     Item::Shape(id) => prop_assert!(cell.shape(id).is_some()),
                     Item::Instance(id) => prop_assert!(cell.instance(id).is_some()),
+                    Item::Label(id) => prop_assert!(cell.label(id).is_some()),
                 }
             }
             // Every drawn rectangle has an area.

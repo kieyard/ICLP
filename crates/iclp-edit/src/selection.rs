@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use iclp_db::{CellId, InstanceId, Library, ShapeId};
+use iclp_db::{CellId, InstanceId, LabelId, Library, ShapeId};
 use std::collections::BTreeSet;
 
 /// Something that can be selected in the cell being edited.
@@ -9,6 +9,8 @@ pub enum Item {
     Shape(ShapeId),
     /// A placed instance of another cell.
     Instance(InstanceId),
+    /// A label written in the cell.
+    Label(LabelId),
 }
 
 /// The selected items of one cell. Selection holds database ids, never
@@ -82,6 +84,7 @@ impl Selection {
         self.items.retain(|item| match *item {
             Item::Shape(id) => c.shape(id).is_some(),
             Item::Instance(id) => c.instance(id).is_some(),
+            Item::Label(id) => c.label(id).is_some(),
         });
     }
 }
