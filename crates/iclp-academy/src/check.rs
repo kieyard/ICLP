@@ -23,12 +23,16 @@ pub struct Design<'a> {
 }
 
 impl Design<'_> {
-    /// The merged shapes on a layer. Shapes with diagonal edges, which
+    /// The merged shapes on a layer, drawn or derived. Shapes with diagonal edges, which
     /// lessons don't use, count as nothing.
     fn region(&self, layer: &str) -> Region {
-        self.lib
-            .find_layer(layer)
-            .and_then(|l| self.lib.region(self.cell, l).ok())
+        let drawn = |name: &str| match self.lib.find_layer(name) {
+            Some(l) => self.lib.region(self.cell, l).ok(),
+            None => Some(Region::new()),
+        };
+        self.tech
+            .any_layer(layer)
+            .and_then(|l| self.tech.region(l, &drawn))
             .unwrap_or_default()
     }
 }
@@ -215,7 +219,7 @@ impl Args<'_> {
 
     fn layer(&mut self, key: &str) -> Result<String, String> {
         let name = self.take(key).ok_or_else(|| format!("needs `{key}`"))?;
-        match self.tech.layer(&name) {
+        match self.tech.any_layer(&name) {
             Some(_) => Ok(name),
             None => Err(format!("unknown layer {name:?}")),
         }

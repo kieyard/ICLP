@@ -102,7 +102,14 @@ fn load_technology(spec: &str) -> Result<Technology, String> {
             iclp_tech::BUNDLED.join(", ")
         )
     })?;
-    Technology::from_toml(&text).map_err(|e| format!("{spec}: {e}"))
+    // `extends` can name a bundled technology or a file next to this one.
+    let folder = Path::new(spec).parent().unwrap_or(Path::new(""));
+    let source = |name: &str| {
+        iclp_tech::bundled_source(name)
+            .map(str::to_owned)
+            .or_else(|| std::fs::read_to_string(folder.join(name)).ok())
+    };
+    Technology::from_toml_with(&text, &source).map_err(|e| format!("{spec}: {e}"))
 }
 
 /// Reads any supported file. For native files without `--tech`, the
@@ -167,7 +174,7 @@ fn convert(args: &Args) -> Result<(), String> {
                 ));
             }
         };
-        Picture::new(lib, cell, &tech, &|_| true)
+        Picture::new(lib, cell, &tech, &|_| true, &|_| false)
             .ok_or("the cell is empty, so there is nothing to draw")?
             .save(output)
             .map_err(fail)?;
@@ -421,7 +428,7 @@ fn drc(args: &Args) -> Result<bool, String> {
         for l in &report.unchecked {
             println!(
                 "{name}: layer {} has diagonal edges, which can't be checked yet, so its rules were skipped",
-                tech.layers[l.0].name
+                tech.layer_name(*l)
             );
         }
         match report.violations.len() {
@@ -491,7 +498,7 @@ fn drc_json(reports: &[(String, iclp_drc::Report)], tech: &Technology, clean: bo
             let unchecked: Vec<String> = report
                 .unchecked
                 .iter()
-                .map(|l| json_str(&tech.layers[l.0].name))
+                .map(|l| json_str(tech.layer_name(*l)))
                 .collect();
             format!(
                 "\n  {{\"name\": {}, \"clean\": {}, \"unchecked_layers\": [{}], \"violations\": [{}]}}",

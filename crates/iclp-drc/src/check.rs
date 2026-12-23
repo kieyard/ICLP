@@ -71,7 +71,7 @@ pub fn check(lib: &Library, cell: CellId, tech: &Technology) -> Result<Report, D
         });
     }
     let mut report = Report::default();
-    let regions: Vec<Option<Region>> = tech
+    let mut regions: Vec<Option<Region>> = tech
         .layers
         .iter()
         .enumerate()
@@ -86,6 +86,12 @@ pub fn check(lib: &Library, cell: CellId, tech: &Technology) -> Result<Report, D
             }
         })
         .collect();
+    // Derived layers come after the drawn ones, and each only uses layers
+    // before it.
+    for d in &tech.derived {
+        let region = d.expr.region(&|l| regions[l.0].clone());
+        regions.push(region);
+    }
     for (rule, r) in tech.rules.iter().enumerate() {
         let start = report.violations.len();
         // `None` means a layer the rule needs has diagonal edges.

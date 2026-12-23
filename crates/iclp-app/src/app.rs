@@ -108,6 +108,8 @@ pub struct IclpApp {
     name: String,
     saved_revision: u64,
     hidden: BTreeSet<String>,
+    /// Derived layers that are showing.
+    derived: BTreeSet<String>,
     confirm: Option<Pending>,
     allow_close: bool,
     notice: Option<Notice>,
@@ -170,6 +172,7 @@ impl IclpApp {
             name: "untitled".into(),
             saved_revision: 0,
             hidden: BTreeSet::new(),
+            derived: BTreeSet::new(),
             confirm: None,
             allow_close: false,
             notice: None,
@@ -252,6 +255,7 @@ impl IclpApp {
         self.path = path;
         self.name = name;
         self.hidden.clear();
+        self.derived.clear();
         self.canvas.reset();
         let warnings: Vec<String> = tech_warning.into_iter().chain(warnings).collect();
         if !warnings.is_empty() {
@@ -393,7 +397,8 @@ impl IclpApp {
     fn picture(&self) -> Option<Picture> {
         let lib = self.session.library();
         let visible = |name: &str| !self.hidden.contains(name);
-        Picture::new(lib, self.session.cell(), &self.tech, &visible)
+        let derived = |name: &str| self.derived.contains(name);
+        Picture::new(lib, self.session.cell(), &self.tech, &visible, &derived)
     }
 
     fn export_name(&self, extension: &str) -> String {
@@ -1037,7 +1042,7 @@ impl IclpApp {
             .to_string();
         let changes = egui::ScrollArea::vertical()
             .show(ui, |ui| {
-                palette::show(ui, &self.tech, &extra, &active, &self.hidden)
+                palette::show(ui, &self.tech, &extra, &active, &self.hidden, &self.derived)
             })
             .inner;
         if let Some(name) = changes.activate {
@@ -1048,6 +1053,11 @@ impl IclpApp {
             && !self.hidden.remove(&name)
         {
             self.hidden.insert(name);
+        }
+        if let Some(name) = changes.toggle_derived
+            && !self.derived.remove(&name)
+        {
+            self.derived.insert(name);
         }
         // Tell the session, so hidden shapes cannot be picked.
         let states: Vec<_> = self
@@ -1296,6 +1306,7 @@ impl eframe::App for IclpApp {
                     outdated: !self.checker.busy() && !self.checker.is_current(key),
                     tech: &self.tech,
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
+                    derived: &self.derived,
                 };
                 status =
                     self.canvas

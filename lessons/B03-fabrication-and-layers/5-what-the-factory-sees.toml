@@ -4,7 +4,7 @@
 id = "B03.5"
 title = "What the factory sees"
 module = "How chips are made"
-minutes = 8
+minutes = 10
 technology = "iclp-edu"
 cpu = """
 Every place in the CPU where poly crosses diffusion is a transistor, whether you meant it or not.
@@ -46,6 +46,20 @@ that poly must stick out past a transistor only makes sense if it knows where th
 Two transistors in a row, sharing the middle piece, is a very common trick. It saves space, and it makes
 two switches one after the other. You've met those before: they make an **AND**.
 """
+
+[[step]]
+kind = "draw"
+title = "See the gates"
+text = """
+Look under **Worked out for you**, below the layers on the left. Tick **gate**, and the two gates
+light up in orange.
+
+Now trace a third strip of `poly`, in the outline between the other two. You only draw poly, but watch what happens to the gates.
+"""
+ghost = [["poly", 5, -3, 7, 7], ["poly", 9, -3, 11, 7], ["poly", 13, -3, 15, 7]]
+check = ["matches_ghost()", "pieces(layer='gate', count=3)", "no_violations()"]
+solution = [["ndiff", 0, 0, 20, 4], ["poly", 5, -3, 7, 7], ["poly", 9, -3, 11, 7], ["poly", 13, -3, 15, 7]]
+hint = "Click `poly`, then use the Box tool to trace the strip between the other two."
 
 [[step]]
 kind = "quiz"

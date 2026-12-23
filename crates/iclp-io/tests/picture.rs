@@ -17,7 +17,7 @@ fn picture(list: &[(&str, Shape)], visible: &dyn Fn(&str) -> bool) -> Option<Pic
         ed.add_shape(id, l, s.clone()).unwrap();
     }
     ed.commit();
-    Picture::new(doc.library(), id, &tech, visible)
+    Picture::new(doc.library(), id, &tech, visible, &|_| false)
 }
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Shape {
@@ -139,4 +139,25 @@ fn pictures_are_saved_by_extension() {
     assert_eq!(start("a.svg"), b"<svg");
     assert_eq!(start("a.png"), b"\x89PNG");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn derived_layers_are_drawn_only_when_asked_for() {
+    let tech = iclp_tech::bundled("iclp-edu").unwrap();
+    let mut doc = Document::new(Library::new("t", 1000));
+    let mut ed = doc.edit("draw");
+    let id = ed.create_cell("top").unwrap();
+    let (ndiff, poly) = (ed.layer("ndiff"), ed.layer("poly"));
+    ed.add_shape(id, ndiff, rect(0, 400, 1000, 600)).unwrap();
+    ed.add_shape(id, poly, rect(400, 0, 600, 1000)).unwrap();
+    ed.commit();
+    let middle = |derived: &dyn Fn(&str) -> bool, layers: &dyn Fn(&str) -> bool| {
+        let p = Picture::new(doc.library(), id, &tech, layers, derived)?;
+        Some(at(&p, 0.5, 0.5))
+    };
+    let (without, with) = (middle(&|_| false, &|_| true), middle(&|_| true, &|_| true));
+    assert_ne!(without.unwrap(), with.unwrap());
+    // It doesn't matter whether the layers it comes from are showing.
+    assert!(middle(&|_| false, &|_| false).is_none());
+    assert!(middle(&|_| true, &|_| false).is_some());
 }

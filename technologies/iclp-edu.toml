@@ -80,6 +80,18 @@ cif = "M2"
 description = "The second layer of metal wiring, above metal1. Lets wires cross over each other."
 style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
 
+# -------------------------------------------------------- derived layers
+#
+# Nobody draws these: they are worked out from the layers above. A formula
+# joins layers with `and` (where both are), `or` (where either is) and `not`
+# (where the first is but the second isn't).
+
+[[derived]]
+name = "gate"
+formula = "poly and (ndiff or pdiff)"
+description = "Where poly crosses diffusion. Every piece is a transistor's gate."
+style = { color = "#FF6A00", pattern = "solid", alpha = 0.75 }
+
 # ----------------------------------------------------------------- rules
 #
 # Physics notes for anyone editing these explanations: see

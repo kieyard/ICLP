@@ -147,7 +147,7 @@ fn single(layer: &str, r: Rect) -> Library {
 
 fn scene_of(lib: &Library) -> Scene {
     let top = lib.top_cells()[0];
-    Scene::build(lib, top, &Palette::from_technology(&tech()), &|_| true)
+    Scene::build(lib, top, &Palette::from_technology(&tech()), &|_| true, &[])
 }
 
 #[test]
@@ -329,7 +329,13 @@ fn scenes_sort_into_technology_drawing_order() {
         .collect();
     assert_eq!(colors, [0x30_30E0, 0xE1_6941]);
     // Hidden layers are left out.
-    let only_poly = Scene::build(&lib, c, &Palette::from_technology(&tech()), &|l| l == poly);
+    let only_poly = Scene::build(
+        &lib,
+        c,
+        &Palette::from_technology(&tech()),
+        &|l| l == poly,
+        &[],
+    );
     assert_eq!(only_poly.len(), 1);
 }
 
@@ -401,7 +407,13 @@ fn a_million_rectangles() {
     let lib = doc.into_library();
 
     let start = Instant::now();
-    let scene = Scene::build(&lib, top, &Palette::from_technology(&tech()), &|_| true);
+    let scene = Scene::build(
+        &lib,
+        top,
+        &Palette::from_technology(&tech()),
+        &|_| true,
+        &[],
+    );
     let built = start.elapsed();
     assert_eq!(scene.len(), 1_000_000);
     eprintln!("Scene::build of 1M rectangles: {built:?}");
@@ -423,4 +435,22 @@ fn a_million_rectangles() {
         "upload + draw + read back, whole design in view: {:?}",
         start.elapsed()
     );
+}
+
+#[test]
+fn derived_layers_are_drawn_on_top() {
+    let mut doc = Document::new(Library::new("t", 1000));
+    let poly = doc.layer("poly");
+    let mut ed = doc.edit("draw");
+    let c = ed.create_cell("c").unwrap();
+    ed.add_shape(c, poly, Shape::Rect(Rect::new(0, 0, 100, 100)))
+        .unwrap();
+    ed.commit();
+    let tech = tech();
+    let style = *tech.layer_style(tech.any_layer("gate").unwrap());
+    let region = iclp_geom::Region::from_rect(Rect::new(25, 25, 75, 75));
+    let palette = Palette::from_technology(&tech);
+    let scene = Scene::build(doc.library(), c, &palette, &|_| true, &[(style, region)]);
+    assert_eq!(scene.len(), 2);
+    assert_eq!(scene.instances()[1].rect, [-25.0, -25.0, 25.0, 25.0]);
 }

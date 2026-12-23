@@ -115,7 +115,7 @@ pub fn what_happens(
     cell: CellId,
     tech: &Technology,
 ) -> Option<WhatHappens> {
-    let name = |l: LayerIndex| tech.layers[l.0].name.as_str();
+    let name = |l: LayerIndex| tech.layer_name(l);
     let well = |l: LayerIndex| name(l).contains("well");
     let reach = match &tech.rules[v.rule].check {
         RuleCheck::Width { min, .. }
@@ -132,18 +132,19 @@ pub fn what_happens(
     // shapes went on.
     let around = view.expanded(4 * reach)?;
     let near = |l: LayerIndex| -> Option<Region> {
-        let Some(id) = lib.find_layer(name(l)) else {
-            return Some(Region::new());
-        };
-        let mut rects = Vec::new();
-        for f in lib.query(cell, id, around) {
-            rects.extend(f.shape.to_region()?.rects());
-        }
-        Some(Region::from_rects(
-            rects.iter().filter_map(|r| r.intersection(&around)),
-        ))
+        tech.region(l, &|name| {
+            let Some(id) = lib.find_layer(name) else {
+                return Some(Region::new());
+            };
+            let mut rects = Vec::new();
+            for f in lib.query(cell, id, around) {
+                rects.extend(f.shape.to_region()?.rects());
+            }
+            Some(Region::from_rects(
+                rects.iter().filter_map(|r| r.intersection(&around)),
+            ))
+        })
     };
-
     let tell = |story, fails, cause: String, result: String| {
         Some(WhatHappens {
             story,

@@ -49,13 +49,15 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Gathers what to draw, leaving out layers that aren't `visible`.
+    /// Gathers what to draw, leaving out layers that aren't `visible`. Derived
+    /// layers go on top, if `derived` asks for them.
     /// Returns `None` if that leaves nothing.
     pub fn new(
         lib: &Library,
         cell: CellId,
         tech: &Technology,
         visible: &dyn Fn(&str) -> bool,
+        derived: &dyn Fn(&str) -> bool,
     ) -> Option<Picture> {
         let everything = lib.bbox(cell)?;
         let mut found: Vec<_> = lib
@@ -87,6 +89,22 @@ impl Picture {
             };
             let style = tech.layers.get(order).map_or(UNKNOWN, |l| l.style);
             layers.push((style, area));
+        }
+        let drawn = |name: &str| match lib.find_layer(name) {
+            Some(id) => lib.region(cell, id).ok(),
+            None => Some(Region::new()),
+        };
+        for d in tech.derived.iter().filter(|d| derived(&d.name)) {
+            let region = tech
+                .any_layer(&d.name)
+                .and_then(|l| tech.region(l, &drawn))
+                .filter(|r| !r.is_empty());
+            if let Some(region) = region
+                && let Some(b) = region.bbox()
+            {
+                bounds = Some(bounds.map_or(b, |o| o.union_bbox(&b)));
+                layers.push((d.style, Area::Square(region)));
+            }
         }
         Some(Picture {
             bounds: bounds?,

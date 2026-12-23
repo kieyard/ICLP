@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# A technology of your own, built on another one. Try it with:
+#
+#   cargo run -p iclp-cli -- drc examples/inverter.iclp --tech examples/my-tech.toml
+#
+# Everything in iclp-edu is still here, apart from what this file changes. Give
+# a layer or rule the name of an old one to change it, or a new name to add it.
+
+[technology]
+name = "my-tech"
+extends = "iclp-edu"
+description = "iclp-edu, but more careful around transistors."
+# To rescale every rule at once, change the size of a lambda:
+# lambda = "0.2 um"
+# To drop a rule:
+# remove_rules = ["metal1.area"]
+
+# Changing a rule: only say what is different. The explanation has to match the
+# new number, so change the summary too.
+[[rule]]
+id = "metal2.width"
+min = "4 lambda"
+summary = "Metal2 wires must be at least 4λ wide."
+
+# A new layer, worked out from the others.
+[[derived]]
+name = "source_drain"
+formula = "(ndiff or pdiff) not poly"
+description = "The diffusion on each side of a gate: a transistor's source and drain."
+style = { color = "#00A0A0", alpha = 0.6 }
+
+# A new rule. It uses the derived layer `gate`, so it only applies next to
+# transistors and not next to poly wires.
+[[rule]]
+id = "contact.spacing.gate"
+kind = "spacing"
+layer = "gate"
+other = "contact"
+min = "3 lambda"
+summary = "A contact must be at least 3λ from a transistor's gate."
+why = """
+A contact that touches a gate shorts it to the source or drain. This process \
+keeps contacts a little further from gates than from other poly, because that \
+mistake ruins the whole transistor.
+"""
+fix = "Move the contact away from the gate, and lengthen the diffusion if you need the room."

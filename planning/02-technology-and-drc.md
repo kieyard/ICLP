@@ -89,6 +89,9 @@ high resistance, or the contact etch punches through to whatever is beneath.
 - **Derived layers:** layers computed by boolean ops, e.g.
   `gate = poly AND diff`, `ndiff = diff AND nimplant`, `pdiff = diff AND pimplant AND nwell`.
   These are essential for real rules and for device extraction.
+  **Implemented (M2):** `[[derived]]` entries with a `formula` made of `and`, `or`,
+  `not` (`a not b` is the part of a outside b) and brackets. Mixing operators without
+  brackets is refused rather than guessed at. A formula can use any layer above it.
 - **Connectivity:** which layers connect through which via/contact layers
   (`metal1 <-> li1 via mcon`). Used by extraction, LVS and net highlighting.
 - **Device definitions:** how to recognise transistors, resistors, diodes
@@ -103,6 +106,12 @@ high resistance, or the contact etch punches through to whatever is beneath.
   that can be switched on progressively, which the Academy uses.
 - **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.
   This is how learners make their own variants.
+  **Implemented (M2):** an entry with an existing name changes only the settings it
+  mentions, a new name adds one, and `remove_rules` drops rules. The files are
+  combined before lengths are worked out, so changing `lambda` rescales everything.
+  Changing a distance without its `summary` gives a warning. See
+  [`examples/my-tech.toml`](../examples/my-tech.toml). So far only `iclp-cli --tech`
+  can load a technology from a file; the app needs the rule editor (M4).
 
 ## Rule kinds
 

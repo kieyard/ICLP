@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Parsing and validating technology TOML.
 
+use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
     Color, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule, RuleCheck, Severity,
@@ -50,6 +51,8 @@ struct RawTech {
     #[serde(default)]
     layer: Vec<RawLayer>,
     #[serde(default)]
+    derived: Vec<RawDerived>,
+    #[serde(default)]
     rule: Vec<RawRule>,
 }
 
@@ -61,6 +64,19 @@ struct RawInfo {
     description: String,
     dbu_per_micron: u32,
     lambda: Option<String>,
+    extends: Option<String>,
+    #[serde(default)]
+    remove_rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDerived {
+    name: String,
+    formula: String,
+    #[serde(default)]
+    description: String,
+    style: RawStyle,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +146,75 @@ struct RawRule {
 
 const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area, landing";
 
+/// Reads the combined files. They have no line numbers any more, so say which
+/// entry a mistake is in instead.
+fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
+    fn read<T: serde::de::DeserializeOwned>(
+        value: toml::Value,
+        place: String,
+        problems: &mut Vec<Problem>,
+    ) -> Option<T> {
+        value
+            .try_into()
+            .map_err(|e: toml::de::Error| {
+                problems.push(Problem {
+                    location: place,
+                    message: e.message().to_owned(),
+                });
+            })
+            .ok()
+    }
+    fn list<T: serde::de::DeserializeOwned>(
+        file: &mut toml::Table,
+        key: &str,
+        id: &str,
+        problems: &mut Vec<Problem>,
+    ) -> Vec<T> {
+        let items = match file.remove(key) {
+            None => return Vec::new(),
+            Some(toml::Value::Array(items)) => items,
+            Some(_) => {
+                problems.push(Problem {
+                    location: key.into(),
+                    message: format!("write [[{key}]], with two brackets"),
+                });
+                return Vec::new();
+            }
+        };
+        items
+            .into_iter()
+            .filter_map(|v| {
+                let name = v.get(id).and_then(toml::Value::as_str).unwrap_or("?");
+                let place = format!("{key} {name:?}");
+                read(v, place, problems)
+            })
+            .collect()
+    }
+    let mut problems = Vec::new();
+    let info = file
+        .remove("technology")
+        .unwrap_or(toml::Value::Table(toml::Table::new()));
+    let technology = read(info, "[technology]".into(), &mut problems);
+    let layer = list(&mut file, "layer", "name", &mut problems);
+    let derived = list(&mut file, "derived", "name", &mut problems);
+    let rule = list(&mut file, "rule", "id", &mut problems);
+    for key in file.keys() {
+        problems.push(Problem {
+            location: key.clone(),
+            message: "a technology file has no such section".into(),
+        });
+    }
+    match technology {
+        Some(technology) if problems.is_empty() => Ok(RawTech {
+            technology,
+            layer,
+            derived,
+            rule,
+        }),
+        _ => Err(TechError::Invalid(problems)),
+    }
+}
+
 struct Ctx {
     problems: Vec<Problem>,
     warnings: Vec<Problem>,
@@ -151,6 +236,15 @@ impl Ctx {
     }
 }
 
+/// Finds a layer by name. Derived layers are numbered after the drawn ones.
+pub(crate) fn position(layers: &[Layer], derived: &[Derived], name: &str) -> Option<LayerIndex> {
+    let mut all = layers
+        .iter()
+        .map(|l| &l.name)
+        .chain(derived.iter().map(|d| &d.name));
+    all.position(|n| n == name).map(LayerIndex)
+}
+
 fn valid_name(s: &str) -> bool {
     !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || c.is_control())
 }
@@ -168,17 +262,57 @@ fn parse_color(s: &str) -> Option<Color> {
     })
 }
 
-pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
-    let raw: RawTech = toml::from_str(src).map_err(|e| TechError::Syntax(e.to_string()))?;
+fn style(cx: &mut Ctx, loc: &str, raw: &RawStyle) -> LayerStyle {
+    let color = parse_color(&raw.color).unwrap_or_else(|| {
+        cx.err(
+            loc,
+            format!("colour {:?} should look like \"#E03030\"", raw.color),
+        );
+        Color { r: 0, g: 0, b: 0 }
+    });
+    if !(0.0..=1.0).contains(&raw.alpha) {
+        cx.err(loc, "`alpha` must be between 0 and 1");
+    }
+    LayerStyle {
+        color,
+        pattern: raw.pattern,
+        alpha: raw.alpha,
+    }
+}
+
+pub(crate) fn load(
+    src: &str,
+    source: &dyn Fn(&str) -> Option<String>,
+) -> Result<Technology, TechError> {
+    let syntax = |e: toml::de::Error| TechError::Syntax(e.to_string());
     let mut cx = Ctx {
         problems: Vec::new(),
         warnings: Vec::new(),
+    };
+    let file: toml::Table = toml::from_str(src).map_err(syntax)?;
+    let extends = file.get("technology").and_then(|t| t.get("extends"));
+    let raw: RawTech = if extends.is_some_and(toml::Value::is_str) {
+        // Every technology needs a name of its own.
+        let named = file.get("technology").and_then(|t| t.get("name"));
+        if named.is_none() {
+            cx.err("[technology]", "`name` is missing");
+            return Err(TechError::Invalid(cx.problems));
+        }
+        entries(crate::extends::resolve(file, source, &mut cx.warnings)?)?
+    } else {
+        toml::from_str(src).map_err(syntax)?
     };
 
     // ---- technology header ----
     let info = &raw.technology;
     if !valid_name(&info.name) {
         cx.err("[technology]", "`name` must be non-empty with no spaces");
+    }
+    if info.extends.is_none() && !info.remove_rules.is_empty() {
+        cx.err(
+            "[technology]",
+            "`remove_rules` only makes sense with `extends`; leave the rules out instead",
+        );
     }
     if info.dbu_per_micron == 0 {
         cx.err("[technology]", "`dbu_per_micron` must be greater than zero");
@@ -236,16 +370,7 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                 );
             }
         }
-        let color = parse_color(&l.style.color).unwrap_or_else(|| {
-            cx.err(
-                &loc,
-                format!("colour {:?} should look like \"#E03030\"", l.style.color),
-            );
-            Color { r: 0, g: 0, b: 0 }
-        });
-        if !(0.0..=1.0).contains(&l.style.alpha) {
-            cx.err(&loc, "`alpha` must be between 0 and 1");
-        }
+        let style = style(&mut cx, &loc, &l.style);
         if l.description.trim().is_empty() {
             cx.warn(
                 &loc,
@@ -260,17 +385,48 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
             },
             cif: l.cif,
             description: l.description,
-            style: LayerStyle {
-                color,
-                pattern: l.style.pattern,
-                alpha: l.style.alpha,
-            },
+            style,
             explain: l.explain,
         });
     }
 
+    // ---- derived layers ----
+    let mut derived: Vec<Derived> = Vec::with_capacity(raw.derived.len());
+    for d in raw.derived {
+        let loc = format!("derived layer {:?}", d.name);
+        if !valid_name(&d.name)
+            || d.name.contains(['(', ')'])
+            || derived::operator(&d.name).is_some()
+        {
+            cx.err(&loc, "this can't be used as a name");
+        }
+        if !names.insert(d.name.clone()) {
+            cx.err(&loc, "this layer name is used more than once");
+        }
+        let style = style(&mut cx, &loc, &d.style);
+        if d.description.trim().is_empty() {
+            cx.warn(
+                &loc,
+                "no `description`: learners won't know what this layer is",
+            );
+        }
+        let find = |name: &str| position(&layers, &derived, name);
+        // Kept even if the formula is wrong, so that rules can find it.
+        let expr = derived::parse(&d.formula, &find).unwrap_or_else(|e| {
+            cx.err(&loc, format!("`formula`: {e}"));
+            derived::Expr::Layer(LayerIndex(0))
+        });
+        derived.push(Derived {
+            name: d.name,
+            formula: d.formula,
+            expr,
+            description: d.description,
+            style,
+        });
+    }
+
     // ---- rules ----
-    let find = |name: &str| layers.iter().position(|l| l.name == name).map(LayerIndex);
+    let find = |name: &str| position(&layers, &derived, name);
     let mut rules = Vec::with_capacity(raw.rule.len());
     let mut ids = HashSet::new();
     for r in raw.rule {
@@ -451,7 +607,9 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
         description: info.description.trim().to_owned(),
         dbu_per_micron: info.dbu_per_micron,
         lambda: units.lambda,
+        extends: info.extends.clone(),
         layers,
+        derived,
         rules,
         warnings: cx.warnings,
     })
