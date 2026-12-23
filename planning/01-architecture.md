@@ -170,7 +170,7 @@ Design points:
   oxide, poly, metals. This is very valuable for teaching what layers physically are.
   The slice is computed from the shapes the cut line crosses and the tech file's
   layer stack (order and nominal thickness), drawn as stacked blocks with the same
-  colours and patterns as the canvas. A tilted 2.5D view and a 3D viewer are stretch goals.
+  colours as the canvas (**implemented**, in `iclp-extract`). A tilted 2.5D view and a 3D viewer are stretch goals.
 
 ## iclp-app: the application
 

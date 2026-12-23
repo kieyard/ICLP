@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 const MOST_SHOWN: usize = 50;
 
 /// What to light up on the canvas.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Highlight {
     /// What it is, for a caption.
     pub title: String,
@@ -145,6 +145,12 @@ impl NetView {
             None => here.first(),
         };
         self.shown = next.map(|(l, _)| Shown::Wire(*l, p));
+        self.light(tech);
+    }
+
+    /// Lights up the net at a place on one layer.
+    pub fn light_up(&mut self, layer: iclp_tech::LayerIndex, p: Point, tech: &Technology) {
+        self.shown = Some(Shown::Wire(layer, p));
         self.light(tech);
     }
 

@@ -42,5 +42,7 @@ mod viewport;
 pub use grid::Grid;
 pub use pick::{pick, pick_in_rect};
 pub use selection::{Item, Selection};
-pub use session::{EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool};
+pub use session::{
+    CutRequest, EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool,
+};
 pub use viewport::Viewport;

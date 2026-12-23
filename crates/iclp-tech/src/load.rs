@@ -5,7 +5,7 @@ use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
     Channel, Color, Connection, Device, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule,
-    RuleCheck, Severity, Technology,
+    RuleCheck, Severity, Stack, Technology,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -68,6 +68,7 @@ struct RawInfo {
     description: String,
     dbu_per_micron: u32,
     lambda: Option<String>,
+    trench: Option<String>,
     extends: Option<String>,
     #[serde(default)]
     remove_rules: Vec<String>,
@@ -113,8 +114,16 @@ struct RawLayer {
     cut_by: Option<String>,
     #[serde(default)]
     description: String,
+    stack: Option<RawStack>,
     style: RawStyle,
     explain: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+enum RawStack {
+    Implant { depth: String },
+    Deposit { z: String, thickness: String },
 }
 
 #[derive(Deserialize)]
@@ -359,6 +368,15 @@ pub(crate) fn load(
         }
     }
 
+    let mut trench = 0;
+    if let Some(t) = &info.trench {
+        match parse_length(t, units) {
+            Ok(v) if v > 0 => trench = v,
+            Ok(_) => cx.err("[technology]", "`trench` must be greater than zero"),
+            Err(e) => cx.err("[technology] trench", e),
+        }
+    }
+
     // ---- layers ----
     let mut layers: Vec<Layer> = Vec::with_capacity(raw.layer.len());
     let mut cut_by = Vec::new();
@@ -402,6 +420,26 @@ pub(crate) fn load(
             }
         }
         let style = style(&mut cx, &loc, &l.style);
+        let mut height = |key: &str, text: &str, least: i64| match parse_length(text, units) {
+            Ok(v) if v >= least => v,
+            Ok(_) => {
+                cx.err(&loc, format!("`stack`: {key} is too small"));
+                0
+            }
+            Err(e) => {
+                cx.err(&loc, format!("`stack`: {key}: {e}"));
+                0
+            }
+        };
+        let stack = l.stack.map(|s| match s {
+            RawStack::Implant { depth } => Stack::Implant {
+                depth: height("depth", &depth, 1),
+            },
+            RawStack::Deposit { z, thickness } => Stack::Deposit {
+                z: height("z", &z, 0),
+                thickness: height("thickness", &thickness, 1),
+            },
+        });
         if l.description.trim().is_empty() {
             cx.warn(
                 &loc,
@@ -421,6 +459,7 @@ pub(crate) fn load(
             wire: l.wire,
             cut_by: None,
             description: l.description,
+            stack,
             style,
             explain: l.explain,
         });
@@ -744,6 +783,7 @@ pub(crate) fn load(
         description: info.description.trim().to_owned(),
         dbu_per_micron: info.dbu_per_micron,
         lambda: units.lambda,
+        trench,
         extends: info.extends.clone(),
         layers,
         derived,

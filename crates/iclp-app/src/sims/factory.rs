@@ -8,8 +8,10 @@ use eframe::egui::{Align2, Color32, Pos2, Rect, Stroke, StrokeKind};
 use iclp_academy::sim::Sim;
 use iclp_academy::sim::factory::{self, Print};
 
-const WAFER: Color32 = Color32::from_rgb(246, 236, 214);
-const GLASS: Color32 = Color32::from_rgb(222, 236, 245);
+/// The colour of a bare wafer.
+pub const WAFER: Color32 = Color32::from_rgb(246, 236, 214);
+/// The colour of the glass around the wires.
+pub const GLASS: Color32 = Color32::from_rgb(222, 236, 245);
 const NWELL: Color32 = Color32::from_rgb(214, 228, 160);
 const NDIFF: Color32 = Color32::from_rgb(95, 180, 120);
 const PDIFF: Color32 = Color32::from_rgb(240, 180, 60);

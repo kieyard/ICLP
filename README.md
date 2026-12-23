@@ -42,7 +42,7 @@ software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
 In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
 net, **G** generate a transistor, contacts or a tap from its size, **T** show the transistors, **P**
-simulate, **C** compare with a netlist, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
+simulate, **C** compare with a netlist, **X** see the layout from the side, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
 to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette to draw on it.
 
 | Crate | What it does |

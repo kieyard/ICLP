@@ -33,6 +33,20 @@ pub enum Tool {
     /// Click to place a part made by a generator, which follows the pointer.
     /// See [`EditSession::set_stamp`].
     Place,
+    /// Drag a line to see the layout from the side, or click to cut right
+    /// across it. The app does that: see [`EditSession::take_cut_request`].
+    Slice,
+}
+
+/// A cut asked for with the slice tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CutRequest {
+    /// Where the drag started.
+    pub from: Point,
+    /// Where it ended: the same place, for a click.
+    pub to: Point,
+    /// Whether Shift was held, which makes a click cut upright.
+    pub shift: bool,
 }
 
 /// A part made by a generator, ready to be placed as a cell of its own.
@@ -101,6 +115,8 @@ pub enum Overlay {
     },
     /// Where the next point will land (the snapped cursor).
     Cursor(Point),
+    /// The line being dragged with the slice tool.
+    Cut(Point, Point),
 }
 
 #[derive(Debug, Clone)]
@@ -121,6 +137,12 @@ enum State {
         items: Vec<Item>,
         start: Point,
         current: Point,
+    },
+    /// Slice tool, button held. `dragged` once it has clearly moved.
+    Slicing {
+        start: Point,
+        current: Point,
+        dragged: bool,
     },
     /// Box tool, button held.
     BoxDrag {
@@ -160,6 +182,7 @@ pub struct EditSession {
     last_click: Option<(Point, usize)>,
     label_request: Option<LabelRequest>,
     net_request: Option<Point>,
+    cut_request: Option<CutRequest>,
     stamp: Option<Stamp>,
     /// The shapes of the stamp, on the design's own layers.
     ghost: Vec<(LayerId, Rect)>,
@@ -195,6 +218,7 @@ impl EditSession {
             last_click: None,
             label_request: None,
             net_request: None,
+            cut_request: None,
             stamp: None,
             ghost: Vec::new(),
         }
@@ -695,6 +719,7 @@ impl EditSession {
             Tool::Box => self.box_tool(kind, snapped),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
+            Tool::Slice => self.slice_tool(kind, world, modifiers),
             Tool::Place => {
                 if kind == Pointer::Up {
                     self.place(snapped);
@@ -984,6 +1009,44 @@ impl EditSession {
         }
     }
 
+    /// The cut goes exactly where the pointer is. On the grid it would often
+    /// run along the edge of a shape.
+    fn slice_tool(&mut self, kind: Pointer, world: [f64; 2], m: Modifiers) {
+        let [x, y] = world.map(|v| v.round() as Coord);
+        let here = Point::new(x, y);
+        match (kind, self.state.clone()) {
+            (Pointer::Down, _) => {
+                self.state = State::Slicing {
+                    start: here,
+                    current: here,
+                    dragged: false,
+                };
+            }
+            (Pointer::Move, State::Slicing { start, dragged, .. }) => {
+                let dragged = dragged || self.is_drag([start.x as f64, start.y as f64], world);
+                self.state = State::Slicing {
+                    start,
+                    current: here,
+                    dragged,
+                };
+            }
+            (Pointer::Up, State::Slicing { start, dragged, .. }) => {
+                self.state = State::Idle;
+                self.cut_request = Some(CutRequest {
+                    from: start,
+                    to: if dragged { here } else { start },
+                    shift: m.shift,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// The last cut made with the slice tool, once.
+    pub fn take_cut_request(&mut self) -> Option<CutRequest> {
+        self.cut_request.take()
+    }
+
     fn label_tool(&mut self, kind: Pointer, world: [f64; 2], p: Point) {
         if kind != Pointer::Up {
             return;
@@ -1023,7 +1086,12 @@ impl EditSession {
                 items: items.clone(),
                 offset: *current - *start,
             }),
-            State::Idle | State::Pressing { .. } => {}
+            State::Slicing {
+                start,
+                current,
+                dragged: true,
+            } => out.push(Overlay::Cut(*start, *current)),
+            State::Idle | State::Pressing { .. } | State::Slicing { .. } => {}
         }
         if self.tool == Tool::Place
             && let Some(c) = self.cursor

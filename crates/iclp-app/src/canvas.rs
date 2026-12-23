@@ -25,6 +25,7 @@ const GRID_DOT: Color32 = Color32::from_rgb(190, 190, 185);
 const AXIS: Color32 = Color32::from_rgb(215, 215, 210);
 const SELECTION: Color32 = Color32::from_rgb(255, 140, 0);
 const PROBLEM: Color32 = Color32::from_rgb(214, 0, 60);
+const CUT: Color32 = Color32::from_rgb(40, 40, 40);
 const RUBBER_BAND: Color32 = Color32::from_rgb(30, 110, 220);
 
 /// Our renderer as stored in egui's callback resources, with the scene
@@ -104,6 +105,9 @@ pub struct Marks<'a> {
     pub circuit: Option<&'a iclp_extract::Circuit>,
     /// Only write the transistors' numbers on them.
     pub numbers: bool,
+    /// Where the layout is cut to be seen from the side, and the place along it
+    /// that is being pointed at there.
+    pub cut: Option<(iclp_extract::Cut, Option<i64>)>,
     /// The levels of the wires, while simulating.
     pub probe: Option<probe::View<'a>>,
     /// The transistor picked from the list, or the bad gate after them all.
@@ -137,6 +141,8 @@ pub struct Canvas {
     fit_pending: bool,
     /// Fit this instead of the cell, once.
     fit_area: Option<iclp_geom::Rect>,
+    /// Keep this place on screen, once.
+    uncover: Option<iclp_geom::Point>,
 }
 
 impl Canvas {
@@ -149,6 +155,7 @@ impl Canvas {
             primary_held: false,
             fit_pending: true,
             fit_area: None,
+            uncover: None,
         }
     }
 
@@ -231,6 +238,9 @@ impl Canvas {
         if self.fit_pending && rect.width() > 1.0 && rect.height() > 1.0 {
             self.fit(session);
         }
+        if let Some(place) = self.uncover.take() {
+            self.uncover(place);
+        }
 
         self.handle_input(ui, &response, rect, session);
         self.refresh_scene(session, palette, hidden, marks);
@@ -284,6 +294,9 @@ impl Canvas {
         if let Some(net) = marks.net {
             draw_caption(&painter, rect, format!("{}  ·  Esc to stop", net.title));
         }
+        if let Some((cut, at)) = marks.cut {
+            self.draw_cut(&painter, rect, cut, at);
+        }
         self.draw_overlays(&painter, rect, session, palette);
         // Say what is wrong when pointing at a mark, but not while drawing.
         if let Some(v) = hovered
@@ -321,6 +334,26 @@ impl Canvas {
             .filter(|r| !r.is_empty())
             .unwrap_or(iclp_geom::Rect::new(-5 * dbu, -5 * dbu, 5 * dbu, 5 * dbu));
         self.viewport.fit(area);
+    }
+
+    /// The part of the layout on screen.
+    pub fn visible(&self) -> iclp_geom::Rect {
+        self.viewport.visible()
+    }
+
+    /// Keeps a place on screen if a panel is about to open over it.
+    pub fn uncover_next_frame(&mut self, place: iclp_geom::Point) {
+        self.uncover = Some(place);
+    }
+
+    fn uncover(&mut self, place: iclp_geom::Point) {
+        const EDGE: f32 = 30.0;
+        let [_, height] = self.viewport.size();
+        let [_, y] = self.viewport.to_screen([place.x as f64, place.y as f64]);
+        if y > height - EDGE {
+            // Half way up, to show what is around it as well.
+            self.viewport.pan_pixels([0.0, height / 2.0 - y]);
+        }
     }
 
     /// Brings `area` into view: pans if it is off screen, and zooms if it
@@ -814,6 +847,39 @@ impl Canvas {
     }
 
     /// The way from one label to another, or a ring round a single place.
+    /// The line that the layout is cut along.
+    fn draw_cut(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        cut: iclp_extract::Cut,
+        at: Option<i64>,
+    ) {
+        let place = |along| {
+            let p = cut.point(along);
+            self.to_screen(rect, [p.x as f64, p.y as f64])
+        };
+        let (a, b) = (place(cut.from), place(cut.to));
+        // Dark on white, to show up on anything.
+        painter.line_segment([a, b], Stroke::new(4.0, Color32::WHITE));
+        painter.extend(egui::Shape::dashed_line(
+            &[a, b],
+            Stroke::new(2.0, CUT),
+            8.0,
+            4.0,
+        ));
+        let tick = match cut.upright {
+            true => Vec2::new(7.0, 0.0),
+            false => Vec2::new(0.0, 7.0),
+        };
+        for end in [a, b] {
+            painter.line_segment([end - tick, end + tick], Stroke::new(3.0, CUT));
+        }
+        if let Some(along) = at {
+            painter.circle(place(along), 5.0, Color32::WHITE, Stroke::new(2.5, CUT));
+        }
+    }
+
     fn draw_route(&self, painter: &egui::Painter, rect: Rect, net: &Highlight) {
         let points: Vec<Pos2> = net
             .route
@@ -916,6 +982,11 @@ impl Canvas {
                                 StrokeKind::Inside,
                             );
                         }
+                    }
+                }
+                Overlay::Cut(a, b) => {
+                    if let Some(cut) = iclp_extract::Cut::between(a, b) {
+                        self.draw_cut(painter, rect, cut, None);
                     }
                 }
                 Overlay::Cursor(p) => {
@@ -1037,6 +1108,7 @@ mod tests {
                     circuit: None,
                     numbers: false,
                     picked: None,
+                    cut: None,
                     probe: None,
                 };
                 self.canvas
@@ -1170,6 +1242,7 @@ mod tests {
             circuit: None,
             numbers: false,
             picked: None,
+            cut: None,
             probe: None,
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());

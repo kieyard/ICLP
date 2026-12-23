@@ -10,6 +10,7 @@ use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::NetView;
 use crate::probe::Probe;
+use crate::slice::{Clicked, Look, Slice};
 use crate::{Args, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
@@ -137,6 +138,7 @@ pub struct IclpApp {
     probe: Probe,
     compare: Compare,
     generate: Generate,
+    slice: Slice,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -209,6 +211,7 @@ impl IclpApp {
             probe: Probe::default(),
             compare: Compare::default(),
             generate: Generate::default(),
+            slice: Slice::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -591,6 +594,11 @@ impl IclpApp {
             // One thing at a time: first the light, then the selection.
             Command::Cancel if self.compare.highlight().is_some() => self.compare.unpick(),
             Command::Cancel if self.nets.is_on() => self.nets.clear(),
+            Command::Cancel if self.slice.highlight().is_some() => self.slice.unpick(),
+            Command::Cancel if self.session.tool() == Tool::Slice => {
+                self.slice.close();
+                self.session.set_tool(Tool::Select);
+            }
             Command::Cancel if self.session.tool() == Tool::Probe => {
                 if !self.probe.forget_wire() {
                     self.toggle_probe();
@@ -692,8 +700,11 @@ impl IclpApp {
             .library()
             .cell(key.cell)
             .is_some_and(|c| c.labels().next().is_some());
-        let watching =
-            self.nets.is_on() || self.nets.transistors || self.probe.is_on() || self.compare.on;
+        let watching = self.nets.is_on()
+            || self.nets.transistors
+            || self.probe.is_on()
+            || self.compare.on
+            || self.slice.is_on();
         let keep_up = (labelled || watching) && self.shape_count() <= LIVE_LIMIT;
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
@@ -719,7 +730,59 @@ impl IclpApp {
             } else {
                 let tolerance = self.session.pick_tolerance();
                 self.compare.unpick();
+                self.slice.unpick();
                 self.nets.click(p, tolerance, &self.tech, &hidden);
+            }
+        }
+    }
+
+    /// Cuts the layout where the slice tool was used, and keeps up with changes.
+    fn follow_slice(&mut self) {
+        if let Some(cut) = self.session.take_cut_request() {
+            // A click cuts across the part of the layout that is on screen,
+            // with some room at each end.
+            let room = 5 * self.tech.lambda.unwrap_or(100);
+            let seen = self.canvas.visible();
+            let all = self.session.extent().and_then(|r| r.expanded(room));
+            let part = all.and_then(|r| r.intersection(&seen));
+            let part = part.filter(|r| !r.is_empty()).unwrap_or(seen);
+            self.slice.set((cut.from, cut.to), cut.shift, part);
+            self.canvas.uncover_next_frame(cut.to);
+        }
+        let key = self.check_key();
+        self.slice.refresh(key, self.session.library(), &self.tech);
+    }
+
+    fn slice_panel(&mut self, ui: &mut egui::Ui) {
+        // Copied, as the panel may change it.
+        let own = self.slice.highlight().cloned();
+        let look = Look {
+            tech: &self.tech,
+            lib: self.session.library(),
+            circuit: self.nets.circuit(),
+            light: self
+                .compare
+                .highlight()
+                .or(self.nets.highlight())
+                .or(own.as_ref()),
+            probe: self.probe.view(),
+            hidden: &self.hidden,
+        };
+        match self.slice.panel(ui, &look) {
+            Clicked::Nothing => {}
+            Clicked::Wire(layer, p) => {
+                self.compare.unpick();
+                self.nets.light_up(layer, p, &self.tech);
+            }
+            Clicked::Dark => {
+                self.compare.unpick();
+                self.nets.clear();
+            }
+            Clicked::Close => {
+                self.slice.close();
+                if self.session.tool() == Tool::Slice {
+                    self.session.set_tool(Tool::Select);
+                }
             }
         }
     }
@@ -1005,6 +1068,7 @@ impl IclpApp {
                     (Key::L, Command::Tool(Tool::Label)),
                     (Key::N, Command::Tool(Tool::Net)),
                     (Key::G, Command::Tool(Tool::Place)),
+                    (Key::X, Command::Tool(Tool::Slice)),
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
@@ -1208,6 +1272,17 @@ impl IclpApp {
             {
                 commands.push(Command::Tool(Tool::Place));
             }
+            let slicing = self.session.tool() == Tool::Slice;
+            if ui
+                .selectable_label(slicing, "Slice")
+                .on_hover_text(
+                    "X: see the chip from the side. Drag a line to cut along, or click to cut \
+                     right across. Shift+click cuts from top to bottom",
+                )
+                .clicked()
+            {
+                commands.push(Command::Tool(Tool::Slice));
+            }
             ui.separator();
             if ui
                 .selectable_label(self.nets.transistors, "Transistors")
@@ -1251,7 +1326,7 @@ impl IclpApp {
             ui.separator();
 
             let grid = self.session.grid_mut();
-            ui.checkbox(&mut grid.snap, "Snap to grid")
+            ui.checkbox(&mut grid.snap, "Snap")
                 .on_hover_text("Keep every point on the grid. Beginners: leave this on.");
             let dbu = f64::from(self.tech.dbu_per_micron);
             let lambda = self.tech.lambda;
@@ -1577,6 +1652,7 @@ impl eframe::App for IclpApp {
                 .show(ui, |ui| self.palette_panel(ui));
         }
         self.live_check(&ctx);
+        self.follow_slice();
         self.follow_nets();
         self.mark_lesson();
         if self.academy.open && self.session.tool() == Tool::Place {
@@ -1602,6 +1678,12 @@ impl eframe::App for IclpApp {
                 .default_size(160.0)
                 .show(ui, |ui| self.probe.waves_panel(ui, circuit, &self.tech));
         }
+        if !simulating && self.slice.is_on() {
+            egui::Panel::bottom("slice")
+                .resizable(true)
+                .default_size(230.0)
+                .show(ui, |ui| self.slice_panel(ui));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
@@ -1619,18 +1701,24 @@ impl eframe::App for IclpApp {
                     tech: &self.tech,
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                     derived: &self.derived,
-                    net: self.compare.highlight().or(self.nets.highlight()),
+                    net: self
+                        .compare
+                        .highlight()
+                        .or(self.nets.highlight())
+                        .or(self.slice.highlight()),
                     circuit: self
                         .nets
                         .circuit()
                         .filter(|_| self.nets.transistors || self.probe.is_on() || comparing),
                     numbers: comparing && !self.nets.transistors,
+                    cut: self.slice.mark(),
                     probe: self.probe.view(),
                     picked: self.nets.picked(),
                 };
                 status =
                     self.canvas
                         .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
+                self.slice.pointer = status.cursor;
             });
         let status_rect = status_panel.response.rect;
         ui.scope_builder(

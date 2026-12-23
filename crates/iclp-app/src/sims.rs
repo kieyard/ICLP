@@ -5,6 +5,8 @@
 mod devices;
 mod factory;
 
+pub use factory::{GLASS, WAFER};
+
 use crate::canvas::BACKGROUND;
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2,

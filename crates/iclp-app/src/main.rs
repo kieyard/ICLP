@@ -27,6 +27,7 @@ mod palette;
 mod probe;
 mod problems;
 mod sims;
+mod slice;
 mod waves;
 mod what_happens;
 
