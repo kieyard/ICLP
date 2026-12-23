@@ -143,7 +143,7 @@ impl Frame<'_> {
     }
 
     fn color(&self, layer: iclp_tech::LayerIndex, alpha: f32) -> Color32 {
-        palette::color(&self.tech.layers[layer.0].style, alpha)
+        palette::color(self.tech.layer_style(layer), alpha)
     }
 
     /// Names a layer in a corner of the picture.
@@ -160,7 +160,7 @@ impl Frame<'_> {
         self.painter.text(
             square.right_center() + Vec2::new(5.0, 0.0),
             Align2::LEFT_CENTER,
-            &self.tech.layers[drawn.0.0].name,
+            self.tech.layer_name(drawn.0),
             FontId::proportional(13.0),
             INK,
         );

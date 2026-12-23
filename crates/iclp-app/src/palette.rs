@@ -86,16 +86,20 @@ pub struct Changes {
     pub activate: Option<String>,
     /// A layer whose eye was clicked.
     pub toggle_visible: Option<String>,
+    /// A derived layer to show or hide.
+    pub toggle_derived: Option<String>,
 }
 
 /// Shows the palette. `extra` lists layers in the design that the
-/// technology does not define (from a GDSII file, say).
+/// technology does not define (from a GDSII file, say), and `derived` the derived
+/// layers that are showing.
 pub fn show(
     ui: &mut egui::Ui,
     tech: &Technology,
     extra: &[String],
     active: &str,
     hidden: &BTreeSet<String>,
+    derived: &BTreeSet<String>,
 ) -> Changes {
     let mut changes = Changes::default();
     ui.heading("Layers");
@@ -122,6 +126,30 @@ pub fn show(
             hidden,
             &mut changes,
         );
+    }
+    if !tech.derived.is_empty() {
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new("Worked out for you").strong());
+        ui.label(egui::RichText::new("Tick one to see it.").small().weak());
+        for d in &tech.derived {
+            ui.horizontal(|ui| {
+                let mut on = derived.contains(&d.name);
+                let tick = ui.checkbox(&mut on, "");
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                swatch(ui.painter(), rect, &d.style);
+                // Clicking the name is as good as clicking the box.
+                let name = ui.selectable_label(false, &d.name);
+                if tick.changed() || name.clicked() {
+                    changes.toggle_derived = Some(d.name.clone());
+                }
+                let tip = format!(
+                    "{}\n\n{} = {}\n\nYou can't draw on this layer: ICLP works it out from the \
+                     others. Shapes with diagonal edges aren't included yet.",
+                    d.description, d.name, d.formula
+                );
+                name.on_hover_text(tip);
+            });
+        }
     }
     if !extra.is_empty() {
         ui.separator();
@@ -209,7 +237,7 @@ mod tests {
         let extra = vec!["gds_63_0".to_string()];
         let mut changes = None;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            changes = Some(show(ui, &tech, &extra, "metal1", &hidden));
+            changes = Some(show(ui, &tech, &extra, "metal1", &hidden, &BTreeSet::new()));
         });
         // No renderer here to upload the font texture to.
         output.textures_delta.clear();

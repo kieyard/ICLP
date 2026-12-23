@@ -7,7 +7,7 @@ use iclp_tech::{RuleCheck, Technology};
 /// "0.1 µm (1λ) wide; needs at least 0.2 µm (2λ)".
 pub fn describe(v: &Violation, tech: &Technology) -> String {
     let len = |d: Coord| describe_length(d, tech);
-    let name = |l: iclp_tech::LayerIndex| tech.layers[l.0].name.as_str();
+    let name = |l: iclp_tech::LayerIndex| tech.layer_name(l);
     let found = match v.measured {
         Some(Measured::Length(d)) => d,
         _ => 0,

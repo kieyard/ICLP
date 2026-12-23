@@ -16,23 +16,31 @@
 //! assert!(rule.why.contains("channel length"));
 //! ```
 
+mod derived;
+mod extends;
 mod load;
 pub mod units;
 
+pub use derived::{Derived, Expr};
 pub use load::{Problem, TechError};
 
-use iclp_geom::{Area, Coord};
+use iclp_geom::{Area, Coord, Region};
 
 /// Names of the technologies built into ICLP.
 pub const BUNDLED: &[&str] = &["iclp-edu"];
 
 /// Loads a technology built into ICLP by name.
 pub fn bundled(name: &str) -> Option<Technology> {
-    let src = match name {
-        "iclp-edu" => include_str!("../../../technologies/iclp-edu.toml"),
-        _ => return None,
-    };
+    let src = bundled_source(name)?;
     Some(Technology::from_toml(src).expect("bundled technologies are valid"))
+}
+
+/// The file a technology built into ICLP was loaded from.
+pub fn bundled_source(name: &str) -> Option<&'static str> {
+    match name {
+        "iclp-edu" => Some(include_str!("../../../technologies/iclp-edu.toml")),
+        _ => None,
+    }
 }
 
 /// A loaded, validated technology. All lengths are in database units.
@@ -46,15 +54,20 @@ pub struct Technology {
     pub dbu_per_micron: u32,
     /// One lambda in DBU, for technologies with scalable (Mead–Conway) rules.
     pub lambda: Option<Coord>,
+    /// The technology this one builds on, if any.
+    pub extends: Option<String>,
     /// Drawn layers, in display order.
     pub layers: Vec<Layer>,
+    /// Layers worked out from the drawn ones.
+    pub derived: Vec<Derived>,
     /// Design rules.
     pub rules: Vec<Rule>,
     /// Non-fatal issues found while loading, such as rules without explanations.
     pub warnings: Vec<Problem>,
 }
 
-/// Index of a layer in [`Technology::layers`].
+/// A layer of a [`Technology`]: an index into its drawn layers or, counting on
+/// from the end of those, its derived ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerIndex(pub usize);
 
@@ -245,15 +258,60 @@ impl Technology {
     /// Parses and validates a technology from TOML text. On failure, every
     /// problem found is reported, not just the first.
     pub fn from_toml(src: &str) -> Result<Technology, TechError> {
-        load::load(src)
+        Self::from_toml_with(src, &|name| bundled_source(name).map(str::to_owned))
     }
 
-    /// A layer by name.
+    /// Like [`from_toml`](Self::from_toml), but `source` finds the text of the
+    /// technology named by `extends`, so that it needn't be a bundled one.
+    pub fn from_toml_with(
+        src: &str,
+        source: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Technology, TechError> {
+        load::load(src, source)
+    }
+
+    /// A drawn layer by name.
     pub fn layer(&self, name: &str) -> Option<LayerIndex> {
         self.layers
             .iter()
             .position(|l| l.name == name)
             .map(LayerIndex)
+    }
+
+    /// A layer by name, drawn or derived.
+    pub fn any_layer(&self, name: &str) -> Option<LayerIndex> {
+        load::position(&self.layers, &self.derived, name)
+    }
+
+    /// The name of a layer.
+    pub fn layer_name(&self, layer: LayerIndex) -> &str {
+        match self.layers.get(layer.0) {
+            Some(l) => &l.name,
+            None => &self.derived[layer.0 - self.layers.len()].name,
+        }
+    }
+
+    /// How a layer is drawn on screen.
+    pub fn layer_style(&self, layer: LayerIndex) -> &LayerStyle {
+        match self.layers.get(layer.0) {
+            Some(l) => &l.style,
+            None => &self.derived[layer.0 - self.layers.len()].style,
+        }
+    }
+
+    /// The area a layer covers. `drawn` gives the area of a drawn layer by
+    /// name; if it returns `None`, so does this for every layer that needs it.
+    pub fn region(
+        &self,
+        layer: LayerIndex,
+        drawn: &dyn Fn(&str) -> Option<Region>,
+    ) -> Option<Region> {
+        match self.layers.get(layer.0) {
+            Some(l) => drawn(&l.name),
+            None => self.derived[layer.0 - self.layers.len()]
+                .expr
+                .region(&|l| self.region(l, drawn)),
+        }
     }
 
     /// A rule by id.

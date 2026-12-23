@@ -230,7 +230,7 @@ fn summary(ui: &mut egui::Ui, report: &Report, tech: &Technology) {
         let names: Vec<&str> = report
             .unchecked
             .iter()
-            .map(|l| tech.layers[l.0].name.as_str())
+            .map(|l| tech.layer_name(*l))
             .collect();
         ui.label(format!(
             "Not checked, because they contain diagonal edges: {}",

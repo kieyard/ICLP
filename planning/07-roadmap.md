@@ -55,6 +55,8 @@ can only ship once the features they need exist.
   (wafer, printing, building an inverter, layers), with `experiment` and `number` steps.
 - ✅ "Show me what happens" for every kind of design rule, from the learner's own shapes.
 - ✅ CIF import/export; SVG/PNG export.
+- ✅ Derived layers (`gate = "poly and (ndiff or pdiff)"`), usable in rules and lesson
+  checks and shown in the app; technologies that build on others (`extends`).
 - **Lessons shippable:** Modules A00–A02, B03–B04 (foundations, fabrication, design rules).
 - **Exit criteria:** a newcomer can finish lesson B04 ("break every basic rule once").
 

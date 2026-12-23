@@ -91,6 +91,8 @@ pub struct Marks<'a> {
     pub tech: &'a Technology,
     /// Outlines a lesson asks the learner to trace, by layer.
     pub ghost: &'a [(String, iclp_geom::Rect)],
+    /// Derived layers to show, by name.
+    pub derived: &'a BTreeSet<String>,
 }
 
 /// What the status bar shows about the canvas.
@@ -109,9 +111,9 @@ pub struct Status {
 pub struct Canvas {
     pub viewport: Viewport,
     scene: Arc<Scene>,
-    /// What the cached scene was built from: design revision, cell and
-    /// hidden layers.
-    built_from: Option<(u64, iclp_db::CellId, BTreeSet<String>)>,
+    /// What the cached scene was built from: design revision, cell, hidden
+    /// layers and derived layers.
+    built_from: Option<(u64, iclp_db::CellId, BTreeSet<String>, BTreeSet<String>)>,
     generation: u64,
     /// The primary button went down on the canvas and is still held, so the
     /// release goes to the session even if it happens outside.
@@ -164,8 +166,14 @@ impl Canvas {
         session: &EditSession,
         palette: &Palette,
         hidden: &BTreeSet<String>,
+        marks: &Marks<'_>,
     ) {
-        let key = (session.revision(), session.cell(), hidden.clone());
+        let key = (
+            session.revision(),
+            session.cell(),
+            hidden.clone(),
+            marks.derived.clone(),
+        );
         if self.built_from.as_ref() == Some(&key) {
             return;
         }
@@ -174,7 +182,21 @@ impl Canvas {
             lib.layer_name(layer)
                 .is_none_or(|name| !hidden.contains(name))
         };
-        self.scene = Arc::new(Scene::build(lib, session.cell(), palette, &visible));
+        let drawn = |name: &str| match lib.find_layer(name) {
+            Some(id) => lib.region(session.cell(), id).ok(),
+            None => Some(iclp_geom::Region::new()),
+        };
+        let derived: Vec<_> = marks
+            .derived
+            .iter()
+            .filter_map(|name| {
+                let layer = marks.tech.any_layer(name)?;
+                let region = marks.tech.region(layer, &drawn)?;
+                Some((*marks.tech.layer_style(layer), region))
+            })
+            .collect();
+        let scene = Scene::build(lib, session.cell(), palette, &visible, &derived);
+        self.scene = Arc::new(scene);
         self.generation += 1;
         self.built_from = Some(key);
     }
@@ -196,7 +218,7 @@ impl Canvas {
         }
 
         self.handle_input(ui, &response, rect, session);
-        self.refresh_scene(session, palette, hidden);
+        self.refresh_scene(session, palette, hidden, marks);
 
         let pointer = response.hover_pos();
         let painter = ui.painter_at(rect);
@@ -620,6 +642,7 @@ mod tests {
                     outdated: false,
                     tech: &self.tech,
                     ghost: &[],
+                    derived: &BTreeSet::new(),
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -747,6 +770,7 @@ mod tests {
             outdated: false,
             tech: &h.tech,
             ghost: &[],
+            derived: &BTreeSet::new(),
         };
         let painter = h.ctx.layer_painter(egui::LayerId::background());
         let at = |x, y| {

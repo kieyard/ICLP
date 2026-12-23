@@ -82,6 +82,13 @@ To check a design against the rules, with an explanation of every mistake:
 cargo run -p iclp-cli -- drc examples/inverter.iclp
 ```
 
+To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),
+which builds on `iclp-edu`:
+
+```
+cargo run -p iclp-cli -- drc examples/inverter.iclp --tech examples/my-tech.toml
+```
+
 ## Documentation
 
 - [`planning/`](planning/README.md): vision, architecture, DRC, Academy design, roadmap, decisions

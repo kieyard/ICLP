@@ -525,3 +525,44 @@ fn the_examples_are_clean() {
     }
     assert!(seen >= 10);
 }
+
+#[test]
+fn rules_on_derived_layers() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/my-tech.toml");
+    let tech = Technology::from_toml(&std::fs::read_to_string(base).unwrap()).unwrap();
+    assert!(tech.warnings.is_empty(), "{:?}", tech.warnings);
+    let id = "contact.spacing.gate";
+    let found = |shapes: Shapes| {
+        let (doc, cell) = design(shapes);
+        let report = check(doc.library(), cell, &tech).unwrap();
+        for v in &report.violations {
+            let w = what_happens(v, doc.library(), cell, &tech);
+            assert!(w.is_some_and(|w| w.fails));
+        }
+        let at = tech.rules.iter().position(|r| r.id == id).unwrap();
+        report
+            .violations
+            .iter()
+            .filter(|v| v.rule == at)
+            .map(|v| describe(v, &tech))
+            .collect::<Vec<_>>()
+    };
+    // 2λ from a gate is too close, but 2λ from a poly wire is fine.
+    let near_gate: Shapes = &[
+        ("ndiff", [0, 0, 100, 40]),
+        ("poly", [30, -20, 50, 60]),
+        ("contact", [70, 10, 90, 30]),
+        ("metal1", [60, 0, 100, 40]),
+    ];
+    assert_eq!(
+        found(near_gate),
+        ["contact is 0.2 µm (2λ) from gate; needs at least 0.3 µm (3λ)"]
+    );
+    let near_wire: Shapes = &[
+        ("ndiff", [60, 0, 100, 40]),
+        ("poly", [30, -20, 50, 60]),
+        ("contact", [70, 10, 90, 30]),
+        ("metal1", [60, 0, 100, 40]),
+    ];
+    assert!(found(near_wire).is_empty());
+}

@@ -21,7 +21,7 @@ mod gpu;
 pub use gpu::{Renderer, ViewParams};
 
 use iclp_db::{CellId, LayerId, Library};
-use iclp_geom::Rect;
+use iclp_geom::{Rect, Region};
 use iclp_tech::{FillPattern, LayerStyle, Technology};
 
 /// Layer colours and patterns, in drawing order (first drawn first, so later
@@ -109,7 +109,7 @@ pub struct Scene {
 
 impl Scene {
     /// Flattens `cell` and everything it places. Layers for which `visible`
-    /// returns false are left out. Polygons and wires are split into
+    /// returns false are left out, and `derived` layers go on top. Polygons and wires are split into
     /// rectangles; the few shapes with diagonal edges are drawn as their
     /// bounding box for now (counted by [`approximated`](Self::approximated)).
     pub fn build(
@@ -117,6 +117,7 @@ impl Scene {
         cell: CellId,
         palette: &Palette,
         visible: &dyn Fn(LayerId) -> bool,
+        derived: &[(LayerStyle, Region)],
     ) -> Scene {
         let Some(extent) = lib.bbox(cell) else {
             return Scene::default();
@@ -166,9 +167,16 @@ impl Scene {
         }
         // Stable sort keeps each layer's shapes in database order.
         slotted.sort_by_key(|(slot, _)| *slot);
+        let on_top = derived.iter().flat_map(|(style, region)| {
+            region.rects().map(|r| RectInstance {
+                rect: rel(&r),
+                color: pack(style),
+                pattern: pattern_code(style.pattern),
+            })
+        });
         Scene {
             origin,
-            instances: slotted.into_iter().map(|(_, i)| i).collect(),
+            instances: slotted.into_iter().map(|(_, i)| i).chain(on_top).collect(),
             approximated,
             extent: Some(extent),
         }
