@@ -4,8 +4,8 @@
 use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
-    Color, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule, RuleCheck, Severity,
-    Technology,
+    Color, Connection, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule, RuleCheck,
+    Severity, Technology,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -53,6 +53,8 @@ struct RawTech {
     #[serde(default)]
     derived: Vec<RawDerived>,
     #[serde(default)]
+    connect: Vec<RawConnect>,
+    #[serde(default)]
     rule: Vec<RawRule>,
 }
 
@@ -67,6 +69,13 @@ struct RawInfo {
     extends: Option<String>,
     #[serde(default)]
     remove_rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConnect {
+    via: String,
+    between: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +96,7 @@ struct RawLayer {
     cif: Option<String>,
     #[serde(default)]
     wire: bool,
+    cut_by: Option<String>,
     #[serde(default)]
     description: String,
     style: RawStyle,
@@ -199,6 +209,7 @@ fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
     let technology = read(info, "[technology]".into(), &mut problems);
     let layer = list(&mut file, "layer", "name", &mut problems);
     let derived = list(&mut file, "derived", "name", &mut problems);
+    let connect = list(&mut file, "connect", "via", &mut problems);
     let rule = list(&mut file, "rule", "id", &mut problems);
     for key in file.keys() {
         problems.push(Problem {
@@ -211,6 +222,7 @@ fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
             technology,
             layer,
             derived,
+            connect,
             rule,
         }),
         _ => Err(TechError::Invalid(problems)),
@@ -332,7 +344,8 @@ pub(crate) fn load(
     }
 
     // ---- layers ----
-    let mut layers = Vec::with_capacity(raw.layer.len());
+    let mut layers: Vec<Layer> = Vec::with_capacity(raw.layer.len());
+    let mut cut_by = Vec::new();
     let mut names = HashSet::new();
     let mut gds_seen = HashSet::new();
     let mut cif_seen = HashSet::new();
@@ -379,6 +392,9 @@ pub(crate) fn load(
                 "no `description`: learners won't know what this layer is",
             );
         }
+        if let Some(by) = l.cut_by {
+            cut_by.push((layers.len(), by));
+        }
         layers.push(Layer {
             name: l.name,
             gds: GdsLayer {
@@ -387,10 +403,52 @@ pub(crate) fn load(
             },
             cif: l.cif,
             wire: l.wire,
+            cut_by: None,
             description: l.description,
             style,
             explain: l.explain,
         });
+    }
+
+    // ---- connections ----
+    let find = |name: &str| position(&layers, &[], name);
+    let mut cuts = Vec::new();
+    for (layer, by) in cut_by {
+        let loc = format!("layer {:?}", layers[layer].name);
+        match find(&by) {
+            Some(l) if l.0 != layer => cuts.push((layer, l)),
+            Some(_) => cx.err(&loc, "`cut_by` can't be the layer itself"),
+            None => cx.err(&loc, format!("`cut_by`: there is no drawn layer {by:?}")),
+        }
+    }
+    let mut connections: Vec<Connection> = Vec::new();
+    for c in raw.connect {
+        let loc = format!("connect {:?}", c.via);
+        let Some(via) = find(&c.via) else {
+            cx.err(&loc, "`via`: there is no drawn layer with this name");
+            continue;
+        };
+        if connections.iter().any(|c| c.via == via) {
+            cx.err(&loc, "this layer already has a [[connect]] entry");
+        }
+        let mut between = Vec::new();
+        for name in &c.between {
+            match find(name) {
+                Some(l) if l != via && layers[l.0].wire => between.push(l),
+                Some(_) => cx.err(
+                    &loc,
+                    format!("{name:?} isn't a wire; add `wire = true` to that layer"),
+                ),
+                None => cx.err(&loc, format!("there is no drawn layer {name:?}")),
+            }
+        }
+        if c.between.len() < 2 {
+            cx.err(&loc, "`between` needs at least two layers to join");
+        }
+        connections.push(Connection { via, between });
+    }
+    for (layer, by) in cuts {
+        layers[layer].cut_by = Some(by);
     }
 
     // ---- derived layers ----
@@ -613,6 +671,7 @@ pub(crate) fn load(
         extends: info.extends.clone(),
         layers,
         derived,
+        connections,
         rules,
         warnings: cx.warnings,
     })

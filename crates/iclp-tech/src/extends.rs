@@ -11,7 +11,12 @@ use toml::{Table, Value};
 const DEEPEST: usize = 10;
 
 /// The parts of a file that are lists of named things, and what names them.
-const LISTS: [(&str, &str); 3] = [("layer", "name"), ("derived", "name"), ("rule", "id")];
+const LISTS: [(&str, &str); 4] = [
+    ("layer", "name"),
+    ("derived", "name"),
+    ("connect", "via"),
+    ("rule", "id"),
+];
 
 /// Combines `file` with the technology it extends, if any. `source` finds the
 /// text of a technology by the name given in `extends`.

@@ -64,6 +64,8 @@ A single setting (changeable at any time) that tunes the UI:
 - **Labels:** click a wire with the Label tool and type its name. Labels stay the same
   size at every zoom, with a border in the colour of their layer. Pins have square corners
   and a thicker border.
+- **Nets:** click a wire with the Net tool to light up its net while the rest fades. Where
+  wires cross, each click takes the next one down. The light follows edits until Escape.
 - **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
   of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
   while probing and re-simulates immediately.

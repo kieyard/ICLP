@@ -21,6 +21,9 @@ pub enum Tool {
     /// Click a wire to name it, or a label to change it. The app asks for the
     /// name: see [`EditSession::take_label_request`].
     Label,
+    /// Click a wire to light up everything joined to it. The app does that: see
+    /// [`EditSession::take_net_request`].
+    Net,
 }
 
 /// Where the user clicked with the label tool.
@@ -136,6 +139,7 @@ pub struct EditSession {
     /// so clicking again in the same place picks the next one down.
     last_click: Option<(Point, usize)>,
     label_request: Option<LabelRequest>,
+    net_request: Option<Point>,
 }
 
 impl EditSession {
@@ -167,6 +171,7 @@ impl EditSession {
             cursor: None,
             last_click: None,
             label_request: None,
+            net_request: None,
         }
     }
 
@@ -254,6 +259,7 @@ impl EditSession {
     pub fn set_tool(&mut self, tool: Tool) {
         self.state = State::Idle;
         self.label_request = None;
+        self.net_request = None;
         self.tool = tool;
     }
 
@@ -461,6 +467,16 @@ impl EditSession {
         self.label_request.take()
     }
 
+    /// Where the user clicked with the net tool, once for each click.
+    pub fn take_net_request(&mut self) -> Option<Point> {
+        self.net_request.take()
+    }
+
+    /// How far from the pointer something still counts as clicked.
+    pub fn pick_tolerance(&self) -> Coord {
+        self.pick_tolerance
+    }
+
     /// The visible layers with something drawn at `p`, here or in a cell
     /// placed here. Edges count.
     pub fn layers_at(&self, p: Point) -> Vec<LayerId> {
@@ -545,6 +561,12 @@ impl EditSession {
             Tool::Box => self.box_tool(kind, snapped),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
+            Tool::Net => {
+                if kind == Pointer::Up {
+                    let [x, y] = world.map(|v| v.round() as Coord);
+                    self.net_request = Some(Point::new(x, y));
+                }
+            }
         }
     }
 

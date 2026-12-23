@@ -25,7 +25,8 @@ lambda = "0.1 um"
 # ---------------------------------------------------------------- layers
 #
 # `wire = true` marks the layers that carry signals from place to place, which
-# are the ones a label can name.
+# are the ones a label can name. `cut_by` names a layer that interrupts one:
+# diffusion under poly is a transistor's channel, not a wire.
 
 [[layer]]
 name = "nwell"
@@ -39,6 +40,7 @@ name = "ndiff"
 gds = { layer = 2, datatype = 0 }
 cif = "ND"
 wire = true
+cut_by = "poly"
 description = "Heavily doped n-type silicon (n+). Forms the source and drain of NMOS transistors."
 style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
 
@@ -47,6 +49,7 @@ name = "pdiff"
 gds = { layer = 3, datatype = 0 }
 cif = "PD"
 wire = true
+cut_by = "poly"
 description = "Heavily doped p-type silicon (p+). Forms the source and drain of PMOS transistors."
 style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
 
@@ -87,6 +90,19 @@ cif = "M2"
 wire = true
 description = "The second layer of metal wiring, above metal1. Lets wires cross over each other."
 style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
+
+# ---------------------------------------------------------- connections
+#
+# Layers don't touch each other, except through these holes. A hole joins every
+# layer in the list that it is over.
+
+[[connect]]
+via = "contact"
+between = ["ndiff", "pdiff", "poly", "metal1"]
+
+[[connect]]
+via = "via1"
+between = ["metal1", "metal2"]
 
 # -------------------------------------------------------- derived layers
 #

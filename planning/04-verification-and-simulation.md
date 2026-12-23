@@ -9,6 +9,10 @@ DRC answers "can this be manufactured?". Two more questions matter:
 
 1. **Connectivity:** using the tech file's connectivity table, merge touching
    shapes on connected layers into **nets**. Labels/ports name the nets.
+   **Implemented (M3).** Shapes that share an edge are joined; shapes that only meet at a
+   corner are not. `scripts/check_nets_with_klayout.py` compares every net with KLayout's,
+   in the examples and in random designs, and runs in CI. Layers with diagonal shapes
+   can't be followed yet and are reported.
 2. **Device recognition:** using derived layers and device definitions, find
    transistors (`gate = poly AND diff`), their terminals, and their W/L.
 3. **Parasitics (later):** area/perimeter capacitance and wire resistance

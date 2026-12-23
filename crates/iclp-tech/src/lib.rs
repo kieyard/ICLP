@@ -60,6 +60,8 @@ pub struct Technology {
     pub layers: Vec<Layer>,
     /// Layers worked out from the drawn ones.
     pub derived: Vec<Derived>,
+    /// Which layers join which others.
+    pub connections: Vec<Connection>,
     /// Design rules.
     pub rules: Vec<Rule>,
     /// Non-fatal issues found while loading, such as rules without explanations.
@@ -83,12 +85,24 @@ pub struct Layer {
     pub cif: Option<String>,
     /// Whether wires can be drawn on it, so that a label can name one.
     pub wire: bool,
+    /// A layer that interrupts it: diffusion under poly is a transistor's
+    /// channel, not a wire.
+    pub cut_by: Option<LayerIndex>,
     /// What the layer physically is, in one or two plain sentences.
     pub description: String,
     /// How the layer is drawn on screen.
     pub style: LayerStyle,
     /// Optional link to a lesson page explaining the layer in depth.
     pub explain: Option<String>,
+}
+
+/// A kind of hole that joins the layers above and below it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connection {
+    /// The layer of the holes, e.g. `contact`. Always a drawn layer.
+    pub via: LayerIndex,
+    /// The layers a hole joins, wherever it is over them. Always wires.
+    pub between: Vec<LayerIndex>,
 }
 
 /// GDSII layer/datatype pair.

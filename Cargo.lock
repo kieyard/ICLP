@@ -1449,6 +1449,7 @@ dependencies = [
  "iclp-db",
  "iclp-drc",
  "iclp-edit",
+ "iclp-extract",
  "iclp-geom",
  "iclp-io",
  "iclp-render",
@@ -1463,6 +1464,7 @@ dependencies = [
  "iclp-academy",
  "iclp-db",
  "iclp-drc",
+ "iclp-extract",
  "iclp-geom",
  "iclp-io",
  "iclp-tech",
@@ -1500,6 +1502,16 @@ dependencies = [
  "iclp-io",
  "iclp-tech",
  "proptest",
+]
+
+[[package]]
+name = "iclp-extract"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-geom",
+ "iclp-io",
+ "iclp-tech",
 ]
 
 [[package]]

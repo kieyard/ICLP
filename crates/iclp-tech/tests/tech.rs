@@ -326,3 +326,47 @@ fn cif_names_are_short_and_unique() {
         assert!(l.cif.is_some(), "{} has no CIF name", l.name);
     }
 }
+
+#[test]
+fn connections_name_a_hole_and_the_wires_it_joins() {
+    let t = iclp_tech::bundled("iclp-edu").unwrap();
+    let name = |l: &iclp_tech::LayerIndex| t.layers[l.0].name.as_str();
+    let joins: Vec<(&str, Vec<&str>)> = t
+        .connections
+        .iter()
+        .map(|c| (name(&c.via), c.between.iter().map(name).collect()))
+        .collect();
+    assert_eq!(
+        joins,
+        [
+            ("contact", vec!["ndiff", "pdiff", "poly", "metal1"]),
+            ("via1", vec!["metal1", "metal2"]),
+        ]
+    );
+    assert_eq!(
+        t.layer("ndiff").and_then(|l| t.layers[l.0].cut_by),
+        t.layer("poly")
+    );
+
+    let src = iclp_tech::bundled_source("iclp-edu").unwrap();
+    for (from, to, says) in [
+        ("via = \"via1\"\n", "via = \"via9\"\n", "no drawn layer"),
+        ("via = \"via1\"\n", "via = \"contact\"\n", "already has"),
+        ("[\"metal1\", \"metal2\"]", "[\"metal1\"]", "at least two"),
+        (
+            "[\"metal1\", \"metal2\"]",
+            "[\"metal1\", \"nwell\"]",
+            "isn't a wire",
+        ),
+        (
+            "[\"metal1\", \"metal2\"]",
+            "[\"metal1\", \"tin\"]",
+            "no drawn layer",
+        ),
+        ("cut_by = \"poly\"", "cut_by = \"tin\"", "no drawn layer"),
+    ] {
+        assert!(src.contains(from), "{from}");
+        let e = iclp_tech::Technology::from_toml(&src.replace(from, to)).unwrap_err();
+        assert!(e.to_string().contains(says), "{to}: {e}");
+    }
+}

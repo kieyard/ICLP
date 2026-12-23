@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-extract"
+description = "Works out the circuit in an ICLP layout: which shapes are joined into which wires"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+iclp-db.workspace = true
+iclp-geom.workspace = true
+iclp-tech.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+iclp-io.workspace = true
