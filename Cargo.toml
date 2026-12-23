@@ -18,6 +18,7 @@ iclp-tech = { path = "crates/iclp-tech" }
 iclp-db = { path = "crates/iclp-db" }
 iclp-drc = { path = "crates/iclp-drc" }
 iclp-extract = { path = "crates/iclp-extract" }
+iclp-sim = { path = "crates/iclp-sim" }
 iclp-academy = { path = "crates/iclp-academy" }
 iclp-io = { path = "crates/iclp-io" }
 iclp-edit = { path = "crates/iclp-edit" }

@@ -236,12 +236,12 @@ impl Nets {
     }
 
     /// What there is on `layer` along the edges of `r`: for each piece, its
-    /// connected shape, its net and the length of edge they share.
+    /// connected shape, its net and the edge they share.
     pub(crate) fn beside(
         &self,
         layer: LayerIndex,
         r: Rect,
-    ) -> impl Iterator<Item = (usize, usize, i64)> {
+    ) -> impl Iterator<Item = (usize, usize, Rect)> {
         let around = Rect::new(r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1);
         let strips = self.layers.get(&layer).into_iter();
         strips
@@ -250,8 +250,7 @@ impl Nets {
                 let p = &self.pieces[i];
                 let door = shared(r, p.rect);
                 // One of the two is 0. Corners share nothing.
-                let edge = door.width() + door.height();
-                (edge > 0).then_some((p.shape, p.net, edge))
+                (door.width() + door.height() > 0).then_some((p.shape, p.net, door))
             })
     }
 
@@ -280,6 +279,14 @@ impl Nets {
     /// One net.
     pub fn net(&self, net: usize) -> Option<&Net> {
         self.nets.get(net)
+    }
+
+    /// What a net is called, for reading.
+    pub fn name(&self, net: usize) -> String {
+        match self.net(net).map_or(&[][..], |n| &n.names) {
+            [] => "a wire with no name".to_owned(),
+            names => names.join("/"),
+        }
     }
 
     /// The nets at a point, from the top layer to the bottom one, each once.
@@ -317,6 +324,21 @@ impl Nets {
             .into_iter()
             .map(|(l, r)| (l, Region::from_rects(r)))
             .collect()
+    }
+
+    /// Every net cut up into rectangles, from the bottom layer up: the layer,
+    /// the rectangle and the net.
+    pub fn pieces(&self) -> impl Iterator<Item = (LayerIndex, Rect, usize)> {
+        let ranges = self.layers.values().flat_map(|s| &s.strips);
+        ranges
+            .flat_map(|(_, _, range)| &self.pieces[range.clone()])
+            .map(|p| (p.layer, p.rect, p.net))
+    }
+
+    /// Where a label is, if it is on a wire.
+    pub fn label_place(&self, id: LabelId) -> Option<(LayerIndex, Point)> {
+        let (label, piece) = self.labels.get(&id)?;
+        Some((self.pieces[(*piece)?].layer, label.at))
     }
 
     /// A label as it was when the nets were worked out.
@@ -373,9 +395,24 @@ impl Nets {
             let (label, piece) = self.labels.get(&id)?;
             Some((label.at, (*piece)?))
         };
-        let (Some((start, first)), Some((end, last))) = (place(from), place(to)) else {
-            return Vec::new();
-        };
+        match (place(from), place(to)) {
+            (Some(a), Some(b)) => self.route_between(a, b),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The shortest way along the wires between two places, each a layer and a
+    /// point on it, like [`route`](Self::route).
+    pub fn way(&self, from: (LayerIndex, Point), to: (LayerIndex, Point)) -> Vec<Point> {
+        let place = |(layer, p)| Some((p, self.piece_at(layer, p)?));
+        match (place(from), place(to)) {
+            (Some(a), Some(b)) => self.route_between(a, b),
+            _ => Vec::new(),
+        }
+    }
+
+    fn route_between(&self, from: (Point, usize), to: (Point, usize)) -> Vec<Point> {
+        let ((start, first), (end, last)) = (from, to);
         let net = self.pieces[first].net;
         if net != self.pieces[last].net {
             return Vec::new();

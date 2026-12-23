@@ -69,7 +69,7 @@ A single setting (changeable at any time) that tunes the UI:
 - **Transistors:** a toolbar button marks every transistor with its kind, width and length.
   Hold the pointer over one to see which wires it joins. A gate that doesn't make a working
   transistor is marked in red and explained.
-- **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
+- ✅ **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
   of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
   while probing and re-simulates immediately.
 - **Device generator** (M3): a small form (W, L, fingers) with a live preview that

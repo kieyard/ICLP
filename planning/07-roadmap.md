@@ -69,8 +69,9 @@ can only ship once the features they need exist.
 - ✅ Transistors: every NMOS and PMOS is found and measured, shown on the canvas with its
   width and length, and can be exported as a SPICE netlist. Checked against KLayout.
 - LVS v1 against SPICE/text netlists, with friendly mismatch reports.
-- Switch-level simulator + truth-table runner + waveform viewer.
-- **Live probe mode** (ADR-019): set input pins to 0 or 1 on the canvas and
+- Truth-table runner + waveform viewer.
+- ✅ Switch-level simulator (`iclp-sim`).
+- ✅ **Live probe mode** (ADR-019): set input pins to 0 or 1 on the canvas and
   see every net coloured by its logic level, each transistor marked ON or OFF,
   and the conducting path from VDD or GND to the output traced. X (contention)
   and Z (floating) nets get their own colours. Built on the switch-level simulator.

@@ -7,6 +7,7 @@ use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
 use crate::labels::{self, Choice};
 use crate::nets::NetView;
+use crate::probe::Probe;
 use crate::{Args, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
@@ -73,6 +74,7 @@ enum Command {
     ToggleLiveCheck,
     ToggleAcademy,
     ToggleTransistors,
+    ToggleProbe,
     About,
 }
 
@@ -128,6 +130,8 @@ pub struct IclpApp {
     label: Option<labels::Window>,
     /// The wire that is lit up, and problems with wires' names.
     nets: NetView,
+    /// Shows the level of every wire.
+    probe: Probe,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -197,6 +201,7 @@ impl IclpApp {
             what_happens: None,
             label: None,
             nets: NetView::default(),
+            probe: Probe::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -540,6 +545,11 @@ impl IclpApp {
             Command::SelectAll => self.session.select_all(),
             // One thing at a time: first the light, then the selection.
             Command::Cancel if self.nets.is_on() => self.nets.clear(),
+            Command::Cancel if self.session.tool() == Tool::Probe => {
+                if !self.probe.forget_wire() {
+                    self.toggle_probe();
+                }
+            }
             Command::Cancel => self.session.cancel(),
             Command::Fit => self.fit_view(),
             Command::ZoomIn | Command::ZoomOut => {
@@ -554,6 +564,7 @@ impl IclpApp {
             Command::ToggleAcademy => self.academy.open = !self.academy.open,
             Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
             Command::ToggleTransistors => self.nets.transistors = !self.nets.transistors,
+            Command::ToggleProbe => self.toggle_probe(),
             Command::About => self.about = true,
         }
     }
@@ -601,6 +612,20 @@ impl IclpApp {
         }
     }
 
+    /// Starts simulating, or stops. If another tool is in use, the first press
+    /// only takes the probe up again.
+    fn toggle_probe(&mut self) {
+        if !self.probe.is_on() {
+            self.nets.clear();
+            self.probe.start();
+        } else if self.session.tool() == Tool::Probe {
+            self.probe.stop();
+            self.session.set_tool(Tool::Select);
+            return;
+        }
+        self.session.set_tool(Tool::Probe);
+    }
+
     /// Keeps up with the wires, and lights up one that was clicked. A very big
     /// design is only looked at when asked, like the design check.
     fn follow_nets(&mut self) {
@@ -611,17 +636,28 @@ impl IclpApp {
             .library()
             .cell(key.cell)
             .is_some_and(|c| c.labels().next().is_some());
-        let keep_up = (labelled || self.nets.is_on() || self.nets.transistors)
-            && self.shape_count() <= LIVE_LIMIT;
+        let watching = self.nets.is_on() || self.nets.transistors || self.probe.is_on();
+        let keep_up = (labelled || watching) && self.shape_count() <= LIVE_LIMIT;
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
         } else {
             self.nets.forget_old(key);
         }
+        if self.probe.is_on()
+            && let Some(c) = self.nets.circuit()
+        {
+            self.probe.refresh(key, c, &self.tech);
+        }
         if let Some(p) = clicked {
             let hidden = |name: &str| self.hidden.contains(name);
-            let tolerance = self.session.pick_tolerance();
-            self.nets.click(p, tolerance, &self.tech, &hidden);
+            if self.session.tool() == Tool::Probe {
+                if let Some(c) = self.nets.circuit() {
+                    self.probe.click(p, c, &self.tech, &hidden);
+                }
+            } else {
+                let tolerance = self.session.pick_tolerance();
+                self.nets.click(p, tolerance, &self.tech, &hidden);
+            }
         }
     }
 
@@ -783,6 +819,8 @@ impl IclpApp {
         let shapes = self.shape_count();
         let now = self.check_key();
         let too_big = shapes > LIVE_LIMIT;
+        self.probe
+            .panel(ui, self.nets.circuit(), &self.tech, too_big);
         let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
         if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
@@ -893,6 +931,7 @@ impl IclpApp {
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
                     (Key::T, Command::ToggleTransistors),
+                    (Key::P, Command::ToggleProbe),
                     (Key::F, Command::Fit),
                     (Key::F5, Command::CheckNow),
                     (Key::Plus, Command::ZoomIn),
@@ -1002,6 +1041,10 @@ impl IclpApp {
                 if ui.checkbox(&mut on, "Show Transistors").clicked() {
                     commands.push(Command::ToggleTransistors);
                 }
+                let mut on = self.probe.is_on();
+                if ui.checkbox(&mut on, "Simulate").clicked() {
+                    commands.push(Command::ToggleProbe);
+                }
             });
             ui.menu_button("Check", |ui| {
                 let mut live = self.checker.live;
@@ -1079,6 +1122,16 @@ impl IclpApp {
                 .clicked()
             {
                 commands.push(Command::ToggleTransistors);
+            }
+            if ui
+                .selectable_label(self.probe.is_on(), "Simulate")
+                .on_hover_text(
+                    "P: see the level of every wire. Click an input to switch it between 0 \
+                     and 1",
+                )
+                .clicked()
+            {
+                commands.push(Command::ToggleProbe);
             }
             ui.separator();
 
@@ -1450,7 +1503,11 @@ impl eframe::App for IclpApp {
                     ghost: self.academy.player.as_ref().map_or(&[], |p| p.ghost()),
                     derived: &self.derived,
                     net: self.nets.highlight(),
-                    circuit: self.nets.circuit(),
+                    circuit: self
+                        .nets
+                        .circuit()
+                        .filter(|_| self.nets.transistors || self.probe.is_on()),
+                    probe: self.probe.view(),
                     picked: self.nets.picked(),
                 };
                 status =

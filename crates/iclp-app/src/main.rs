@@ -22,6 +22,7 @@ mod files;
 mod labels;
 mod nets;
 mod palette;
+mod probe;
 mod problems;
 mod sims;
 mod what_happens;

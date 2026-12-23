@@ -81,10 +81,17 @@ Three levels, matching how the Academy introduces them:
 | **Logic / gate-level** | Built-in event-driven simulator on extracted gates or Verilog | Adders, ALU, CPU running RISC-V programs | Fast |
 | **Analog (SPICE)** | External **ngspice** (bundled or detected), with Xyce as an option | Transistor curves, delay, power, "why is my gate slow?" | Slower |
 
+**Switch level, implemented (M3).** An NMOS conducts when its gate is 1 and a PMOS when its
+gate is 0. A wire is 1 or 0 if it is joined to a supply or a held wire through switches that
+are on, X if it is joined to both (or it can't be told) and Z if to neither. Levels are found
+by ternary simulation (Brzozowski and Yoeli), which keeps what a latch holds and gives X when
+the answer depends on which transistor is quicker. Not modelled yet: weaker levels through
+the "wrong" kind of transistor, transistor strength, and charge left on a floating wire.
+
 ### Simulation UI
 
 - **Waveform viewer** built in: digital and analog traces.
-- **Live probe mode (M3, ADR-019):** the canvas becomes the simulator. Click an
+- ✅ **Live probe mode (M3, ADR-019):** the canvas becomes the simulator. Click an
   input pin to set it to 0 or 1 and every net takes the colour of its logic level
   (1, 0, X contention, Z floating, never colour alone). Each transistor shows ON or
   OFF, and hovering an output traces the conducting path back to VDD or GND. It works
