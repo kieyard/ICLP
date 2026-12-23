@@ -320,10 +320,7 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
 /// Saves a library to an `.iclp` file. The file is written to a temporary
 /// name first and then renamed, so a crash never leaves half a file behind.
 pub fn save(lib: &Library, path: &std::path::Path) -> Result<(), Error> {
-    let tmp = path.with_extension("iclp.tmp");
-    std::fs::write(&tmp, to_string(lib))?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    crate::replace_file(path, to_string(lib).as_bytes())
 }
 
 /// Loads an `.iclp` file.

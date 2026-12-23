@@ -299,3 +299,30 @@ fn landing_rule_mistakes_are_explained() {
         assert!(e.contains(message), "{e}");
     }
 }
+
+#[test]
+fn cif_names_are_short_and_unique() {
+    let layer = |name: &str, n: u16, cif: &str| {
+        format!(
+            "[[layer]]\nname = \"{name}\"\ngds = {{ layer = {n}, datatype = 0 }}\ncif = \"{cif}\"\n\
+             style = {{ color = \"#000000\" }}\n"
+        )
+    };
+    let bad = [
+        layer("a", 1, "M1"),
+        layer("b", 2, "M1"),
+        layer("c", 3, "metal"),
+        layer("d", 4, "TOOLONG"),
+        layer("e", 5, ""),
+    ];
+    let all = problems(&bad.concat()).join("\n");
+    assert!(all.contains("CIF name \"M1\" is already used"), "{all}");
+    assert_eq!(
+        all.matches("should be a capital letter").count(),
+        3,
+        "{all}"
+    );
+    for l in &iclp_tech::bundled("iclp-edu").unwrap().layers {
+        assert!(l.cif.is_some(), "{} has no CIF name", l.name);
+    }
+}

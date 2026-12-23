@@ -2,7 +2,7 @@
 //! Opening, saving and exporting designs, and writing screenshots.
 
 use iclp_db::Library;
-use iclp_io::{Format, Loaded, gds, legacy, native};
+use iclp_io::{Format, Loaded, cif, gds, legacy, native};
 use iclp_tech::Technology;
 use std::path::{Path, PathBuf};
 
@@ -35,7 +35,7 @@ pub struct Opened {
 }
 
 /// Reads any design ICLP understands, choosing the reader by extension.
-/// GDSII and legacy files are read with `tech`'s layer table.
+/// GDSII, CIF and legacy files are read with `tech`'s layer table.
 pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
     match Format::from_path(path)? {
         Format::Native => Ok(Opened {
@@ -53,6 +53,10 @@ pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
                 save_path: None,
             })
         }
+        Format::Cif => Ok(Opened {
+            loaded: cif::load(path, &cif::LayerMap::from_technology(tech))?,
+            save_path: None,
+        }),
         Format::Legacy => Ok(Opened {
             loaded: legacy::load(path, tech)?,
             save_path: None,
@@ -75,28 +79,21 @@ pub fn save(lib: &Library, path: &Path) -> Result<(), iclp_io::Error> {
     native::save(lib, path)
 }
 
-/// Writes a GDSII file using `tech`'s layer numbers.
-pub fn export_gds(lib: &Library, tech: &Technology, path: &Path) -> Result<(), iclp_io::Error> {
-    gds::save(lib, &gds::LayerMap::from_technology(tech), path)
+/// Writes a file for other programs, choosing the format by extension: GDSII
+/// or CIF, with `tech`'s names for the layers.
+pub fn export(lib: &Library, tech: &Technology, path: &Path) -> Result<(), iclp_io::Error> {
+    match Format::from_path(path)? {
+        Format::Gds => gds::save(lib, &gds::LayerMap::from_technology(tech), path),
+        Format::Cif => cif::save(lib, &cif::LayerMap::from_technology(tech), path),
+        Format::Native => native::save(lib, path),
+        Format::Legacy => Err(iclp_io::Error::UnknownFormat(path.display().to_string())),
+    }
 }
 
 /// Writes an RGBA image (rows top to bottom) as a PNG.
 pub fn write_png(path: &Path, size: [usize; 2], rgba: &[u8]) -> Result<(), String> {
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let width = u32::try_from(size[0]).map_err(|_| "image too wide")?;
-    let height = u32::try_from(size[1]).map_err(|_| "image too tall")?;
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder
-        .write_header()
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    writer
-        .write_image_data(rgba)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    writer
-        .finish()
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let png = iclp_io::picture::png(size, rgba).map_err(|e| e.to_string())?;
+    std::fs::write(path, png).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]
@@ -132,7 +129,7 @@ mod tests {
         );
 
         let gds_path = scratch("not_gate.gds");
-        export_gds(&lib, &tech, &gds_path).unwrap();
+        export(&lib, &tech, &gds_path).unwrap();
         let gds = open(&gds_path, &tech).unwrap();
         assert!(gds.save_path.is_none());
         assert_eq!(gds.loaded.library.technology(), Some("iclp-edu"));
@@ -141,6 +138,12 @@ mod tests {
             gds.loaded.library.flat_shape_count(top),
             lib.flat_shape_count(lib.top_cells()[0])
         );
+
+        let cif_path = scratch("not_gate.cif");
+        export(&lib, &tech, &cif_path).unwrap();
+        let cif = open(&cif_path, &tech).unwrap();
+        assert!(cif.save_path.is_none());
+        assert_eq!(cif.loaded.library.technology(), Some("iclp-edu"));
 
         assert!(open(Path::new("picture.jpeg"), &tech).is_err());
     }
@@ -165,19 +168,5 @@ mod tests {
             with_extension("chip.gds".into(), "iclp"),
             PathBuf::from("chip.gds")
         );
-    }
-
-    #[test]
-    fn writes_a_readable_png() {
-        let path = scratch("tiny.png");
-        let rgba = [255, 0, 0, 255, 0, 255, 0, 255];
-        write_png(&path, [2, 1], &rgba).unwrap();
-        let decoder =
-            png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()));
-        let mut reader = decoder.read_info().unwrap();
-        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
-        let info = reader.next_frame(&mut buf).unwrap();
-        assert_eq!((info.width, info.height), (2, 1));
-        assert_eq!(&buf[..8], &rgba);
     }
 }

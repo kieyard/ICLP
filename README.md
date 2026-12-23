@@ -33,7 +33,7 @@ You need [Rust](https://rustup.rs) (latest stable). Then, from the repository ro
 
 ```
 cargo run -p iclp-app                     # open the app
-cargo run -p iclp-app -- design.iclp      # open a design (.iclp, .gds or old .txt)
+cargo run -p iclp-app -- design.iclp      # open a design (.iclp, .gds, .cif or old .txt)
 cargo test --workspace                    # run the tests
 ```
 
@@ -67,6 +67,13 @@ KLayout:
 git show archive/python-original:test_files/NOT_GATE.txt > NOT_GATE.txt
 cargo run -p iclp-cli -- convert NOT_GATE.txt not_gate.gds
 cargo run -p iclp-cli -- info not_gate.gds
+```
+
+It also reads and writes CIF (`.cif`), a layout format you can read as plain
+text, and draws pictures (`.svg` or `.png`):
+
+```
+cargo run -p iclp-cli -- convert examples/inverter.iclp inverter.svg
 ```
 
 To check a design against the rules, with an explanation of every mistake:

@@ -245,3 +245,23 @@ fn outline_goes_once_round_the_edge() {
     assert_eq!(length, 120);
     assert!(Region::new().outline().is_empty());
 }
+
+#[test]
+fn contours_are_closed_loops_of_corners() {
+    let ell = Region::from_rects([Rect::new(0, 0, 10, 30), Rect::new(0, 0, 30, 10)]);
+    assert_eq!(ell.contours().len(), 1);
+    assert_eq!(ell.contours()[0].len(), 6, "only the real corners");
+
+    let ring = Region::from_rect(Rect::new(0, 0, 30, 30))
+        .difference(&Region::from_rect(Rect::new(10, 10, 20, 20)));
+    let mut sizes: Vec<_> = ring.contours().iter().map(Vec::len).collect();
+    sizes.sort();
+    assert_eq!(sizes, [4, 4], "the edge and the hole");
+
+    // Two squares that only touch at a corner. Filled by the even-odd rule,
+    // the loops still cover both.
+    let pair = Region::from_rects([Rect::new(0, 0, 10, 10), Rect::new(10, 10, 20, 20)]);
+    let corners: usize = pair.contours().iter().map(Vec::len).sum();
+    assert_eq!(corners, 8);
+    assert!(Region::new().contours().is_empty());
+}

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Reading and writing ICLP designs.
 //!
-//! Three formats are supported:
+//! These formats are supported:
 //!
 //! | Format | Extension | Read | Write | Module |
 //! |---|---|---|---|---|
 //! | Native ICLP layout (RON text) | `.iclp` | yes | yes | [`native`] |
 //! | GDSII stream, the industry's exchange format | `.gds` | yes | yes | [`gds`] |
+//! | CIF, a simple text format from 1980 | `.cif` | yes | yes | [`cif`] |
 //! | Files saved by the original Python ICLP | `.txt` | yes | no | [`legacy`] |
+//! | Pictures | `.svg`, `.png` | no | yes | [`picture`] |
 //!
 //! Every reader returns a [`Loaded`] value: the [`Library`] plus a list of
 //! plain-English warnings about anything that was skipped or changed. A
@@ -31,11 +33,14 @@
 //! ```
 
 mod build;
+pub mod cif;
 pub mod gds;
 pub mod legacy;
 pub mod native;
+pub mod picture;
 
-use iclp_db::Library;
+use iclp_db::{CellId, Library};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// A design read from a file.
@@ -68,6 +73,17 @@ pub enum Error {
     /// The design cannot be expressed in GDSII.
     #[error("cannot export to GDSII: {0}")]
     GdsExport(String),
+    /// A CIF file is damaged or uses something ICLP does not support.
+    #[error("CIF problem on line {line}: {message}")]
+    Cif {
+        /// 1-based line number.
+        line: usize,
+        /// What went wrong.
+        message: String,
+    },
+    /// The design cannot be expressed in CIF.
+    #[error("cannot export to CIF: {0}")]
+    CifExport(String),
     /// A legacy Python ICLP file could not be understood.
     #[error("legacy ICLP file, line {line}: {message}")]
     Legacy {
@@ -81,7 +97,7 @@ pub enum Error {
     #[error("invalid design: {0}")]
     Design(String),
     /// The file's extension does not name a format ICLP knows.
-    #[error("unknown file type {0:?}; expected .iclp, .gds or .txt")]
+    #[error("unknown file type {0:?}; expected .iclp, .gds, .cif or .txt")]
     UnknownFormat(String),
 }
 
@@ -92,6 +108,8 @@ pub enum Format {
     Native,
     /// GDSII `.gds` / `.gdsii` / `.gds2`.
     Gds,
+    /// CIF `.cif`.
+    Cif,
     /// Legacy Python ICLP `.txt` (read only).
     Legacy,
 }
@@ -107,8 +125,40 @@ impl Format {
         match ext.as_str() {
             "iclp" => Ok(Format::Native),
             "gds" | "gdsii" | "gds2" => Ok(Format::Gds),
+            "cif" => Ok(Format::Cif),
             "txt" => Ok(Format::Legacy),
             _ => Err(Error::UnknownFormat(path.display().to_string())),
         }
     }
+}
+
+/// Cells in an order where every cell comes after the cells it places.
+pub(crate) fn bottom_up(lib: &Library) -> Vec<CellId> {
+    fn visit(lib: &Library, id: CellId, seen: &mut HashSet<CellId>, out: &mut Vec<CellId>) {
+        if !seen.insert(id) {
+            return;
+        }
+        if let Some(cell) = lib.cell(id) {
+            for (_, inst) in cell.instances() {
+                visit(lib, inst.cell, seen, out);
+            }
+        }
+        out.push(id);
+    }
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (id, _) in lib.cells() {
+        visit(lib, id, &mut seen, &mut out);
+    }
+    out
+}
+
+/// Writes a file under another name and then renames it, so that a failure
+/// part way doesn't spoil the old one.
+pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }

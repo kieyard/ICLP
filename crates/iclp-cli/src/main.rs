@@ -12,6 +12,7 @@
 use iclp_db::Library;
 use iclp_drc::Measured;
 use iclp_io::gds::LayerMap;
+use iclp_io::picture::{Picture, PictureFormat};
 use iclp_io::{Error, Format, Loaded};
 use iclp_tech::{Severity, Technology};
 use std::fmt::Write as _;
@@ -22,7 +23,7 @@ const USAGE: &str = "\
 iclp-cli: convert, inspect and check ICLP layout files
 
 USAGE:
-    iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>]
+    iclp-cli convert <INPUT> <OUTPUT> [--tech <TECH>] [--cell <CELL>]
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli lesson <LESSON.toml>...
@@ -34,14 +35,17 @@ if the check could not run.
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
 
-Formats are chosen by extension: .iclp (native), .gds (GDSII), .txt (files
-from the original Python ICLP; read only).
+Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
+.txt (files from the original Python ICLP; read only), and .svg or .png
+(pictures; write only).
 
 OPTIONS:
     --tech <TECH>   A bundled technology name (iclp-edu) or a path to a
-                    technology .toml file. It supplies GDSII layer numbers
-                    and, for old .txt files, the size of one grid square.
+                    technology .toml file. It supplies the names and
+                    numbers other formats use for layers and, for old .txt files, the size of one grid square.
                     Default: the technology the design names, else iclp-edu.
+    --cell <CELL>   The cell to draw, when converting to a picture. Default:
+                    the top cell.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -53,6 +57,7 @@ struct Args {
     command: String,
     files: Vec<PathBuf>,
     tech: Option<String>,
+    cell: Option<String>,
     json: bool,
     geometry: bool,
 }
@@ -62,6 +67,7 @@ fn parse_args() -> Result<Args, String> {
     let mut command = None;
     let mut files = Vec::new();
     let mut tech = None;
+    let mut cell = None;
     let mut json = false;
     let mut geometry = false;
     while let Some(a) = args.next() {
@@ -69,6 +75,7 @@ fn parse_args() -> Result<Args, String> {
             "-h" | "--help" => return Err(String::new()),
             "--json" => json = true,
             "--geometry" => geometry = true,
+            "--cell" => cell = Some(args.next().ok_or("--cell needs a value")?),
             "--tech" => tech = Some(args.next().ok_or("--tech needs a value")?),
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
             _ if command.is_none() => command = Some(a),
@@ -79,6 +86,7 @@ fn parse_args() -> Result<Args, String> {
         command: command.ok_or("no command given")?,
         files,
         tech,
+        cell,
         json,
         geometry,
     })
@@ -119,6 +127,12 @@ fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String>
             let loaded = iclp_io::gds::load(path, &LayerMap::from_technology(&t)).map_err(fail)?;
             Ok((loaded, t))
         }
+        Format::Cif => {
+            let t = default()?;
+            let map = iclp_io::cif::LayerMap::from_technology(&t);
+            let loaded = iclp_io::cif::load(path, &map).map_err(fail)?;
+            Ok((loaded, t))
+        }
         Format::Legacy => {
             let t = default()?;
             let loaded = iclp_io::legacy::load(path, &t).map_err(fail)?;
@@ -136,11 +150,42 @@ fn convert(args: &Args) -> Result<(), String> {
         eprintln!("warning: {w}");
     }
     let fail = |e: Error| format!("{}: {e}", output.display());
+    if PictureFormat::from_path(output).is_some() {
+        let lib = &loaded.library;
+        let cell = match (&args.cell, &lib.top_cells()[..]) {
+            (Some(name), _) => lib
+                .find_cell(name)
+                .ok_or_else(|| format!("there is no cell called {name:?}"))?,
+            (None, [top]) => *top,
+            (None, []) => return Err("the design has no cells to draw".into()),
+            (None, tops) => {
+                let names: Vec<_> = tops.iter().filter_map(|t| lib.cell(*t)).collect();
+                let names: Vec<_> = names.iter().map(|c| c.name()).collect();
+                return Err(format!(
+                    "the design has several top cells; choose one with --cell: {}",
+                    names.join(", ")
+                ));
+            }
+        };
+        Picture::new(lib, cell, &tech, &|_| true)
+            .ok_or("the cell is empty, so there is nothing to draw")?
+            .save(output)
+            .map_err(fail)?;
+        eprintln!("wrote {}", output.display());
+        return Ok(());
+    }
+    if args.cell.is_some() {
+        return Err("--cell only works when converting to a picture (.svg or .png)".into());
+    }
     match Format::from_path(output).map_err(fail)? {
         Format::Native => iclp_io::native::save(&loaded.library, output).map_err(fail)?,
         Format::Gds => {
             iclp_io::gds::save(&loaded.library, &LayerMap::from_technology(&tech), output)
                 .map_err(fail)?
+        }
+        Format::Cif => {
+            let map = iclp_io::cif::LayerMap::from_technology(&tech);
+            iclp_io::cif::save(&loaded.library, &map, output).map_err(fail)?;
         }
         Format::Legacy => {
             return Err("ICLP can read old .txt files but does not write them".into());

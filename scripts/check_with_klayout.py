@@ -13,6 +13,8 @@ Then KLayout writes the layout out again and ICLP reads KLayout's file; that
 must match the source too, which checks the reader against an independent
 writer.
 
+The geometry must also survive a trip through CIF, both ways.
+
 Usage:
     pip install klayout
     python scripts/check_with_klayout.py path/to/iclp-cli design.iclp [more designs ...]
@@ -25,6 +27,12 @@ import sys
 import tempfile
 
 import klayout.db as kdb
+
+# The short names in technologies/iclp-edu.toml.
+CIF_NAMES = {
+    "nwell": "NW", "ndiff": "ND", "pdiff": "PD", "poly": "PO",
+    "contact": "CO", "metal1": "M1", "via1": "V1", "metal2": "M2",
+}
 
 
 def iclp_info(cli, path):
@@ -96,6 +104,37 @@ def geometry_problems(info, layout):
     return problems
 
 
+def cif_problems(cli, info, layout, tmp):
+    """Differences after ICLP writes CIF and KLayout reads it, and back again."""
+    source = os.path.join(tmp, "iclp.gds")
+    ours, theirs = os.path.join(tmp, "iclp.cif"), os.path.join(tmp, "klayout.cif")
+    subprocess.run([cli, "convert", source, ours], check=True, capture_output=True)
+    seen = kdb.Layout()
+    seen.read(ours)
+    problems = []
+    if {c.name for c in seen.each_cell()} != {c["name"] for c in info["cells"]}:
+        problems.append("KLayout sees different cells in ICLP's CIF")
+    seen.write(theirs)
+    back = iclp_info(cli, theirs)
+    for c in info["cells"]:
+        same = next((b for b in back["cells"] if b["name"] == c["name"]), None)
+        if same is None:
+            problems.append(f"cell {c['name']} is missing from KLayout's CIF")
+            continue
+        for l in c["layers"]:
+            numbers = [int(v) for v in l["gds"].split("/")]
+            want = kdb.Region(layout.cell(c["name"]).begin_shapes_rec(layout.find_layer(*numbers)))
+            name = CIF_NAMES[l["name"]]
+            li = next((i for i in seen.layer_indexes() if seen.get_info(i).name == name), None)
+            got = kdb.Region() if li is None else kdb.Region(seen.cell(c["name"]).begin_shapes_rec(li))
+            if not (want ^ got).is_empty():
+                problems.append(f"cell {c['name']} layer {l['name']}: KLayout sees different shapes")
+            areas = {b["name"]: b["area_dbu2"] for b in same["layers"]}
+            if areas.get(l["name"]) != l["area_dbu2"]:
+                problems.append(f"cell {c['name']} layer {l['name']}: area differs in KLayout's CIF")
+    return problems
+
+
 def compare(label, ours, theirs):
     problems = []
     if set(ours) != set(theirs):
@@ -126,6 +165,10 @@ def main():
             good = compare("KLayout reading ICLP's export", ours, theirs)
             for p in geometry_problems(info, layout):
                 print(f"  FAIL geometry in ICLP's export: {p}")
+                good = False
+
+            for p in cif_problems(cli, info, layout, tmp):
+                print(f"  FAIL CIF: {p}")
                 good = False
 
             rewritten = os.path.join(tmp, "klayout.gds")

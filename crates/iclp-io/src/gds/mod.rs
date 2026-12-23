@@ -16,11 +16,11 @@ mod record;
 
 use crate::build::{RawCell, RawInstance, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{CellId, Library, Shape};
+use iclp_db::{Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Transform};
 use iclp_tech::Technology;
 use record::{RecordReader, RecordWriter, rt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Maps ICLP layer names to GDSII layer and datatype numbers.
 ///
@@ -174,27 +174,6 @@ fn coord(v: i64, what: &dyn Fn() -> String) -> Result<i32, Error> {
     })
 }
 
-/// Cells in an order where every cell comes after the cells it places.
-fn bottom_up(lib: &Library) -> Vec<CellId> {
-    fn visit(lib: &Library, id: CellId, seen: &mut HashSet<CellId>, out: &mut Vec<CellId>) {
-        if !seen.insert(id) {
-            return;
-        }
-        if let Some(cell) = lib.cell(id) {
-            for (_, inst) in cell.instances() {
-                visit(lib, inst.cell, seen, out);
-            }
-        }
-        out.push(id);
-    }
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for (id, _) in lib.cells() {
-        visit(lib, id, &mut seen, &mut out);
-    }
-    out
-}
-
 fn orientation_to_gds(o: Orientation) -> (bool, i16) {
     match o {
         Orientation::R0 => (false, 0),
@@ -259,7 +238,7 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
     // is not quite the same number as 1e-9).
     w.reals(rt::UNITS, &[1.0 / dbu, 1.0 / (dbu * 1e6)]);
 
-    for id in bottom_up(lib) {
+    for id in crate::bottom_up(lib) {
         let cell = lib.cell(id).expect("listed cells exist");
         w.i16s(rt::BGNSTR, &[time, time].concat());
         w.string(rt::STRNAME, cell.name());
@@ -363,10 +342,7 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
 /// Writes a library to a GDSII file.
 pub fn save(lib: &Library, map: &LayerMap, path: &std::path::Path) -> Result<(), Error> {
     let bytes = write(lib, map, &WriteOptions::default())?;
-    let tmp = path.with_extension("gds.tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    crate::replace_file(path, &bytes)
 }
 
 /// Reads a GDSII file.

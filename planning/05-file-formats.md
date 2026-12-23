@@ -35,11 +35,11 @@ the first milestone.
 |--------|------|-------|-------|
 | **GDSII** (`.gds`) | M1 ✅ | M1 ✅ | The universal tape-out format. Our own reader/writer in `iclp-io`: the format is simple, and owning the code lets every error explain itself in plain English. CI checks every export against KLayout on all three OSes (see below). |
 | **OASIS** (`.oas`) | M4 | M4 | Compact modern successor to GDSII; used by KLayout and others. |
-| **CIF** | M2 | M2 | Simple text format, good for teaching ("look, this is what a layout file is"). |
+| **CIF** (`.cif`) | M2 ✅ | M2 ✅ | Simple text format, good for teaching ("look, this is what a layout file is"). |
 | **LEF/DEF** | M5 | M5 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
 | **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
 | **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
-| **SVG/PNG** | — | M2 | Export pictures for reports and lessons. |
+| **SVG/PNG** | — | M2 ✅ | Export pictures for reports and lessons. |
 | **Legacy ICLP Python `.txt`** | M1 ✅ | — | Import designs from the original version (rectangles + material; the example files from the `archive/python-original` branch are test fixtures). One 20-pixel grid square becomes one lambda, y is flipped, and materials map to `iclp-edu` layers. `P-substrate` is skipped with an explanation, because the substrate is never drawn. |
 
 (M-numbers refer to milestones in [07-roadmap.md](07-roadmap.md).)
@@ -62,6 +62,25 @@ XOR of the flattened geometry that must come out empty. KLayout then
 re-writes the file and ICLP must read KLayout's version back identically.
 CI runs this on Linux. Our UNITS record is byte-for-byte
 what KLayout writes.
+
+## CIF support in detail
+
+Read and written: boxes, polygons and calls to other symbols in all eight
+orientations. Our files use the largest unit that fits the design exactly, so
+the numbers stay short enough to read. Each layer's short name comes from the
+technology file (`cif = "M1"`); a layer without one uses its GDSII numbers, as
+in `L66D20`.
+
+CIF wires officially have round ends, but most programs give them square ones.
+ICLP writes wires as boxes to leave no doubt, and reads them with square ends
+and a warning. Circles, turns other than quarter turns, and deleted symbols are
+refused with the line number. The KLayout check above covers CIF as well, in
+both directions.
+
+## Pictures
+
+An SVG or PNG shows one cell and everything in it, in the app's colours and
+patterns. The app leaves out layers that are hidden.
 
 ## GDS layer mapping
 

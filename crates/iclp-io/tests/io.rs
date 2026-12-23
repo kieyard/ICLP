@@ -498,6 +498,7 @@ fn formats_are_chosen_by_extension() {
     let f = |p: &str| Format::from_path(std::path::Path::new(p));
     assert_eq!(f("a/b.iclp").unwrap(), Format::Native);
     assert_eq!(f("chip.GDS").unwrap(), Format::Gds);
+    assert_eq!(f("chip.cif").unwrap(), Format::Cif);
     assert_eq!(f("old.txt").unwrap(), Format::Legacy);
     assert!(f("photo.png").is_err());
 }

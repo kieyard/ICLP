@@ -65,6 +65,9 @@ pub struct Layer {
     pub name: String,
     /// GDSII layer and datatype numbers, used when exporting.
     pub gds: GdsLayer,
+    /// Short name used in CIF files, such as `"M1"`: up to four capital letters
+    /// and digits.
+    pub cif: Option<String>,
     /// What the layer physically is, in one or two plain sentences.
     pub description: String,
     /// How the layer is drawn on screen.

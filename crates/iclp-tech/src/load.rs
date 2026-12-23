@@ -68,6 +68,7 @@ struct RawInfo {
 struct RawLayer {
     name: String,
     gds: RawGds,
+    cif: Option<String>,
     #[serde(default)]
     description: String,
     style: RawStyle,
@@ -198,6 +199,7 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
     let mut layers = Vec::with_capacity(raw.layer.len());
     let mut names = HashSet::new();
     let mut gds_seen = HashSet::new();
+    let mut cif_seen = HashSet::new();
     for l in raw.layer {
         let loc = format!("layer {:?}", l.name);
         if !valid_name(&l.name) {
@@ -214,6 +216,25 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                     l.gds.layer, l.gds.datatype
                 ),
             );
+        }
+        if let Some(cif) = &l.cif {
+            let short = (1..=4).contains(&cif.len())
+                && cif.starts_with(|c: char| c.is_ascii_uppercase())
+                && cif
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+            if !short {
+                cx.err(
+                    &loc,
+                    format!("CIF name {cif:?} should be a capital letter, then up to three more capitals or digits"),
+                );
+            }
+            if !cif_seen.insert(cif.clone()) {
+                cx.err(
+                    &loc,
+                    format!("CIF name {cif:?} is already used by another layer"),
+                );
+            }
         }
         let color = parse_color(&l.style.color).unwrap_or_else(|| {
             cx.err(
@@ -237,6 +258,7 @@ pub(crate) fn load(src: &str) -> Result<Technology, TechError> {
                 layer: l.gds.layer,
                 datatype: l.gds.datatype,
             },
+            cif: l.cif,
             description: l.description,
             style: LayerStyle {
                 color,
