@@ -16,13 +16,13 @@ title = "Turn it around"
 text = "NOR gives 1 only when A and B are both 0. How are its transistors arranged?"
 
 [[step.choice]]
+text = "NMOS in series, PMOS in parallel"
+reply = "That's the NAND you've just drawn."
+
+[[step.choice]]
 text = "PMOS in series, NMOS in parallel"
 right = true
 reply = "Yes: exactly the other way round from NAND. Y may only reach VDD if both are 0."
-
-[[step.choice]]
-text = "NMOS in series, PMOS in parallel"
-reply = "That's the NAND you've just drawn."
 
 [[step.choice]]
 text = "All four in series"
@@ -126,13 +126,13 @@ title = "Which one is slower?"
 text = "A NAND and a NOR have transistors of the same size. Which one has the slowest edge?"
 
 [[step.choice]]
+text = "NAND, when its output falls"
+reply = "It passes two NMOS in a row, but those are the quick ones."
+
+[[step.choice]]
 text = "NOR, when its output rises"
 right = true
 reply = "Right. The current has to pass two PMOS in a row, and holes are slow as it is. That's why designers prefer NAND."
-
-[[step.choice]]
-text = "NAND, when its output falls"
-reply = "It passes two NMOS in a row, but those are the quick ones."
 
 [[step.choice]]
 text = "NAND, when its output rises"

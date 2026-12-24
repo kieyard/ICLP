@@ -196,13 +196,13 @@ title = "Check yourself"
 text = "A = 1. What is the PMOS doing?"
 
 [[step.choice]]
+text = "It's on, and pulls Y up"
+reply = "A PMOS is on when its gate is 0."
+
+[[step.choice]]
 text = "It's off, so Y isn't joined to VDD"
 right = true
 reply = "Right, and the NMOS is on, so Y is joined to GND."
-
-[[step.choice]]
-text = "It's on, and pulls Y up"
-reply = "A PMOS is on when its gate is 0."
 
 [[step.choice]]
 text = "It's on, but weaker than the NMOS"

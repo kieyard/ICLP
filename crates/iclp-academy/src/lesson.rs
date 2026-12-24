@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::check::{Check, rule_index};
+use crate::check::{Check, known, rule_index};
 use crate::layout::{Layout, Name, Placed};
 use crate::sim::{Sim, SimKind};
 use iclp_db::Label;
+use iclp_extract::Known;
 use iclp_geom::{Point, Rect};
 use iclp_tech::Technology;
 use serde::Deserialize;
@@ -37,6 +38,8 @@ pub struct Step {
     pub text: String,
     /// Replaces what is on the canvas when the step begins.
     pub start: Option<Layout>,
+    /// Show the netlist of what is on the canvas.
+    pub netlist: bool,
     /// What the learner does.
     pub kind: StepKind,
 }
@@ -111,6 +114,15 @@ pub enum StepKind {
         through: Vec<String>,
         /// A cut that does.
         line: (Point, Point),
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Compare what is on the canvas with a ready-made circuit.
+    Compare {
+        /// The circuit.
+        circuit: &'static Known,
+        /// Whether they are the same, as the text says.
+        same: bool,
         /// Shown when the learner asks for help.
         hint: String,
     },
@@ -243,11 +255,15 @@ enum RawStep {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        netlist: bool,
     },
     Draw {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        netlist: bool,
         #[serde(default)]
         ghost: Vec<RawItem>,
         check: Vec<String>,
@@ -275,6 +291,8 @@ enum RawStep {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        netlist: bool,
         choice: Vec<RawChoice>,
     },
     Experiment {
@@ -298,6 +316,14 @@ enum RawStep {
         gives: Vec<String>,
         hint: String,
     },
+    Compare {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        circuit: String,
+        same: bool,
+        hint: String,
+    },
     Slice {
         title: String,
         text: String,
@@ -310,6 +336,8 @@ enum RawStep {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        netlist: bool,
         answer: f64,
         #[serde(default)]
         tolerance: f64,
@@ -551,18 +579,29 @@ impl Loader<'_> {
     }
 
     fn step(&mut self, raw: RawStep) -> Step {
+        let mut shown = false;
         let (title, text, start, kind) = match raw {
-            RawStep::Read { title, text, start } => (title, text, start, StepKind::Read),
+            RawStep::Read {
+                title,
+                text,
+                start,
+                netlist,
+            } => {
+                shown = netlist;
+                (title, text, start, StepKind::Read)
+            }
             RawStep::Draw {
                 title,
                 text,
                 start,
+                netlist,
                 ghost,
                 check,
                 solution,
                 hint,
                 generator,
             } => {
+                shown = netlist;
                 let ghost = self.ghost(ghost);
                 let checks = self.checks(&check, &ghost);
                 if check.is_empty() {
@@ -606,8 +645,10 @@ impl Loader<'_> {
                 title,
                 text,
                 start,
+                netlist,
                 choice,
             } => {
+                shown = netlist;
                 if choice.len() < 2 || choice.iter().filter(|c| c.right).count() != 1 {
                     self.problem("needs at least two choices, exactly one with `right = true`");
                 }
@@ -657,6 +698,25 @@ impl Loader<'_> {
                 };
                 (title, text, start, kind)
             }
+            RawStep::Compare {
+                title,
+                text,
+                start,
+                circuit,
+                same,
+                hint,
+            } => {
+                let circuit = known(&circuit).unwrap_or_else(|e| {
+                    self.problem(e);
+                    &iclp_extract::KNOWN[0]
+                });
+                let kind = StepKind::Compare {
+                    circuit,
+                    same,
+                    hint,
+                };
+                (title, text, start, kind)
+            }
             RawStep::Slice {
                 title,
                 text,
@@ -677,6 +737,7 @@ impl Loader<'_> {
                 title,
                 text,
                 start,
+                netlist,
                 answer,
                 tolerance,
                 base,
@@ -684,6 +745,7 @@ impl Loader<'_> {
                 reply,
                 hint,
             } => {
+                shown = netlist;
                 if ![2, 10, 16].contains(&base) {
                     self.problem("base must be 2, 10 or 16");
                 }
@@ -705,8 +767,28 @@ impl Loader<'_> {
             title,
             text,
             start: start.map(|s| self.layout(s)),
+            netlist: shown,
             kind,
         }
+    }
+}
+
+impl Step {
+    /// The circuit that a drawing step compares the learner's work with.
+    pub fn compared_with(&self) -> Option<&'static Known> {
+        let (checks, fault) = match &self.kind {
+            StepKind::Draw { checks, .. } => (checks, None),
+            StepKind::Mistake { checks, fault, .. } => (checks, Some(fault)),
+            _ => return None,
+        };
+        let fault = match fault {
+            Some(Fault::Check(c)) => Some(c),
+            _ => None,
+        };
+        fault
+            .into_iter()
+            .chain(checks)
+            .find_map(Check::compared_with)
     }
 }
 

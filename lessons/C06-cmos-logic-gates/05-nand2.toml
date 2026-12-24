@@ -124,17 +124,17 @@ title = "Before you look"
 text = "A = 1 and B = 0. Which transistors are on?"
 
 [[step.choice]]
-text = "The NMOS of A and the PMOS of B"
-right = true
-reply = "Right. Each input switches one transistor on and one off."
-
-[[step.choice]]
 text = "Both NMOS"
 reply = "The NMOS of B needs a 1, and B is 0."
 
 [[step.choice]]
 text = "Both PMOS"
 reply = "The PMOS of A needs a 0, and A is 1."
+
+[[step.choice]]
+text = "The NMOS of A and the PMOS of B"
+right = true
+reply = "Right. Each input switches one transistor on and one off."
 
 [[step]]
 kind = "probe"

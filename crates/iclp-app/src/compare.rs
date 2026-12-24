@@ -5,7 +5,7 @@
 use crate::checker::Key;
 use crate::nets::Highlight;
 use eframe::egui::{self, Color32, RichText};
-use iclp_extract::{Circuit, Comparison, Difference, Netlist};
+use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Netlist};
 use iclp_geom::{Rect, Region};
 use iclp_tech::Technology;
 use std::collections::BTreeMap;
@@ -13,27 +13,10 @@ use std::collections::BTreeMap;
 /// The most differences listed at once.
 const MOST_SHOWN: usize = 50;
 
-macro_rules! known {
-    ($($title:literal $file:literal),* $(,)?) => {
-        [$(($title, $file, include_str!(concat!("../../../examples/netlists/", $file, ".sp")))),*]
-    };
-}
-
-/// Circuits to choose from without having a file: a title, the name of the
-/// subcircuit, and the netlist.
-const KNOWN: [(&str, &str, &str); 8] = known![
-    "Inverter (NOT)" "inverter",
-    "NAND, 2 inputs" "nand2",
-    "NOR, 2 inputs" "nor2",
-    "AND, 2 inputs" "and2",
-    "OR, 2 inputs" "or2",
-    "XOR, 2 inputs" "xor2",
-    "Full adder" "full_adder",
-    "Adder, 2 bits" "adder2",
-];
-
 /// What the cell should be.
 struct Wanted {
+    /// The name of a ready-made circuit, if it is one.
+    known: Option<&'static str>,
     title: String,
     /// The subcircuit to take. If there is none, the one with the name of the
     /// open cell, or else the outermost one.
@@ -67,12 +50,32 @@ impl Compare {
     /// Chooses what the cell should be.
     pub fn set(&mut self, title: &str, subcircuit: Option<&str>, text: &str) {
         self.wanted = Some(Wanted {
+            known: None,
             title: title.into(),
             subcircuit: subcircuit.map(Into::into),
             text: text.into(),
         });
         self.result = None;
         self.unpick();
+    }
+
+    /// Chooses a ready-made circuit.
+    pub fn set_known(&mut self, circuit: &'static Known) {
+        if self.wanted.as_ref().and_then(|w| w.known) != Some(circuit.name) {
+            self.set(circuit.title, Some(circuit.name), circuit.text);
+            self.wanted
+                .iter_mut()
+                .for_each(|w| w.known = Some(circuit.name));
+        }
+    }
+
+    /// The ready-made circuit that the design is compared with, and how many
+    /// differences there are.
+    pub fn found(&self, now: Key) -> Option<(&'static str, usize)> {
+        let known = self.wanted.as_ref()?.known?;
+        let (key, result) = self.result.as_ref()?;
+        let result = result.as_ref().ok().filter(|_| self.on && *key == now)?;
+        Some((known, result.differences.len()))
     }
 
     /// Turns the light on the chosen difference off.
@@ -140,17 +143,17 @@ impl Compare {
             // Room for the whole list.
             .height(400.0)
             .show_ui(ui, |ui| {
-                for (name, subcircuit, text) in KNOWN {
-                    if ui.selectable_label(title == name, name).clicked() {
-                        set = Some((name, subcircuit, text));
+                for k in KNOWN {
+                    if ui.selectable_label(title == k.title, k.title).clicked() {
+                        set = Some(k);
                     }
                 }
                 ui.separator();
                 let open = ui.selectable_label(false, "From a SPICE netlist\u{2026}");
                 actions.open = open.clicked();
             });
-        if let Some((name, subcircuit, text)) = set {
-            self.set(name, Some(subcircuit), text);
+        if let Some(known) = set {
+            self.set_known(known);
         }
         if too_big {
             ui.label("This design has too many shapes to compare.");
@@ -296,14 +299,20 @@ mod tests {
         };
         p.refresh(key(0), "nand2", &c, &tech);
         assert!(p.result.is_none(), "nothing to compare with yet");
-        for (title, subcircuit, text) in KNOWN {
-            p.set(title, Some(subcircuit), text);
+        for k in KNOWN {
+            p.set_known(k);
+            assert_eq!(p.found(key(0)), None);
             p.refresh(key(0), "nand2", &c, &tech);
-            assert_eq!(count(&p) == 0, title.starts_with("NAND"), "{title}");
+            assert_eq!(count(&p) == 0, k.name == "nand2", "{}", k.name);
+            assert_eq!(p.found(key(0)), Some((k.name, count(&p))));
         }
 
-        let (title, _, text) = KNOWN[1];
-        p.set(title, None, &text.replace("MP2 Y   B VDD VDD pmos\n", ""));
+        let nand = Known::find("nand2").unwrap();
+        p.set(
+            nand.title,
+            None,
+            &nand.text.replace("MP2 Y   B VDD VDD pmos\n", ""),
+        );
         p.refresh(key(0), "nand2", &c, &tech);
         assert_eq!((count(&p), p.highlight()), (1, None));
         p.pick(Some(0), &c, &tech);

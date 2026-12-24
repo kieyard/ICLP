@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.6"
+title = "Delay, load and fanout"
+module = "Is it what I meant?"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+The clock of your CPU has to reach more than a thousand flip-flops at the same moment. It gets there through a tree of bigger and bigger inverters.
+"""
+
+[[step]]
+kind = "read"
+title = "Ones and zeros take time"
+text = """
+A switch-level simulation says *what* the output will be, but not *when*. And in a CPU, "when" sets the clock speed.
+
+From C06.4 you know why it takes time. The output has to fill or empty everything it's joined to: the **load**. Mostly, that's the gates of the transistors it drives.
+
+The number of gates that one output drives is called its **fanout**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Make a guess"
+text = "A small inverter drives one gate. Then you make it drive 16. What happens to its delay?"
+
+[[step.choice]]
+text = "It gets much longer"
+right = true
+reply = "Let's see how much."
+
+[[step.choice]]
+text = "Nothing, as they all get the same voltage"
+reply = "They do in the end. But each one has to be filled first, through the same small transistor."
+
+[[step.choice]]
+text = "It gets shorter"
+reply = "More to fill can't make it faster."
+
+[[step]]
+kind = "experiment"
+title = "Pile on the load"
+text = """
+Two inverters in a row. The second one drives all the gates on the right, and it's as small as the first.
+
+Add gates until the second inverter is **ten times** as slow as it was with one.
+"""
+sim = "delay"
+controls = ["load"]
+hint = "With a single gate it takes 30 ps. Look for 300 ps."
+[step.solution]
+load = 19
+[[step.aim]]
+text = "The second gate takes 300 ps or more"
+reading = "second"
+min = 300
+
+[[step]]
+kind = "quiz"
+title = "Make it bigger?"
+text = "You could make the second inverter wider, so that it's stronger. What's the catch?"
+
+[[step.choice]]
+text = "There isn't one"
+reply = "Watch what happens to the first gate."
+
+[[step.choice]]
+text = "It would need more voltage"
+reply = "The voltage stays the same."
+
+[[step.choice]]
+text = "It becomes a bigger load for the first one"
+right = true
+reply = "Right. Its own gate gets wider too, and the first inverter has to fill it."
+
+[[step]]
+kind = "experiment"
+title = "Find the balance"
+text = """
+Now there are 64 gates to drive. Find the size of the second inverter that makes both together as fast as possible: **275 ps** or less.
+
+Watch the readings for the first and the second gate as you go.
+"""
+sim = "delay"
+controls = ["size"]
+hint = "Too small and the second gate is slow; too big and the first one is. It's best when both take the same time."
+[step.set]
+load = 64
+[step.solution]
+size = 8
+[[step.aim]]
+text = "Both gates together take 275 ps or less"
+reading = "total"
+max = 275
+
+[[step]]
+kind = "read"
+title = "Equal steps"
+text = """
+The best size is **8**: the first inverter drives something 8 times its size, and the second drives 8 × 8 = 64. When the steps are equal, no gate has to do all
+the work.
+
+For bigger loads, add more steps. Designers often make each gate drive about **four** times its own size. The clock of a CPU goes through many such steps,
+branching out like a tree.
+
+> The full story: this simulation uses a simple rule, that delay grows in step with load ÷ size. It leaves out the wires, which matter a lot over long distances. For
+> exact numbers you need SPICE, which is coming in a later version of ICLP.
+"""

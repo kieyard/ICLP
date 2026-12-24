@@ -89,14 +89,14 @@ title = "Half the strength"
 text = "How could you halve the current of a transistor without touching its width?"
 
 [[step.choice]]
-text = "Double L"
-right = true
-reply = "Right. Twice as far to travel means half the current. It's rarely done on purpose, except in special circuits."
-
-[[step.choice]]
 text = "Halve L"
 reply = "That would double it, if the factory could make it. Here, 2λ is already the shortest."
 
 [[step.choice]]
 text = "Move the contacts further away"
 reply = "That adds a little resistance, but it's a poor way to do it."
+
+[[step.choice]]
+text = "Double L"
+right = true
+reply = "Right. Twice as far to travel means half the current. It's rarely done on purpose, except in special circuits."

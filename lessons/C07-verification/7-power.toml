@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.7"
+title = "Power: busy and idle"
+module = "Is it what I meant?"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+Power decides whether your CPU runs for a day or a year on a battery, and whether it needs a fan.
+"""
+
+[[step]]
+kind = "read"
+title = "Watching the current"
+text = """
+In C06.2 you learned that a CMOS gate uses most of its power when it switches. Now see it for yourself, on an inverter that switches again and again.
+
+There are two parts to what it takes from VDD:
+
+- **Switching:** each time Y rises, a short burst of current fills up the load.
+- **Leaking:** a trickle through transistors that are off, all the time. You met it in A02.7.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Hold it still"
+text = """
+Look at the bursts of current. There's one each time Y goes up, but none when it goes down: the load simply empties into GND.
+
+Lower the switching rate until the **switching power is zero**.
+"""
+sim = "supply"
+controls = ["clock"]
+hint = "If Y never changes, nothing needs filling."
+[step.solution]
+clock = 0
+[[step.aim]]
+text = "No power for switching"
+reading = "switching"
+max = 0
+
+[[step]]
+kind = "quiz"
+title = "What's left?"
+text = "The inverter stands still, but it still uses a little power. How can you stop that?"
+
+[[step.choice]]
+text = "Stop the clock"
+reply = "It has stopped already. That only saves the switching part."
+
+[[step.choice]]
+text = "Disconnect it from VDD"
+right = true
+reply = "Right. Phones do this: they switch off the supply of whole blocks that aren't in use. It's called *power gating*."
+
+[[step.choice]]
+text = "Set the input to 0"
+reply = "One of the two transistors is off whatever the input is, and that's the one that leaks."
+
+[[step]]
+kind = "number"
+title = "It adds up"
+text = """
+One inverter leaks about 1 nA. That's next to nothing. But what about a chip with a **million** of them, running from 1.8 V?
+
+A million times 1 nA is 1 mA. How much power is that, in milliwatts?
+"""
+answer = 1.8
+tolerance = 0.01
+unit = "mW"
+reply = "Yes: 1.8 V × 1 mA = 1.8 mW, for doing nothing at all."
+hint = "Power is voltage times current."
+
+[[step]]
+kind = "experiment"
+title = "A leaky transistor"
+text = """
+Smaller transistors are faster, but they leak a lot more.
+
+Find a case where **more than half** of the power is wasted by leaking, while the inverter still switches at 20 MHz or more.
+"""
+sim = "supply"
+hint = "Let it leak as much as it can, and make it switch slowly."
+[step.solution]
+clock = 20
+leak = 1000
+[[step.aim]]
+text = "More than half is wasted by leaking"
+reading = "share"
+min = 50
+[[step.aim]]
+text = "It switches at 20 MHz or more"
+reading = "clock"
+min = 20
+
+[[step]]
+kind = "read"
+title = "Two kinds of saving"
+text = """
+So there are two bills to pay:
+
+- **Switching power** falls if you switch less often, drive less, or lower the voltage. Lower voltage helps most, as you saw in A01.4.
+- **Leaking power** falls if you turn blocks off, or use transistors that leak less but are slower.
+
+A designer can choose, for each part of a chip, which of the two matters more.
+"""

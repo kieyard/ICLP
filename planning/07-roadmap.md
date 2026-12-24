@@ -97,13 +97,13 @@ can only ship once the features they need exist.
   top–bottom, as one undoable step. Works on shapes, labels and placed cells, and on a
   generated part before it is placed. Lesson D08 needs it.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
-  - ✅ C05 (your first transistors) and C06 (CMOS logic gates).
-  - C07 (verification) is next.
+  - ✅ C05 (your first transistors), C06 (CMOS logic gates) and C07 (verification), except
+    C07.5, which is about SPICE and comes with it in M4.
 
 ## M4: Hierarchy at scale + SKY130
 - Hierarchical DRC; arrays; abstract views; personal component library.
 - SKY130 tech file and rule deck (with explanations), cross-checked against KLayout/Magic.
-- ngspice integration for analog simulation.
+- ngspice integration for analog simulation, and lesson C07.5 with it.
 - **Python API** (ADR-019): an `iclp` Python package (PyO3) over the headless
   crates: open, edit, check and save designs, run DRC/extraction/LVS and the
   simulators, and write custom checks. The app gets a scripting console and a

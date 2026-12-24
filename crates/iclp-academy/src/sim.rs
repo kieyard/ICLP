@@ -54,6 +54,10 @@ pub enum SimKind {
     Cmos,
     /// How the widths of an inverter's transistors set its speed.
     Sizing,
+    /// A gate that drives many others, with one of any size before it.
+    Delay,
+    /// The current that an inverter draws as it switches and as it rests.
+    Supply,
 }
 
 /// What kind of knob a control is.
@@ -157,7 +161,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 21] = [
+    pub const ALL: [(&'static str, SimKind); 23] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -179,6 +183,8 @@ impl SimKind {
         ("nands", SimKind::Nands),
         ("cmos", SimKind::Cmos),
         ("sizing", SimKind::Sizing),
+        ("delay", SimKind::Delay),
+        ("supply", SimKind::Supply),
     ];
 
     /// What the learner can change.
@@ -398,6 +404,28 @@ impl SimKind {
                     ]
                 }
             }
+            SimKind::Delay => {
+                const {
+                    &[
+                        slider("load", "Gates to drive", "", (1.0, 64.0, 1.0), 1.0),
+                        slider(
+                            "size",
+                            "Size of the second gate",
+                            "×",
+                            (1.0, 32.0, 1.0),
+                            1.0,
+                        ),
+                    ]
+                }
+            }
+            SimKind::Supply => {
+                const {
+                    &[
+                        slider("clock", "Switching rate", "MHz", (0.0, 500.0, 10.0), 100.0),
+                        slider("leak", "Leaking current", "nA", (1.0, 1000.0, 1.0), 1.0),
+                    ]
+                }
+            }
             SimKind::Sizing => {
                 const {
                     &[
@@ -581,6 +609,23 @@ impl SimKind {
                     on_off("up", "PMOS team", up),
                     on_off("down", "NMOS team", down),
                     reading("out", "Y", f64::from(up), ""),
+                ]
+            }
+            SimKind::Delay => {
+                let (first, second) = (logic::delay(v[1], 1.0), logic::delay(v[0], v[1]));
+                vec![
+                    reading("first", "First gate", first, "ps"),
+                    reading("second", "Second gate", second, "ps"),
+                    reading("total", "Together", first + second, "ps"),
+                ]
+            }
+            SimKind::Supply => {
+                let (switching, leaking) = logic::power(v[0], v[1]);
+                let share = 100.0 * leaking / (switching + leaking);
+                vec![
+                    reading("switching", "Switching", switching, "µW"),
+                    reading("leaking", "Leaking", leaking, "µW"),
+                    reading("share", "Wasted by leaking", share, "%"),
                 ]
             }
             SimKind::Sizing => {

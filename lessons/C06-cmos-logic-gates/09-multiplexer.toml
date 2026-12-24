@@ -28,13 +28,13 @@ title = "With what you have"
 text = "That formula needs AND and OR. But you know a trick: NAND(NAND(A, not S), NAND(B, S)) gives the same. How many cells does that take?"
 
 [[step.choice]]
+text = "Three NANDs"
+reply = "Something has to make *not S* too."
+
+[[step.choice]]
 text = "One inverter and three NANDs"
 right = true
 reply = "Right: 2 + 3 × 4 = 14 transistors. With ANDs and an OR, it would be 20."
-
-[[step.choice]]
-text = "Three NANDs"
-reply = "Something has to make *not S* too."
 
 [[step.choice]]
 text = "One inverter and four NANDs"

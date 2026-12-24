@@ -33,13 +33,13 @@ title = "Spot the problem"
 text = "A layout breaks no design rules. What can you be sure of?"
 
 [[step.choice]]
+text = "That it works"
+reply = "Remember the short circuit in C05.6: no rules broken, and it didn't work."
+
+[[step.choice]]
 text = "That the factory can make it"
 right = true
 reply = "Yes, and nothing more than that. It may still be the wrong circuit."
-
-[[step.choice]]
-text = "That it works"
-reply = "Remember the short circuit in C05.6: no rules broken, and it didn't work."
 
 [[step.choice]]
 text = "That it's as small as it can be"

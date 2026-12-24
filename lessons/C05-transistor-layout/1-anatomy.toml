@@ -67,13 +67,13 @@ title = "One box, two islands"
 text = "You draw `ndiff` as one box. Why are there two islands in the picture?"
 
 [[step.choice]]
+text = "The contacts cut it in two"
+reply = "The contacts only land on top. Look at what's right above the gap."
+
+[[step.choice]]
 text = "The gate shades the silicon under it"
 right = true
 reply = "Yes. The gate is made first, so the doping can't reach the silicon beneath it. That's why poly crossing diffusion always makes a transistor."
-
-[[step.choice]]
-text = "The contacts cut it in two"
-reply = "The contacts only land on top. Look at what's right above the gap."
 
 [[step.choice]]
 text = "Two boxes are drawn on top of each other"
@@ -85,14 +85,14 @@ title = "Where is the channel?"
 text = "On the canvas, where is the channel?"
 
 [[step.choice]]
-text = "Where poly and ndiff overlap"
-right = true
-reply = "Right. No layer is called \"channel\": it's simply where the two cross."
-
-[[step.choice]]
 text = "Everywhere there is ndiff"
 reply = "Most of the ndiff is source or drain. The channel is only the part that the gate controls."
 
 [[step.choice]]
 text = "Under the contacts"
 reply = "Contacts bring current to the source and drain, not to the channel."
+
+[[step.choice]]
+text = "Where poly and ndiff overlap"
+right = true
+reply = "Right. No layer is called \"channel\": it's simply where the two cross."

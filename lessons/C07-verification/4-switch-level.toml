@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.4"
+title = "Every row of the table"
+module = "Is it what I meant?"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+Later, you'll run whole programs on a simulated CPU. It starts here, with a single gate and all of its inputs.
+"""
+
+[[step]]
+kind = "read"
+title = "Switches only"
+text = """
+The simulator you've been using treats every transistor as a **switch**: on or off. It follows the switches from VDD and GND to see what each wire ends
+up at. That's called a **switch-level** simulation.
+
+It's simple, but it's fast, and it answers the most important question: does the logic work?
+
+There are four answers for a wire:
+
+- **0** or **1**: joined to GND or VDD.
+- **X**: unknown. Both pull on it at once, or it depends on something that is unknown itself.
+- **Z**: floating. Nothing pulls on it.
+"""
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 13, 30, 36, 34],
+    ["metal1", 32, 16, 36, 34], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "Y", on = "metal1", at = [45, 30] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Which is it?"
+text = "A wire is joined to VDD and GND at the same time. What will the simulator show?"
+
+[[step.choice]]
+text = "X"
+right = true
+reply = "Yes. It's a fight, and it can end anywhere in between."
+
+[[step.choice]]
+text = "Z"
+reply = "That's for a wire that *nothing* is joined to."
+
+[[step.choice]]
+text = "1, because VDD is stronger"
+reply = "Neither is stronger. Which one wins would depend on the sizes of the transistors."
+
+[[step]]
+kind = "probe"
+title = "An unfinished AND"
+text = """
+Here's your AND from C06.7, a NAND followed by an inverter. But the wire between them is missing.
+
+Click **Simulate**, then **Y**, and try all four rows.
+"""
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] },
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [45, 30] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y"
+gives = ["X", "X", "X", "X"]
+hint = "Click A and B to switch them, and Y to see its level."
+
+[[step]]
+kind = "read"
+title = "The unknown spreads"
+text = """
+Nothing drives the input of the inverter: it **floats**, so it's **Z**. Is a transistor on or off if its gate is floating? Nobody can say, so Y is **X**.
+
+In a real chip it's worse. A floating gate drifts to some voltage in between, and both transistors may be partly on.
+The inverter then wastes power, and its output can change at random.
+
+So **never leave an input unconnected**. If you don't need one, join it to VDD or GND.
+"""
+
+[[step]]
+kind = "draw"
+title = "Connect it"
+text = "Join the output of the NAND to the input of the inverter, so that Y follows the table of an AND in every row."
+ghost = [["metal1", 13, 30, 36, 34], ["metal1", 32, 16, 36, 34]]
+check = ["truth(wire='Y', is='A and B')", "matches(circuit='and2')", "no_violations()"]
+hint = "Go from the tall strip in the middle of the NAND to the right, then down to the square on the left of the inverter."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 13, 30, 36, 34],
+    ["metal1", 32, 16, 36, 34], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "Y", on = "metal1", at = [45, 30] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "probe"
+title = "The whole table at once"
+text = """
+With more inputs, clicking through every row gets slow. ICLP can do it for you:
+
+1. Click **Simulate**.
+2. Click **Truth table** in the panel below. You get every row, and the kind of gate it is.
+3. Click a row to see it on the canvas. Then click **Y** to see why.
+
+Look at the last row, where both inputs are 1.
+"""
+rows = ["A=1, B=1"]
+wire = "Y"
+gives = ["1"]
+hint = "Set A and B to 1, in the table or on the canvas, then click Y."
+
+[[step]]
+kind = "number"
+title = "More inputs"
+text = "Your ALU will have two inputs of 32 bits each. That's 64 inputs. How many rows would a truth table have for just **10** inputs?"
+answer = 1024
+reply = "Yes, 2 to the power of 10. For 64 inputs, trying a billion rows a second would take almost 600 years. So designers test small blocks completely, and big ones with well-chosen examples."
+hint = "It doubles with every input: 2, 4, 8, 16… ten times in all."

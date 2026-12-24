@@ -8,7 +8,7 @@ use iclp_academy::{
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
 use iclp_tech::Technology;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn edu() -> Technology {
     iclp_tech::bundled("iclp-edu").unwrap()
@@ -111,6 +111,7 @@ fn lesson_text_has_no_stray_markup() {
                 StepKind::Mistake { after, hint, .. } => texts.extend([after.as_str(), hint]),
                 StepKind::Draw { hint, .. }
                 | StepKind::Probe { hint, .. }
+                | StepKind::Compare { hint, .. }
                 | StepKind::Slice { hint, .. } => texts.push(hint),
                 StepKind::Quiz { choices } => {
                     texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
@@ -644,6 +645,11 @@ fn checks_answer_questions_about_the_circuit() {
         ("fits(w='22 lambda', h='49 lambda')", true),
         ("fits(w='21 lambda', h='49 lambda')", false),
         ("placed(cell='inv', count=0)", true),
+        ("matches(circuit='inverter')", true),
+        ("matches(circuit='inverter_sized')", true),
+        ("matches(circuit='nand2')", false),
+        ("differs(circuit='inverter')", false),
+        ("differs(circuit='nand2')", true),
     ] {
         assert_eq!(ask(&inverter, text), expected, "{text}");
     }
@@ -654,12 +660,15 @@ fn checks_answer_questions_about_the_circuit() {
     assert!(ask(&and, "transistors(device='nmos', count=3)"));
     let empty = Layout::default();
     assert!(!ask(&empty, "wired(device='nmos')"));
+    assert!(!ask(&empty, "matches(circuit='nand2')"));
+    assert!(!ask(&empty, "differs(circuit='nand2')"));
     assert!(!ask(&empty, "truth(wire='Y', is='not A')"));
     for (text, message) in [
         ("transistors(device='jfet', count=1)", "unknown device"),
         ("transistors(device='nmos')", "needs `count`"),
         ("truth(wire='Y', is='A and B or C')", "bracket"),
         ("joined(a='A')", "needs `b`"),
+        ("matches(circuit='nand9')", "use one of inverter, "),
     ] {
         let e = Check::parse(text, &tech).unwrap_err();
         assert!(e.contains(message), "{text}: {e}");
@@ -702,4 +711,69 @@ fn the_view_fits_what_is_on_the_canvas_in_that_step() {
     assert!(tall.contains_rect(&Rect::new(500, 700, 1700, 4400)));
     assert_eq!(wires, Rect::new(0, 0, 3000, 2400));
     assert_eq!(lesson.extent(5).unwrap(), Rect::new(0, 0, 4400, 4900));
+}
+
+#[test]
+fn a_compare_step_wants_the_right_circuit() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let lesson = lessons.iter().find(|l| l.id == "C07.3").unwrap();
+    let mut p = Player::new(lesson.clone(), 1);
+    p.compared("nor2", 4);
+    assert!(!p.done());
+    p.compared("nand2", 0);
+    assert!(p.done());
+    assert!(p.goals()[0].text.ends_with("the same circuit"));
+
+    // A lesson that says the wrong thing about it is caught.
+    let mut wrong = lesson.clone();
+    let StepKind::Compare { same, .. } = &mut wrong.steps[1].kind else {
+        panic!("it is a comparison");
+    };
+    *same = false;
+    let problems = rehearse(&wrong, &tech).join("\n");
+    assert!(problems.contains("there are 0 differences"), "{problems}");
+    // The rounds after it are compared for the learner.
+    assert_eq!(lesson.steps[3].compared_with().unwrap().name, "nand2");
+    assert_eq!(lesson.steps[2].compared_with(), None);
+}
+
+/// C07.2 explains a netlist line by line, so it has to be the real one.
+#[test]
+fn the_netlists_are_as_the_lesson_says() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let lesson = lessons.iter().find(|l| l.id == "C07.2").unwrap();
+    let netlist = |step: usize| {
+        assert!(lesson.steps[step].netlist);
+        let (lib, cell) = lesson.layout_at(step).to_library(&tech);
+        let circuit = iclp_extract::circuit(&lib, cell, &tech);
+        iclp_extract::spice(&circuit, &lib, cell, &tech)
+    };
+    let line = "M1 Y A GND GND nmos W=0.6u L=0.2u";
+    assert!(lesson.steps[1].text.contains(line));
+    assert!(netlist(1).contains(line), "{}", netlist(1));
+    let nand = netlist(4);
+    assert!(nand.contains(" n1 ") && !nand.contains("n2"), "{nand}");
+}
+
+/// Nobody should get through by always clicking the same place.
+#[test]
+fn right_answers_are_not_always_in_the_same_place() {
+    let tech = edu();
+    let mut places: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for l in bundled(&tech) {
+        for s in &l.steps {
+            if let StepKind::Quiz { choices } = &s.kind {
+                let right = choices.iter().position(|c| c.right).unwrap();
+                places.entry(l.module.clone()).or_default().push(right);
+            }
+        }
+    }
+    for (module, places) in places {
+        for place in 0..3 {
+            let same = places.iter().filter(|p| **p == place).count();
+            assert!(same * 3 <= places.len() * 2, "{module}: {places:?}");
+        }
+    }
 }

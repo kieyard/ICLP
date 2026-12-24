@@ -16,17 +16,17 @@ title = "Read a pull-down"
 text = "A gate has three NMOS in series between Y and GND. What is it?"
 
 [[step.choice]]
-text = "A NAND with three inputs"
-right = true
-reply = "Yes. All three must be 1 to pull Y down, so its PMOS are three in parallel."
-
-[[step.choice]]
 text = "A NOR with three inputs"
 reply = "Then any one of them should be enough. That's parallel."
 
 [[step.choice]]
 text = "An AND with three inputs"
 reply = "A single CMOS gate always inverts."
+
+[[step.choice]]
+text = "A NAND with three inputs"
+right = true
+reply = "Yes. All three must be 1 to pull Y down, so its PMOS are three in parallel."
 
 [[step]]
 kind = "quiz"
@@ -57,5 +57,5 @@ text = """
 - recognise a short (X or a stuck output) and an open (Z)
 - build AND, OR, XOR and a multiplexer from smaller pieces
 
-You've finished every lesson there is for now. Next come ways to be *sure* that a layout is the circuit you meant.
+Next: how to be *sure* that a layout is the circuit you meant.
 """

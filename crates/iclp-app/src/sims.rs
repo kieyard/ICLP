@@ -109,6 +109,8 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Nands => logic::nands(&sheet, &sim),
         SimKind::Cmos => logic::cmos(&sheet, &sim),
         SimKind::Sizing => logic::sizing(&sheet, &sim),
+        SimKind::Delay => logic::delay(&sheet, &sim),
+        SimKind::Supply => logic::supply(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();
             for i in 0..8 {

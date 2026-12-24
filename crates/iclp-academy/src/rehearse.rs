@@ -125,6 +125,20 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     problem(p);
                 }
             }
+            StepKind::Compare { circuit, same, .. } => {
+                let (lib, cell) = canvas.to_library(tech);
+                let mine = iclp_extract::circuit(&lib, cell, tech);
+                match circuit.netlist(tech) {
+                    Ok(n) => {
+                        let found = iclp_extract::compare(&mine, &n, tech).differences.len();
+                        if (found == 0) != *same {
+                            problem(format!("there are {found} differences"));
+                        }
+                        player.compared(circuit.name, found);
+                    }
+                    Err(e) => problem(e),
+                }
+            }
             StepKind::Slice { line, .. } => {
                 let layers = Cut::between(line.0, line.1).map(|cut| {
                     let (lib, cell) = canvas.to_library(tech);

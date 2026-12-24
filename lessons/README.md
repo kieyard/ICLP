@@ -158,6 +158,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
 | `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]`, and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
+| `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
@@ -169,6 +170,9 @@ test the lesson.
 
 A `draw` step with `generator = true` lets the learner use the generator. After that lesson,
 it's unlocked everywhere.
+
+A `read`, `draw`, `quiz` or `number` step with `netlist = true` shows the SPICE netlist of what is
+on the canvas, and keeps it up to date.
 
 | Check | Passes when |
 |-------|-------------|
@@ -187,6 +191,8 @@ it's unlocked everywhere.
 | `apart(a='A', b='B')` | they're on different wires |
 | `whole(name='VDD')` | everything with this name is one wire |
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
+| `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
+| `differs(circuit='nand2')` | it's a different circuit, for the `makes` of a mistake |
 
 An experiment replaces the canvas with a simulation. `set` is how its controls begin,
 `controls` lists the ones to show (all, if left out), and each aim has a `text`, a `reading` (or
@@ -216,6 +222,8 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `nands` | `gate2a`, `gate2b`, `gate3a`, `gate3b`, `gate4a`, `gate4b` (0 A, 1 B, 2 to 4 gates 1 to 3) | `right` (rows that match XOR) |
 | `cmos` | `gate` (0 inverter, 1 NAND, 2 NOR), `a`, `b` | `up`, `down`, `out` |
 | `sizing` | `pmos`, `nmos` | `rise`, `fall`, `ratio`, `tip` |
+| `delay` | `load`, `size` | `first`, `second`, `total` |
+| `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.
@@ -230,7 +238,7 @@ cargo run -p iclp-app -- --lesson A00.4
 `--lesson A00.4:2` opens it at its second step.
 
 The first command plays the lesson through with its own answers and tells you about anything that
-would stop a learner. The tests do the same for every lesson. A new file also has to
+would stop a learner. Put the right answer of a quiz in a different place each time. The tests do the same for every lesson. A new file also has to
 be added to the list in `crates/iclp-academy/src/bundled.rs`.
 
 ## Writing style
