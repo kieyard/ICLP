@@ -1,6 +1,6 @@
 # D08: Abstraction & Standard Cells
 
-**Part D: Abstraction** · In ICLP · Process: `iclp-edu` → `sky130` · ~3 hours total
+**Part D: Abstraction** · In ICLP · Process: `iclp-edu` → `sky130` · ~4 hours total
 
 > Goal: understand abstraction as *the* tool that makes billion-transistor chips
 > possible, and redesign your gates as a consistent **standard-cell library** in
@@ -31,9 +31,41 @@
   the same position, pins on a routing grid, so cells abut in rows and rails connect automatically.
   Cells flip on alternate rows to share rails.
 - **Hands-on:** Look at cells from the SKY130 open standard-cell library (`sky130_fd_sc_hd`) in ICLP.
+- **Marker layers:** `areaid_sc` ("this is a standard cell", which allows slightly smaller
+  sizes) and `prbndry` (the edge of the cell, where the next one starts). Nothing on the chip is
+  made from them: they are notes to the tools.
 - **Check:** quiz
 
-### D08.4: Migrating your library to SKY130
+### D08.4: From the teaching process to SKY130
+- **Duration:** ~35 min
+- **Learning objectives:** Say what each new layer is for and which `iclp-edu` layer it
+  replaces:
+  - `diff` with `nsdm` or `psdm` around it, instead of `ndiff` and `pdiff`: one layer says where
+    the silicon is, and the implant says which type it becomes.
+  - `licon1`, `li1` and `mcon`, instead of one contact: the steps up from silicon to `met1`.
+  - `npc`, which a contact on poly also needs.
+  - `tap` with the opposite implant to the diffusion beside it (builds on B04.8).
+- **Hands-on:** Build one inverter a layer at a time. After each layer, the slice view shows what
+  it added, next to the same inverter in `iclp-edu`.
+- **Planned mistakes:** (a) leave out the implant: the drawing looks finished, but Transistors
+  finds none; (b) leave out `mcon`: `li1` and `met1` cross without touching.
+- **Check:** DRC clean, and the truth table of an inverter
+- **Where this goes in the CPU:** every transistor from here on is drawn with these layers.
+
+### D08.5: Real rules
+- **Duration:** ~25 min
+- **Learning objectives:** Find a SKY130 rule in ICLP and read its explanation (this was B04.12).
+  Recognise the kinds of rule that `iclp-edu` doesn't have, and why they exist:
+  - every corner on the 0.005 µm grid
+  - more space beside wide metal
+  - a smallest size for holes in metal
+  - contact margins that only have to be large on two opposite sides
+  - a smallest width for a transistor, apart from the width of the diffusion
+- **Hands-on:** Break and fix one of each, starting from the inverter of D08.4.
+- **Honesty note:** these aren't all of SkyWater's rules. The rest come in G17.
+- **Check:** each rule triggered and fixed
+
+### D08.6: Migrating your library to SKY130
 - **Duration:** ~45 min
 - **Hands-on:** Redraw `my_inv`, `my_nand2` and `my_nor2` in SKY130 to a chosen cell
   height and pin grid (a template cell is provided). Use `li1` local interconnect.
@@ -41,19 +73,21 @@
 - **Check:** DRC + LVS clean in SKY130; cells abut in a row test
 - **Where this goes in the CPU:** these cells are what your datapath will be tiled from.
 
-### D08.5: Building a row
+### D08.7: Building a row
 - **Duration:** ~20 min
 - **Hands-on:** Place a row of mixed cells; connect them with metal routing; run
   hierarchical DRC/LVS.
 - **Check:** row LVS clean against a provided netlist
 
-### D08.6: Characterisation: what a library tells a tool
+### D08.8: Characterisation: what a library tells a tool
 - **Duration:** ~20 min
 - **Learning objectives:** Understand that each cell needs timing (delay vs load),
   power and area data for automated tools. Introduce Liberty files conceptually.
 - **Hands-on:** Run ICLP's sweep to measure your inverter's delay at several loads; compare with the SKY130 library's.
+- **Kinds of transistor:** draw `hvtp` over the PMOS and measure again. A higher threshold makes
+  it slower, but it leaks less when it is off. SkyWater's library uses it for its PMOS.
 - **Check:** table complete
 
-### D08.7: Recap
+### D08.9: Recap
 - **You can now:** design to a standard-cell template, build rows, and explain why
   abstraction and consistency make large designs possible.
