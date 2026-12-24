@@ -667,6 +667,9 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
     let nets = &circuit.nets;
     let mut out = Vec::new();
 
+    // Pins that only join the silicon under the transistors.
+    let mut silicon = Vec::new();
+
     // Pair up the wires with the same names.
     let mut groups: Vec<Group> = Vec::new();
     let mut mine: Vec<Option<usize>> = vec![None; nets.len()];
@@ -685,6 +688,11 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
     for t in pins {
         let name = &netlist.nets[t];
         let found: Vec<usize> = (0..nets.len()).filter(|m| has(*m, name)).collect();
+        let joins = |p: &crate::netlist::Part| p.gate == t || p.ends.contains(&t);
+        if found.is_empty() && netlist.bodies.contains(&t) && !netlist.parts.iter().any(joins) {
+            silicon.push(name.as_str());
+            continue;
+        }
         if found.is_empty() {
             out.push(Difference {
                 kind: Kind::NoPin,
@@ -836,6 +844,12 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
     }
 
     let mut notes = netlist.notes.clone();
+    if !silicon.is_empty() {
+        notes.push(format!(
+            "The wafer and the wells aren't compared, so these pins were left out: {}.",
+            silicon.join(", ")
+        ));
+    }
     let named = out.iter().filter(|d| d.kind != Kind::NoPin).count();
     if named > 3 && 2 * named > circuit.transistors.len() {
         notes.push("Much of the circuit is different. Is this the right netlist?".into());
@@ -858,12 +872,15 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
             layers.join(", ")
         ));
     }
-    let counts = tech.devices.iter().enumerate().map(|(i, d)| {
-        (
-            d.name.to_uppercase(),
-            circuit.transistors.iter().filter(|t| t.device == i).count(),
-            netlist.parts.iter().filter(|p| p.device == i).count(),
-        )
+    let count = |i: usize| {
+        let mine = circuit.transistors.iter().filter(|t| t.device == i);
+        let theirs = netlist.parts.iter().filter(|p| p.device == i);
+        (mine.count(), theirs.count())
+    };
+    let shown = crate::devices::worth_showing(tech, &|i| count(i) != (0, 0));
+    let counts = shown.into_iter().map(|i| {
+        let (mine, theirs) = count(i);
+        (tech.devices[i].name.to_uppercase(), mine, theirs)
     });
     Comparison {
         differences: out,

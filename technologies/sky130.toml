@@ -1,0 +1,1789 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# sky130: SkyWater's open 130 nm process, for real chips.
+#
+# The numbers are facts from SkyWater's published design rules
+# (https://skywater-pdk.readthedocs.io, Apache-2.0). The explanations were
+# written for ICLP, so mistakes in them are ours. `references` has SkyWater's
+# name for each rule.
+#
+# Only what a digital design needs is here: 1.8 V transistors and the wires
+# above them. Left out so far are high-voltage and low-threshold transistors,
+# deep n-wells, resistors, capacitors, and the rules about whole chips: density,
+# antennas and the distance to the nearest tap. planning/02-technology-and-drc.md
+# has the list. A design for the factory must also pass the official checks.
+
+[technology]
+name = "sky130"
+description = """
+SkyWater's open 130 nm process, which real chips are made in. It has 5 layers of metal, \
+and a layer of local wires under them.
+"""
+dbu_per_micron = 1000
+grid = "0.005 um"
+trench = "0.3 um"
+supply = 1.8
+
+# ---------------------------------------------------------------- layers
+#
+# The names and numbers are SkyWater's. `label` has the numbers that text about a
+# layer has in GDSII files. Heights and capacitances are rounded typical values.
+
+[[layer]]
+name = "nwell"
+gds = { layer = 64, datatype = 20 }
+label = { layer = 64, datatype = 5 }
+description = "A large region of n-type silicon. PMOS transistors are built inside it."
+stack = { kind = "implant", depth = "0.8 um" }
+style = { color = "#9ACD32", pattern = "dots", alpha = 0.3 }
+
+[[layer]]
+name = "pwell"
+gds = { layer = 64, datatype = 44 }
+label = { layer = 64, datatype = 59 }
+description = "The p-type silicon that NMOS transistors sit in. It is the wafer itself, everywhere outside an n-well, so there is no need to draw it. The layer is here for labels that name it."
+style = { color = "#C8A878", pattern = "dots", alpha = 0.1 }
+
+[[layer]]
+name = "diff"
+gds = { layer = 65, datatype = 20 }
+wire = true
+cut_by = "poly"
+description = "Silicon that is left bare for transistors, with glass around it. The implant layers nsdm and psdm make it n-type or p-type."
+stack = { kind = "implant", depth = "0.12 um" }
+capacitance = { area = 0.8, edge = 0.1 }
+style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "tap"
+gds = { layer = 65, datatype = 44 }
+wire = true
+description = "Like diff, but doped the same way as what it sits in, so that metal can connect to the wafer or a well."
+stack = { kind = "implant", depth = "0.12 um" }
+style = { color = "#12A5A5", pattern = "hatch", alpha = 0.55 }
+
+[[layer]]
+name = "nsdm"
+gds = { layer = 93, datatype = 44 }
+description = "Where the n-type implant goes in. It turns diff into the source and drain of an NMOS, and tap in an n-well into a connection to that well."
+style = { color = "#3CB371", pattern = "dots", alpha = 0.25 }
+
+[[layer]]
+name = "psdm"
+gds = { layer = 94, datatype = 20 }
+description = "Where the p-type implant goes in. It turns diff in an n-well into the source and drain of a PMOS, and tap elsewhere into a connection to the wafer."
+style = { color = "#DAA520", pattern = "dots", alpha = 0.25 }
+
+[[layer]]
+name = "hvtp"
+gds = { layer = 78, datatype = 44 }
+description = "An extra implant that makes the PMOS transistors in it switch on later (a high threshold voltage). They are slower, but leak less. The PMOS in most ready-made cells have it."
+style = { color = "#C08050", pattern = "dots", alpha = 0.2 }
+
+[[layer]]
+name = "poly"
+gds = { layer = 66, datatype = 20 }
+label = { layer = 66, datatype = 5 }
+wire = true
+description = "Polysilicon. Where it crosses diff it forms a transistor gate; elsewhere it is a short wire."
+stack = { kind = "deposit", z = "0.004 um", thickness = "0.18 um" }
+capacitance = { area = 0.106, edge = 0.055 }
+style = { color = "#E03030", pattern = "solid", alpha = 0.6 }
+
+[[layer]]
+name = "npc"
+gds = { layer = 95, datatype = 20 }
+description = "Nitride poly cut: an opening in the nitride that covers poly, so that a contact can reach it. Every contact on poly needs one."
+style = { color = "#8A8A8A", pattern = "dots", alpha = 0.25 }
+
+[[layer]]
+name = "licon1"
+gds = { layer = 66, datatype = 44 }
+description = "A hole filled with tungsten that connects li1 down to diff, tap or poly."
+style = { color = "#202020", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "li1"
+gds = { layer = 67, datatype = 20 }
+label = { layer = 67, datatype = 5 }
+wire = true
+description = "Local interconnect: a thin layer of titanium nitride for short wires inside a cell. It conducts about 100 times worse than metal, so keep these wires short."
+stack = { kind = "deposit", z = "0.94 um", thickness = "0.1 um" }
+capacitance = { area = 0.037, edge = 0.041 }
+style = { color = "#A0522D", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "mcon"
+gds = { layer = 67, datatype = 44 }
+description = "A hole filled with tungsten that connects met1 down to li1."
+style = { color = "#404040", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "met1"
+gds = { layer = 68, datatype = 20 }
+label = { layer = 68, datatype = 5 }
+wire = true
+description = "The first layer of aluminium wiring. Cells have their supply rails on it."
+stack = { kind = "deposit", z = "1.37 um", thickness = "0.36 um" }
+capacitance = { area = 0.026, edge = 0.041 }
+style = { color = "#4169E1", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via"
+gds = { layer = 68, datatype = 44 }
+description = "A hole filled with tungsten that connects met2 down to met1."
+style = { color = "#708090", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "met2"
+gds = { layer = 69, datatype = 20 }
+label = { layer = 69, datatype = 5 }
+wire = true
+description = "The second layer of aluminium wiring."
+stack = { kind = "deposit", z = "2.0 um", thickness = "0.36 um" }
+capacitance = { area = 0.017, edge = 0.038 }
+style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via2"
+gds = { layer = 69, datatype = 44 }
+description = "A hole filled with tungsten that connects met3 down to met2."
+style = { color = "#5F6F7F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "met3"
+gds = { layer = 70, datatype = 20 }
+label = { layer = 70, datatype = 5 }
+wire = true
+description = "The third layer of aluminium wiring. It is thicker than the ones below, so it conducts better, but needs more space."
+stack = { kind = "deposit", z = "2.78 um", thickness = "0.845 um" }
+capacitance = { area = 0.012, edge = 0.041 }
+style = { color = "#D2691E", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via3"
+gds = { layer = 70, datatype = 44 }
+description = "A hole filled with tungsten that connects met4 down to met3."
+style = { color = "#4F5F6F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "met4"
+gds = { layer = 71, datatype = 20 }
+label = { layer = 71, datatype = 5 }
+wire = true
+description = "The fourth layer of aluminium wiring, as thick as met3."
+stack = { kind = "deposit", z = "4.015 um", thickness = "0.845 um" }
+capacitance = { area = 0.008, edge = 0.037 }
+style = { color = "#008B8B", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via4"
+gds = { layer = 71, datatype = 44 }
+description = "A hole filled with tungsten that connects met5 down to met4."
+style = { color = "#3F4F5F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "met5"
+gds = { layer = 72, datatype = 20 }
+label = { layer = 72, datatype = 5 }
+wire = true
+description = "The top layer of aluminium wiring. Very thick and wide, for bringing power to the whole chip."
+stack = { kind = "deposit", z = "5.365 um", thickness = "1.26 um" }
+capacitance = { area = 0.006, edge = 0.039 }
+style = { color = "#C71585", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "areaid_sc"
+gds = { layer = 81, datatype = 4 }
+description = "Not a real layer: it marks a standard cell. A few rules are less strict there, because the factory has tested those cells."
+style = { color = "#B0B0B0", pattern = "dots", alpha = 0.1 }
+
+[[layer]]
+name = "prbndry"
+gds = { layer = 235, datatype = 4 }
+description = "Not a real layer: it marks the outline of a cell, for placing cells side by side."
+style = { color = "#909090", pattern = "dots", alpha = 0.05 }
+
+# ---------------------------------------------------------- connections
+
+[[connect]]
+via = "licon1"
+between = ["diff", "tap", "poly", "li1"]
+
+[[connect]]
+via = "mcon"
+between = ["li1", "met1"]
+
+[[connect]]
+via = "via"
+between = ["met1", "met2"]
+
+[[connect]]
+via = "via2"
+between = ["met2", "met3"]
+
+[[connect]]
+via = "via3"
+between = ["met3", "met4"]
+
+[[connect]]
+via = "via4"
+between = ["met4", "met5"]
+
+# ---------------------------------------------------------- transistors
+#
+# They all have the same gate and diffusion layers. What is around them says which
+# kind they are: `inside` is the layer that all of the channel must be in. The
+# names are the ones in SkyWater's netlists, without `sky130_fd_pr__` in front.
+
+[[device]]
+name = "nfet_01v8"
+channel = "n"
+gate = "poly"
+diffusion = "diff"
+inside = "nfet_area"
+body = "GND"
+body_names = ["VGND", "VSS"]
+tap = "tap"
+
+[[device]]
+name = "pfet_01v8"
+channel = "p"
+gate = "poly"
+diffusion = "diff"
+inside = "pfet_area"
+body = "VDD"
+body_names = ["VPWR", "VCC"]
+tap = "tap"
+well = "nwell"
+
+[[device]]
+name = "pfet_01v8_hvt"
+channel = "p"
+gate = "poly"
+diffusion = "diff"
+inside = "pfet_hvt_area"
+body = "VDD"
+body_names = ["VPWR", "VCC"]
+tap = "tap"
+well = "nwell"
+
+# -------------------------------------------------------- derived layers
+
+[[derived]]
+name = "gate"
+formula = "poly and diff"
+description = "Where poly crosses diff. Every piece is a transistor's gate."
+style = { color = "#FF6A00", pattern = "solid", alpha = 0.75 }
+
+[[derived]]
+name = "ndiff"
+formula = "diff and nsdm"
+description = "n-type diffusion: the source and drain of NMOS transistors."
+style = { color = "#2E8B57", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "pdiff"
+formula = "diff and psdm"
+description = "p-type diffusion: the source and drain of PMOS transistors."
+style = { color = "#DAA520", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ntap"
+formula = "tap and nsdm"
+description = "n-type tap, which joins an n-well to VDD."
+style = { color = "#12A5A5", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ptap"
+formula = "tap and psdm"
+description = "p-type tap, which joins the wafer to GND."
+style = { color = "#5AC8C8", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "active"
+formula = "diff or tap"
+description = "All the bare silicon, whatever it is for."
+style = { color = "#66AA66", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "nfet_area"
+formula = "nsdm not nwell"
+description = "Where a gate makes an NMOS transistor."
+style = { color = "#88CC88", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "pfet_area"
+formula = "(psdm and nwell) not hvtp"
+description = "Where a gate makes a normal PMOS transistor."
+style = { color = "#DDCC66", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "pfet_hvt_area"
+formula = "(psdm and nwell) and hvtp"
+description = "Where a gate makes a PMOS transistor with a high threshold voltage."
+style = { color = "#CC9966", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "pgate"
+formula = "(poly and diff) and nwell"
+description = "The gates of PMOS transistors."
+style = { color = "#FF9A00", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "licon_active"
+formula = "licon1 and active"
+description = "The contacts on diff and tap."
+style = { color = "#303030", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "licon_poly"
+formula = "licon1 and poly"
+description = "The contacts on poly."
+style = { color = "#603030", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "licon_not_in_cell"
+formula = "(licon1 and diff) not areaid_sc"
+description = "The contacts on diff outside ready-made standard cells."
+style = { color = "#303060", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "licon_in_cell"
+formula = "(licon1 and diff) and areaid_sc"
+description = "The contacts on diff in ready-made standard cells."
+style = { color = "#306030", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_not_in_cell"
+formula = "(poly and diff) not areaid_sc"
+description = "The gates outside ready-made standard cells."
+style = { color = "#FF6A00", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_in_cell"
+formula = "(poly and diff) and areaid_sc"
+description = "The gates in ready-made standard cells."
+style = { color = "#FF8A30", pattern = "solid", alpha = 0.5 }
+
+# ----------------------------------------------------------------- rules
+
+# --- all layers ---
+
+[[rule]]
+id = "grid"
+kind = "grid"
+on = [
+  "nwell", "diff", "tap", "nsdm", "psdm", "hvtp", "poly", "npc", "licon1", "li1", "mcon",
+  "met1", "via", "met2", "via2", "met3", "via3", "met4", "via4", "met5",
+]
+summary = "Every corner must be on a grid of 0.005 µm."
+why = """
+The machine that writes the masks moves in steps of this size. It would round \
+anything in between, so shapes would move or change size a little, and gaps that \
+were just wide enough might not be any more.
+"""
+fix = "Set the grid to 0.005 µm or more, turn on Snap, and draw the shape again."
+references = ["SKY130 x.1b"]
+
+# --- n-well ---
+
+[[rule]]
+id = "nwell.width"
+kind = "width"
+layer = "nwell"
+min = "0.84 um"
+summary = "An n-well must be at least 0.84 µm wide."
+why = """
+Well dopants spread sideways while they are driven deep into the silicon, so a \
+narrow well comes out with unpredictable depth and doping, and so do the PMOS \
+transistors in it.
+"""
+fix = "Make the well wider, or join it to the one next to it."
+references = ["SKY130 nwell.1"]
+
+[[rule]]
+id = "nwell.spacing"
+kind = "spacing"
+layer = "nwell"
+min = "1.27 um"
+summary = "Separate n-wells must be at least 1.27 µm apart."
+why = """
+Two wells that are close together can meet under the surface, or current can \
+leak from one to the other through the thin strip of p-type silicon between \
+them. If they are at different voltages, that is a short circuit.
+"""
+fix = "Join the wells if they are at the same voltage. Otherwise move them apart."
+references = ["SKY130 nwell.2a"]
+
+[[rule]]
+id = "nwell.enclosure.pdiff"
+kind = "enclosure"
+inner = "pdiff"
+outer = "nwell"
+min = "0.18 um"
+summary = "The n-well must surround p-type diff by at least 0.18 µm."
+why = """
+A PMOS only works inside an n-well. The edge of the well is blurred and can be \
+out of line with the diffusion, so without a margin the diffusion could touch \
+the p-type wafer, and current would leak away.
+"""
+fix = "Extend the n-well."
+references = ["SKY130 difftap.8"]
+
+[[rule]]
+id = "nwell.enclosure.ntap"
+kind = "enclosure"
+inner = "ntap"
+outer = "nwell"
+min = "0.18 um"
+summary = "The n-well must surround n-type tap by at least 0.18 µm."
+why = """
+This tap joins the well to VDD. If it reaches past the edge of the well, it \
+touches the p-type wafer, which is at GND.
+"""
+fix = "Extend the n-well, or change the implant to psdm if this tap is for the wafer."
+references = ["SKY130 difftap.10"]
+
+[[rule]]
+id = "nwell.spacing.ndiff"
+kind = "spacing"
+layer = "nwell"
+other = "ndiff"
+min = "0.34 um"
+even_inside = true
+summary = "n-type diff must be at least 0.34 µm from an n-well."
+why = """
+Diffusion and well are both n-type, with p-type silicon in between. Every \
+junction has an empty zone around it. If the zones of the two meet, current \
+flows from one to the other.
+"""
+fix = "Move the diffusion away from the well."
+references = ["SKY130 difftap.9"]
+
+[[rule]]
+id = "nwell.spacing.ptap"
+kind = "spacing"
+layer = "nwell"
+other = "ptap"
+min = "0.13 um"
+even_inside = true
+summary = "p-type tap must be at least 0.13 µm from an n-well."
+why = """
+This tap is at GND and the well at VDD. If the masks are slightly out of line \
+and they overlap, the two strongly doped regions leak.
+"""
+fix = "Move the tap away from the well, or change the implant to nsdm if this tap is for the well."
+references = ["SKY130 difftap.11"]
+
+# --- diff and tap ---
+
+[[rule]]
+id = "diff.width"
+kind = "width"
+layer = "diff"
+min = "0.15 um"
+summary = "diff must be at least 0.15 µm wide."
+why = """
+Silicon this narrow is hard to print and etch cleanly. The glass around it also \
+squeezes the crystal, and that changes how a narrow transistor behaves.
+"""
+fix = "Make the diffusion wider."
+references = ["SKY130 difftap.1"]
+
+[[rule]]
+id = "tap.width"
+kind = "width"
+layer = "tap"
+min = "0.15 um"
+summary = "tap must be at least 0.15 µm wide."
+why = """
+Silicon this narrow is hard to print and etch cleanly. The glass around it also \
+squeezes the crystal, and that changes how a narrow transistor behaves.
+"""
+fix = "Make the tap wider."
+references = ["SKY130 difftap.1"]
+
+[[rule]]
+id = "active.spacing"
+kind = "spacing"
+layer = "active"
+min = "0.27 um"
+summary = "Separate areas of diff or tap must be at least 0.27 µm apart."
+why = """
+Between them is a trench that is filled with glass. A trench that is too narrow \
+doesn't fill completely, and may not go deep enough to stop current from passing \
+underneath.
+"""
+fix = "Move them apart, or let them touch if they may be joined."
+references = ["SKY130 difftap.3"]
+
+[[rule]]
+id = "diff.implant"
+kind = "landing"
+layer = "diff"
+on = ["nsdm", "psdm"]
+summary = "diff must be completely inside nsdm or psdm, and not in both."
+why = """
+The implant is what makes the silicon n-type or p-type. Where there is none, it \
+hardly conducts and metal makes a poor contact with it. Where there are both, \
+they work against each other.
+"""
+fix = "Draw nsdm or psdm around the diff."
+references = ["SKY130 nsd.5a", "SKY130 psd.5a"]
+
+[[rule]]
+id = "tap.implant"
+kind = "landing"
+layer = "tap"
+on = ["nsdm", "psdm"]
+summary = "tap must be completely inside nsdm or psdm, and not in both."
+why = """
+The implant is what makes the silicon n-type or p-type. Where there is none, it \
+hardly conducts and metal makes a poor contact with it. Where there are both, \
+they work against each other.
+"""
+fix = "Draw nsdm or psdm around the tap."
+references = ["SKY130 nsd.5a", "SKY130 psd.5a"]
+
+[[rule]]
+id = "gate.width"
+kind = "width"
+layer = "gate_not_in_cell"
+along = "poly"
+min = "0.42 um"
+summary = "A transistor must be at least 0.42 µm wide."
+why = """
+The width of a transistor is the width of the diff under its gate. The glass \
+beside a narrow one squeezes the crystal and pulls in dopant, so its threshold \
+voltage and current vary a lot from one to the next.
+"""
+fix = "Make the diffusion under the gate wider."
+references = ["SKY130 difftap.2"]
+
+[[rule]]
+id = "gate.width.cell"
+kind = "width"
+layer = "gate_in_cell"
+along = "poly"
+min = "0.36 um"
+summary = "In a standard cell, a transistor must be at least 0.36 µm wide."
+why = """
+The width of a transistor is the width of the diff under its gate. Narrow ones \
+vary a lot from one to the next. Standard cells may be a little tighter, because \
+the factory has tested them.
+"""
+fix = "Make the diffusion under the gate wider."
+references = ["SKY130 difftap.2"]
+
+[[rule]]
+id = "gate.shape"
+kind = "rectangle"
+layer = "gate"
+summary = "A gate must be a rectangle, without bends."
+why = """
+Inside a bend, current takes the shortest way round the corner, so part of the \
+transistor is stronger than the rest. Corners also come out rounded, which makes \
+the channel shorter there.
+"""
+fix = "Bend the poly beside the diffusion, not on it, and keep the diffusion straight under the gate."
+references = ["SKY130 poly.11"]
+
+[[rule]]
+id = "tap.area"
+kind = "area"
+layer = "tap"
+min = "0.07011 um2"
+summary = "Every piece of tap must have an area of at least 0.07 µm²."
+why = """
+A very small opening in the glass is printed too small, or not at all, and the \
+wafer or well next to it is then not joined to its supply.
+"""
+fix = "Make the tap larger."
+references = ["SKY130 nsd.10b", "SKY130 psd.10b"]
+
+# --- implants ---
+
+[[rule]]
+id = "nsdm.width"
+kind = "width"
+layer = "nsdm"
+min = "0.38 um"
+summary = "nsdm must be at least 0.38 µm wide."
+why = """
+The implant goes through an opening in a thick layer of light-sensitive resist. \
+A narrow opening may not open fully, and its edges shade part of the silicon \
+from the ions.
+"""
+fix = "Make the nsdm wider."
+references = ["SKY130 nsd.1"]
+
+[[rule]]
+id = "nsdm.spacing"
+kind = "spacing"
+layer = "nsdm"
+min = "0.38 um"
+summary = "Separate areas of nsdm must be at least 0.38 µm apart."
+why = """
+Between them is a thin wall of resist. If it is too narrow, it can fall over and \
+land where the ions should go.
+"""
+fix = "Join the two areas of nsdm."
+references = ["SKY130 nsd.2"]
+
+[[rule]]
+id = "nsdm.enclosure.diff"
+kind = "enclosure"
+inner = "ndiff"
+outer = "nsdm"
+min = "0.125 um"
+summary = "nsdm must surround the diff in it by at least 0.125 µm."
+why = """
+The implant mask can be out of line with the diffusion. Without a margin, a \
+strip along the edge would stay undoped, and a transistor would be weaker or \
+leak there.
+"""
+fix = "Extend the nsdm past the diffusion."
+references = ["SKY130 nsd.5a"]
+
+[[rule]]
+id = "nsdm.enclosure.tap"
+kind = "enclosure"
+inner = "ntap"
+outer = "nsdm"
+min = "0.125 um"
+summary = "nsdm must surround the tap in it by at least 0.125 µm."
+why = """
+The implant mask can be out of line with the tap. Without a margin, part of the \
+tap would stay undoped and connect poorly.
+"""
+fix = "Extend the nsdm past the tap."
+references = ["SKY130 nsd.5b"]
+
+[[rule]]
+id = "psdm.width"
+kind = "width"
+layer = "psdm"
+min = "0.38 um"
+summary = "psdm must be at least 0.38 µm wide."
+why = """
+The implant goes through an opening in a thick layer of light-sensitive resist. \
+A narrow opening may not open fully, and its edges shade part of the silicon \
+from the ions.
+"""
+fix = "Make the psdm wider."
+references = ["SKY130 psd.1"]
+
+[[rule]]
+id = "psdm.spacing"
+kind = "spacing"
+layer = "psdm"
+min = "0.38 um"
+summary = "Separate areas of psdm must be at least 0.38 µm apart."
+why = """
+Between them is a thin wall of resist. If it is too narrow, it can fall over and \
+land where the ions should go.
+"""
+fix = "Join the two areas of psdm."
+references = ["SKY130 psd.2"]
+
+[[rule]]
+id = "psdm.enclosure.diff"
+kind = "enclosure"
+inner = "pdiff"
+outer = "psdm"
+min = "0.125 um"
+summary = "psdm must surround the diff in it by at least 0.125 µm."
+why = """
+The implant mask can be out of line with the diffusion. Without a margin, a \
+strip along the edge would stay undoped, and a transistor would be weaker or \
+leak there.
+"""
+fix = "Extend the psdm past the diffusion."
+references = ["SKY130 psd.5a"]
+
+[[rule]]
+id = "psdm.enclosure.tap"
+kind = "enclosure"
+inner = "ptap"
+outer = "psdm"
+min = "0.125 um"
+summary = "psdm must surround the tap in it by at least 0.125 µm."
+why = """
+The implant mask can be out of line with the tap. Without a margin, part of the \
+tap would stay undoped and connect poorly.
+"""
+fix = "Extend the psdm past the tap."
+references = ["SKY130 psd.5b"]
+
+[[rule]]
+id = "hvtp.width"
+kind = "width"
+layer = "hvtp"
+min = "0.38 um"
+summary = "hvtp must be at least 0.38 µm wide."
+why = """
+Like the other implants, it goes through an opening in resist, and a narrow \
+opening may not open fully.
+"""
+fix = "Make the hvtp wider."
+references = ["SKY130 hvtp.1"]
+
+[[rule]]
+id = "hvtp.spacing"
+kind = "spacing"
+layer = "hvtp"
+min = "0.38 um"
+summary = "Separate areas of hvtp must be at least 0.38 µm apart."
+why = """
+Between them is a thin wall of resist, which can fall over if it is too narrow.
+"""
+fix = "Join the two areas of hvtp."
+references = ["SKY130 hvtp.2"]
+
+[[rule]]
+id = "hvtp.enclosure.gate"
+kind = "enclosure"
+inner = "pgate"
+outer = "hvtp"
+min = "0.18 um"
+where_overlapping = true
+summary = "hvtp must surround a PMOS gate in it by at least 0.18 µm."
+why = """
+This implant sets the voltage at which the transistor switches on. If the mask \
+is out of line and part of the gate misses it, that part switches on earlier and \
+leaks.
+"""
+fix = "Extend the hvtp past the gate."
+references = ["SKY130 hvtp.3"]
+
+[[rule]]
+id = "hvtp.spacing.gate"
+kind = "spacing"
+layer = "hvtp"
+other = "pgate"
+min = "0.18 um"
+summary = "hvtp must be at least 0.18 µm from the gate of a normal PMOS."
+why = """
+If the mask is out of line and the implant reaches the gate, the transistor \
+switches on later than you expect.
+"""
+fix = "Move the hvtp away, or extend it over the whole transistor."
+references = ["SKY130 hvtp.4"]
+
+# --- poly ---
+
+[[rule]]
+id = "poly.width"
+kind = "width"
+layer = "poly"
+min = "0.15 um"
+summary = "Poly must be at least 0.15 µm wide."
+why = """
+Over diff, the width of the poly is the length of the transistor's channel. In a \
+shorter one, the drain starts to control the channel as well as the gate, so the \
+transistor leaks and doesn't switch off properly.
+"""
+fix = "Make the poly wider."
+references = ["SKY130 poly.1a"]
+
+[[rule]]
+id = "poly.spacing"
+kind = "spacing"
+layer = "poly"
+min = "0.21 um"
+summary = "Separate poly shapes must be at least 0.21 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap between them may \
+not open when the poly is etched, and they stay joined.
+"""
+fix = "Move the shapes apart."
+references = ["SKY130 poly.2"]
+
+[[rule]]
+id = "poly.spacing.diff"
+kind = "spacing"
+layer = "poly"
+other = "diff"
+min = "0.075 um"
+may_cross = true
+summary = "Poly must be at least 0.075 µm from diff that it doesn't cross."
+why = """
+If the masks are out of line, poly that runs beside diff can end up over its \
+edge. It then makes a narrow transistor that nobody drew.
+"""
+fix = "Move the poly away from the diffusion."
+references = ["SKY130 poly.4"]
+
+[[rule]]
+id = "poly.spacing.tap"
+kind = "spacing"
+layer = "poly"
+other = "tap"
+min = "0.055 um"
+summary = "Poly must be at least 0.055 µm from tap."
+why = """
+Poly over tap would stop the implant and cut the tap in two. The gap leaves room \
+for masks that are out of line.
+"""
+fix = "Move the poly away from the tap."
+references = ["SKY130 poly.5"]
+
+[[rule]]
+id = "poly.extension.diff"
+kind = "extension"
+layer = "poly"
+past = "diff"
+min = "0.13 um"
+summary = "Poly must reach at least 0.13 µm past the edge of diff."
+why = """
+The end of a poly line comes out rounded and a little short. If it doesn't cover \
+the diffusion completely, current goes round the end of the gate, and the \
+transistor never switches off.
+"""
+fix = "Extend the poly."
+references = ["SKY130 poly.8"]
+
+[[rule]]
+id = "diff.extension.poly"
+kind = "extension"
+layer = "diff"
+past = "poly"
+min = "0.25 um"
+summary = "diff must reach at least 0.25 µm past the gate."
+why = """
+This is the source or drain of the transistor. If it is too short, there may be \
+nothing left of it on one side when the masks are out of line.
+"""
+fix = "Extend the diffusion past the poly."
+references = ["SKY130 poly.7"]
+
+[[rule]]
+id = "npc.width"
+kind = "width"
+layer = "npc"
+min = "0.27 um"
+summary = "npc must be at least 0.27 µm wide."
+why = """
+A smaller opening in the nitride may not etch all the way through, and the \
+contact in it would not reach the poly.
+"""
+fix = "Make the npc wider."
+references = ["SKY130 npc.1"]
+
+[[rule]]
+id = "npc.spacing"
+kind = "spacing"
+layer = "npc"
+min = "0.27 um"
+summary = "Separate areas of npc must be at least 0.27 µm apart."
+why = """
+The strip of nitride left between them would be too thin to stay in place.
+"""
+fix = "Join the two areas of npc."
+references = ["SKY130 npc.2"]
+
+[[rule]]
+id = "npc.enclosure.licon1"
+kind = "enclosure"
+inner = "licon_poly"
+outer = "npc"
+min = "0.1 um"
+summary = "npc must surround a contact on poly by at least 0.1 µm."
+why = """
+The nitride on top of poly stops the etch for contacts. If part of a contact \
+lands on it, that part doesn't reach the poly.
+"""
+fix = "Draw npc around the contact, or extend it."
+references = ["SKY130 licon.15"]
+
+[[rule]]
+id = "npc.spacing.licon1"
+kind = "spacing"
+layer = "npc"
+other = "licon_active"
+min = "0.09 um"
+even_inside = true
+summary = "npc must be at least 0.09 µm from a contact on diff or tap."
+why = """
+npc is only for contacts on poly. The steps that open it would harm the silicon \
+under this contact.
+"""
+fix = "Move the npc away from the contact."
+references = ["SKY130 licon.13"]
+
+# --- contacts ---
+
+[[rule]]
+id = "licon1.size"
+kind = "exact_size"
+layer = "licon1"
+size = "0.17 um"
+summary = "Every licon1 must be 0.17 × 0.17 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.17 µm. If you need more contact, use several."
+references = ["SKY130 licon.1"]
+
+[[rule]]
+id = "licon1.spacing"
+kind = "spacing"
+layer = "licon1"
+min = "0.17 um"
+summary = "licon1 contacts must be at least 0.17 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the contacts apart."
+references = ["SKY130 licon.2"]
+
+[[rule]]
+id = "licon1.landing"
+kind = "landing"
+layer = "licon1"
+on = ["diff", "tap", "poly"]
+summary = "A licon1 must be completely on diff, on tap or on poly, and only one of them."
+why = """
+The etch goes down until it meets silicon. Beside the diffusion, it goes on into \
+the glass of the trench, and the metal can touch the wafer. Over the edge of a \
+gate, it joins the gate to the source or drain.
+"""
+fix = "Move the contact, or extend the layer under it."
+references = ["SKY130 licon.17"]
+
+[[rule]]
+id = "licon1.enclosure.diff"
+kind = "enclosure"
+inner = "licon1"
+outer = "diff"
+min = "0.04 um"
+where_overlapping = true
+summary = "diff must surround a contact by at least 0.04 µm."
+why = """
+The masks can be out of line. Without a margin, part of the contact would miss \
+the diffusion and etch into the glass beside it.
+"""
+fix = "Extend the diffusion, or move the contact."
+references = ["SKY130 licon.5a"]
+
+[[rule]]
+id = "licon1.enclosure.diff.two"
+kind = "enclosure"
+inner = "licon1"
+outer = "diff"
+min = "0.06 um"
+where_overlapping = true
+two_sides = true
+summary = "diff must surround a contact by at least 0.06 µm left and right, or above and below."
+why = """
+The margin may be small on two sides, as long as there is more on the other two. \
+Then enough of the contact still lands when the masks are out of line.
+"""
+fix = "Extend the diffusion on two opposite sides."
+references = ["SKY130 licon.5c"]
+
+[[rule]]
+id = "licon1.enclosure.tap"
+kind = "enclosure"
+inner = "licon1"
+outer = "tap"
+min = "0.12 um"
+where_overlapping = true
+two_sides = true
+summary = "tap must surround a contact by at least 0.12 µm left and right, or above and below."
+why = """
+Contacts on tap carry the current that keeps the wafer and the wells at their \
+voltage, so they need to land well even when the masks are out of line.
+"""
+fix = "Extend the tap on two opposite sides."
+references = ["SKY130 licon.7"]
+
+[[rule]]
+id = "licon1.enclosure.poly"
+kind = "enclosure"
+inner = "licon1"
+outer = "poly"
+min = "0.05 um"
+where_overlapping = true
+summary = "Poly must surround a contact by at least 0.05 µm."
+why = """
+The masks can be out of line. Without a margin, part of the contact would miss \
+the poly and etch into the glass beside it.
+"""
+fix = "Extend the poly, or move the contact."
+references = ["SKY130 licon.8"]
+
+[[rule]]
+id = "licon1.enclosure.poly.two"
+kind = "enclosure"
+inner = "licon1"
+outer = "poly"
+min = "0.08 um"
+where_overlapping = true
+two_sides = true
+summary = "Poly must surround a contact by at least 0.08 µm left and right, or above and below."
+why = """
+The ends of a poly line come out rounded and a little short, so a contact needs \
+more room along the line than across it.
+"""
+fix = "Extend the poly on two opposite sides."
+references = ["SKY130 licon.8a"]
+
+[[rule]]
+id = "licon1.spacing.gate"
+kind = "spacing"
+layer = "poly"
+other = "licon_not_in_cell"
+min = "0.055 um"
+summary = "A contact on diff must be at least 0.055 µm from the gate."
+why = """
+A contact on the source or drain that touches the gate is a short circuit, and \
+the transistor no longer works. The gap leaves room for masks that are out of \
+line.
+"""
+fix = "Move the contact away from the gate."
+references = ["SKY130 licon.11"]
+
+[[rule]]
+id = "licon1.spacing.gate.cell"
+kind = "spacing"
+layer = "poly"
+other = "licon_in_cell"
+min = "0.05 um"
+summary = "In a standard cell, a contact on diff must be at least 0.05 µm from the gate."
+why = """
+A contact on the source or drain that touches the gate is a short circuit, and \
+the transistor no longer works. The gap leaves room for masks that are out of \
+line. Standard cells may be a little tighter, because the factory has tested \
+them.
+"""
+fix = "Move the contact away from the gate."
+references = ["SKY130 licon.11a"]
+
+[[rule]]
+id = "licon1.spacing.active"
+kind = "spacing"
+layer = "active"
+other = "licon_poly"
+min = "0.19 um"
+even_inside = true
+summary = "A contact on poly must be at least 0.19 µm from diff and tap."
+why = """
+The opening in the nitride around this contact is larger than the contact \
+itself. It must not reach the diffusion, where it would harm the silicon.
+"""
+fix = "Move the contact away from the diffusion."
+references = ["SKY130 licon.14"]
+
+[[rule]]
+id = "licon1.spacing.psdm"
+kind = "spacing"
+layer = "psdm"
+other = "licon_poly"
+min = "0.11 um"
+even_inside = true
+summary = "A contact on poly must be at least 0.11 µm from psdm."
+why = """
+Poly in SKY130 is n-type. Under a contact, p-type dopant would work against that \
+and make the connection poor.
+"""
+fix = "Move the contact away from the psdm."
+references = ["SKY130 licon.9"]
+
+# --- local interconnect ---
+
+[[rule]]
+id = "li1.width"
+kind = "width"
+layer = "li1"
+min = "0.17 um"
+summary = "li1 must be at least 0.17 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. li1 also \
+conducts poorly, and a thin wire makes that worse.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 li.1"]
+
+[[rule]]
+id = "li1.spacing"
+kind = "spacing"
+layer = "li1"
+min = "0.17 um"
+summary = "Separate li1 shapes must be at least 0.17 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 li.3"]
+
+[[rule]]
+id = "li1.enclosure.licon1"
+kind = "enclosure"
+inner = "licon1"
+outer = "li1"
+min = "0.08 um"
+two_sides = true
+summary = "li1 must surround a licon1 by at least 0.08 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short. Without extra room \
+there, the line doesn't cover the contact, and the connection is weak or broken.
+"""
+fix = "Extend the li1 past the contact on two opposite sides."
+references = ["SKY130 li.5"]
+
+[[rule]]
+id = "li1.area"
+kind = "area"
+layer = "li1"
+min = "0.0561 um2"
+summary = "Every piece of li1 must have an area of at least 0.0561 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 li.6"]
+
+[[rule]]
+id = "mcon.size"
+kind = "exact_size"
+layer = "mcon"
+size = "0.17 um"
+summary = "Every mcon must be 0.17 × 0.17 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.17 µm. If you need more contact, use several."
+references = ["SKY130 ct.1"]
+
+[[rule]]
+id = "mcon.spacing"
+kind = "spacing"
+layer = "mcon"
+min = "0.19 um"
+summary = "mcon contacts must be at least 0.19 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the contacts apart."
+references = ["SKY130 ct.2"]
+
+[[rule]]
+id = "mcon.landing"
+kind = "landing"
+layer = "mcon"
+on = ["li1"]
+summary = "An mcon must be completely on li1."
+why = """
+The etch goes down until it meets li1. Beside it, there is nothing to stop it.
+"""
+fix = "Extend the li1 under the contact."
+references = ["SKY130 ct.4"]
+
+# --- metal 1 ---
+
+[[rule]]
+id = "met1.width"
+kind = "width"
+layer = "met1"
+min = "0.14 um"
+summary = "met1 must be at least 0.14 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin met1 wire the current is also squeezed together, which wears it out over \
+the years.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 m1.1"]
+
+[[rule]]
+id = "met1.spacing"
+kind = "spacing"
+layer = "met1"
+min = "0.14 um"
+summary = "Separate met1 shapes must be at least 0.14 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 m1.2"]
+
+[[rule]]
+id = "met1.spacing.wide"
+kind = "spacing"
+layer = "met1"
+min = "0.28 um"
+wider_than = "3 um"
+summary = "Next to met1 that is wider than 3 µm, the gap must be at least 0.28 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["SKY130 m1.3ab"]
+
+[[rule]]
+id = "met1.enclosure.mcon"
+kind = "enclosure"
+inner = "mcon"
+outer = "met1"
+min = "0.03 um"
+summary = "met1 must surround an mcon by at least 0.03 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the met1 wouldn't cover the hole \
+completely, and the connection would be weak.
+"""
+fix = "Extend the met1 past the mcon."
+references = ["SKY130 m1.4"]
+
+[[rule]]
+id = "met1.enclosure.mcon.two"
+kind = "enclosure"
+inner = "mcon"
+outer = "met1"
+min = "0.06 um"
+two_sides = true
+summary = "met1 must surround an mcon by at least 0.06 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it.
+"""
+fix = "Extend the met1 past the mcon on two opposite sides."
+references = ["SKY130 m1.5"]
+
+[[rule]]
+id = "met1.area"
+kind = "area"
+layer = "met1"
+min = "0.083 um2"
+summary = "Every piece of met1 must have an area of at least 0.083 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 m1.6"]
+
+[[rule]]
+id = "met1.hole"
+kind = "enclosed_area"
+layer = "met1"
+min = "0.14 um2"
+summary = "A hole in met1 must have an area of at least 0.14 µm²."
+why = """
+The resist for such a hole is a small pillar. If it is too thin, it falls over, \
+and the hole fills with metal.
+"""
+fix = "Make the hole larger, or fill it in."
+references = ["SKY130 m1.7"]
+
+# --- metal 2 ---
+
+[[rule]]
+id = "via.size"
+kind = "exact_size"
+layer = "via"
+size = "0.15 um"
+summary = "Every via must be 0.15 × 0.15 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.15 µm. If you need a better connection, use several."
+references = ["SKY130 via.1a"]
+
+[[rule]]
+id = "via.spacing"
+kind = "spacing"
+layer = "via"
+min = "0.17 um"
+summary = "Separate via holes must be at least 0.17 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["SKY130 via.2"]
+
+[[rule]]
+id = "met1.enclosure.via"
+kind = "enclosure"
+inner = "via"
+outer = "met1"
+min = "0.055 um"
+summary = "met1 must surround a via by at least 0.055 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss the \
+met1 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the met1 past the via."
+references = ["SKY130 via.4a"]
+
+[[rule]]
+id = "met1.enclosure.via.two"
+kind = "enclosure"
+inner = "via"
+outer = "met1"
+min = "0.085 um"
+two_sides = true
+summary = "met1 must surround a via by at least 0.085 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it.
+"""
+fix = "Extend the met1 past the via on two opposite sides."
+references = ["SKY130 via.5a"]
+
+[[rule]]
+id = "met2.width"
+kind = "width"
+layer = "met2"
+min = "0.14 um"
+summary = "met2 must be at least 0.14 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin met2 wire the current is also squeezed together, which wears it out over \
+the years.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 m2.1"]
+
+[[rule]]
+id = "met2.spacing"
+kind = "spacing"
+layer = "met2"
+min = "0.14 um"
+summary = "Separate met2 shapes must be at least 0.14 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 m2.2"]
+
+[[rule]]
+id = "met2.spacing.wide"
+kind = "spacing"
+layer = "met2"
+min = "0.28 um"
+wider_than = "3 um"
+summary = "Next to met2 that is wider than 3 µm, the gap must be at least 0.28 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["SKY130 m2.3ab"]
+
+[[rule]]
+id = "met2.enclosure.via"
+kind = "enclosure"
+inner = "via"
+outer = "met2"
+min = "0.055 um"
+summary = "met2 must surround a via by at least 0.055 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the met2 wouldn't cover the hole \
+completely, and the connection would be weak.
+"""
+fix = "Extend the met2 past the via."
+references = ["SKY130 m2.4"]
+
+[[rule]]
+id = "met2.enclosure.via.two"
+kind = "enclosure"
+inner = "via"
+outer = "met2"
+min = "0.085 um"
+two_sides = true
+summary = "met2 must surround a via by at least 0.085 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it.
+"""
+fix = "Extend the met2 past the via on two opposite sides."
+references = ["SKY130 m2.5"]
+
+[[rule]]
+id = "met2.area"
+kind = "area"
+layer = "met2"
+min = "0.0676 um2"
+summary = "Every piece of met2 must have an area of at least 0.0676 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 m2.6"]
+
+[[rule]]
+id = "met2.hole"
+kind = "enclosed_area"
+layer = "met2"
+min = "0.14 um2"
+summary = "A hole in met2 must have an area of at least 0.14 µm²."
+why = """
+The resist for such a hole is a small pillar. If it is too thin, it falls over, \
+and the hole fills with metal.
+"""
+fix = "Make the hole larger, or fill it in."
+references = ["SKY130 m2.7"]
+
+# --- metal 3 ---
+
+[[rule]]
+id = "via2.size"
+kind = "exact_size"
+layer = "via2"
+size = "0.2 um"
+summary = "Every via2 must be 0.2 × 0.2 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.2 µm. If you need a better connection, use several."
+references = ["SKY130 via2.1a"]
+
+[[rule]]
+id = "via2.spacing"
+kind = "spacing"
+layer = "via2"
+min = "0.2 um"
+summary = "Separate via2 holes must be at least 0.2 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["SKY130 via2.2"]
+
+[[rule]]
+id = "met2.enclosure.via2"
+kind = "enclosure"
+inner = "via2"
+outer = "met2"
+min = "0.04 um"
+summary = "met2 must surround a via2 by at least 0.04 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss the \
+met2 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the met2 past the via2."
+references = ["SKY130 via2.4"]
+
+[[rule]]
+id = "met2.enclosure.via2.two"
+kind = "enclosure"
+inner = "via2"
+outer = "met2"
+min = "0.085 um"
+two_sides = true
+summary = "met2 must surround a via2 by at least 0.085 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it.
+"""
+fix = "Extend the met2 past the via2 on two opposite sides."
+references = ["SKY130 via2.5"]
+
+[[rule]]
+id = "met3.width"
+kind = "width"
+layer = "met3"
+min = "0.3 um"
+summary = "met3 must be at least 0.3 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin met3 wire the current is also squeezed together, which wears it out over \
+the years.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 m3.1"]
+
+[[rule]]
+id = "met3.spacing"
+kind = "spacing"
+layer = "met3"
+min = "0.3 um"
+summary = "Separate met3 shapes must be at least 0.3 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 m3.2"]
+
+[[rule]]
+id = "met3.spacing.wide"
+kind = "spacing"
+layer = "met3"
+min = "0.4 um"
+wider_than = "3 um"
+summary = "Next to met3 that is wider than 3 µm, the gap must be at least 0.4 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["SKY130 m3.3cd"]
+
+[[rule]]
+id = "met3.enclosure.via2"
+kind = "enclosure"
+inner = "via2"
+outer = "met3"
+min = "0.065 um"
+summary = "met3 must surround a via2 by at least 0.065 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the met3 wouldn't cover the hole \
+completely, and the connection would be weak.
+"""
+fix = "Extend the met3 past the via2."
+references = ["SKY130 m3.4"]
+
+[[rule]]
+id = "met3.area"
+kind = "area"
+layer = "met3"
+min = "0.24 um2"
+summary = "Every piece of met3 must have an area of at least 0.24 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 m3.6"]
+
+# --- metal 4 ---
+
+[[rule]]
+id = "via3.size"
+kind = "exact_size"
+layer = "via3"
+size = "0.2 um"
+summary = "Every via3 must be 0.2 × 0.2 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.2 µm. If you need a better connection, use several."
+references = ["SKY130 via3.1"]
+
+[[rule]]
+id = "via3.spacing"
+kind = "spacing"
+layer = "via3"
+min = "0.2 um"
+summary = "Separate via3 holes must be at least 0.2 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["SKY130 via3.2"]
+
+[[rule]]
+id = "met3.enclosure.via3"
+kind = "enclosure"
+inner = "via3"
+outer = "met3"
+min = "0.06 um"
+summary = "met3 must surround a via3 by at least 0.06 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss the \
+met3 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the met3 past the via3."
+references = ["SKY130 via3.4"]
+
+[[rule]]
+id = "met3.enclosure.via3.two"
+kind = "enclosure"
+inner = "via3"
+outer = "met3"
+min = "0.09 um"
+two_sides = true
+summary = "met3 must surround a via3 by at least 0.09 µm left and right, or above and below."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it.
+"""
+fix = "Extend the met3 past the via3 on two opposite sides."
+references = ["SKY130 via3.5"]
+
+[[rule]]
+id = "met4.width"
+kind = "width"
+layer = "met4"
+min = "0.3 um"
+summary = "met4 must be at least 0.3 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin met4 wire the current is also squeezed together, which wears it out over \
+the years.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 m4.1"]
+
+[[rule]]
+id = "met4.spacing"
+kind = "spacing"
+layer = "met4"
+min = "0.3 um"
+summary = "Separate met4 shapes must be at least 0.3 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 m4.2"]
+
+[[rule]]
+id = "met4.spacing.wide"
+kind = "spacing"
+layer = "met4"
+min = "0.4 um"
+wider_than = "3 um"
+summary = "Next to met4 that is wider than 3 µm, the gap must be at least 0.4 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["SKY130 m4.5ab"]
+
+[[rule]]
+id = "met4.enclosure.via3"
+kind = "enclosure"
+inner = "via3"
+outer = "met4"
+min = "0.065 um"
+summary = "met4 must surround a via3 by at least 0.065 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the met4 wouldn't cover the hole \
+completely, and the connection would be weak.
+"""
+fix = "Extend the met4 past the via3."
+references = ["SKY130 m4.3"]
+
+[[rule]]
+id = "met4.area"
+kind = "area"
+layer = "met4"
+min = "0.24 um2"
+summary = "Every piece of met4 must have an area of at least 0.24 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 m4.4a"]
+
+# --- metal 5 ---
+
+[[rule]]
+id = "via4.size"
+kind = "exact_size"
+layer = "via4"
+size = "0.8 um"
+summary = "Every via4 must be 0.8 × 0.8 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.8 µm. If you need a better connection, use several."
+references = ["SKY130 via4.1"]
+
+[[rule]]
+id = "via4.spacing"
+kind = "spacing"
+layer = "via4"
+min = "0.8 um"
+summary = "Separate via4 holes must be at least 0.8 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the wall \
+between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["SKY130 via4.2"]
+
+[[rule]]
+id = "met4.enclosure.via4"
+kind = "enclosure"
+inner = "via4"
+outer = "met4"
+min = "0.19 um"
+summary = "met4 must surround a via4 by at least 0.19 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss the \
+met4 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the met4 past the via4."
+references = ["SKY130 via4.4"]
+
+[[rule]]
+id = "met5.width"
+kind = "width"
+layer = "met5"
+min = "1.6 um"
+summary = "met5 must be at least 1.6 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin met5 wire the current is also squeezed together, which wears it out over \
+the years.
+"""
+fix = "Make the wire wider."
+references = ["SKY130 m5.1"]
+
+[[rule]]
+id = "met5.spacing"
+kind = "spacing"
+layer = "met5"
+min = "1.6 um"
+summary = "Separate met5 shapes must be at least 1.6 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["SKY130 m5.2"]
+
+[[rule]]
+id = "met5.enclosure.via4"
+kind = "enclosure"
+inner = "via4"
+outer = "met5"
+min = "0.31 um"
+summary = "met5 must surround a via4 by at least 0.31 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the met5 wouldn't cover the hole \
+completely, and the connection would be weak.
+"""
+fix = "Extend the met5 past the via4."
+references = ["SKY130 m5.3"]
+
+[[rule]]
+id = "met5.area"
+kind = "area"
+layer = "met5"
+min = "4 um2"
+summary = "Every piece of met5 must have an area of at least 4 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["SKY130 m5.4"]

@@ -40,12 +40,18 @@ pub struct BadGate {
     pub channel: Region,
     /// How many pieces of diffusion there are beside it. A transistor has two.
     pub sides: usize,
+    /// All of it is in the layer that makes it this kind of transistor.
+    pub doped: bool,
 }
 
 impl BadGate {
     /// What is wrong, in a sentence.
     pub fn explain(&self) -> &'static str {
         match self.sides {
+            _ if !self.doped => {
+                "The layers that say what kind of transistor this is don't cover all of the gate. \
+                 Extend the implant layer past it, and the well too if it needs one."
+            }
             0 => {
                 "The gate covers all of this diffusion, so there is no source or drain. Extend \
                  the diffusion past both sides of the gate."
@@ -85,16 +91,61 @@ pub fn circuit(lib: &Library, cell: CellId, tech: &Technology) -> Circuit {
         Some(id) => lib.region(cell, id).ok(),
         None => Some(Region::new()),
     };
-    for (i, d) in tech.devices.iter().enumerate() {
+    let named = |name: &str| tech.layer(name).and_then(&drawn);
+    let mut done = Vec::new();
+    for d in &tech.devices {
+        // Several kinds can have the same two layers.
+        if done.contains(&(d.gate, d.diffusion)) {
+            continue;
+        }
+        done.push((d.gate, d.diffusion));
         // Layers with diagonal edges are listed in `nets.unchecked`.
         let (Some(gate), Some(diffusion)) = (drawn(d.gate), drawn(d.diffusion)) else {
             continue;
         };
+        let alike = |o: &&(usize, &Device)| (o.1.gate, o.1.diffusion) == (d.gate, d.diffusion);
+        let all: Vec<(usize, &Device)> = tech.devices.iter().enumerate().collect();
+        let mut kinds = Vec::new();
+        for (i, kind) in all.iter().filter(alike) {
+            let inside = kind.inside.map(|l| tech.region(l, &named));
+            // One that needs such a layer can't be told apart without it.
+            kinds.push((*i, *kind, inside.map(Option::unwrap_or_default)));
+        }
         for channel in gate.intersection(&diffusion).components() {
-            out.add_channel(i, d, channel);
+            let is_in = |r: &Option<Region>| match r {
+                Some(r) => covers(r, &channel),
+                None => true,
+            };
+            match kinds.iter().find(|(_, _, inside)| is_in(inside)) {
+                Some((i, kind, _)) => out.add_channel(*i, kind, channel),
+                None => out.bad_gates.push(BadGate {
+                    device: kinds[0].0,
+                    channel,
+                    sides: 2,
+                    doped: false,
+                }),
+            }
         }
     }
     out
+}
+
+/// The kinds of transistor that a circuit has and, for a channel that it has
+/// none of, the first kind with that channel.
+pub(crate) fn worth_showing(tech: &Technology, used: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    let like = |i: usize| {
+        let all = tech.devices.iter().enumerate();
+        all.filter(move |(_, d)| d.channel == tech.devices[i].channel)
+    };
+    let first = |i: usize| like(i).next().is_some_and(|(j, _)| i == j);
+    (0..tech.devices.len())
+        .filter(|i| used(*i) || first(*i) && !like(*i).any(|(j, _)| used(j)))
+        .collect()
+}
+
+/// Whether all of `part` is in `whole`.
+fn covers(whole: &Region, part: &Region) -> bool {
+    part.difference(whole).is_empty()
 }
 
 /// The diffusion on one side of a channel.
@@ -140,12 +191,13 @@ impl Circuit {
                 device,
                 channel,
                 sides: sides.len(),
+                doped: true,
             });
             return;
         };
         let on_supply = |net: usize| {
             let names = self.nets.net(net).map_or(&[][..], |n| &n.names);
-            names.iter().any(|n| n.eq_ignore_ascii_case(&d.body))
+            names.iter().any(|n| d.is_body(n))
         };
         let (source, drain) = if on_supply(b.net) && !on_supply(a.net) {
             (b, a)
@@ -168,9 +220,11 @@ impl Circuit {
     }
 
     /// How many transistors there are of each kind, in the technology's order.
+    /// If there are none with a kind of channel, only the first kind is listed.
     pub fn counts(&self, tech: &Technology) -> Vec<(String, usize)> {
         let count = |i| self.transistors.iter().filter(|t| t.device == i).count();
-        let devices = tech.devices.iter().enumerate();
-        devices.map(|(i, d)| (d.name.clone(), count(i))).collect()
+        let shown = worth_showing(tech, &|i| count(i) > 0);
+        let named = |i: usize| (tech.devices[i].name.clone(), count(i));
+        shown.into_iter().map(named).collect()
     }
 }

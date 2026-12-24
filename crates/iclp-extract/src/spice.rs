@@ -26,11 +26,7 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
     }
 
     // The supplies last, as is usual.
-    let is_supply = |i: usize| {
-        tech.devices
-            .iter()
-            .any(|d| d.body.eq_ignore_ascii_case(&names[i]))
-    };
+    let is_supply = |i: usize| tech.devices.iter().any(|d| d.is_body(&names[i]));
     let mut pins: Vec<usize> = (0..nets.len())
         .filter(|i| {
             let labels = nets.net(*i).map_or(&[][..], |n| &n.labels);
@@ -65,7 +61,7 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
     }
     for (i, d) in tech.devices.iter().enumerate() {
         let used = circuit.transistors.iter().any(|t| t.device == i);
-        if used && !names.iter().any(|n| n.eq_ignore_ascii_case(&d.body)) {
+        if used && !names.iter().any(|n| d.is_body(n)) {
             let _ = writeln!(
                 out,
                 "* WARNING: no wire is called {}, so the body of each {} isn't connected",
@@ -87,6 +83,7 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
     };
     for (i, t) in circuit.transistors.iter().enumerate() {
         let d = &tech.devices[t.device];
+        let body = names.iter().find(|n| d.is_body(n)).unwrap_or(&d.body);
         let _ = writeln!(
             out,
             "M{} {} {} {} {} {} W={} L={}",
@@ -94,7 +91,7 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
             names[t.drain],
             names[t.gate],
             names[t.source],
-            word(&d.body),
+            word(body),
             word(&d.name),
             microns(t.width),
             microns(t.length),

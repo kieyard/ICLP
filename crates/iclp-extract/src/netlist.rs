@@ -17,6 +17,8 @@ pub struct Netlist {
     pub nets: Vec<String>,
     /// The wires that can be connected from outside.
     pub pins: Vec<usize>,
+    /// The wires that a transistor's body is joined to.
+    pub bodies: Vec<usize>,
     /// The transistors.
     pub parts: Vec<Part>,
     /// What was left out, in sentences.
@@ -320,7 +322,7 @@ impl Reader<'_> {
                 "line {n}: {model} isn't a transistor or a subcircuit in this file"
             ));
         };
-        let &[drain, gate, source, _] = wires else {
+        let &[drain, gate, source, body] = wires else {
             return Err(format!(
                 "line {n}: {name} needs four wires (drain, gate, source and body) before {model}, \
                  but has {}",
@@ -356,6 +358,10 @@ impl Reader<'_> {
             return Err(format!("it has more than {MOST} transistors"));
         }
         let [drain, gate, source] = [drain, gate, source].map(|w| self.net(nets, w, inside));
+        let body = self.net(nets, body, inside);
+        if !self.out.bodies.contains(&body) {
+            self.out.bodies.push(body);
+        }
         self.out.parts.push(Part {
             gate,
             ends: [source, drain],
@@ -366,11 +372,14 @@ impl Reader<'_> {
 }
 
 /// The technology's transistor that a model stands for: the one of that name, or
-/// else the first with that kind of channel.
+/// whose name is part of it, as in `sky130_fd_pr__nfet_01v8`, or else the first
+/// with that kind of channel.
 fn device(model: &str, tech: &Technology) -> Option<usize> {
     let model = model.to_lowercase();
-    let mut devices = tech.devices.iter();
-    if let Some(i) = devices.position(|d| d.name.to_lowercase() == model) {
+    let names = tech.devices.iter().enumerate();
+    let names = names.filter(|(_, d)| model.contains(&d.name.to_lowercase()));
+    // The longest, because `pfet_01v8` is also part of `pfet_01v8_hvt`.
+    if let Some((i, _)) = names.max_by_key(|(_, d)| d.name.len()) {
         return Some(i);
     }
     let has = |parts: [&str; 3]| parts.iter().any(|p| model.contains(p));

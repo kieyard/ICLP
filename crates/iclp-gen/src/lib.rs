@@ -79,6 +79,9 @@ pub type Shapes = Vec<(String, Rect)>;
 impl Part {
     /// Draws the part around the origin, or says why it can't be made.
     pub fn draw(&self, tech: &Technology) -> Result<Shapes, String> {
+        if !can_draw(tech) {
+            return Err(format!("ICLP can't draw parts for {} yet.", tech.name));
+        }
         let mut shapes = match self {
             Part::Transistor {
                 device,
@@ -237,6 +240,12 @@ fn count(what: &str, n: u32) -> Result<Coord, String> {
 /// A length for people to read.
 fn microns(tech: &Technology, v: Coord) -> String {
     format!("{} µm", tech.to_microns(v))
+}
+
+/// Whether parts can be drawn in a technology. The ones that tell transistors
+/// apart by the implants around them can't be used yet.
+pub fn can_draw(tech: &Technology) -> bool {
+    tech.devices.iter().all(|d| d.inside.is_none())
 }
 
 /// The smallest width and length of a kind of transistor, in database units.

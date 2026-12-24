@@ -31,6 +31,9 @@ struct Change {
 /// Everything that can be drawn in a technology, starting with a handy size.
 fn parts(tech: &Technology) -> Vec<(String, Part)> {
     let mut out = Vec::new();
+    if !iclp_gen::can_draw(tech) {
+        return out;
+    }
     for d in &tech.devices {
         let (w, l) = iclp_gen::smallest(tech, &d.name).unwrap_or((0, 0));
         let part = Part::Transistor {
@@ -123,7 +126,7 @@ fn length(ui: &mut egui::Ui, tech: &Technology, label: &str, tip: &str, value: &
     let unit = f64::from(tech.dbu_per_micron);
     let lambda = tech.lambda.filter(|l| *l > 0);
     // Half a lambda is as fine as anyone needs.
-    let step = lambda.map_or(1, |l| (l / 2).max(1));
+    let step = lambda.map_or(tech.grid.unwrap_or(1), |l| (l / 2).max(1));
     ui.label(label).on_hover_text(tip);
     ui.horizontal(|ui| {
         let mut microns = *value as f64 / unit;
@@ -235,7 +238,10 @@ impl Generate {
             self.chosen = 0;
         }
         let Some((title, _)) = self.parts.get(self.chosen) else {
-            ui.label("This technology doesn't say how its transistors are made.");
+            ui.label(match iclp_gen::can_draw(tech) {
+                true => "This technology doesn't say how its transistors are made.",
+                false => "ICLP can't draw parts for this technology yet. Draw them with the Rectangle tool.",
+            });
             return;
         };
         egui::ComboBox::from_id_salt("part to generate")

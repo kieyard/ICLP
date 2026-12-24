@@ -104,7 +104,7 @@ fn blur_ruins_what_is_well_below_the_limit() {
     let tech = edu();
     let width = |l: LayerIndex| {
         let mine = |c: &RuleCheck| match c {
-            RuleCheck::Width { layer, min } if *layer == l => Some(*min),
+            RuleCheck::Width { layer, min, .. } if *layer == l => Some(*min),
             RuleCheck::ExactSize { layer, size } if *layer == l => Some(*size),
             _ => None,
         };
@@ -113,13 +113,14 @@ fn blur_ruins_what_is_well_below_the_limit() {
     let mut tried = BTreeSet::new();
     for rule in &tech.rules {
         let (layer, shapes) = match rule.check {
-            RuleCheck::Width { layer, min } => {
+            RuleCheck::Width { layer, min, .. } => {
                 (layer, vec![Rect::new(0, 0, min * 2 / 3, min * 12)])
             }
             RuleCheck::Spacing {
                 layer,
                 other: None,
                 min,
+                ..
             } => {
                 let (w, gap) = (width(layer), min * 2 / 3);
                 let hole = rule.id.starts_with("contact") || rule.id.starts_with("via");
@@ -549,13 +550,13 @@ fn empty_cells_are_clean_and_units_must_match() {
 
 #[test]
 fn the_examples_are_clean() {
-    let tech = edu();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut seen = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "iclp") {
             let lib = iclp_io::native::load(&path).unwrap().library;
+            let tech = iclp_tech::bundled(lib.technology().unwrap()).unwrap();
             for cell in lib.top_cells() {
                 let r = check(&lib, cell, &tech).unwrap();
                 assert_eq!(r, Report::default(), "{}", path.display());

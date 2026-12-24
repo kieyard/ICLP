@@ -94,6 +94,10 @@ GDSII stores only layer/datatype numbers. The tech file maps names ↔ numbers.
 For SKY130 and GF180 we use the official PDK numbers, so files open correctly in
 KLayout and Magic with their standard layer properties.
 
+**Implemented (M4).** A layer can have a second pair of numbers, `label`, for its text:
+SKY130 keeps labels apart from shapes. A GDSII file doesn't say which technology it is for,
+so ICLP takes the bundled one that knows the most of its layers.
+
 ## Working alongside other tools
 
 - **KLayout:** ICLP-written GDS should be clean in the KLayout SKY130 DRC

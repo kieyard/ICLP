@@ -35,7 +35,8 @@ pub struct Opened {
 }
 
 /// Reads any design ICLP understands, choosing the reader by extension.
-/// GDSII, CIF and legacy files are read with `tech`'s layer table.
+/// CIF and legacy files are read with `tech`'s layer table, and GDSII with that
+/// of the technology that fits best.
 pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
     match Format::from_path(path)? {
         Format::Native => Ok(Opened {
@@ -43,13 +44,9 @@ pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
             save_path: Some(path.to_path_buf()),
         }),
         Format::Gds => {
-            let mut loaded = gds::load(path, &gds::LayerMap::from_technology(tech))?;
-            // GDSII does not record a technology; assume the one in use.
-            if loaded.library.technology().is_none() {
-                loaded.library = loaded.library.with_technology(tech.name.clone());
-            }
+            // GDSII does not record a technology.
             Ok(Opened {
-                loaded,
+                loaded: gds::load_matching(path, tech)?.0,
                 save_path: None,
             })
         }
@@ -149,11 +146,26 @@ mod tests {
     }
 
     #[test]
+    fn a_gdsii_file_opens_in_the_technology_it_was_drawn_for() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        for (name, other) in [("inverter", "sky130"), ("sky130_inverter", "iclp-edu")] {
+            let lib = native::load(&folder.join(format!("{name}.iclp"))).unwrap();
+            let lib = lib.library;
+            let (tech, _) = technology_for(&lib);
+            assert_ne!(tech.name, other);
+            let path = scratch(&format!("{name}.gds"));
+            export(&lib, &tech, &path).unwrap();
+            let opened = open(&path, &iclp_tech::bundled(other).unwrap()).unwrap();
+            assert_eq!(opened.loaded.library.technology(), Some(tech.name.as_str()));
+        }
+    }
+
+    #[test]
     fn unknown_technologies_fall_back_with_a_warning() {
-        let lib = Library::new("x", 1000).with_technology("sky130");
+        let lib = Library::new("x", 1000).with_technology("acme90");
         let (tech, warning) = technology_for(&lib);
         assert_eq!(tech.name, "iclp-edu");
-        assert!(warning.unwrap().contains("sky130"));
+        assert!(warning.unwrap().contains("acme90"));
         let (_, none) = technology_for(&Library::new("y", 1000));
         assert!(none.is_none());
     }

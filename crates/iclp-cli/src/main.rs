@@ -73,10 +73,12 @@ Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
 (pictures; write only).
 
 OPTIONS:
-    --tech <TECH>   A bundled technology name (iclp-edu) or a path to a
+    --tech <TECH>   A bundled technology name (iclp-edu, sky130) or a path to a
                     technology .toml file. It supplies the names and
-                    numbers other formats use for layers and, for old .txt files, the size of one grid square.
-                    Default: the technology the design names, else iclp-edu.
+                    numbers other formats use for layers and, for old
+                    .txt files, the size of one grid square. Default: the
+                    technology the design names or, for GDSII files, the
+                    one whose layers fit best, else iclp-edu.
     --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
                     top cell.
     --netlist <FILE>
@@ -210,6 +212,9 @@ fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String>
             };
             Ok((loaded, t))
         }
+        Format::Gds if tech.is_none() => {
+            iclp_io::gds::load_matching(path, &default()?).map_err(fail)
+        }
         Format::Gds => {
             let t = default()?;
             let loaded = iclp_io::gds::load(path, &LayerMap::from_technology(&t)).map_err(fail)?;
@@ -310,10 +315,9 @@ struct CellInfo {
 
 fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
     let map = LayerMap::from_technology(tech);
-    let gds_numbers = |name: &str| {
-        map.numbers(name)
-            .map_or("?".to_owned(), |(a, b)| format!("{a}/{b}"))
-    };
+    let shown =
+        |numbers: Option<(u16, u16)>| numbers.map_or("?".to_owned(), |(a, b)| format!("{a}/{b}"));
+    let gds_numbers = |name: &str| shown(map.numbers(name));
     let tops = lib.top_cells();
     lib.cells()
         .map(|(id, cell)| {
@@ -339,7 +343,7 @@ fn summarise(lib: &Library, tech: &Technology) -> Vec<CellInfo> {
                         LabelInfo {
                             text: l.text.clone(),
                             layer: name.to_owned(),
-                            gds: gds_numbers(name),
+                            gds: shown(map.label_numbers(name).or(map.numbers(name))),
                             at: (l.at.x, l.at.y),
                             pin: l.pin,
                         }

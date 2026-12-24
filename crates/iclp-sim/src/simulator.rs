@@ -123,7 +123,7 @@ impl Simulator {
         for (drive, net) in drives.iter_mut().zip(circuit.nets.iter()) {
             let is = |channel| {
                 let mut supplies = tech.devices.iter().filter(|d| d.channel == channel);
-                supplies.any(|d| net.names.iter().any(|n| n.eq_ignore_ascii_case(&d.body)))
+                supplies.any(|d| net.names.iter().any(|n| d.is_body(n)))
             };
             let (zero, one) = (is(Channel::N), is(Channel::P));
             if zero || one {

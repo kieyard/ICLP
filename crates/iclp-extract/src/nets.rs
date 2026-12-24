@@ -151,8 +151,18 @@ pub fn nets(lib: &Library, cell: CellId, tech: &Technology) -> Nets {
     for (id, label) in lib.cell(cell).into_iter().flat_map(|c| c.labels()) {
         let layer = lib.layer_name(label.layer).and_then(|n| tech.layer(n));
         let piece = layer.and_then(|l| out.piece_at(l, label.at));
-        // There is no telling on a layer that couldn't be followed.
-        if piece.is_none() && layer.is_none_or(|l| !out.unchecked.contains(&l)) {
+        // Some layers, such as a well, have labels of their own in foundry files,
+        // and there is no telling on a layer that couldn't be followed. In a
+        // technology like that, text on unknown layers is only a remark.
+        let own = tech.layers.iter().any(|l| l.label.is_some());
+        let fine = match layer {
+            Some(l) => {
+                let layer = &tech.layers[l.0];
+                out.unchecked.contains(&l) || layer.label.is_some() && !layer.wire
+            }
+            None => own,
+        };
+        if piece.is_none() && !fine {
             out.stray.push(id);
         }
         out.labels.insert(id, (label.clone(), piece));

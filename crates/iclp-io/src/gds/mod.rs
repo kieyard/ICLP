@@ -34,6 +34,8 @@ pub struct LayerMap {
     technology: Option<String>,
     by_name: HashMap<String, (u16, u16)>,
     by_number: HashMap<(u16, u16), String>,
+    /// Layers whose labels have numbers of their own.
+    labels: HashMap<String, (u16, u16)>,
 }
 
 impl LayerMap {
@@ -51,6 +53,9 @@ impl LayerMap {
         };
         for l in &tech.layers {
             map.insert(&l.name, l.gds.layer, l.gds.datatype);
+            if let Some(t) = l.label {
+                map.labels.insert(l.name.clone(), (t.layer, t.datatype));
+            }
         }
         map
     }
@@ -80,10 +85,19 @@ impl LayerMap {
             .unwrap_or_else(|| format!("{layer}/{datatype}"))
     }
 
+    /// The numbers that labels on a layer are written with, if they have their own.
+    pub fn label_numbers(&self, layer: &str) -> Option<(u16, u16)> {
+        self.labels.get(layer).copied()
+    }
+
     /// The layer a label belongs to. Text often has a number of its own next
     /// to that of the wire it names, so if only one known layer has the same
     /// layer number, it is that one.
     fn label_name(&self, layer: u16, texttype: u16) -> String {
+        let mut own = self.labels.iter();
+        if let Some((name, _)) = own.find(|(_, n)| **n == (layer, texttype)) {
+            return name.clone();
+        }
         if !self.by_number.contains_key(&(layer, texttype)) {
             let mut same = self.by_number.iter().filter(|(n, _)| n.0 == layer);
             if let (Some((_, name)), None) = (same.next(), same.next()) {
@@ -333,7 +347,9 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
         }
 
         for (_, label) in cell.labels() {
-            let (gl, gd) = numbers[&label.layer];
+            let name = lib.layer_name(label.layer);
+            let own = name.and_then(|n| map.label_numbers(n));
+            let (gl, gd) = own.unwrap_or(numbers[&label.layer]);
             let what = || format!("the label {:?} in cell {cell_name:?}", label.text);
             w.none(rt::TEXT);
             w.i16s(rt::LAYER, &[gl as i16]);
@@ -410,6 +426,36 @@ pub fn save(lib: &Library, map: &LayerMap, path: &std::path::Path) -> Result<(),
 /// Reads a GDSII file.
 pub fn load(path: &std::path::Path, map: &LayerMap) -> Result<Loaded, Error> {
     read(&std::fs::read(path)?, map)
+}
+
+/// Reads a GDSII file without knowing what it was made for. The layer numbers in
+/// it show which of the technologies that come with ICLP fits best; `first` wins
+/// if several do.
+pub fn load_matching(
+    path: &std::path::Path,
+    first: &Technology,
+) -> Result<(Loaded, Technology), Error> {
+    let bytes = std::fs::read(path)?;
+    let known = |tech: Technology| -> Result<(usize, Loaded, Technology), Error> {
+        let loaded = read(&bytes, &LayerMap::from_technology(&tech))?;
+        let names = loaded.library.layer_names().map(|(_, name)| name);
+        let known = names.filter(|n| tech.layer(n).is_some()).count();
+        Ok((known, loaded, tech))
+    };
+    let mut best = known(first.clone())?;
+    let all = best.1.library.layer_names().count();
+    for name in iclp_tech::BUNDLED {
+        if best.0 == all || *name == first.name {
+            continue;
+        }
+        if let Some(tech) = iclp_tech::bundled(name) {
+            let other = known(tech)?;
+            if other.0 > best.0 {
+                best = other;
+            }
+        }
+    }
+    Ok((best.1, best.2))
 }
 
 /// The records of one element (BOUNDARY … ENDEL), gathered before conversion.
@@ -1052,6 +1098,33 @@ mod tests {
         assert_eq!(labels(&edu), [want, want]);
         let want = ["VDD 6/0", "A_b 6/5", "Y 6/0"];
         assert_eq!(labels(&LayerMap::new()), [want, want]);
+    }
+
+    #[test]
+    fn labels_with_numbers_of_their_own_keep_them() {
+        let sky = LayerMap::from_technology(&iclp_tech::bundled("sky130").unwrap());
+        let bytes = file(|w| {
+            // The label numbers of li1 and the wafer, and the numbers of li1 itself.
+            for (layer, texttype) in [(67, 5), (64, 59), (67, 20)] {
+                w.none(rt::TEXT);
+                w.i16s(rt::LAYER, &[layer]);
+                w.i16s(rt::TEXTTYPE, &[texttype]);
+                w.i32s(rt::XY, &[0, 0]);
+                w.string(rt::STRING, "A");
+                w.none(rt::ENDEL);
+            }
+        });
+        let layers = |map: &LayerMap, bytes: &[u8]| -> Vec<String> {
+            let lib = read(bytes, map).unwrap().library;
+            let cell = lib.cell(lib.find_cell("TOP").unwrap()).unwrap();
+            let name = |l: &Label| lib.layer_name(l.layer).unwrap().to_owned();
+            cell.labels().map(|(_, l)| name(l)).collect()
+        };
+        assert_eq!(layers(&sky, &bytes), ["li1", "pwell", "li1"]);
+        // They are written with the label numbers.
+        let lib = read(&bytes, &sky).unwrap().library;
+        let again = write(&lib, &sky, &WriteOptions::default()).unwrap();
+        assert_eq!(layers(&LayerMap::new(), &again), ["67/5", "64/59", "67/5"]);
     }
 
     #[test]

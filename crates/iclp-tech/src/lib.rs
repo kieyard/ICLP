@@ -28,7 +28,7 @@ use iclp_geom::{Area, Coord, Region};
 use std::collections::BTreeMap;
 
 /// Names of the technologies built into ICLP.
-pub const BUNDLED: &[&str] = &["iclp-edu"];
+pub const BUNDLED: &[&str] = &["iclp-edu", "sky130"];
 
 /// Loads a technology built into ICLP by name.
 pub fn bundled(name: &str) -> Option<Technology> {
@@ -40,6 +40,7 @@ pub fn bundled(name: &str) -> Option<Technology> {
 pub fn bundled_source(name: &str) -> Option<&'static str> {
     match name {
         "iclp-edu" => Some(include_str!("../../../technologies/iclp-edu.toml")),
+        "sky130" => Some(include_str!("../../../technologies/sky130.toml")),
         _ => None,
     }
 }
@@ -55,6 +56,9 @@ pub struct Technology {
     pub dbu_per_micron: u32,
     /// One lambda in DBU, for technologies with scalable (Mead–Conway) rules.
     pub lambda: Option<Coord>,
+    /// The finest step the factory can draw, in DBU. The editor offers no finer
+    /// grid. A `grid` rule finds corners that aren't on it.
+    pub grid: Option<Coord>,
     /// How deep the glass between transistors goes, or 0 if the file doesn't say.
     pub trench: Coord,
     /// The voltage between the supplies, in volts, for technologies that can be
@@ -106,6 +110,8 @@ pub struct Layer {
     pub name: String,
     /// GDSII layer and datatype numbers, used when exporting.
     pub gds: GdsLayer,
+    /// The GDSII numbers of its labels, if they have their own.
+    pub label: Option<GdsLayer>,
     /// Short name used in CIF files, such as `"M1"`: up to four capital letters
     /// and digits.
     pub cif: Option<String>,
@@ -167,14 +173,28 @@ pub struct Device {
     pub gate: LayerIndex,
     /// The layer of the source and drain.
     pub diffusion: LayerIndex,
+    /// The layer that all of the channel must be in, if there is one: other
+    /// kinds of transistor can have the same gate and diffusion layers. It can
+    /// be a derived layer.
+    pub inside: Option<LayerIndex>,
     /// The name of the supply that the silicon under it is joined to.
     pub body: String,
+    /// Other names for that supply.
+    pub body_names: Vec<String>,
     /// The layer that joins that silicon to its supply.
     pub tap: Option<LayerIndex>,
     /// The layer the transistor sits in, if it isn't the bare wafer.
     pub well: Option<LayerIndex>,
     /// The numbers that SPICE needs for its `.model` line, by name.
     pub model: BTreeMap<String, f64>,
+}
+
+impl Device {
+    /// Whether a wire with this name is the supply that its body is joined to.
+    pub fn is_body(&self, name: &str) -> bool {
+        let mut names = std::iter::once(&self.body).chain(&self.body_names);
+        names.any(|n| n.eq_ignore_ascii_case(name))
+    }
 }
 
 /// GDSII layer/datatype pair.
@@ -270,6 +290,9 @@ pub enum RuleCheck {
         layer: LayerIndex,
         /// Minimum width in DBU.
         min: Coord,
+        /// Only in the direction that this layer goes on in, past both edges. For
+        /// a gate that is `poly`, which makes it the width of the transistor.
+        along: Option<LayerIndex>,
     },
     /// Shapes on `layer` are at least `min` from shapes on `other`
     /// (or from each other, if `other` is `None`). Notches in one shape count
@@ -281,6 +304,13 @@ pub enum RuleCheck {
         other: Option<LayerIndex>,
         /// Minimum gap in DBU.
         min: Coord,
+        /// Only for gaps beside a part of a shape that is wider than this. Only
+        /// for same-layer spacing.
+        wider_than: Option<Coord>,
+        /// The two layers may cross, as poly and diffusion do in a transistor.
+        may_cross: bool,
+        /// Pieces of `other` inside `layer` are wrong too.
+        even_inside: bool,
     },
     /// Every shape on `inner` is surrounded by `outer` by at least `min` on all sides.
     Enclosure {
@@ -293,6 +323,8 @@ pub enum RuleCheck {
         /// Check only the `inner` shapes that overlap `outer`. For layers with
         /// a choice of partners, such as contacts, which sit on poly or diffusion.
         where_overlapping: bool,
+        /// Two opposite sides are enough: left and right, or top and bottom.
+        two_sides: bool,
     },
     /// Where `layer` crosses `past`, it continues beyond `past`'s edge by at least `min`.
     Extension {
@@ -317,6 +349,26 @@ pub enum RuleCheck {
         /// Minimum area in square DBU.
         min: Area,
     },
+    /// Every hole in a shape on `layer` has at least `min` area.
+    EnclosedArea {
+        /// Layer checked.
+        layer: LayerIndex,
+        /// Minimum area in square DBU.
+        min: Area,
+    },
+    /// Every piece of `layer` is a rectangle.
+    Rectangle {
+        /// Layer checked.
+        layer: LayerIndex,
+    },
+    /// Every corner is on a grid. A file has one entry for several layers, which
+    /// becomes a rule for each.
+    Grid {
+        /// Layer checked.
+        layer: LayerIndex,
+        /// The grid's step in DBU.
+        step: Coord,
+    },
     /// Every shape on `layer` lies wholly on one of the `on` layers and
     /// doesn't overlap any of the others.
     Landing {
@@ -337,6 +389,9 @@ impl RuleCheck {
             RuleCheck::Extension { .. } => "extension",
             RuleCheck::ExactSize { .. } => "exact_size",
             RuleCheck::Area { .. } => "area",
+            RuleCheck::EnclosedArea { .. } => "enclosed_area",
+            RuleCheck::Rectangle { .. } => "rectangle",
+            RuleCheck::Grid { .. } => "grid",
             RuleCheck::Landing { .. } => "landing",
         }
     }
@@ -410,9 +465,14 @@ impl Technology {
     /// Rules that involve a layer.
     pub fn rules_for(&self, layer: LayerIndex) -> impl Iterator<Item = &Rule> {
         self.rules.iter().filter(move |r| match &r.check {
-            RuleCheck::Width { layer: l, .. }
-            | RuleCheck::ExactSize { layer: l, .. }
-            | RuleCheck::Area { layer: l, .. } => *l == layer,
+            RuleCheck::Width {
+                layer: l, along, ..
+            } => *l == layer || *along == Some(layer),
+            RuleCheck::ExactSize { layer: l, .. }
+            | RuleCheck::Area { layer: l, .. }
+            | RuleCheck::EnclosedArea { layer: l, .. }
+            | RuleCheck::Rectangle { layer: l }
+            | RuleCheck::Grid { layer: l, .. } => *l == layer,
             RuleCheck::Landing { layer: l, on } => *l == layer || on.contains(&layer),
             RuleCheck::Spacing {
                 layer: l, other, ..
@@ -420,6 +480,16 @@ impl Technology {
             RuleCheck::Enclosure { inner, outer, .. } => *inner == layer || *outer == layer,
             RuleCheck::Extension { layer: l, past, .. } => *l == layer || *past == layer,
         })
+    }
+
+    /// A handy length to leave room with, in DBU: lambda, or half of the
+    /// narrowest shape that the rules allow.
+    pub fn unit(&self) -> Coord {
+        let widths = self.rules.iter().filter_map(|r| match r.check {
+            RuleCheck::Width { min, .. } => Some(min / 2),
+            _ => None,
+        });
+        self.lambda.or_else(|| widths.min()).unwrap_or(100).max(1)
     }
 
     /// Converts DBU to micrometres, for display.

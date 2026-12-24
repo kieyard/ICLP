@@ -115,8 +115,7 @@ impl Boxes {
             &mut areas,
         );
         for mark in out.fronts.iter_mut().flat_map(|f| &mut f.pins) {
-            let mut supplies = tech.devices.iter().map(|d| &d.body);
-            mark.rail = supplies.any(|s| s.eq_ignore_ascii_case(&mark.pin.name));
+            mark.rail = tech.devices.iter().any(|d| d.is_body(&mark.pin.name));
             mark.shape = match mark.rail {
                 true => strip(&mark.pin),
                 false => square(&mark.pin),

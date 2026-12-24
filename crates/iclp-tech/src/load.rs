@@ -68,6 +68,7 @@ struct RawInfo {
     description: String,
     dbu_per_micron: u32,
     lambda: Option<String>,
+    grid: Option<String>,
     trench: Option<String>,
     supply: Option<f64>,
     extends: Option<String>,
@@ -89,7 +90,10 @@ struct RawDevice {
     channel: Channel,
     gate: String,
     diffusion: String,
+    inside: Option<String>,
     body: String,
+    #[serde(default)]
+    body_names: Vec<String>,
     tap: Option<String>,
     well: Option<String>,
     #[serde(default)]
@@ -111,6 +115,7 @@ struct RawDerived {
 struct RawLayer {
     name: String,
     gds: RawGds,
+    label: Option<RawGds>,
     cif: Option<String>,
     #[serde(default)]
     wire: bool,
@@ -155,7 +160,7 @@ fn default_alpha() -> f32 {
     0.5
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRule {
     id: String,
@@ -165,11 +170,19 @@ struct RawRule {
     inner: Option<String>,
     outer: Option<String>,
     past: Option<String>,
+    along: Option<String>,
     min: Option<String>,
     size: Option<String>,
     on: Option<Vec<String>>,
     #[serde(default)]
     where_overlapping: bool,
+    #[serde(default)]
+    two_sides: bool,
+    wider_than: Option<String>,
+    #[serde(default)]
+    may_cross: bool,
+    #[serde(default)]
+    even_inside: bool,
     #[serde(default)]
     severity: Severity,
     #[serde(default)]
@@ -183,7 +196,7 @@ struct RawRule {
     references: Vec<String>,
 }
 
-const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area, landing";
+const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area, enclosed_area, rectangle, grid, landing";
 
 /// Reads the combined files. They have no line numbers any more, so say which
 /// entry a mistake is in instead.
@@ -381,6 +394,14 @@ pub(crate) fn load(
         }
     }
 
+    let mut grid = None;
+    if let Some(g) = &info.grid {
+        match parse_length(g, units) {
+            Ok(v) if v > 0 => grid = Some(v),
+            Ok(_) => cx.err("[technology]", "`grid` must be greater than zero"),
+            Err(e) => cx.err("[technology] grid", e),
+        }
+    }
     if info.supply.is_some_and(|v| !(v > 0.0 && v.is_finite())) {
         cx.err("[technology]", "`supply` must be a voltage above 0");
     }
@@ -407,6 +428,11 @@ pub(crate) fn load(
                     l.gds.layer, l.gds.datatype
                 ),
             );
+        }
+        if let Some(t) = &l.label
+            && !gds_seen.insert((t.layer, t.datatype))
+        {
+            cx.err(&loc, "the GDS numbers of `label` are already used");
         }
         if let Some(cif) = &l.cif {
             let short = (1..=4).contains(&cif.len())
@@ -468,6 +494,10 @@ pub(crate) fn load(
                 layer: l.gds.layer,
                 datatype: l.gds.datatype,
             },
+            label: l.label.map(|t| GdsLayer {
+                layer: t.layer,
+                datatype: t.datatype,
+            }),
             cif: l.cif,
             wire: l.wire,
             cut_by: None,
@@ -521,6 +551,7 @@ pub(crate) fn load(
     }
 
     // ---- devices ----
+    let mut insides = Vec::new();
     let mut devices: Vec<Device> = Vec::new();
     for d in raw.device {
         let loc = format!("device {:?}", d.name);
@@ -582,7 +613,12 @@ pub(crate) fn load(
                 ),
             );
         }
+        if let Some(inside) = d.inside {
+            insides.push((devices.len(), inside));
+        }
         devices.push(Device {
+            inside: None,
+            body_names: d.body_names,
             name: d.name,
             channel: d.channel,
             gate,
@@ -630,10 +666,38 @@ pub(crate) fn load(
     }
 
     // ---- rules ----
-    let find = |name: &str| position(&layers, &derived, name);
-    let mut rules = Vec::with_capacity(raw.rule.len());
-    let mut ids = HashSet::new();
+    // One entry about the grid is a rule for each of its layers.
+    let mut all = Vec::with_capacity(raw.rule.len());
     for r in raw.rule {
+        if r.kind != "grid" {
+            all.push(r);
+            continue;
+        }
+        let loc = format!("rule {:?}", r.id);
+        let on = r.on.as_deref().unwrap_or_default();
+        if on.is_empty() || r.layer.is_some() {
+            cx.err(&loc, "a grid rule needs `on`, a list of layers");
+        }
+        for layer in on {
+            all.push(RawRule {
+                id: format!("{}.{layer}", r.id),
+                layer: Some(layer.clone()),
+                on: None,
+                ..r.clone()
+            });
+        }
+    }
+    let find = |name: &str| position(&layers, &derived, name);
+    for (device, inside) in insides {
+        devices[device].inside = find(&inside);
+        if devices[device].inside.is_none() {
+            let loc = format!("device {:?}", devices[device].name);
+            cx.err(&loc, format!("`inside`: there is no layer {inside:?}"));
+        }
+    }
+    let mut rules = Vec::with_capacity(all.len());
+    let mut ids = HashSet::new();
+    for r in all {
         let loc = format!("rule {:?}", r.id);
         if !valid_name(&r.id) {
             cx.err(&loc, "rule ids must be non-empty with no spaces");
@@ -677,9 +741,16 @@ pub(crate) fn load(
             "width" => {
                 let layer = layer_field(&mut cx, "layer", &r.layer);
                 let min = positive_length(&mut cx, "min", &r.min);
-                layer
-                    .zip(min)
-                    .map(|(layer, min)| RuleCheck::Width { layer, min })
+                let along = match &r.along {
+                    None => Some(None),
+                    a => layer_field(&mut cx, "along", a).map(Some),
+                };
+                match (layer, min, along) {
+                    (Some(layer), Some(min), Some(along)) => {
+                        Some(RuleCheck::Width { layer, min, along })
+                    }
+                    _ => None,
+                }
             }
             "spacing" => {
                 let layer = layer_field(&mut cx, "layer", &r.layer);
@@ -688,10 +759,23 @@ pub(crate) fn load(
                     o => layer_field(&mut cx, "other", o).map(Some),
                 };
                 let min = positive_length(&mut cx, "min", &r.min);
+                let wider_than = (r.wider_than.as_ref())
+                    .and_then(|_| positive_length(&mut cx, "wider_than", &r.wider_than));
+                if wider_than.is_some() && r.other.is_some() {
+                    cx.err(&loc, "`wider_than` can't be used with `other`");
+                }
+                if (r.may_cross || r.even_inside) && r.other.is_none() {
+                    cx.err(&loc, "`may_cross` and `even_inside` need `other`");
+                }
                 match (layer, other, min) {
-                    (Some(layer), Some(other), Some(min)) => {
-                        Some(RuleCheck::Spacing { layer, other, min })
-                    }
+                    (Some(layer), Some(other), Some(min)) => Some(RuleCheck::Spacing {
+                        layer,
+                        other,
+                        min,
+                        wider_than,
+                        may_cross: r.may_cross,
+                        even_inside: r.even_inside,
+                    }),
                     _ => None,
                 }
             }
@@ -705,6 +789,7 @@ pub(crate) fn load(
                         outer,
                         min,
                         where_overlapping: r.where_overlapping,
+                        two_sides: r.two_sides,
                     }),
                     _ => None,
                 }
@@ -727,11 +812,11 @@ pub(crate) fn load(
                     .zip(size)
                     .map(|(layer, size)| RuleCheck::ExactSize { layer, size })
             }
-            "area" => {
+            "area" | "enclosed_area" => {
                 let layer = layer_field(&mut cx, "layer", &r.layer);
                 let min = match &r.min {
                     None => {
-                        cx.err(&loc, "an area rule needs `min`");
+                        cx.err(&loc, format!("an {} rule needs `min`", r.kind));
                         None
                     }
                     Some(s) => match parse_area(s, units) {
@@ -746,9 +831,22 @@ pub(crate) fn load(
                         }
                     },
                 };
+                layer.zip(min).map(|(layer, min)| match r.kind.as_str() {
+                    "area" => RuleCheck::Area { layer, min },
+                    _ => RuleCheck::EnclosedArea { layer, min },
+                })
+            }
+            "rectangle" => {
+                layer_field(&mut cx, "layer", &r.layer).map(|layer| RuleCheck::Rectangle { layer })
+            }
+            "grid" => {
+                let layer = layer_field(&mut cx, "layer", &r.layer);
+                if grid.is_none() {
+                    cx.err(&loc, "a grid rule needs `grid` in [technology]");
+                }
                 layer
-                    .zip(min)
-                    .map(|(layer, min)| RuleCheck::Area { layer, min })
+                    .zip(grid)
+                    .map(|(layer, step)| RuleCheck::Grid { layer, step })
             }
             "landing" => {
                 let layer = layer_field(&mut cx, "layer", &r.layer);
@@ -775,6 +873,18 @@ pub(crate) fn load(
 
         if r.where_overlapping && r.kind != "enclosure" {
             cx.err(&loc, "`where_overlapping` only applies to enclosure rules");
+        }
+        if r.two_sides && r.kind != "enclosure" {
+            cx.err(&loc, "`two_sides` only applies to enclosure rules");
+        }
+        if (r.may_cross || r.even_inside || r.wider_than.is_some()) && r.kind != "spacing" {
+            cx.err(
+                &loc,
+                "`wider_than`, `may_cross` and `even_inside` only apply to spacing rules",
+            );
+        }
+        if r.along.is_some() && r.kind != "width" {
+            cx.err(&loc, "`along` only applies to width rules");
         }
         if r.on.is_some() && r.kind != "landing" {
             cx.err(&loc, "`on` only applies to landing rules");
@@ -811,6 +921,7 @@ pub(crate) fn load(
         description: info.description.trim().to_owned(),
         dbu_per_micron: info.dbu_per_micron,
         lambda: units.lambda,
+        grid,
         trench,
         supply: info.supply,
         extends: info.extends.clone(),
