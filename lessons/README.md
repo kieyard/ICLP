@@ -141,15 +141,24 @@ fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
 hint = "Moving it up by one square is enough."
 ```
 
-Shapes are `[layer, left, bottom, right, top]`, in lambda. Every step has a `title`
-and `text`, and may have a `start`: what to put on the canvas in place of the
-learner's drawing.
+A drawing is a list of these, with all positions in lambda:
+
+| Item | Puts on the canvas |
+|------|--------------------|
+| `["metal1", 0, 0, 20, 4]` | a shape: layer, left, bottom, right, top |
+| `{ label = "A", on = "metal1", at = [4, 18] }` | a label, to name a wire |
+| `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) |
+
+Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, and may have a
+`start`: what to put on the canvas in place of the learner's drawing.
 
 | Kind | The learner… | Also needs |
 |------|--------------|------------|
 | `read` | reads | nothing |
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
-| `mistake` | breaks a rule on purpose, then fixes it | `breaks`, `broken`, `after`, `fixed`, `hint`, and usually `ghost` |
+| `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
+| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]`, and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
+| `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
 | `experiment` | reaches a goal in a simulation | `sim`, `solution`, `hint`, one or more `[[step.aim]]`; can have `set` and `controls` |
@@ -158,6 +167,9 @@ learner's drawing.
 was added. ICLP uses them for "Do it for me", to pick a lesson up in the middle, and to
 test the lesson.
 
+A `draw` step with `generator = true` lets the learner use the generator. After that lesson,
+it's unlocked everywhere.
+
 | Check | Passes when |
 |-------|-------------|
 | `matches_ghost()` | the drawing follows the outlines, give or take 1λ |
@@ -165,6 +177,16 @@ test the lesson.
 | `exists(layer='metal1', min_w='3 lambda', min_h='20 lambda')` | one piece of the layer is at least this big |
 | `pieces(layer='contact', count=4)` | the layer has exactly this many separate pieces |
 | `crosses(a='poly', b='ndiff')` | the two layers overlap |
+| `fits(w='64 lambda', h='49 lambda')` | the whole drawing is at most this big |
+| `placed(cell='nand2', count=1)` | this many of the cell are placed |
+| `transistors(device='nmos', count=2)` | there are exactly this many; add `w='8 lambda'` or `l='2 lambda'` to count only those of that size |
+| `wired(device='nmos')` | there's metal on the source, gate and drain of every one |
+| `side_by_side(device='nmos', count=4)` | this many work together as one wide transistor |
+| `label(name='A')` | a wire has this name; add `count=2` for two labels |
+| `joined(a='A', b='B')` | the two names are on the same wire |
+| `apart(a='A', b='B')` | they're on different wires |
+| `whole(name='VDD')` | everything with this name is one wire |
+| `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
 
 An experiment replaces the canvas with a simulation. `set` is how its controls begin,
 `controls` lists the ones to show (all, if left out), and each aim has a `text`, a `reading` (or
@@ -190,6 +212,10 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `print` | `width`, `gap`, `light` (0 to 3, from 365 nm to 13.5 nm) | `wires`, `printed_gap` |
 | `process` | `stage` (0 to 7), `order` (0 gate first, 1 doping first) | `working` |
 | `layers` | `layer` (0 to 7, from `nwell` to `metal2`) | none |
+| `logic` | `gate` (0 to 5: NOT, AND, OR, NAND, NOR, XOR), `a`, `b` | `out` |
+| `nands` | `gate2a`, `gate2b`, `gate3a`, `gate3b`, `gate4a`, `gate4b` (0 A, 1 B, 2 to 4 gates 1 to 3) | `right` (rows that match XOR) |
+| `cmos` | `gate` (0 inverter, 1 NAND, 2 NOR), `a`, `b` | `up`, `down`, `out` |
+| `sizing` | `pmos`, `nmos` | `rise`, `fall`, `ratio`, `tip` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.

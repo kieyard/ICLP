@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.1"
+title = "Boolean logic"
+module = "CMOS logic gates"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+The decoder of your CPU looks at 32 bits and works out which instruction they are. It's nothing but the logic in this lesson.
+"""
+
+[[step]]
+kind = "read"
+title = "Logic with two values"
+text = """
+In A01.5 you saw how a voltage can stand for a 1 or a 0. A **logic gate** takes one or more of these *bits* in, and gives one
+out. Three simple ones:
+
+- **NOT** gives the opposite of its input.
+- **AND** gives 1 only if both inputs are 1.
+- **OR** gives 1 if at least one input is 1.
+
+A table with the output for every possible input is called a **truth table**. It says everything there is to
+know about what a gate does.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Try AND"
+text = """
+The picture shows a gate, and its truth table on the right. The marked row is where you are now.
+
+Choose **AND**, then switch the inputs until the output Y is 1.
+"""
+sim = "logic"
+hint = "AND needs both A and B to be 1."
+[step.solution]
+gate = 1
+a = 1
+b = 1
+[[step.aim]]
+text = "An AND gate"
+reading = "gate"
+min = 1
+max = 1
+[[step.aim]]
+text = "Y is 1"
+reading = "out"
+min = 1
+
+[[step]]
+kind = "experiment"
+title = "The odd one out"
+text = """
+**XOR**, for "exclusive or", gives 1 if the inputs are *different*.
+
+Choose XOR and find an input that gives 1. Then look at the table: how does it differ from OR?
+"""
+sim = "logic"
+hint = "Choose XOR and switch on only one of the inputs."
+[step.set]
+gate = 2
+[step.solution]
+gate = 5
+a = 1
+b = 0
+[[step.aim]]
+text = "An XOR gate"
+reading = "gate"
+min = 5
+max = 5
+[[step.aim]]
+text = "Y is 1"
+reading = "out"
+min = 1
+
+[[step]]
+kind = "number"
+title = "How many rows?"
+text = "Two inputs make four rows. How many rows does the truth table of a gate with **three** inputs have?"
+answer = 8
+reply = "Yes. Every extra input doubles the number of rows: 2, 4, 8, 16…"
+hint = "Each input can be 0 or 1. Write them all down: 000, 001, 010…"
+
+[[step]]
+kind = "read"
+title = "NAND and NOR"
+text = """
+Put a NOT after an AND and you get **NAND**, "not and". Put one after an OR and you get **NOR**.
+
+They sound like an afterthought, but on a chip they're the ones that come naturally, as you'll see in the
+next lesson. There's a neat pair of rules about them, called **De Morgan's laws**:
+
+- not (A and B) is the same as (not A) or (not B)
+- not (A or B) is the same as (not A) and (not B)
+"""
+
+[[step]]
+kind = "quiz"
+title = "De Morgan"
+text = "\"The alarm is silent if the door is **not** (open **or** broken).\" Which says the same?"
+
+[[step.choice]]
+text = "The door is not open and not broken"
+right = true
+reply = "Right. Moving the \"not\" inside the brackets turns \"or\" into \"and\"."
+
+[[step.choice]]
+text = "The door is not open or not broken"
+reply = "Then an open door that isn't broken would be fine too."
+
+[[step.choice]]
+text = "The door is open and broken"
+reply = "That's nearly the opposite."
+
+[[step]]
+kind = "experiment"
+title = "A puzzle: XOR from NANDs"
+text = """
+Any logic at all can be made from NAND gates alone. Prove it: make an **XOR** from four.
+
+Gate 1 already takes A and B. Choose the inputs of the other three. The table under them shows what each gate gives in
+every row. The column Y, from gate 4, should be the same as XOR.
+"""
+sim = "nands"
+hint = "Give gate 2 the inputs A and Gate 1. Give gate 3 the inputs Gate 1 and B. What does that leave for gate 4?"
+[step.solution]
+gate2a = 0
+gate2b = 2
+gate3a = 2
+gate3b = 1
+gate4a = 3
+gate4b = 4
+[[step.aim]]
+text = "All four rows right"
+reading = "right"
+min = 4
+
+[[step]]
+kind = "read"
+title = "One gate to build them all"
+text = """
+You've made an XOR from nothing but NANDs. NOT, AND and OR can be made from them too, so NAND is
+called **universal**: you could build the whole CPU out of it.
+
+Next: how a gate is made from transistors.
+"""

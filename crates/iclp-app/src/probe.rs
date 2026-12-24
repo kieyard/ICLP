@@ -408,6 +408,50 @@ impl Probe {
         }
     }
 
+    /// The level of every input, for marking a lesson.
+    pub fn inputs(&self, circuit: &Circuit) -> Vec<(String, bool)> {
+        let Some((_, sim)) = &self.sim else {
+            return Vec::new();
+        };
+        let pins = Pins::new(circuit, sim).inputs.into_iter();
+        pins.filter_map(|p| Some((p.name, sim.held(*p.nets.first()?)?)))
+            .collect()
+    }
+
+    /// The names and the level of the wire being explained.
+    pub fn explained<'a>(&self, circuit: &'a Circuit) -> Option<(&'a [String], &'static str)> {
+        let (_, sim) = self.sim.as_ref()?;
+        let net = self.asked_net(circuit)?;
+        Some((&circuit.nets.net(net)?.names, sim.level(net).symbol()))
+    }
+
+    /// Sets the inputs and explains a wire, as if the user had clicked them.
+    /// Returns false if the circuit doesn't have them.
+    pub fn try_levels(
+        &mut self,
+        levels: &[(String, bool)],
+        wire: Option<&str>,
+        circuit: &Circuit,
+        tech: &Technology,
+    ) -> bool {
+        let inputs = self.inputs(circuit);
+        let known = |name: &str| inputs.iter().any(|i| i.0 == name);
+        let mut nets = circuit.nets.iter();
+        let place = wire.and_then(|w| {
+            let net = nets.find(|n| n.names.iter().any(|n| n == w))?;
+            net.labels.iter().find_map(|l| circuit.nets.label_place(*l))
+        });
+        if !levels.iter().all(|l| known(&l.0)) || (wire.is_some() && place.is_none()) {
+            return false;
+        }
+        let mut next = self.steps[self.at].clone();
+        next.named.extend(levels.iter().cloned());
+        self.asked = place.or(self.asked);
+        self.step(next, circuit, tech);
+        self.trace(circuit, tech);
+        true
+    }
+
     /// Takes the diagram that the user asked to save.
     pub fn take_picture(&mut self) -> Option<String> {
         self.picture.take()

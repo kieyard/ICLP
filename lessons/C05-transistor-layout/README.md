@@ -7,6 +7,10 @@
 
 ---
 
+> **In ICLP now:** all seven lessons. They differ from this plan in a few places. The exact I–V curves in
+> C05.3 wait for SPICE (milestone M4), and saving cells to **My Library** comes in M4 too.
+> W and L are read off the canvas, as there's no ruler tool.
+
 ### C05.1: Anatomy of a transistor layout
 - **Duration:** ~15 min
 - **Learning objectives:** Map the A02 cross-section onto a top-down layout:

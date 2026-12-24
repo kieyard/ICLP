@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+use crate::check::untraced;
 use crate::sim::Sim;
-use crate::{Design, Layout, Lesson, StepKind};
+use crate::{Design, Fault, Layout, Lesson, StepKind};
+use iclp_geom::Rect;
+
+/// The levels to put on the inputs, and the wire to click, if there is one.
+pub type RowToTry<'a> = (&'a [(String, bool)], Option<&'a str>);
 
 /// Something the learner has to achieve, and whether they have.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,9 +21,9 @@ pub struct Goal {
 pub enum Update {
     /// Nothing special.
     None,
-    /// The planned mistake was made. The violation to explain is this index
-    /// into the report.
-    MistakeMade(usize),
+    /// The planned mistake was made. If it broke a design rule, the violation to
+    /// explain is this index into the report.
+    MistakeMade(Option<usize>),
 }
 
 /// Follows a learner through a lesson.
@@ -26,12 +31,14 @@ pub enum Update {
 pub struct Player {
     lesson: Lesson,
     step: usize,
-    /// In a mistake step: the rule has been broken and now needs fixing.
+    /// In a mistake step: it has been made and now needs fixing.
     broken: bool,
     /// In a quiz: the last answer given.
     answer: Option<usize>,
     goals: Vec<Goal>,
     done: bool,
+    /// Outlines that are still to be traced.
+    ghost: Vec<(String, Rect)>,
     /// The simulation on show.
     sim: Option<Sim>,
     /// In a number step: the last answer checked was wrong.
@@ -49,6 +56,7 @@ impl Player {
             answer: None,
             goals: Vec::new(),
             done: false,
+            ghost: Vec::new(),
             sim: None,
             wrong: false,
         };
@@ -62,12 +70,42 @@ impl Player {
         self.broken = false;
         self.answer = None;
         self.goals.clear();
+        self.ghost = match self.kind() {
+            StepKind::Draw { ghost, .. } | StepKind::Mistake { ghost, .. } => ghost.shapes.clone(),
+            _ => Vec::new(),
+        };
         self.done = matches!(self.kind(), StepKind::Read);
         self.wrong = false;
         match self.kind() {
             StepKind::Experiment { sim, .. } => {
                 self.sim = Some(sim.clone());
                 self.mark_sim();
+            }
+            StepKind::Probe { rows, wire, .. } => {
+                self.goals = rows
+                    .iter()
+                    .map(|r| Goal {
+                        text: match wire {
+                            Some(w) => format!("{}: click {w}", in_words(r)),
+                            None => in_words(r),
+                        },
+                        met: false,
+                    })
+                    .collect();
+                self.sim = None;
+            }
+            StepKind::Slice { through, .. } => {
+                let layers = match &through[..] {
+                    [most @ .., last] if !most.is_empty() => {
+                        format!("{} and {last}", most.join(", "))
+                    }
+                    _ => through.join(""),
+                };
+                self.goals = vec![Goal {
+                    text: format!("A cut through {layers}"),
+                    met: false,
+                }];
+                self.sim = None;
             }
             StepKind::Draw { .. } | StepKind::Mistake { .. } => self.sim = None,
             // Stays on show, to look at while reading or answering.
@@ -80,7 +118,10 @@ impl Player {
         for s in self.lesson.steps[..step].iter().rev() {
             match &s.kind {
                 StepKind::Experiment { solution, .. } => return Some(solution.clone()),
-                StepKind::Draw { .. } | StepKind::Mistake { .. } => return None,
+                StepKind::Draw { .. }
+                | StepKind::Mistake { .. }
+                | StepKind::Probe { .. }
+                | StepKind::Slice { .. } => return None,
                 _ => {}
             }
         }
@@ -126,7 +167,7 @@ impl Player {
         self.done
     }
 
-    /// True in a mistake step once the rule has been broken.
+    /// True in a mistake step once it has been made.
     pub fn mistake_made(&self) -> bool {
         self.broken
     }
@@ -198,12 +239,11 @@ impl Player {
         self.wrong
     }
 
-    /// The outlines to show on the canvas.
-    pub fn ghost(&self) -> &[(String, iclp_geom::Rect)] {
-        match self.kind() {
-            StepKind::Draw { ghost, .. } if !self.done => ghost,
-            StepKind::Mistake { ghost, .. } if !self.broken => ghost,
-            _ => &[],
+    /// The outlines to show on the canvas: those that aren't traced yet.
+    pub fn ghost(&self) -> &[(String, Rect)] {
+        match self.done || self.broken {
+            true => &[],
+            false => &self.ghost,
         }
     }
 
@@ -212,6 +252,8 @@ impl Player {
         match self.kind() {
             StepKind::Draw { hint, .. }
             | StepKind::Experiment { hint, .. }
+            | StepKind::Probe { hint, .. }
+            | StepKind::Slice { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
             StepKind::Mistake { hint, .. } if self.broken => Some(hint),
             _ => None,
@@ -228,6 +270,56 @@ impl Player {
         }
     }
 
+    /// The levels to try next in a probe step, and the wire to look at.
+    pub fn next_row(&self) -> Option<RowToTry<'_>> {
+        let StepKind::Probe { rows, wire, .. } = self.kind() else {
+            return None;
+        };
+        let i = self.goals.iter().position(|g| !g.met)?;
+        Some((rows.get(i)?, wire.as_deref()))
+    }
+
+    /// Marks what the probe shows. `held` has the level of every input, and
+    /// `asked` the names of the wire that was clicked, with its level.
+    pub fn probed(&mut self, held: &[(String, bool)], asked: Option<(&[String], &str)>) {
+        let StepKind::Probe { rows, wire, .. } = &self.lesson.steps[self.step].kind else {
+            return;
+        };
+        for (row, goal) in rows.iter().zip(&mut self.goals) {
+            if goal.met || !row.iter().all(|r| held.contains(r)) {
+                continue;
+            }
+            match (wire, asked) {
+                (None, _) => goal.met = true,
+                (Some(w), Some((names, level))) if names.contains(w) => {
+                    // The table fills in as the learner tries each row.
+                    goal.text = format!("{}: {w} is {level}", in_words(row));
+                    goal.met = true;
+                }
+                _ => {}
+            }
+        }
+        self.done = self.goals.iter().all(|g| g.met);
+    }
+
+    /// A cut that does what a slice step asks.
+    pub fn line(&self) -> Option<(iclp_geom::Point, iclp_geom::Point)> {
+        match self.kind() {
+            StepKind::Slice { line, .. } => Some(*line),
+            _ => None,
+        }
+    }
+
+    /// Marks a cut through the layout, by the layers it goes through.
+    pub fn sliced(&mut self, layers: &[String]) {
+        if let StepKind::Slice { through, .. } = &self.lesson.steps[self.step].kind
+            && through.iter().all(|l| layers.contains(l))
+        {
+            self.goals.iter_mut().for_each(|g| g.met = true);
+            self.done = true;
+        }
+    }
+
     /// Marks the design. Call it whenever the design has changed and been
     /// checked.
     pub fn update(&mut self, d: &Design) -> Update {
@@ -237,31 +329,54 @@ impl Player {
             StepKind::Read
             | StepKind::Quiz { .. }
             | StepKind::Experiment { .. }
+            | StepKind::Probe { .. }
+            | StepKind::Slice { .. }
             | StepKind::Number { .. } => return result,
             StepKind::Draw { checks, ghost, .. } => {
+                self.ghost = untraced(d, &ghost.shapes);
                 self.goals = checks
                     .iter()
-                    .map(|c| goal(c.goal(d.tech), c.passes(d, ghost)))
+                    .map(|c| goal(c.goal(d.tech), c.passes(d, &ghost.shapes)))
                     .collect();
                 self.done = self.goals.iter().all(|g| g.met);
             }
-            StepKind::Mistake { rule, .. } => {
-                let found = d.report.violations.iter().position(|v| v.rule == *rule);
-                if !self.broken
-                    && let Some(i) = found
-                {
+            StepKind::Mistake {
+                fault,
+                checks,
+                ghost,
+                ..
+            } => {
+                self.ghost = untraced(d, &ghost.shapes);
+                let (wrong, violation) = match fault {
+                    Fault::Rule(rule) => {
+                        let mut all = d.report.violations.iter();
+                        let found = all.position(|v| v.rule == *rule);
+                        (found.is_some(), found)
+                    }
+                    Fault::Check(c) => (c.passes(d, &ghost.shapes), None),
+                };
+                if !self.broken && wrong {
                     self.broken = true;
-                    result = Update::MistakeMade(i);
+                    result = Update::MistakeMade(violation);
                 }
-                // Deleting everything would also stop the rule being broken,
-                // but that isn't a fix.
+                // Deleting everything would also stop it being wrong, but that
+                // isn't a fix.
                 let empty = d.lib.flat_shape_count(d.cell) == 0;
                 let clean = d.report.violations.is_empty() && d.report.unchecked.is_empty();
-                self.done = self.broken && clean && !empty;
-                self.goals = vec![
-                    goal(format!("Break {}", d.tech.rules[*rule].id), self.broken),
-                    goal("Fix it, with no rules broken".into(), self.done),
-                ];
+                let make = match fault {
+                    Fault::Rule(rule) => format!("Break {}", d.tech.rules[*rule].id),
+                    Fault::Check(c) => c.goal(d.tech),
+                };
+                self.goals = vec![goal(make, self.broken)];
+                // What a good fix is only means something once it's broken.
+                for c in checks.iter().filter(|_| self.broken) {
+                    self.goals
+                        .push(goal(c.goal(d.tech), c.passes(d, &ghost.shapes)));
+                }
+                let fixed = self.broken && !wrong && clean && !empty;
+                self.goals
+                    .push(goal("Fix it, with no rules broken".into(), fixed));
+                self.done = self.goals.iter().all(|g| g.met);
             }
         }
         result
@@ -297,6 +412,12 @@ impl Player {
         self.enter(step);
         Some(self.lesson.layout_at(step))
     }
+}
+
+/// "A = 1, B = 0"
+fn in_words(row: &[(String, bool)]) -> String {
+    let one = |(name, level): &(String, bool)| format!("{name} = {}", u8::from(*level));
+    row.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 /// Reads a number as people write them: "0x2A", "0b101", "1010 0101" or

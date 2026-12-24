@@ -2,15 +2,17 @@
 //! The check language: small questions about a design, such as
 //! `exists(layer='metal1', min_w='3 lambda', min_h='20 lambda')`.
 
-use crate::Layout;
 use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
+use iclp_extract::{Circuit, Transistor};
 use iclp_geom::{Coord, Rect, Region};
+use iclp_sim::{Formula, TruthTable};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
+use std::cell::OnceCell;
 
 /// A design and the result of checking it, for marking a learner's work.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct Design<'a> {
     /// The design.
     pub lib: &'a Library,
@@ -20,9 +22,49 @@ pub struct Design<'a> {
     pub tech: &'a Technology,
     /// The design rule check of that cell as it is now.
     pub report: &'a Report,
+    /// Worked out when a check first asks for it.
+    circuit: OnceCell<Circuit>,
+    truth: OnceCell<Option<TruthTable>>,
 }
 
-impl Design<'_> {
+impl<'a> Design<'a> {
+    /// A cell with the result of checking it.
+    pub fn new(lib: &'a Library, cell: CellId, tech: &'a Technology, report: &'a Report) -> Self {
+        Design {
+            lib,
+            cell,
+            tech,
+            report,
+            circuit: OnceCell::new(),
+            truth: OnceCell::new(),
+        }
+    }
+
+    fn circuit(&self) -> &Circuit {
+        self.circuit
+            .get_or_init(|| iclp_extract::circuit(self.lib, self.cell, self.tech))
+    }
+
+    fn truth(&self) -> Option<&TruthTable> {
+        self.truth
+            .get_or_init(|| TruthTable::new(self.circuit(), self.tech).ok())
+            .as_ref()
+    }
+
+    /// The transistors of a kind: a place in the technology's list.
+    fn transistors(&self, device: usize) -> impl Iterator<Item = &Transistor> {
+        let all = self.circuit().transistors.iter();
+        all.filter(move |t| t.device == device)
+    }
+
+    /// The wires with this name.
+    fn named(&self, name: &str) -> Vec<usize> {
+        let nets = self.circuit().nets.iter().enumerate();
+        nets.filter(|(_, n)| n.names.iter().any(|n| n == name))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
     /// The merged shapes on a layer, drawn or derived. Shapes with diagonal edges, which
     /// lessons don't use, count as nothing.
     fn region(&self, layer: &str) -> Region {
@@ -65,6 +107,85 @@ pub enum Check {
         /// Second layer name.
         b: String,
     },
+    /// `transistors(device='nmos', count=2, w='8 lambda', l='2 lambda')`:
+    /// this many transistors of the kind, or of the kind and size.
+    Transistors {
+        /// The kind: a place in the technology's list.
+        device: usize,
+        /// How many.
+        count: usize,
+        /// Their width, if it matters.
+        w: Option<Coord>,
+        /// Their length, if it matters.
+        l: Option<Coord>,
+    },
+    /// `wired(device='nmos')`: there is one, and metal1 reaches the gate, the
+    /// source and the drain of every one, on three separate wires.
+    Wired {
+        /// The kind: a place in the technology's list.
+        device: usize,
+    },
+    /// `side_by_side(device='nmos', count=2)`: this many, all with the same
+    /// gate, source and drain, so that they work as one.
+    SideBySide {
+        /// The kind: a place in the technology's list.
+        device: usize,
+        /// How many.
+        count: usize,
+    },
+    /// `label(name='A', count=2)`: this many labels with the name, each on a
+    /// wire. One, if there is no count.
+    Label {
+        /// The name.
+        name: String,
+        /// How many.
+        count: usize,
+    },
+    /// `joined(a='A', b='B')`: one wire has both names.
+    Joined {
+        /// The first name.
+        a: String,
+        /// The second name.
+        b: String,
+    },
+    /// `apart(a='A', b='B')`: there are wires with both names, and none has
+    /// both.
+    Apart {
+        /// The first name.
+        a: String,
+        /// The second name.
+        b: String,
+    },
+    /// `whole(name='A')`: everything with this name is one wire.
+    Whole {
+        /// The name.
+        name: String,
+    },
+    /// `truth(wire='Y', is='not A')`: what the wire does for every combination
+    /// of the inputs.
+    Truth {
+        /// The name of the wire.
+        wire: String,
+        /// The formula, as written.
+        is: String,
+        /// The formula.
+        formula: Formula,
+    },
+    /// `placed(cell='nand2', count=2)`: this many of a cell.
+    Placed {
+        /// The cell's name.
+        cell: String,
+        /// How many.
+        count: usize,
+    },
+    /// `fits(w='60 lambda', h='49 lambda')`: the whole design is no bigger
+    /// than this.
+    Fits {
+        /// Greatest width.
+        w: Coord,
+        /// Greatest height.
+        h: Coord,
+    },
     /// `matches_ghost()`: the shapes are where the step's outlines are, give
     /// or take 1λ.
     MatchesGhost,
@@ -88,11 +209,51 @@ impl Check {
             },
             "pieces" => Check::Pieces {
                 layer: args.layer("layer")?,
-                count: {
-                    let v = args.take("count").ok_or("needs `count`")?;
-                    v.parse()
-                        .map_err(|_| format!("count must be a whole number, not {v:?}"))?
-                },
+                count: args.count()?.ok_or("needs `count`")?,
+            },
+            "transistors" => Check::Transistors {
+                device: args.device()?,
+                count: args.count()?.ok_or("needs `count`")?,
+                w: args.length("w")?,
+                l: args.length("l")?,
+            },
+            "wired" => Check::Wired {
+                device: args.device()?,
+            },
+            "side_by_side" => Check::SideBySide {
+                device: args.device()?,
+                count: args.count()?.ok_or("needs `count`")?,
+            },
+            "label" => Check::Label {
+                name: args.need("name")?,
+                count: args.count()?.unwrap_or(1),
+            },
+            "joined" => Check::Joined {
+                a: args.need("a")?,
+                b: args.need("b")?,
+            },
+            "apart" => Check::Apart {
+                a: args.need("a")?,
+                b: args.need("b")?,
+            },
+            "whole" => Check::Whole {
+                name: args.need("name")?,
+            },
+            "truth" => {
+                let is = args.need("is")?;
+                Check::Truth {
+                    wire: args.need("wire")?,
+                    formula: Formula::parse(&is)?,
+                    is,
+                }
+            }
+            "placed" => Check::Placed {
+                cell: args.need("cell")?,
+                count: args.count()?.ok_or("needs `count`")?,
+            },
+            "fits" => Check::Fits {
+                w: args.length("w")?.ok_or("needs `w`")?,
+                h: args.length("h")?.ok_or("needs `h`")?,
             },
             "crosses" => Check::Crosses {
                 a: args.layer("a")?,
@@ -107,8 +268,9 @@ impl Check {
             },
             _ => {
                 return Err(format!(
-                    "unknown check {name:?}; use exists, pieces, crosses, matches_ghost or \
-                     no_violations"
+                    "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
+                     side_by_side, label, joined, apart, whole, truth, placed, fits, \
+                     matches_ghost or no_violations"
                 ));
             }
         };
@@ -119,7 +281,7 @@ impl Check {
     }
 
     /// Whether the design passes. `ghost` is the step's outlines.
-    pub fn passes(&self, d: &Design, ghost: &Layout) -> bool {
+    pub fn passes(&self, d: &Design, ghost: &[(String, Rect)]) -> bool {
         match self {
             Check::Exists {
                 layer,
@@ -131,23 +293,73 @@ impl Check {
             }),
             Check::Pieces { layer, count } => d.region(layer).components().len() == *count,
             Check::Crosses { a, b } => !d.region(a).intersection(&d.region(b)).is_empty(),
-            Check::MatchesGhost => {
-                let slack = d.tech.lambda.unwrap_or(1);
-                let mut layers: Vec<&str> = ghost.iter().map(|(l, _)| l.as_str()).collect();
-                layers.sort_unstable();
-                layers.dedup();
-                layers.iter().all(|layer| {
-                    let drawn = d.region(layer);
-                    let rects = || ghost.iter().filter(|(l, _)| l == layer).map(|(_, r)| *r);
-                    let most = Region::from_rects(rects().map(|r| grow(r, slack)));
-                    drawn.difference(&most).is_empty()
-                        && rects().all(|r| {
-                            // A thin outline still needs its middle filled.
-                            let core = grow(r, -slack.min((r.width().min(r.height()) - 1) / 2));
-                            Region::from_rect(core).difference(&drawn).is_empty()
-                        })
-                })
+            Check::Transistors {
+                device,
+                count,
+                w,
+                l,
+            } => {
+                let is = |want: &Option<Coord>, size: f64| {
+                    want.is_none_or(|want| (want as f64 - size).abs() < 1.0)
+                };
+                let all = d.transistors(*device);
+                let right = all.filter(|t| is(w, t.width) && is(l, t.length)).count();
+                right == *count && d.circuit().bad_gates.is_empty()
             }
+            Check::Wired { device } => {
+                let Some(metal) = d.tech.layer("metal1") else {
+                    return false;
+                };
+                let nets = &d.circuit().nets;
+                let on_metal = |net: usize| nets.pieces().any(|p| p.0 == metal && p.2 == net);
+                let mut all = d.transistors(*device).peekable();
+                all.peek().is_some()
+                    && all.all(|t| {
+                        let (g, a, b) = (t.gate, t.source, t.drain);
+                        g != a && g != b && a != b && [g, a, b].into_iter().all(on_metal)
+                    })
+            }
+            Check::SideBySide { device, count } => {
+                let all: Vec<_> = d
+                    .transistors(*device)
+                    .map(|t| (t.gate, t.source.min(t.drain), t.source.max(t.drain)))
+                    .collect();
+                all.len() == *count
+                    && all.iter().all(|t| *t == all[0] && t.1 != t.2)
+                    && d.circuit().bad_gates.is_empty()
+            }
+            Check::Label { name, count } => {
+                let nets = &d.circuit().nets;
+                let is = |id| nets.label(id).is_some_and(|l| l.text == *name);
+                let labels = nets.iter().flat_map(|n| n.labels.iter().copied());
+                labels.filter(|id| is(*id)).count() == *count
+            }
+            Check::Joined { a, b } => {
+                let b = d.named(b);
+                d.named(a).iter().any(|net| b.contains(net))
+            }
+            Check::Apart { a, b } => {
+                let (a, b) = (d.named(a), d.named(b));
+                !a.is_empty() && !b.is_empty() && !a.iter().any(|net| b.contains(net))
+            }
+            Check::Whole { name } => d.named(name).len() == 1,
+            Check::Truth { wire, formula, .. } => d.truth().is_some_and(|t| {
+                let output = t.pins.outputs.iter().position(|p| p.name == *wire);
+                let (Some(output), Ok(want)) = (output, t.expected(formula)) else {
+                    return false;
+                };
+                let mut rows = t.rows.iter().zip(want);
+                rows.all(|(row, want)| row.outputs[output].bit() == Some(want))
+            }),
+            Check::Placed { cell, count } => d.lib.cell(d.cell).is_some_and(|c| {
+                let is = |id| d.lib.cell(id).is_some_and(|c| c.name() == cell);
+                c.instances().filter(|(_, i)| is(i.cell)).count() == *count
+            }),
+            Check::Fits { w, h } => d
+                .lib
+                .bbox(d.cell)
+                .is_some_and(|b| b.width() <= *w && b.height() <= *h),
+            Check::MatchesGhost => untraced(d, ghost).is_empty(),
             Check::NoViolations { rule } => {
                 d.report.unchecked.is_empty()
                     && !d
@@ -186,11 +398,75 @@ impl Check {
             Check::Pieces { layer, count: 1 } => format!("One piece of {layer}"),
             Check::Pieces { layer, count } => format!("{count} separate pieces of {layer}"),
             Check::Crosses { a, b } => format!("{a} crossing {b}"),
+            Check::Transistors {
+                device,
+                count,
+                w,
+                l,
+            } => {
+                let name = tech.devices[*device].name.to_uppercase();
+                let count = match count {
+                    1 => "One".to_owned(),
+                    n => n.to_string(),
+                };
+                let sizes: Vec<String> = [("W", w), ("L", l)]
+                    .into_iter()
+                    .filter_map(|(n, v)| Some(format!("{n} = {}", describe_length((*v)?, tech))))
+                    .collect();
+                match sizes.is_empty() {
+                    true => format!("{count} {name}"),
+                    false => format!("{count} {name} with {}", sizes.join(" and ")),
+                }
+            }
+            Check::Wired { device } => format!(
+                "Metal on the source, gate and drain of the {}",
+                tech.devices[*device].name.to_uppercase()
+            ),
+            Check::SideBySide { device, count } => format!(
+                "{count} {} working side by side as one",
+                tech.devices[*device].name.to_uppercase()
+            ),
+            Check::Label { name, count: 1 } => format!("The label {name} on a wire"),
+            Check::Label { name, count } => format!("{count} labels {name}, each on a wire"),
+            Check::Joined { a, b } => format!("{a} and {b} joined together"),
+            Check::Apart { a, b } => format!("{a} and {b} on separate wires"),
+            Check::Whole { name } => format!("{name} all one wire"),
+            Check::Truth { wire, is, .. } => format!("{wire} is {is}, whatever the inputs"),
+            Check::Placed { cell, count: 1 } => format!("One {cell} cell"),
+            Check::Placed { cell, count } => format!("{count} {cell} cells"),
+            Check::Fits { w, h } => format!(
+                "Everything within {} by {}",
+                describe_length(*w, tech),
+                describe_length(*h, tech)
+            ),
             Check::MatchesGhost => "Shapes that match the dashed outlines".into(),
             Check::NoViolations { rule: None } => "No broken design rules".into(),
             Check::NoViolations { rule: Some(r) } => format!("{} fixed", tech.rules[*r].id),
         }
     }
+}
+
+/// The outlines that aren't traced yet, give or take 1λ. If too much is drawn on
+/// a layer, that is all of the layer's outlines, to show what should be there.
+pub(crate) fn untraced(d: &Design, ghost: &[(String, Rect)]) -> Vec<(String, Rect)> {
+    let slack = d.tech.lambda.unwrap_or(1);
+    let mut layers: Vec<&str> = ghost.iter().map(|(l, _)| l.as_str()).collect();
+    layers.sort_unstable();
+    layers.dedup();
+    let mut out = Vec::new();
+    for layer in layers {
+        let drawn = d.region(layer);
+        let rects = || ghost.iter().filter(|(l, _)| l == layer).map(|(_, r)| *r);
+        let most = Region::from_rects(rects().map(|r| grow(r, slack)));
+        let too_much = !drawn.difference(&most).is_empty();
+        let left = rects().filter(|r| {
+            // A thin outline still needs its middle filled.
+            let core = grow(*r, -slack.min((r.width().min(r.height()) - 1) / 2));
+            too_much || !Region::from_rect(core).difference(&drawn).is_empty()
+        });
+        out.extend(left.map(|r| (layer.to_owned(), r)));
+    }
+    out
 }
 
 fn grow(r: Rect, by: Coord) -> Rect {
@@ -218,11 +494,30 @@ impl Args<'_> {
     }
 
     fn layer(&mut self, key: &str) -> Result<String, String> {
-        let name = self.take(key).ok_or_else(|| format!("needs `{key}`"))?;
+        let name = self.need(key)?;
         match self.tech.any_layer(&name) {
             Some(_) => Ok(name),
             None => Err(format!("unknown layer {name:?}")),
         }
+    }
+
+    fn need(&mut self, key: &str) -> Result<String, String> {
+        self.take(key).ok_or_else(|| format!("needs `{key}`"))
+    }
+
+    fn count(&mut self) -> Result<Option<usize>, String> {
+        let read = |v: String| {
+            v.parse()
+                .map_err(|_| format!("count must be a whole number, not {v:?}"))
+        };
+        self.take("count").map(read).transpose()
+    }
+
+    fn device(&mut self) -> Result<usize, String> {
+        let name = self.need("device")?;
+        let mut all = self.tech.devices.iter();
+        all.position(|d| d.name == name)
+            .ok_or_else(|| format!("unknown device {name:?}"))
     }
 
     fn length(&mut self, key: &str) -> Result<Option<Coord>, String> {
@@ -241,7 +536,7 @@ fn split_call(text: &str) -> Result<(&str, Settings), String> {
     let inside = rest.strip_suffix(')').ok_or_else(bad)?;
     let mut args = Settings::new();
     if !inside.trim().is_empty() {
-        // No value contains a comma: they are names, numbers and lengths.
+        // No value contains a comma: they are names, numbers, lengths and formulas.
         for part in inside.split(',') {
             let (key, value) = part.split_once('=').ok_or_else(bad)?;
             let (key, value) = (key.trim(), value.trim());

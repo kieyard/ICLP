@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C05.3"
+title = "Width and length on the canvas"
+module = "Your first transistors"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+Where one gate has to drive a long wire across the CPU, its transistors are made wider.
+"""
+
+[[step]]
+kind = "number"
+title = "Measure the width"
+text = """
+Here's your NMOS again. In A02.6 you learned that its strength depends on W ÷ L. Now measure them on a real layout.
+
+**W** is how wide the channel is, measured *along* the gate. How much of the poly lies over the
+ndiff, from bottom to top? Point at both edges, and compare the y positions at the bottom left of the window. 0.1 µm is 1λ.
+"""
+start = [
+    ["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20],
+]
+answer = 6
+unit = "λ"
+reply = "Yes, W = 6λ. The poly that sticks out at the top and bottom doesn't count, as there's no channel under it."
+hint = "It's the height of the ndiff box. Its edges are at y = 0.7 µm and y = 1.3 µm."
+
+[[step]]
+kind = "number"
+title = "Measure the length"
+text = """
+**L** is how far the current travels from source to drain: straight across the gate.
+
+How long is this channel?
+"""
+answer = 2
+unit = "λ"
+reply = "Yes, L = 2λ. That's the thinnest poly allowed here, and nearly every transistor in a digital chip uses the shortest L there is."
+hint = "It's the width of the poly strip, from x = 1.0 µm to x = 1.2 µm."
+
+[[step]]
+kind = "draw"
+title = "Three sizes"
+text = """
+The first of three transistors is here, with W = 4λ. Draw two more next to it:
+
+- one with **W = 8λ**
+- one with **W = 16λ**
+
+All three have L = 2λ. Click **Transistors** in the toolbar to see the sizes that ICLP finds.
+"""
+start = [["ndiff", 0, 0, 12, 4], ["poly", 5, -2, 7, 6]]
+ghost = [
+    ["ndiff", 0, 0, 12, 4], ["poly", 5, -2, 7, 6], ["ndiff", 16, 0, 28, 8], ["poly", 21, -2, 23, 10],
+    ["ndiff", 32, 0, 44, 16], ["poly", 37, -2, 39, 18],
+]
+check = ["transistors(device='nmos', count=1, w='4 lambda', l='2 lambda')", "transistors(device='nmos', count=1, w='8 lambda', l='2 lambda')", "transistors(device='nmos', count=1, w='16 lambda', l='2 lambda')", "no_violations()"]
+hint = "Make the ndiff boxes 8λ and 16λ tall. The poly must stick out by 2λ at both ends."
+solution = [
+    ["ndiff", 0, 0, 12, 4], ["poly", 5, -2, 7, 6], ["ndiff", 16, 0, 28, 8], ["poly", 21, -2, 23, 10],
+    ["ndiff", 32, 0, 44, 16], ["poly", 37, -2, 39, 18],
+]
+
+[[step]]
+kind = "quiz"
+title = "Which is strongest?"
+text = "All three are fully on. Which one carries the most current?"
+
+[[step.choice]]
+text = "The one with W = 16λ"
+right = true
+reply = "Yes: four times as much as the smallest one. It's like a wider river."
+
+[[step.choice]]
+text = "The one with W = 4λ"
+reply = "It has the narrowest channel, so it carries the least."
+
+[[step.choice]]
+text = "They're all the same, because L is the same"
+reply = "L is the same, but W isn't, and it's W ÷ L that counts."
+
+[[step]]
+kind = "quiz"
+title = "Half the strength"
+text = "How could you halve the current of a transistor without touching its width?"
+
+[[step.choice]]
+text = "Double L"
+right = true
+reply = "Right. Twice as far to travel means half the current. It's rarely done on purpose, except in special circuits."
+
+[[step.choice]]
+text = "Halve L"
+reply = "That would double it, if the factory could make it. Here, 2λ is already the shortest."
+
+[[step.choice]]
+text = "Move the contacts further away"
+reply = "That adds a little resistance, but it's a poor way to do it."

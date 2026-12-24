@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.7"
+title = "AND and OR: building with your own gates"
+module = "CMOS logic gates"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+This is how a CPU gets built. Nobody draws a million transistors: you place gates, then groups of gates, then groups of those.
+"""
+
+[[step]]
+kind = "quiz"
+title = "A problem"
+text = "Can a single CMOS gate give AND, with one PMOS team and one NMOS team?"
+
+[[step.choice]]
+text = "No, it always inverts"
+right = true
+reply = "Right. A 1 on an input switches NMOS transistors on, and they can only pull the output *down*. So a 1 can never lead to a 1 directly."
+
+[[step.choice]]
+text = "Yes, by swapping the two teams"
+reply = "Then the NMOS would have to pass a 1, and they're bad at that: the level would come out too low."
+
+[[step.choice]]
+text = "Yes, with four transistors in series"
+reply = "That could never reach both VDD and GND at the right times."
+
+[[step]]
+kind = "read"
+title = "Two gates, one job"
+text = """
+The answer is simple: AND is a NAND with an inverter after it. OR is a NOR with an inverter after it.
+
+You've already drawn all three. So don't draw them again: **use them as they are**. A finished gate that you place in another layout is
+called a **cell**, and working like this is called **hierarchy**.
+"""
+
+[[step]]
+kind = "draw"
+title = "Place the cells"
+text = """
+Here are your NAND and your inverter, as two cells: `nand2` on the left and `inv` on the right. Click the inverter with
+**Select**: the whole gate is a single piece now.
+
+Then drag it to the left until it touches the NAND. Their rails join up, because both follow the same plan.
+"""
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [40, 0] },
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+ghost = [["metal1", 30, 0, 52, 4], ["metal1", 30, 45, 52, 49]]
+check = ["placed(cell='nand2', count=1)", "placed(cell='inv', count=1)", "fits(w='52 lambda', h='49 lambda')", "pieces(layer='nwell', count=1)", "no_violations()"]
+hint = "Press S for Select, and click the inverter first: only what is selected can be dragged. Move it 10λ to the left, and not up or down. If you overshoot, press Ctrl+Z."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] },
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "draw"
+title = "Join them"
+text = """
+The output of the NAND has to go to the input of the inverter. Draw an L of `metal1`.
+
+You only see the wires now, not transistors. That's what hierarchy does for you.
+"""
+ghost = [["metal1", 13, 30, 36, 34], ["metal1", 32, 16, 36, 34]]
+check = ["no_violations()", "placed(cell='inv', count=1)", "transistors(device='nmos', count=3)", "pieces(layer='metal1', count=6)"]
+hint = "Go from the tall strip in the middle of the NAND to the right, above its input B, then down to the square on the left of the inverter."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 13, 30, 36, 34],
+    ["metal1", 32, 16, 36, 34], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "draw"
+title = "Name the output"
+text = "The new output is that of the inverter. Label it **Y**. The other names are already there."
+check = ["truth(wire='Y', is='A and B')"]
+hint = "It's the tall strip of metal at the far right."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 13, 30, 36, 34],
+    ["metal1", 32, 16, 36, 34], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] }, { label = "Y", on = "metal1", at = [45, 30] },
+]
+
+[[step]]
+kind = "probe"
+title = "Follow the signal"
+text = """
+Simulate it, click **Y**, and set both A and B to 1.
+
+The NAND pulls the wire in the middle down to 0. That switches on the inverter's PMOS, which pulls Y up to 1. Then try the
+other rows.
+"""
+rows = ["A=1, B=1", "A=0, B=0", "A=0, B=1", "A=1, B=0"]
+wire = "Y"
+gives = ["1", "0", "0", "0"]
+hint = "Click A and B to switch them, and Y once to choose it."
+
+[[step]]
+kind = "number"
+title = "How many transistors?"
+text = "How many transistors are in your AND gate? Work it out from its two cells."
+answer = 6
+reply = "Yes: 4 in the NAND and 2 in the inverter. A NAND alone is smaller and quicker, so designers use NANDs wherever they can."
+hint = "Count them in the NAND and in the inverter."
+
+[[step]]
+kind = "draw"
+title = "Now make an OR"
+text = """
+The same again, with a `nor2` in place of the NAND. The cells are in position and the inputs have names.
+
+Join the NOR's output to the inverter, and label the output **Y**.
+"""
+start = [
+    { cell = "nor2", at = [0, 0] }, { cell = "inv", at = [30, 0] },
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+ghost = [["metal1", 21, 23, 36, 27], ["metal1", 32, 16, 36, 27]]
+check = ["truth(wire='Y', is='A or B')", "no_violations()"]
+hint = "The NOR's output ends in a tall strip at its top right. Go right from its lower end, then down to the inverter's input."
+solution = [
+    { cell = "nor2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 21, 23, 36, 27],
+    ["metal1", 32, 16, 36, 27], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] }, { label = "Y", on = "metal1", at = [45, 30] },
+]

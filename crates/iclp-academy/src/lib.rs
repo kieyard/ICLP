@@ -11,6 +11,7 @@
 
 mod bundled;
 mod check;
+mod layout;
 mod lesson;
 pub mod markdown;
 mod player;
@@ -20,7 +21,8 @@ pub mod sim;
 
 pub use bundled::{LESSON_FILES, bundled};
 pub use check::{Check, Design};
-pub use lesson::{Aim, Choice, Layout, Lesson, LessonError, Step, StepKind};
-pub use player::{Goal, Player, Update};
+pub use layout::{Layout, Name, Placed};
+pub use lesson::{Aim, Choice, Fault, Lesson, LessonError, Step, StepKind};
+pub use player::{Goal, Player, RowToTry, Update};
 pub use progress::Progress;
-pub use rehearse::rehearse;
+pub use rehearse::{cut_layers, rehearse};

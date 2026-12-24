@@ -7,6 +7,16 @@
 
 ---
 
+> **In ICLP now:** all ten lessons. They differ from this plan in a few places:
+>
+> - **My Library** comes in milestone M4. Until then, C06.7 and C06.9 use ready-placed copies of the
+>   gates that the learner drew.
+> - The planned mistake in C06.3 makes Y stuck at 1 rather than X, because a wire that touches VDD
+>   *is* VDD. The learner meets X in C05.6, where two outputs fight.
+> - C06.4 uses a simple model in place of SPICE, and says so.
+> - C06.5 shows the open with the simulator, as LVS is only introduced in C07.
+> - C06.8 has a target size in place of a leaderboard.
+
 ### C06.1: Boolean logic
 - **Duration:** ~25 min
 - **Learning objectives:** Write truth tables for NOT, AND, OR, NAND, NOR, XOR;

@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.5"
+title = "NAND"
+module = "CMOS logic gates"
+minutes = 30
+technology = "iclp-edu"
+cpu = """
+NAND is universal, and it's the smallest and fastest gate with two inputs. A good part of your CPU will be made of it.
+"""
+
+[[step]]
+kind = "read"
+title = "From the table to transistors"
+text = """
+NAND gives 0 only when A **and** B are 1. So:
+
+- **Pull-down:** Y may only reach GND if both are 1. Put two NMOS **in series**.
+- **Pull-up:** Y must reach VDD if either is 0. Put two PMOS **in parallel**.
+
+On the layout, series comes for free. Draw two gates across one box of `ndiff`, and the current has to pass
+under both. You don't even need a contact in the middle!
+"""
+
+[[step]]
+kind = "draw"
+title = "Two gates"
+text = """
+The rails, the well and the diffusions are done, like in your inverter but wider. Draw the two gates in `poly`, each with an arm to its own side: A on the left, B on
+the right.
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49],
+]
+ghost = [["poly", 10, 5, 12, 46], ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20]]
+check = ["matches_ghost()", "transistors(device='nmos', count=2)", "transistors(device='pmos', count=2)", "no_violations()"]
+hint = "Both strips go all the way from below the ndiff to above the pdiff."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49],
+]
+
+[[step]]
+kind = "draw"
+title = "Inputs and supplies"
+text = """
+Next, the contacts and `metal1` for:
+
+- the two inputs
+- **GND**, at the right end of the NMOS pair
+- **VDD**, at *both* ends of the PMOS pair, since they're in parallel
+"""
+ghost = [
+    ["metal1", 0, 0, 30, 4], ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19],
+    ["contact", 25, 17, 27, 19], ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20],
+    ["contact", 6, 39, 8, 41], ["contact", 22, 39, 24, 41], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["contact", 22, 9, 24, 11], ["metal1", 21, 0, 25, 12],
+]
+check = ["matches_ghost()", "no_violations()"]
+hint = "There are five contacts: one on each arm, one at the bottom right and two at the top."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 38, 9, 49], ["metal1", 21, 38, 25, 49],
+    ["contact", 22, 9, 24, 11], ["metal1", 21, 0, 25, 12],
+]
+
+[[step]]
+kind = "draw"
+title = "The output"
+text = """
+Y collects what the two teams make: the *left* end of the NMOS pair, and the *middle* of the PMOS pair. Both PMOS share that middle island, just like the
+fingers in C05.5.
+
+Add the two contacts and an L of `metal1`.
+"""
+ghost = [
+    ["metal1", 0, 0, 30, 4], ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19],
+    ["contact", 25, 17, 27, 19], ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20],
+    ["contact", 6, 39, 8, 41], ["contact", 22, 39, 24, 41], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["contact", 22, 9, 24, 11], ["metal1", 21, 0, 25, 12],
+    ["contact", 14, 39, 16, 41], ["contact", 6, 9, 8, 11], ["metal1", 5, 8, 17, 12],
+    ["metal1", 13, 8, 17, 42],
+]
+check = ["wired(device='pmos')", "no_violations()", "pieces(layer='contact', count=7)", "pieces(layer='metal1', count=5)"]
+hint = "The low part goes from the left contact to the middle, and the tall part from there up to the pdiff."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 38, 9, 49], ["metal1", 21, 38, 25, 49],
+    ["contact", 22, 9, 24, 11], ["metal1", 21, 0, 25, 12], ["contact", 14, 39, 16, 41],
+    ["contact", 6, 9, 8, 11], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+]
+
+[[step]]
+kind = "draw"
+title = "Name the wires"
+text = "Label **A**, **B**, **Y**, **VDD** and **GND**. ICLP then works out the truth table and compares it with a NAND."
+check = ["label(name='VDD')", "label(name='GND')", "truth(wire='Y', is='not (A and B)')"]
+hint = "Use the Label tool (L). A is the square on the left, B the one on the right, and Y the metal in the middle."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 38, 9, 49], ["metal1", 21, 38, 25, 49],
+    ["contact", 22, 9, 24, 11], ["metal1", 21, 0, 25, 12], ["contact", 14, 39, 16, 41],
+    ["contact", 6, 9, 8, 11], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Before you look"
+text = "A = 1 and B = 0. Which transistors are on?"
+
+[[step.choice]]
+text = "The NMOS of A and the PMOS of B"
+right = true
+reply = "Right. Each input switches one transistor on and one off."
+
+[[step.choice]]
+text = "Both NMOS"
+reply = "The NMOS of B needs a 1, and B is 0."
+
+[[step.choice]]
+text = "Both PMOS"
+reply = "The PMOS of A needs a 0, and A is 1."
+
+[[step]]
+kind = "probe"
+title = "All four rows"
+text = """
+Click **Simulate**, then **Y**. Then try all four combinations of A and B, and follow the arrows.
+
+In three of the rows a single PMOS is enough to pull Y up. Only in the last one can the current get through both NMOS to
+GND.
+"""
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y"
+gives = ["1", "1", "1", "0"]
+hint = "Click A and B on the canvas to switch them. Y stays chosen."
+
+[[step]]
+kind = "probe"
+title = "Something is missing"
+text = """
+Somebody else drew this NAND, and it breaks no design rules. But it doesn't work.
+
+Simulate it, and find the row where Y isn't what a NAND should give.
+"""
+start = [
+    ["nwell", 0, 31, 34, 49], ["ndiff", 5, 7, 15, 13], ["ndiff", 18, 7, 29, 13], ["pdiff", 5, 36, 29, 44],
+    ["poly", 10, 5, 12, 46], ["poly", 21, 5, 23, 46], ["poly", 2, 16, 12, 20], ["poly", 21, 16, 32, 20],
+    ["contact", 3, 17, 5, 19], ["contact", 29, 17, 31, 19], ["contact", 6, 9, 8, 11],
+    ["contact", 26, 9, 28, 11], ["contact", 6, 39, 8, 41], ["contact", 16, 39, 18, 41],
+    ["contact", 26, 39, 28, 41], ["metal1", 0, 0, 34, 4], ["metal1", 0, 45, 34, 49],
+    ["metal1", 25, 0, 29, 12], ["metal1", 5, 38, 9, 49], ["metal1", 25, 38, 29, 49], ["metal1", 5, 8, 19, 12],
+    ["metal1", 15, 8, 19, 42], ["metal1", 2, 16, 6, 20], ["metal1", 28, 16, 32, 20],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [30, 18] },
+    { label = "Y", on = "metal1", at = [17, 30] }, { label = "VDD", on = "metal1", at = [17, 47] },
+    { label = "GND", on = "metal1", at = [17, 2] },
+]
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y"
+gives = ["1", "1", "1", "Z"]
+hint = "Look at A = 1, B = 1. Can the current get from GND to Y?"
+
+[[step]]
+kind = "draw"
+title = "Mend it"
+text = """
+With both inputs at 1, *nothing* pulls on Y. It's **floating**, which is shown as **Z**: the last charge on it leaks
+away, and it could drift to any level.
+
+The two NMOS are on separate islands of `ndiff`, so the way to GND has a gap in it. This is called an **open**, the opposite of a short.
+
+Close the gap.
+"""
+ghost = [["ndiff", 5, 7, 29, 13]]
+check = ["truth(wire='Y', is='not (A and B)')", "no_violations()"]
+hint = "Draw a box of ndiff that fills the space between the two islands, as tall as they are."
+solution = [
+    ["nwell", 0, 31, 34, 49], ["ndiff", 5, 7, 15, 13], ["ndiff", 18, 7, 29, 13], ["pdiff", 5, 36, 29, 44],
+    ["poly", 10, 5, 12, 46], ["poly", 21, 5, 23, 46], ["poly", 2, 16, 12, 20], ["poly", 21, 16, 32, 20],
+    ["contact", 3, 17, 5, 19], ["contact", 29, 17, 31, 19], ["contact", 6, 9, 8, 11],
+    ["contact", 26, 9, 28, 11], ["contact", 6, 39, 8, 41], ["contact", 16, 39, 18, 41],
+    ["contact", 26, 39, 28, 41], ["metal1", 0, 0, 34, 4], ["metal1", 0, 45, 34, 49],
+    ["metal1", 25, 0, 29, 12], ["metal1", 5, 38, 9, 49], ["metal1", 25, 38, 29, 49], ["metal1", 5, 8, 19, 12],
+    ["metal1", 15, 8, 19, 42], ["metal1", 2, 16, 6, 20], ["metal1", 28, 16, 32, 20],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [30, 18] },
+    { label = "Y", on = "metal1", at = [17, 30] }, { label = "VDD", on = "metal1", at = [17, 47] },
+    { label = "GND", on = "metal1", at = [17, 2] }, ["ndiff", 15, 7, 18, 13],
+]

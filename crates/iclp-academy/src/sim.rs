@@ -5,6 +5,7 @@
 
 pub mod devices;
 pub mod factory;
+pub mod logic;
 
 use std::f64::consts::LN_2;
 
@@ -45,6 +46,14 @@ pub enum SimKind {
     Process,
     /// Finding each layer in a finished inverter.
     Layers,
+    /// A logic gate and its truth table.
+    Logic,
+    /// Four NANDs to wire up as an XOR.
+    Nands,
+    /// The two halves of a CMOS gate, drawn as switches.
+    Cmos,
+    /// How the widths of an inverter's transistors set its speed.
+    Sizing,
 }
 
 /// What kind of knob a control is.
@@ -148,7 +157,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 17] = [
+    pub const ALL: [(&'static str, SimKind); 21] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -166,6 +175,10 @@ impl SimKind {
         ("print", SimKind::Print),
         ("process", SimKind::Process),
         ("layers", SimKind::Layers),
+        ("logic", SimKind::Logic),
+        ("nands", SimKind::Nands),
+        ("cmos", SimKind::Cmos),
+        ("sizing", SimKind::Sizing),
     ];
 
     /// What the learner can change.
@@ -352,6 +365,47 @@ impl SimKind {
                     )]
                 }
             }
+            SimKind::Logic => {
+                const {
+                    &[
+                        choice("gate", "Gate", &logic::GATES),
+                        choice("a", "A", &["0", "1"]),
+                        choice("b", "B", &["0", "1"]),
+                    ]
+                }
+            }
+            SimKind::Nands => {
+                const TWO: &[&str] = &["A", "B", "Gate 1"];
+                const THREE: &[&str] = &["A", "B", "Gate 1", "Gate 2"];
+                const FOUR: &[&str] = &["A", "B", "Gate 1", "Gate 2", "Gate 3"];
+                const {
+                    &[
+                        choice("gate2a", "Gate 2, first input", TWO),
+                        choice("gate2b", "Gate 2, second input", TWO),
+                        choice("gate3a", "Gate 3, first input", THREE),
+                        choice("gate3b", "Gate 3, second input", THREE),
+                        choice("gate4a", "Gate 4, first input", FOUR),
+                        choice("gate4b", "Gate 4, second input", FOUR),
+                    ]
+                }
+            }
+            SimKind::Cmos => {
+                const {
+                    &[
+                        choice("gate", "Gate", &["Inverter", "NAND", "NOR"]),
+                        choice("a", "A", &["0", "1"]),
+                        choice("b", "B", &["0", "1"]),
+                    ]
+                }
+            }
+            SimKind::Sizing => {
+                const {
+                    &[
+                        slider("pmos", "Width of the PMOS", "λ", (4.0, 24.0, 1.0), 4.0),
+                        slider("nmos", "Width of the NMOS", "λ", (4.0, 24.0, 1.0), 4.0),
+                    ]
+                }
+            }
         }
     }
 
@@ -513,6 +567,32 @@ impl SimKind {
                 )]
             }
             SimKind::Layers => Vec::new(),
+            SimKind::Logic => {
+                let out = logic::gate(v[0] as usize, v[1] == 1.0, v[2] == 1.0);
+                vec![reading("out", "Y", f64::from(out), "")]
+            }
+            SimKind::Nands => {
+                let right = logic::right_rows(v);
+                vec![reading("right", "Rows right, out of 4", right as f64, "")]
+            }
+            SimKind::Cmos => {
+                let (up, down) = logic::sides(v[0] as usize, v[1] == 1.0, v[2] == 1.0);
+                vec![
+                    on_off("up", "PMOS team", up),
+                    on_off("down", "NMOS team", down),
+                    reading("out", "Y", f64::from(up), ""),
+                ]
+            }
+            SimKind::Sizing => {
+                let (rise, fall) = logic::half_times(v[0], v[1]);
+                let tip = logic::tipping_point(v[0], v[1]);
+                vec![
+                    reading("rise", "Rises half way in", rise, "ps"),
+                    reading("fall", "Falls half way in", fall, "ps"),
+                    reading("ratio", "Rise ÷ fall", rise / fall, ""),
+                    reading("tip", "Tips over at", tip, "V"),
+                ]
+            }
         }
     }
 }

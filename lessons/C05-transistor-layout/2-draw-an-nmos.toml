@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C05.2"
+title = "Draw an NMOS"
+module = "Your first transistors"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+This is the pull-down half of every gate in your CPU: the part that makes a 0.
+"""
+
+[[step]]
+kind = "draw"
+title = "Diffusion first"
+text = """
+Let's build that transistor, layer by layer. Start with its source and drain.
+
+Click `ndiff` in the layer list, press B for the **Box** tool, and trace the dashed outline.
+"""
+start = []
+ghost = [["ndiff", 5, 7, 17, 13]]
+check = ["matches_ghost()", "no_violations()"]
+hint = "Drag from one corner of the outline to the opposite one. Press Ctrl+Z to undo."
+solution = [["ndiff", 5, 7, 17, 13]]
+
+[[step]]
+kind = "draw"
+title = "Then the gate"
+text = """
+Now draw a strip of `poly` across it.
+
+It has to **stick out** below the diffusion. If the end of the gate fell short, current could sneak around it, and
+the transistor would never switch off.
+
+It reaches up further than that, to leave room for a contact.
+"""
+ghost = [["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20]]
+check = ["matches_ghost()", "transistors(device='nmos', count=1)", "no_violations()"]
+hint = "Click `poly` in the layer list. The strip is 2λ wide, crosses the whole box and ends well above it."
+solution = [["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20]]
+
+[[step]]
+kind = "draw"
+title = "Contacts"
+text = """
+A transistor is no use until wires can reach it. You need three contacts: one each for the source, the drain and
+the gate.
+
+The strip of poly is too thin for a contact, so first draw a square pad of `poly` at the top. Then draw the three
+contacts, each exactly 2λ by 2λ.
+
+The design check will complain about them. Can you guess why?
+"""
+ghost = [
+    ["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19],
+]
+check = ["matches_ghost()", "pieces(layer='contact', count=3)", "no_violations(rule='contact.size')", "no_violations(rule='contact.enclosure.poly')"]
+hint = "Draw the poly pad first, then click `contact` in the layer list. If a contact comes out the wrong size, undo and try again."
+solution = [
+    ["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19],
+]
+
+[[step]]
+kind = "draw"
+title = "Metal on top"
+text = """
+A contact is a hole that gets filled with metal, so there must be metal above it. That's what the design check
+is asking for.
+
+Cover each contact with a square of `metal1`, 4λ by 4λ. That leaves 1λ all round, in case the layers don't quite line up.
+"""
+ghost = [
+    ["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20],
+]
+check = ["wired(device='nmos')", "no_violations()"]
+hint = "Each square starts 1λ below and to the left of its contact."
+solution = [
+    ["ndiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20],
+]
+
+[[step]]
+kind = "read"
+title = "It's a transistor!"
+text = """
+ICLP looked at your shapes and found **one NMOS**. Nobody told it so: it worked that out from poly
+crossing ndiff, just as the factory would make it.
+
+Click **Transistors** in the toolbar to see its width and length. Click it again to hide them.
+"""
+
+[[step]]
+kind = "mistake"
+title = "A tempting shortcut"
+text = """
+Why send the gate all the way up to a pad? Surely you could put the contact right on top of it.
+
+Try it. This gate is wide enough. Draw a `contact` in the middle of the transistor, then the metal over it.
+"""
+start = [
+    ["ndiff", 0, 0, 20, 6], ["poly", 8, -2, 12, 8], ["contact", 1, 2, 3, 4], ["contact", 17, 2, 19, 4],
+    ["metal1", 0, 1, 4, 5], ["metal1", 16, 1, 20, 5],
+]
+ghost = [["contact", 9, 2, 11, 4], ["metal1", 8, 1, 12, 5]]
+breaks = "contact.landing"
+broken = [
+    ["ndiff", 0, 0, 20, 6], ["poly", 8, -2, 12, 8], ["contact", 1, 2, 3, 4], ["contact", 17, 2, 19, 4],
+    ["metal1", 0, 1, 4, 5], ["metal1", 16, 1, 20, 5], ["contact", 9, 2, 11, 4], ["metal1", 8, 1, 12, 5],
+]
+after = """
+**You found a rule!** The glass under the gate is extremely thin. Etching a hole down onto it could
+damage it, or go right through and join the gate to the channel.
+
+So contacts to the gate go beside the transistor, never on top of it.
+
+Move the contact and its metal: make the poly longer, and put them on the part that isn't over the diffusion.
+"""
+fixed = [
+    ["ndiff", 0, 0, 20, 6], ["poly", 8, -2, 12, 8], ["contact", 1, 2, 3, 4], ["contact", 17, 2, 19, 4],
+    ["metal1", 0, 1, 4, 5], ["metal1", 16, 1, 20, 5], ["poly", 8, 8, 12, 14], ["contact", 9, 10, 11, 12],
+    ["metal1", 8, 9, 12, 13],
+]
+check = ["wired(device='nmos')"]
+hint = "Delete the contact and the metal over the gate. Extend the poly upwards by 6λ, then draw them again at its top end."

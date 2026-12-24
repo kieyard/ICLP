@@ -50,6 +50,23 @@ lessons![
     "B04-design-rules-and-drc/08-wells.toml",
     "B04-design-rules-and-drc/09-sizes-and-areas.toml",
     "B04-design-rules-and-drc/10-find-the-bugs.toml",
+    "C05-transistor-layout/1-anatomy.toml",
+    "C05-transistor-layout/2-draw-an-nmos.toml",
+    "C05-transistor-layout/3-width-and-length.toml",
+    "C05-transistor-layout/4-draw-a-pmos.toml",
+    "C05-transistor-layout/5-fingers.toml",
+    "C05-transistor-layout/6-wiring.toml",
+    "C05-transistor-layout/7-recap.toml",
+    "C06-cmos-logic-gates/01-boolean-logic.toml",
+    "C06-cmos-logic-gates/02-pull-up-and-pull-down.toml",
+    "C06-cmos-logic-gates/03-inverter.toml",
+    "C06-cmos-logic-gates/04-sizing.toml",
+    "C06-cmos-logic-gates/05-nand2.toml",
+    "C06-cmos-logic-gates/06-nor2.toml",
+    "C06-cmos-logic-gates/07-and-or.toml",
+    "C06-cmos-logic-gates/08-xor2.toml",
+    "C06-cmos-logic-gates/09-multiplexer.toml",
+    "C06-cmos-logic-gates/10-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP. `tech` must be `iclp-edu`.

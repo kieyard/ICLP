@@ -5,7 +5,7 @@
 use crate::checker::Key;
 use eframe::egui::{self, Color32, RichText, TextFormat, text::LayoutJob};
 use iclp_academy::markdown::{self, Block, Span, Style};
-use iclp_academy::{Layout, Lesson, Player, Progress, StepKind};
+use iclp_academy::{Fault, Layout, Lesson, Player, Progress, StepKind};
 use iclp_tech::Technology;
 use std::path::PathBuf;
 
@@ -137,6 +137,18 @@ impl Academy {
         self.open = true;
     }
 
+    /// Whether transistors can be made with the generator while the Academy is
+    /// open. Until the lesson about it, learners draw their own.
+    pub fn can_generate(&self) -> bool {
+        let taught = |l: &&Lesson| l.has_generator(l.steps.len());
+        let mut lessons = self.lessons.iter().filter(taught);
+        lessons.any(|l| self.progress.finished.contains(&l.id))
+            || self
+                .player
+                .as_ref()
+                .is_some_and(|p| p.lesson().has_generator(p.step()))
+    }
+
     pub fn leave_lesson(&mut self) {
         self.player = None;
         self.marked = None;
@@ -167,10 +179,16 @@ impl Academy {
     pub fn note_rule_met(&mut self, tech: &Technology) {
         if let Some(p) = &self.player
             && p.done()
-            && let StepKind::Mistake { rule, .. } = p.lesson().steps[p.step()].kind
+            && let StepKind::Mistake { fault, .. } = &p.lesson().steps[p.step()].kind
+            && let Fault::Rule(rule) = fault
         {
-            self.progress.rules_met.insert(tech.rules[rule].id.clone());
+            self.progress.rules_met.insert(tech.rules[*rule].id.clone());
         }
+    }
+
+    #[cfg(test)]
+    pub fn finish(&mut self, id: &str) {
+        self.progress.finish(id);
     }
 
     #[cfg(test)]
