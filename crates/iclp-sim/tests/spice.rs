@@ -11,9 +11,9 @@ use iclp_tech::Technology;
 use std::time::Duration;
 
 fn example(name: &str) -> (Circuit, Technology) {
-    let tech = iclp_tech::bundled("iclp-edu").unwrap();
     let path = format!("{}/../../examples/{name}.iclp", env!("CARGO_MANIFEST_DIR"));
     let lib = iclp_io::native::load(path.as_ref()).unwrap().library;
+    let tech = iclp_tech::bundled(lib.technology().unwrap()).unwrap();
     let circuit = iclp_extract::circuit(&lib, lib.top_cells()[0], &tech);
     (circuit, tech)
 }
@@ -250,6 +250,31 @@ fn voltages_agree_with_the_switches() {
             }
         }
     }
+}
+
+/// What an inverter of this size does with the models that SkyWater publishes.
+/// `scripts/check_sky130_spice.py` compares whole cells.
+#[test]
+#[ignore = "needs ngspice"]
+fn a_sky130_inverter_is_as_fast_as_a_real_one() {
+    let (circuit, tech) = example("sky130_inverter");
+    let bench = Bench::usual(&pins(&circuit, &tech), None).unwrap();
+    let deck = bench.deck(&circuit, &tech).unwrap();
+    // Both kinds of transistor are drawn on diff, so all of it counts to the wafer.
+    assert!(
+        !deck
+            .lines()
+            .any(|l| l.starts_with('C') && l.contains("_high"))
+    );
+    let ngspice = Ngspice::find(None).expect("ngspice is installed");
+    let curves = ngspice.run(&deck, Duration::from_secs(60), &|| false);
+    let found = changes(&curves.unwrap(), &bench, &bench.outputs, 1.8);
+    let delays: Vec<(bool, f64)> = found.iter().map(|c| (c.rises, c.delay() * 1e12)).collect();
+    let [(false, fall), (true, rise)] = delays[..] else {
+        panic!("{delays:?}");
+    };
+    assert!((fall - 20.0).abs() < 2.0, "{fall}");
+    assert!((rise - 30.0).abs() < 3.0, "{rise}");
 }
 
 #[test]

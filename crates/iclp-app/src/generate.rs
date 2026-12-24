@@ -31,9 +31,6 @@ struct Change {
 /// Everything that can be drawn in a technology, starting with a handy size.
 fn parts(tech: &Technology) -> Vec<(String, Part)> {
     let mut out = Vec::new();
-    if !iclp_gen::can_draw(tech) {
-        return out;
-    }
     for d in &tech.devices {
         let (w, l) = iclp_gen::smallest(tech, &d.name).unwrap_or((0, 0));
         let part = Part::Transistor {
@@ -64,7 +61,11 @@ fn parts(tech: &Technology) -> Vec<(String, Part)> {
             columns: 1,
             rows: 1,
         };
-        out.push((title(&part, tech), part));
+        // Kinds of transistor in the same silicon have the same taps.
+        let title = title(&part, tech);
+        if out.iter().all(|(t, _)| *t != title) {
+            out.push((title, part));
+        }
     }
     out
 }
@@ -72,13 +73,22 @@ fn parts(tech: &Technology) -> Vec<(String, Part)> {
 fn title(part: &Part, tech: &Technology) -> String {
     let find = |name: &str| tech.devices.iter().find(|d| d.name == name);
     match part {
-        Part::Transistor { device, .. } => match find(device).map(|d| d.channel) {
-            Some(Channel::N) => "NMOS transistor".into(),
-            Some(Channel::P) => "PMOS transistor".into(),
-            None => format!("{device} transistor"),
-        },
+        Part::Transistor { device, .. } => {
+            let channel = |d: &str| find(d).map(|d| d.channel);
+            let name = match channel(device) {
+                Some(Channel::N) => "NMOS transistor",
+                Some(Channel::P) => "PMOS transistor",
+                None => return format!("{device} transistor"),
+            };
+            let same = |d: &&iclp_tech::Device| Some(d.channel) == channel(device);
+            match tech.devices.iter().filter(same).count() {
+                1 => name.into(),
+                _ => format!("{name} ({device})"),
+            }
+        }
         Part::Holes { via, .. } if via.starts_with("via") => format!("Vias ({via})"),
         Part::Holes { via, .. } if via == "contact" => "Contacts".into(),
+        Part::Holes { via, .. } if via.contains("con") => format!("Contacts ({via})"),
         Part::Holes { via, .. } => via.clone(),
         Part::Tap { device, .. } => {
             let what = match find(device).and_then(|d| d.well) {
@@ -99,7 +109,7 @@ fn hint(part: &Part, tech: &Technology) -> String {
                 .into()
         }
         Part::Holes { on, .. } => {
-            format!("Joins {on} to the metal above. More holes carry more current.")
+            format!("Joins {on} to the layer of wires above. More holes carry more current.")
         }
         Part::Tap { device, .. } => {
             let d = tech.devices.iter().find(|d| d.name == *device);
@@ -238,10 +248,7 @@ impl Generate {
             self.chosen = 0;
         }
         let Some((title, _)) = self.parts.get(self.chosen) else {
-            ui.label(match iclp_gen::can_draw(tech) {
-                true => "This technology doesn't say how its transistors are made.",
-                false => "ICLP can't draw parts for this technology yet. Draw them with the Rectangle tool.",
-            });
+            ui.label("This technology doesn't say how its transistors are made.");
             return;
         };
         egui::ComboBox::from_id_salt("part to generate")
@@ -360,6 +367,32 @@ mod tests {
                 "PMOS transistor",
                 "Contacts",
                 "Vias (via1)",
+                "Wafer tap (for GND)",
+                "Well tap (for VDD)",
+            ]
+        );
+        for (title, part) in &all {
+            assert!(stamp(part, &tech).is_ok(), "{title}");
+        }
+    }
+
+    #[test]
+    fn sky130_says_which_transistor_is_which() {
+        let tech = iclp_tech::bundled("sky130").unwrap();
+        let all = parts(&tech);
+        let titles: Vec<&str> = all.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "NMOS transistor",
+                "PMOS transistor (pfet_01v8)",
+                "PMOS transistor (pfet_01v8_hvt)",
+                "Contacts (licon1)",
+                "Contacts (mcon)",
+                "Vias (via)",
+                "Vias (via2)",
+                "Vias (via3)",
+                "Vias (via4)",
                 "Wafer tap (for GND)",
                 "Well tap (for VDD)",
             ]

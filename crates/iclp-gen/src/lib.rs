@@ -79,9 +79,6 @@ pub type Shapes = Vec<(String, Rect)>;
 impl Part {
     /// Draws the part around the origin, or says why it can't be made.
     pub fn draw(&self, tech: &Technology) -> Result<Shapes, String> {
-        if !can_draw(tech) {
-            return Err(format!("ICLP can't draw parts for {} yet.", tech.name));
-        }
         let mut shapes = match self {
             Part::Transistor {
                 device,
@@ -101,7 +98,7 @@ impl Part {
                 rows,
             } => block::tap(tech, device, *columns, *rows)?,
         };
-        // Move the middle to the origin, but keep to the lambda grid.
+        // Move the middle to the origin, but keep to the grid.
         let Some(all) = shapes
             .iter()
             .map(|(_, r)| *r)
@@ -109,7 +106,7 @@ impl Part {
         else {
             return Ok(shapes);
         };
-        let step = tech.lambda.unwrap_or(1).max(1);
+        let step = tech.lambda.or(tech.grid).unwrap_or(1).max(1);
         let middle = |a: Coord, b: Coord| (a + b).div_euclid(2 * step) * step;
         let (dx, dy) = (middle(all.x0, all.x1), middle(all.y0, all.y1));
         for (_, r) in &mut shapes {
@@ -242,12 +239,6 @@ fn microns(tech: &Technology, v: Coord) -> String {
     format!("{} µm", tech.to_microns(v))
 }
 
-/// Whether parts can be drawn in a technology. The ones that tell transistors
-/// apart by the implants around them can't be used yet.
-pub fn can_draw(tech: &Technology) -> bool {
-    tech.devices.iter().all(|d| d.inside.is_none())
-}
-
 /// The smallest width and length of a kind of transistor, in database units.
 pub fn smallest(tech: &Technology, device: &str) -> Option<(Coord, Coord)> {
     let d = transistor::device(tech, device).ok()?;
@@ -264,7 +255,7 @@ pub fn lower_layers<'a>(tech: &'a Technology, via: &str) -> Vec<&'a str> {
     let is_tap = |l| tech.devices.iter().any(|d| d.tap == Some(l));
     c.between
         .iter()
-        .filter(|l| block::top(c) != Some(**l) && !is_tap(**l))
+        .filter(|l| block::can_land(tech, c, **l) && !is_tap(**l))
         .map(|l| tech.layer_name(*l))
         .collect()
 }

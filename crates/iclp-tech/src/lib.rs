@@ -434,6 +434,18 @@ impl Technology {
         }
     }
 
+    /// The drawn layers that all of a layer is inside: itself, or for a derived
+    /// layer the ones that its formula needs.
+    pub fn inside_all(&self, layer: LayerIndex) -> Vec<LayerIndex> {
+        match layer.0.checked_sub(self.layers.len()) {
+            None => vec![layer],
+            Some(i) => {
+                let near = self.derived[i].expr.inside_all();
+                near.into_iter().flat_map(|l| self.inside_all(l)).collect()
+            }
+        }
+    }
+
     /// How a layer is drawn on screen.
     pub fn layer_style(&self, layer: LayerIndex) -> &LayerStyle {
         match self.layers.get(layer.0) {

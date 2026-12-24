@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Rows and columns of contacts or vias, and the taps made with them.
 
-use crate::rules::{Rules, expand};
+use crate::rules::{Rules, expand, tap_implants};
 use crate::{Shapes, count};
 use iclp_geom::Rect;
 use iclp_tech::{Connection, Device, LayerIndex, Technology};
@@ -10,6 +10,14 @@ use iclp_tech::{Connection, Device, LayerIndex, Technology};
 /// of the chip upwards.
 pub fn top(c: &Connection) -> Option<LayerIndex> {
     c.between.iter().copied().max()
+}
+
+/// Whether a block of holes can be drawn on a layer. Diffusion that needs an
+/// implant is left out, as it isn't clear which one is wanted. Transistors and taps
+/// bring their own contacts.
+pub fn can_land(tech: &Technology, hole: &Connection, l: LayerIndex) -> bool {
+    let unclear = |d: &Device| d.inside.is_some() && d.diffusion == l;
+    hole.between.contains(&l) && top(hole) != Some(l) && !tech.devices.iter().any(unclear)
 }
 
 pub fn holes(
@@ -26,12 +34,12 @@ pub fn holes(
         .ok_or_else(|| format!("This technology has no contacts or vias called {via}."))?;
     let lower = tech
         .layer(on)
-        .filter(|l| hole.between.contains(l) && top(hole) != Some(*l))
+        .filter(|l| can_land(tech, hole, *l))
         .ok_or_else(|| format!("A {via} can't join {on} to the layer above it."))?;
     // Diffusion for a transistor in a well has to be in one as well.
     let is_diffusion = |d: &&Device| d.diffusion == lower;
     let well = tech.devices.iter().find(is_diffusion).and_then(|d| d.well);
-    block(tech, hole, lower, well, columns, rows)
+    block(tech, hole, (lower, well, Vec::new()), columns, rows)
 }
 
 pub fn tap(tech: &Technology, device: &str, columns: u32, rows: u32) -> Result<Shapes, String> {
@@ -42,14 +50,15 @@ pub fn tap(tech: &Technology, device: &str, columns: u32, rows: u32) -> Result<S
     let hole = holes
         .find(|c| c.between.contains(&layer) && top(c) != Some(layer))
         .ok_or_else(missing)?;
-    block(tech, hole, layer, d.well, columns, rows)
+    let implants = tap_implants(tech, d);
+    block(tech, hole, (layer, d.well, implants), columns, rows)
 }
 
 fn block(
     tech: &Technology,
     hole: &Connection,
-    lower: LayerIndex,
-    well: Option<LayerIndex>,
+    // What it lands on, and the well and implants that has to be in.
+    (lower, well, implants): (LayerIndex, Option<LayerIndex>, Vec<LayerIndex>),
     columns: u32,
     rows: u32,
 ) -> Result<Shapes, String> {
@@ -60,9 +69,22 @@ fn block(
     let step = size + rules.gap(hole.via, hole.via);
     let all = Rect::new(0, 0, (columns - 1) * step + size, (rows - 1) * step + size);
     let mut out = Shapes::new();
-    let around = |l| rules.enough(l, expand(all, rules.around(hole.via, l)));
+    let around = |l| {
+        let r = expand(all, rules.around(hole.via, l));
+        let past = rules.along(hole.via, l);
+        let r = Rect::new(r.x0, all.y0 - past, r.x1, all.y1 + past);
+        rules.enough(l, r)
+    };
     if let Some(w) = well {
         out.push((name(w), rules.well(w, lower, around(lower))));
+    }
+    for l in implants {
+        out.push((name(l), rules.well(l, lower, around(lower))));
+    }
+    for l in rules.also_around(hole.via, lower) {
+        if !hole.between.contains(&l) {
+            out.push((name(l), around(l)));
+        }
     }
     out.push((name(lower), around(lower)));
     out.extend(top(hole).map(|l| (name(l), around(l))));

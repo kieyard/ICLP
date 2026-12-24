@@ -106,7 +106,7 @@ high resistance, or the contact etch punches through to whatever is beneath.
   transistors that share a gate and diffusion layer. `body_names` lists what else the supply of
   the body may be called, such as VPWR.
 - **Electrical numbers (M4), for SPICE. Implemented:** `supply` in `[technology]` is the voltage of
-  VDD. `[device.model]` holds the settings of an ngspice level 1 MOSFET model. `capacitance` on a layer
+  VDD. `[device.model]` holds the settings of a simple ngspice MOSFET model: level 1 in `iclp-edu`, level 3 in `sky130`. `capacitance` on a layer
   is what it holds against the wafer: `area` in fF/µm² and `edge` in fF/µm. All are optional, and
   a technology without them can't be simulated with SPICE.
 - **Layer stack (M3):** for the cross-section viewer, each layer says how it is
@@ -205,6 +205,17 @@ is run by hand after a change to the rules, not in CI. Results (December 2026):
   from a mistake that ICLP marks a little further away, two are about the distance between wells
   where there is only one well, and one is a contact near a bend in poly, where Magic measures
   more strictly than KLayout's rules do.
+
+**Speed and voltages.** SkyWater's transistor models are several megabytes, so ICLP has small
+ones that were fitted to them. `scripts/check_sky130_spice.py` runs both on SkyWater's cells
+with the same wires. On 13 cells, from an inverter to a full adder, with 3 and 20 fF on the
+output, half of the 88 delays are within 3% and all
+are within 12%. They are for a typical chip at 27 °C:
+there are no slow or fast corners, and leakage isn't right.
+
+**Place** draws SKY130's transistors, contacts, vias and taps with the implants and `npc` that
+they need. 45 parts of different sizes have no marks from KLayout's official rules. Magic only
+asks for the taps that a part lying on its own doesn't have.
 
 ## Physics behind rules: honesty notes for lesson writers
 

@@ -51,7 +51,7 @@ wire = true
 cut_by = "poly"
 description = "Silicon that is left bare for transistors, with glass around it. The implant layers nsdm and psdm make it n-type or p-type."
 stack = { kind = "implant", depth = "0.12 um" }
-capacitance = { area = 0.8, edge = 0.1 }
+capacitance = { area = 0.85, edge = 0.1 }
 style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
@@ -60,6 +60,7 @@ gds = { layer = 65, datatype = 44 }
 wire = true
 description = "Like diff, but doped the same way as what it sits in, so that metal can connect to the wafer or a well."
 stack = { kind = "implant", depth = "0.12 um" }
+capacitance = { area = 0.85, edge = 0.1 }
 style = { color = "#12A5A5", pattern = "hatch", alpha = 0.55 }
 
 [[layer]]
@@ -141,7 +142,7 @@ label = { layer = 69, datatype = 5 }
 wire = true
 description = "The second layer of aluminium wiring."
 stack = { kind = "deposit", z = "2.0 um", thickness = "0.36 um" }
-capacitance = { area = 0.017, edge = 0.038 }
+capacitance = { area = 0.0175, edge = 0.038 }
 style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
@@ -157,7 +158,7 @@ label = { layer = 70, datatype = 5 }
 wire = true
 description = "The third layer of aluminium wiring. It is thicker than the ones below, so it conducts better, but needs more space."
 stack = { kind = "deposit", z = "2.78 um", thickness = "0.845 um" }
-capacitance = { area = 0.012, edge = 0.041 }
+capacitance = { area = 0.0124, edge = 0.041 }
 style = { color = "#D2691E", pattern = "back-hatch", alpha = 0.5 }
 
 [[layer]]
@@ -173,7 +174,7 @@ label = { layer = 71, datatype = 5 }
 wire = true
 description = "The fourth layer of aluminium wiring, as thick as met3."
 stack = { kind = "deposit", z = "4.015 um", thickness = "0.845 um" }
-capacitance = { area = 0.008, edge = 0.037 }
+capacitance = { area = 0.0084, edge = 0.037 }
 style = { color = "#008B8B", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
@@ -189,7 +190,7 @@ label = { layer = 72, datatype = 5 }
 wire = true
 description = "The top layer of aluminium wiring. Very thick and wide, for bringing power to the whole chip."
 stack = { kind = "deposit", z = "5.365 um", thickness = "1.26 um" }
-capacitance = { area = 0.006, edge = 0.039 }
+capacitance = { area = 0.0063, edge = 0.039 }
 style = { color = "#C71585", pattern = "back-hatch", alpha = 0.5 }
 
 [[layer]]
@@ -235,6 +236,13 @@ between = ["met4", "met5"]
 # They all have the same gate and diffusion layers. What is around them says which
 # kind they are: `inside` is the layer that all of the channel must be in. The
 # names are the ones in SkyWater's netlists, without `sky130_fd_pr__` in front.
+#
+# `model` has the numbers for SPICE. Level 3 is a simple model that knows about
+# short channels. They were fitted for ICLP to what SkyWater's own, much larger
+# models do at 27 degrees in a typical chip, mostly at the shortest length. Gates
+# made with them are as fast as with SkyWater's to within a few percent. Currents of
+# transistors that are off, and long PMOS transistors near their threshold, are
+# further out. scripts/check_sky130_spice.py compares the two.
 
 [[device]]
 name = "nfet_01v8"
@@ -245,6 +253,20 @@ inside = "nfet_area"
 body = "GND"
 body_names = ["VGND", "VSS"]
 tap = "tap"
+
+[device.model]
+level = 3
+tox = 4.1e-9
+vto = 0.721
+u0 = 400
+theta = 0.355
+vmax = 1.457e5
+eta = 0.00163
+kappa = 1.156
+nsub = 3e18
+gamma = 0.321
+cgso = 0.25e-9
+cgdo = 0.25e-9
 
 [[device]]
 name = "pfet_01v8"
@@ -257,6 +279,20 @@ body_names = ["VPWR", "VCC"]
 tap = "tap"
 well = "nwell"
 
+[device.model]
+level = 3
+tox = 4.1e-9
+vto = -0.773
+u0 = 65.1
+theta = 0.172
+vmax = 2.7e5
+eta = 0.00507
+kappa = 3.0
+nsub = 3e18
+gamma = 0.305
+cgso = 0.07e-9
+cgdo = 0.07e-9
+
 [[device]]
 name = "pfet_01v8_hvt"
 channel = "p"
@@ -267,6 +303,20 @@ body = "VDD"
 body_names = ["VPWR", "VCC"]
 tap = "tap"
 well = "nwell"
+
+[device.model]
+level = 3
+tox = 4.1e-9
+vto = -0.869
+u0 = 60
+theta = 0.119
+vmax = 2.865e5
+eta = 0.00345
+kappa = 3.0
+nsub = 3e18
+gamma = 0.39
+cgso = 0.07e-9
+cgdo = 0.07e-9
 
 # -------------------------------------------------------- derived layers
 

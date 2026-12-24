@@ -113,10 +113,10 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    only once (hierarchical DRC) wasn't needed for that.
 4. ✅ **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
    separately: ICLP finds it, and explains how to get it if it's missing.
-5. **SKY130**, in two parts:
+5. ✅ **SKY130**, in two parts:
    - ✅ Tech file and rule deck with explanations, cross-checked against KLayout and Magic,
      and with the foundry's own cells and their netlists.
-   - SPICE models for its transistors, and drawing them with **Place**.
+   - ✅ SPICE models for its transistors, and drawing them with **Place**.
 6. **Lessons D08** (abstraction and standard cells), with two that teach SKY130's layers and
    rules one at a time before the learner redraws their gates in it. In one or two pull requests.
 7. **Schematic editor v1** (ADR-019): draw a circuit from transistor and My Library symbols, wires

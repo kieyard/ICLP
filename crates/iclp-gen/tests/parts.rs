@@ -143,6 +143,70 @@ fn blocks_and_taps_pass_the_rules_and_are_one_wire() {
     }
 }
 
+const SKY: [&str; 3] = ["nfet_01v8", "pfet_01v8", "pfet_01v8_hvt"];
+
+fn sky() -> Technology {
+    iclp_tech::bundled("sky130").unwrap()
+}
+
+#[test]
+fn sky130_transistors_come_with_their_implants() {
+    let tech = sky();
+    for device in SKY {
+        assert_eq!(smallest(&tech, device), Some((420, 150)));
+        for width in [420, 425, 550, 645, 650, 1000, 1005, 3000] {
+            for length in [150, 155, 180, 500, 2000] {
+                for fingers in [1, 2, 3, 4, 7] {
+                    works(&transistor(device, width, length, fingers), &tech).unwrap();
+                }
+            }
+        }
+    }
+    let why = |w, l| transistor("nfet_01v8", w, l, 1).draw(&tech).unwrap_err();
+    assert_eq!(why(415, 150), "The width must be at least 0.42 µm.");
+    assert!(why(421, 150).contains("steps of 0.005 µm"));
+    assert!(why(420, 151).contains("steps of 0.005 µm"));
+}
+
+#[test]
+fn sky130_blocks_and_taps_pass_the_rules() {
+    let tech = sky();
+    // Which implant would diffusion need?
+    assert_eq!(lower_layers(&tech, "licon1"), ["poly"]);
+    let on_diffusion = Part::Holes {
+        via: "licon1".into(),
+        on: "diff".into(),
+        columns: 1,
+        rows: 1,
+    };
+    assert!(on_diffusion.draw(&tech).is_err());
+    for (columns, rows) in [(1, 1), (1, 5), (4, 1), (2, 3), (9, 9)] {
+        for via in ["licon1", "mcon", "via", "via2", "via3", "via4"] {
+            let on = lower_layers(&tech, via)[0].to_owned();
+            let part = Part::Holes {
+                via: via.into(),
+                on,
+                columns,
+                rows,
+            };
+            works(&part, &tech).unwrap();
+        }
+        for device in SKY {
+            let part = Part::Tap {
+                device: device.into(),
+                columns,
+                rows,
+            };
+            works(&part, &tech).unwrap();
+            let shapes = part.draw(&tech).unwrap();
+            let has = |layer: &str| shapes.iter().any(|(l, _)| l == layer);
+            let in_well = device != "nfet_01v8";
+            let implants = (has("nsdm"), has("psdm"), has("hvtp"), has("nwell"));
+            assert_eq!(implants, (in_well, !in_well, false, in_well));
+        }
+    }
+}
+
 /// Fingers are one transistor as far as the circuit is concerned.
 #[test]
 fn fingers_are_the_same_as_one_wide_transistor() {

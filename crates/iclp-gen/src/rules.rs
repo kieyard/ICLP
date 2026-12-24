@@ -2,11 +2,32 @@
 //! Looks up distances in a technology's design rules.
 
 use iclp_geom::{Area, Coord, Rect};
-use iclp_tech::{LayerIndex, RuleCheck, Technology};
+use iclp_tech::{Device, LayerIndex, RuleCheck, Technology};
 
 pub struct Rules<'a>(pub &'a Technology);
 
 impl Rules<'_> {
+    /// Whether a rule about `named` is also about shapes on `l`. A rule can name a
+    /// derived layer, such as the contacts that are on diffusion.
+    fn is_about(&self, named: LayerIndex, l: LayerIndex) -> bool {
+        named == l || self.0.inside_all(named).contains(&l)
+    }
+
+    /// The step that every corner has to be on.
+    pub fn grid(&self) -> Coord {
+        self.0.grid.unwrap_or(1).max(1)
+    }
+
+    /// `v` or the next step above it.
+    pub fn up(&self, v: Coord) -> Coord {
+        -(-v).div_euclid(self.grid()) * self.grid()
+    }
+
+    /// Half of `v`, or up to one step less.
+    pub fn half(&self, v: Coord) -> Coord {
+        v.div_euclid(2 * self.grid()) * self.grid()
+    }
+
     /// The largest limit that `f` finds, or 0 if there is no such rule.
     fn most(&self, f: impl Fn(&RuleCheck) -> Option<Coord>) -> Coord {
         let limits = self.0.rules.iter().filter_map(|r| f(&r.check));
@@ -15,7 +36,23 @@ impl Rules<'_> {
 
     pub fn width(&self, l: LayerIndex) -> Coord {
         self.most(|c| match c {
-            RuleCheck::Width { layer, min, .. } if *layer == l => Some(*min),
+            RuleCheck::Width {
+                layer,
+                min,
+                along: None,
+            } if *layer == l => Some(*min),
+            _ => None,
+        })
+    }
+
+    /// The least width of a transistor, if there is a rule for that.
+    pub fn channel(&self, gate: LayerIndex, diffusion: LayerIndex) -> Coord {
+        self.most(|c| match c {
+            RuleCheck::Width {
+                layer,
+                min,
+                along: Some(along),
+            } if *along == gate && self.is_about(*layer, diffusion) => Some(*min),
             _ => None,
         })
     }
@@ -30,8 +67,15 @@ impl Rules<'_> {
                 wider_than: None,
                 ..
             } => {
-                let pair = (*layer, other.unwrap_or(*layer));
-                (pair == (a, b) || pair == (b, a)).then_some(*min)
+                let other = other.unwrap_or(*layer);
+                let about = |a, b| self.is_about(*layer, a) && self.is_about(other, b);
+                // A layer has to keep away from itself only if a rule says so
+                // for all of it.
+                let fits = match a == b {
+                    true => (*layer, other) == (a, a),
+                    false => about(a, b) || about(b, a),
+                };
+                fits.then_some(*min)
             }
             _ => None,
         })
@@ -46,9 +90,42 @@ impl Rules<'_> {
                 min,
                 two_sides: false,
                 ..
-            } if (*inner, *outer) == (inside, outside) => Some(*min),
+            } if *outer == outside && self.is_about(*inner, inside) => Some(*min),
             _ => None,
         })
+    }
+
+    /// How far `outer` reaches past `inner` on two opposite sides, which can be
+    /// further than on the other two.
+    pub fn along(&self, inside: LayerIndex, outside: LayerIndex) -> Coord {
+        let two = self.most(|c| match c {
+            RuleCheck::Enclosure {
+                inner,
+                outer,
+                min,
+                two_sides: true,
+                ..
+            } if *outer == outside && self.is_about(*inner, inside) => Some(*min),
+            _ => None,
+        });
+        two.max(self.around(inside, outside))
+    }
+
+    /// Other layers that have to be around a hole that lands on `lower`.
+    pub fn also_around(&self, hole: LayerIndex, lower: LayerIndex) -> Vec<LayerIndex> {
+        let mut all: Vec<LayerIndex> = Vec::new();
+        for r in &self.0.rules {
+            if let RuleCheck::Enclosure { inner, outer, .. } = &r.check
+                && *inner != hole
+                && self.is_about(*inner, hole)
+                && self.is_about(*inner, lower)
+                && *outer != lower
+                && !all.contains(outer)
+            {
+                all.push(*outer);
+            }
+        }
+        all
     }
 
     /// How far `l` carries on past the edge of `beyond`.
@@ -82,29 +159,43 @@ impl Rules<'_> {
     /// gets taller rather than wider if it needs more area.
     pub fn enough(&self, l: LayerIndex, r: Rect) -> Rect {
         let min = self.width(l);
-        let r = grow(r, (min - r.width()).max(0), (min - r.height()).max(0));
+        let r = self.grow(r, (min - r.width()).max(0), (min - r.height()).max(0));
         let needed = self.area(l);
         if r.area() >= needed || r.width() == 0 {
             return r;
         }
         let height = (needed + Area::from(r.width()) - 1) / Area::from(r.width());
         let height = Coord::try_from(height).unwrap_or(r.height());
-        grow(r, 0, height - r.height())
+        self.grow(r, 0, self.up(height) - r.height())
     }
 
-    /// The well around `r`, which is on layer `l`.
+    /// `r` made wider and taller, as evenly as the grid allows.
+    fn grow(&self, r: Rect, wider: Coord, taller: Coord) -> Rect {
+        let (dx, dy) = (self.half(wider), self.half(taller));
+        Rect::new(r.x0 - dx, r.y0 - dy, r.x1 + wider - dx, r.y1 + taller - dy)
+    }
+
+    /// The well or implant around `r`, which is on layer `l`.
     pub fn well(&self, well: LayerIndex, l: LayerIndex, r: Rect) -> Rect {
         self.enough(well, expand(r, self.around(l, well)))
     }
 }
 
+/// The implants that make a kind of transistor what it is, besides its well.
+pub fn implants(tech: &Technology, d: &Device) -> Vec<LayerIndex> {
+    let mut all = d.inside.map_or(Vec::new(), |l| tech.inside_all(l));
+    all.retain(|l| Some(*l) != d.well);
+    all
+}
+
+/// The implants for a tap, which is doped the same way as what it sits in. So they
+/// are the ones of the other kind of transistor.
+pub fn tap_implants(tech: &Technology, d: &Device) -> Vec<LayerIndex> {
+    let mut others = tech.devices.iter().filter(|o| o.channel != d.channel);
+    others.next().map_or(Vec::new(), |o| implants(tech, o))
+}
+
 /// `r` with `by` more on every side.
 pub fn expand(r: Rect, by: Coord) -> Rect {
     Rect::new(r.x0 - by, r.y0 - by, r.x1 + by, r.y1 + by)
-}
-
-/// `r` made wider and taller, as evenly as whole numbers allow.
-fn grow(r: Rect, wider: Coord, taller: Coord) -> Rect {
-    let (dx, dy) = (wider / 2, taller / 2);
-    Rect::new(r.x0 - dx, r.y0 - dy, r.x1 + wider - dx, r.y1 + taller - dy)
 }
