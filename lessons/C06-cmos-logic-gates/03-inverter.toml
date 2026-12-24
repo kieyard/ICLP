@@ -188,6 +188,7 @@ Compare it with the pictures in the last lesson: one team pulls, the other rests
 rows = ["A=0", "A=1"]
 wire = "Y"
 gives = ["1", "0"]
+keep = "my_inv"
 hint = "While it's simulating, click the metal you named A to switch it."
 
 [[step]]

@@ -188,6 +188,7 @@ Close the gap.
 """
 ghost = [["ndiff", 5, 7, 29, 13]]
 check = ["truth(wire='Y', is='not (A and B)')", "no_violations()"]
+keep = "my_nand2"
 hint = "Draw a box of ndiff that fills the space between the two islands, as tall as they are."
 solution = [
     ["nwell", 0, 31, 34, 49], ["ndiff", 5, 7, 15, 13], ["ndiff", 18, 7, 29, 13], ["pdiff", 5, 36, 29, 44],

@@ -84,6 +84,7 @@ text = "Simulate it and click **Y**. A is 1 and B is 0. Switch **S** and see how
 rows = ["A=1, B=0, S=0", "A=1, B=0, S=1", "A=0, B=1, S=0", "A=0, B=1, S=1"]
 wire = "Y"
 gives = ["1", "0", "0", "1"]
+keep = "my_mux2"
 hint = "Set A to 1 and leave B at 0, then click S on the far left to switch it."
 
 [[step]]

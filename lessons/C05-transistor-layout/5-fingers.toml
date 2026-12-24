@@ -96,7 +96,7 @@ text = """
 You've drawn transistors by hand, so you know what's in one. From now on you may let ICLP do it: you've
 unlocked the **generator**.
 
-1. Click **Generate** in the toolbar, or press G.
+1. Click **Place** in the toolbar, or press G.
 2. Choose *NMOS transistor*. Set W per finger to 0.8 µm (that's 8λ) and Fingers to **4**.
 3. Click on the canvas to place it.
 

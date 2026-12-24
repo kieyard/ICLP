@@ -9,8 +9,8 @@
 
 > **In ICLP now:** all ten lessons. They differ from this plan in a few places:
 >
-> - **My Library** comes in milestone M4. Until then, C06.7 and C06.9 use ready-placed copies of the
->   gates that the learner drew.
+> - Finished gates can be kept in **My Library** with one click. C06.7 and C06.9 still use
+>   ready-placed copies of the gates, so that they work for everyone.
 > - The planned mistake in C06.3 makes Y stuck at 1 rather than X, because a wire that touches VDD
 >   *is* VDD. The learner meets X in C05.6, where two outputs fight.
 > - C06.4 uses a simple model in place of SPICE, and says so.

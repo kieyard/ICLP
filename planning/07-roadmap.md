@@ -101,21 +101,36 @@ can only ship once the features they need exist.
     C07.5, which is about SPICE and comes with it in M4.
 
 ## M4: Hierarchy at scale + SKY130
-- Hierarchical DRC; arrays; abstract views; personal component library.
-- SKY130 tech file and rule deck (with explanations), cross-checked against KLayout/Magic.
-- ngspice integration for analog simulation, and lesson C07.5 with it.
-- **Python API** (ADR-019): an `iclp` Python package (PyO3) over the headless
-  crates: open, edit, check and save designs, run DRC/extraction/LVS and the
-  simulators, and write custom checks. The app gets a scripting console and a
-  "Run script" command. Macro recording outputs Python.
-- **User-defined parameterised cells** written in Python, on the same mechanism as
-  the M3 device generators (e.g. a ring oscillator with N stages or a guard ring
-  around any shape).
-- **Schematic editor v1** (ADR-019): draw a circuit from transistor and
-  My Library symbols, wires and ports. LVS checks the layout against it, and
-  clicking a net or device in one view highlights it in the other.
-- Rule editor + `write_rule` lesson steps + "derive this rule" fab-yield lab.
-- **Lessons shippable:** D08–D09 (abstraction, standard cells, adders), B04 advanced.
+Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the bigger ones.
+
+**M4a: from single gates to a 32-bit adder in a real process**
+1. ✅ **My Library:** keep your own cells and place them in any design. Finished gates in C06 can
+   be kept with one click.
+2. **Black-box view and arrays:** hide a cell's insides and show only its pins; place rows and
+   grids of cells.
+3. **Faster checks:** hierarchical, incremental and multi-threaded DRC, and extraction and LVS
+   that keep up with thousands of transistors.
+4. **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
+   separately: ICLP finds it, and explains how to get it if it's missing.
+5. **SKY130:** tech file and rule deck with explanations, cross-checked against KLayout/Magic.
+6. **Lessons D08** (abstraction and standard cells).
+7. **Schematic editor v1** (ADR-019): draw a circuit from transistor and My Library symbols, wires
+   and ports. LVS checks the layout against it, and clicking a net or device in one view
+   highlights it in the other. It comes before D09, where learners draw the adder's circuit before
+   its layout.
+8. **Lessons D09** (adders), with random tests for blocks too big for a full truth table.
+
+**M4b: making ICLP your own**
+
+9. **Rule editor**, `write_rule` lesson steps, the "derive this rule" fab-yield lab, and the
+   advanced B04 lessons. B04.13 compares with GF180MCU, so it waits for M5.
+10. **Python API** (ADR-019): an `iclp` Python package (PyO3) over the headless
+    crates: open, edit, check and save designs, run DRC/extraction/LVS and the
+    simulators, and write custom checks. The app gets a scripting console and a
+    "Run script" command. Macro recording outputs Python.
+11. **User-defined parameterised cells** written in Python, on the same mechanism as
+    the M3 device generators (e.g. a ring oscillator with N stages or a guard ring
+    around any shape).
 
 ## M5: Computing blocks + logic sim + RISC-V tooling
 - Event-driven logic simulator on extracted gate netlists and structural Verilog.

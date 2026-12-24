@@ -162,6 +162,7 @@ start = [
     { label = "VDD", on = "metal1", at = [43, 47] }, { label = "GND", on = "metal1", at = [43, 2] },
 ]
 check = ["fits(w='64 lambda', h='49 lambda')", "truth(wire='Y', is='A xor B')", "no_violations()"]
+keep = "my_xor2"
 hint = "With Select, drag a box around the right half, starting right of B's square on the NOR. Only what is completely inside gets selected. Then drag any of it 6λ to the left."
 solution = [
     ["nwell", 0, 31, 36, 49], ["nwell", 29, 31, 64, 49], ["ndiff", 5, 7, 25, 13], ["ndiff", 31, 7, 59, 13],

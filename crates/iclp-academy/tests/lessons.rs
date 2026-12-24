@@ -777,3 +777,45 @@ fn right_answers_are_not_always_in_the_same_place() {
         }
     }
 }
+
+/// Learners build on the cells they keep, so these must be worth keeping.
+#[test]
+fn cells_worth_keeping_are_finished() {
+    let tech = edu();
+    let mut names = Vec::new();
+    for lesson in iclp_academy::bundled(&tech) {
+        for (i, step) in lesson.steps.iter().enumerate() {
+            let Some(name) = &step.keep else { continue };
+            let at = format!("{} step {}", lesson.id, i + 1);
+            let layout = match &step.kind {
+                StepKind::Draw { solution, .. } => solution.clone(),
+                _ => lesson.layout_at(i),
+            };
+            let (lib, cell) = layout.to_library(&tech);
+            let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+            assert!(
+                report.violations.is_empty(),
+                "{at}: {:?}",
+                report.violations
+            );
+            let circuit = iclp_extract::circuit(&lib, cell, &tech);
+            assert!(!circuit.transistors.is_empty(), "{at}");
+            let pins: Vec<&str> = lib
+                .cell(cell)
+                .unwrap()
+                .labels()
+                .map(|(_, l)| l.text.as_str())
+                .collect();
+            for pin in ["VDD", "GND", "Y"] {
+                assert!(pins.contains(&pin), "{at}: no {pin}");
+            }
+            assert!(name.starts_with("my_"), "{at}: {name}");
+            names.push(name.clone());
+        }
+    }
+    let all = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), all, "a name is used twice");
+    assert!(all >= 7);
+}

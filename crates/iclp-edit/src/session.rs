@@ -7,6 +7,7 @@ use iclp_db::{
 };
 use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// The editing tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -37,7 +38,7 @@ pub enum Tool {
     /// gets the clicks in the same way as for `Net`.
     Probe,
     /// Click to place a part made by a generator, which follows the pointer.
-    /// See [`EditSession::set_stamp`].
+    /// See [`EditSession::set_stamp`] and [`EditSession::set_cell_stamp`].
     Place,
     /// Drag a line to see the layout from the side, or click to cut right
     /// across it. The app does that: see [`EditSession::take_cut_request`].
@@ -86,6 +87,37 @@ pub struct Stamp {
     /// The shapes, by layer name, around the point where it is placed.
     pub shapes: Vec<(String, Rect)>,
 }
+
+/// A cell to place, from this design or another one.
+#[derive(Debug, Clone)]
+pub struct Copied {
+    /// The design it comes from, or `None` for this one.
+    pub from: Option<Arc<Library>>,
+    /// The cell.
+    pub cell: CellId,
+}
+
+impl PartialEq for Copied {
+    fn eq(&self, other: &Self) -> bool {
+        let same = match (&self.from, &other.from) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        same && self.cell == other.cell
+    }
+}
+
+/// What the `Place` tool puts down.
+#[derive(Debug, Clone, PartialEq)]
+enum Placing {
+    Part(Stamp),
+    /// A cell, and the state of the design its outline was made from.
+    Cell(Copied, u64),
+}
+
+/// An outline with more shapes than this shows only how big the cell is.
+const GHOSTS: u64 = 2000;
 
 /// Where the user clicked with the label tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,7 +272,9 @@ pub struct EditSession {
     label_request: Option<LabelRequest>,
     net_request: Option<Point>,
     cut_request: Option<CutRequest>,
-    stamp: Option<Stamp>,
+    stamp: Option<Placing>,
+    /// The point of a placed cell that follows the pointer.
+    handle: Point,
     /// The shapes of the stamp, on the design's own layers.
     ghost: Vec<(LayerId, Rect)>,
     /// Which way round the stamp is placed.
@@ -282,6 +316,7 @@ impl EditSession {
             net_request: None,
             cut_request: None,
             stamp: None,
+            handle: Point::ORIGIN,
             ghost: Vec::new(),
             stamp_turn: Orientation::R0,
             wire_width: 200,
@@ -624,7 +659,8 @@ impl EditSession {
         let cell = self.cell;
         let made = self.generated_cells();
         let mut ed = self.doc.edit(label);
-        clear(&mut ed, cell);
+        // The open cell always exists.
+        let _ = ed.clear_cell(cell);
         copy_into(&mut ed, cell, from, source);
         tidy(&mut ed, &made);
         ed.commit();
@@ -659,19 +695,66 @@ impl EditSession {
 
     // ----------------------------------------------------- generated parts
 
-    /// The part that the `Place` tool puts down.
-    pub fn stamp(&self) -> Option<&Stamp> {
-        self.stamp.as_ref()
-    }
-
-    /// Chooses the part that the `Place` tool puts down.
+    /// Chooses a part for the `Place` tool to put down.
     pub fn set_stamp(&mut self, stamp: Option<Stamp>) {
+        let stamp = stamp.map(Placing::Part);
         if self.stamp == stamp {
             return;
         }
-        let shapes = stamp.iter().flat_map(|s| &s.shapes);
-        self.ghost = shapes.map(|(l, r)| (self.doc.layer(l), *r)).collect();
+        let shapes = match &stamp {
+            Some(Placing::Part(s)) => &s.shapes[..],
+            _ => &[],
+        };
+        self.ghost = shapes
+            .iter()
+            .map(|(l, r)| (self.doc.layer(l), *r))
+            .collect();
+        self.handle = Point::ORIGIN;
         self.stamp = stamp;
+    }
+
+    /// Chooses a cell for the `Place` tool to put down. It is held by its lower
+    /// left corner. What was drawn on the grid stays on the grid.
+    pub fn set_cell_stamp(&mut self, copied: Copied) {
+        let state = if copied.from.is_none() {
+            self.revision
+        } else {
+            0
+        };
+        let stamp = Some(Placing::Cell(copied.clone(), state));
+        if self.stamp == stamp {
+            return;
+        }
+        let from = copied.from.as_deref().unwrap_or(self.doc.library());
+        let area = from.bbox(copied.cell).unwrap_or(Rect::new(0, 0, 0, 0));
+        let pitch = self.grid.pitch().max(1);
+        let floor = |v: Coord| v.div_euclid(pitch) * pitch;
+        self.handle = Point::new(floor(area.x0), floor(area.y0));
+        let mut ghost: Vec<(String, Rect)> = Vec::new();
+        if from.flat_shape_count(copied.cell) <= GHOSTS {
+            let mut shapes = Vec::new();
+            flatten(from, copied.cell, &Transform::IDENTITY, &mut shapes);
+            for (layer, shape) in shapes {
+                let layer = from.layer_name(layer).unwrap_or_default();
+                // Slanted shapes show as the box around them.
+                let boxes = match shape.to_region() {
+                    Some(r) => r.rects().collect(),
+                    None => vec![shape.bbox()],
+                };
+                ghost.extend(boxes.into_iter().map(|b| (layer.to_owned(), b)));
+            }
+        } else {
+            let layer = self.library().layer_name(self.layer).unwrap_or_default();
+            ghost.push((layer.to_owned(), area));
+        }
+        self.ghost = ghost.iter().map(|(l, r)| (self.doc.layer(l), *r)).collect();
+        self.stamp = stamp;
+    }
+
+    /// Where the stamp goes if the pointer is at `at`.
+    fn stamp_place(&self, at: Point) -> Transform {
+        let turned = Transform::new(self.stamp_turn, Point::ORIGIN);
+        Transform::new(self.stamp_turn, at - turned.apply(self.handle))
     }
 
     fn place(&mut self, at: Point) {
@@ -679,23 +762,90 @@ impl EditSession {
             self.message = Some("There is nothing to place yet".into());
             return;
         };
-        let label = format!("Place {}", stamp.name);
-        let mut ed = self.doc.edit(label);
-        let placed = master(&mut ed, &stamp).and_then(|master| {
-            let there = Instance::new(master, Transform::new(self.stamp_turn, at));
-            ed.add_instance(self.cell, there)
-        });
+        let there = self.stamp_place(at);
+        let wanted = match &stamp {
+            Placing::Part(s) => s.name.clone(),
+            Placing::Cell(c, _) => {
+                let from = c.from.as_deref().unwrap_or(self.library());
+                from.cell(c.cell).map_or("", |c| c.name()).to_owned()
+            }
+        };
+        let cell = self.cell;
+        let mut ed = self.doc.edit(format!("Place {wanted}"));
+        let master = match &stamp {
+            Placing::Part(s) => master(&mut ed, s),
+            Placing::Cell(Copied { from: None, cell }, _) => Ok(*cell),
+            Placing::Cell(
+                Copied {
+                    from: Some(lib),
+                    cell,
+                },
+                _,
+            ) => ed.import(lib, *cell),
+        };
+        let placed = master.and_then(|m| ed.add_instance(cell, Instance::new(m, there)));
         match placed {
             Ok(id) => {
+                let lib = ed.library();
+                let master = lib.cell(cell).and_then(|c| c.instance(id));
+                let name = master.and_then(|i| lib.cell(i.cell)).map(|c| c.name());
+                let message = match name {
+                    Some(n) if n != wanted && matches!(stamp, Placing::Cell(..)) => {
+                        format!("Placed {wanted} as {n}, as this design has a different {wanted}")
+                    }
+                    _ => format!("Placed {wanted}"),
+                };
                 ed.commit();
                 self.selection.set([Item::Instance(id)]);
-                self.changed(format!("Placed {}", stamp.name));
+                self.changed(message);
+            }
+            Err(EditError::RecursiveInstance { .. }) => {
+                ed.rollback();
+                self.message = Some(format!("{wanted} can't be placed inside itself"));
             }
             Err(e) => {
                 ed.rollback();
                 self.message = Some(format!("Could not place it: {e}"));
             }
         }
+    }
+
+    /// Replaces what is in one of the design's cells, everywhere it is placed,
+    /// with a cell of another design, as one undoable step.
+    pub fn update_cell(
+        &mut self,
+        cell: CellId,
+        from: &Library,
+        source: CellId,
+    ) -> Result<(), EditError> {
+        let name = self.library().cell(cell).map_or("", |c| c.name());
+        let label = format!("Update {name}");
+        let done = format!("Updated {name}");
+        let made = self.generated_cells();
+        // Whatever the old version was made of goes too, unless something else
+        // uses it.
+        let mut parts = BTreeSet::new();
+        let mut look = vec![cell];
+        while let Some(c) = look.pop().and_then(|id| self.library().cell(id)) {
+            let inside = c.instances().map(|(_, i)| i.cell);
+            look.extend(inside.filter(|id| parts.insert(*id)));
+        }
+        let parts: Vec<CellId> = parts.into_iter().collect();
+        let mut ed = self.doc.edit(label);
+        ed.replace_contents(cell, from, source)?;
+        // A part goes only once the parts that hold it have gone.
+        loop {
+            let before = ed.library().cells().count();
+            tidy(&mut ed, &parts);
+            if ed.library().cells().count() == before {
+                break;
+            }
+        }
+        tidy(&mut ed, &made);
+        ed.commit();
+        // Leaves cells that are open and no longer there.
+        self.after_history_change(done);
+        Ok(())
     }
 
     /// The part that is selected, if one generated part is and nothing else.
@@ -1495,7 +1645,7 @@ impl EditSession {
         if self.tool == Tool::Place
             && let Some(c) = self.cursor
         {
-            let place = Transform::new(self.stamp_turn, c);
+            let place = self.stamp_place(c);
             out.extend(self.ghost.iter().map(|(layer, r)| Overlay::Ghost {
                 layer: *layer,
                 rect: place.apply_rect(r),
@@ -1590,26 +1740,6 @@ fn tidy(ed: &mut Editor<'_>, made: &[CellId]) {
     }
 }
 
-/// Takes everything out of a cell.
-fn clear(ed: &mut Editor<'_>, cell: CellId) {
-    let Some(c) = ed.library().cell(cell) else {
-        return;
-    };
-    let shapes: Vec<_> = c.shapes().map(|(id, _, _)| id).collect();
-    let placed: Vec<_> = c.instances().map(|(id, _)| id).collect();
-    let labels: Vec<_> = c.labels().map(|(id, _)| id).collect();
-    // These ids were just listed.
-    for id in shapes {
-        let _ = ed.remove_shape(cell, id);
-    }
-    for id in placed {
-        let _ = ed.remove_instance(cell, id);
-    }
-    for id in labels {
-        let _ = ed.remove_label(cell, id);
-    }
-}
-
 /// Copies what is in a cell of another design, with the cells placed in it.
 fn copy_into(ed: &mut Editor<'_>, cell: CellId, from: &Library, source: CellId) {
     let Some(c) = from.cell(source) else { return };
@@ -1634,7 +1764,7 @@ fn copy_into(ed: &mut Editor<'_>, cell: CellId, from: &Library, source: CellId) 
         };
         if !done.contains(&copy) && copy != cell {
             done.push(copy);
-            clear(ed, copy);
+            let _ = ed.clear_cell(copy);
             copy_into(ed, copy, from, i.cell);
         }
         let there = Instance {
