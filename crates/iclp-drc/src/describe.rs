@@ -13,7 +13,7 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
         _ => 0,
     };
     match &tech.rules[v.rule].check {
-        RuleCheck::Width { layer, min } => format!(
+        RuleCheck::Width { layer, min, .. } => format!(
             "{} is {} wide here; needs at least {}",
             name(*layer),
             len(found),
@@ -23,6 +23,7 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             layer,
             other: None,
             min,
+            ..
         } if found == 0 => format!(
             "two {} shapes touch at a corner; keep them at least {} apart or join them properly",
             name(*layer),
@@ -32,6 +33,20 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             layer,
             other: None,
             min,
+            wider_than: Some(wide),
+            ..
+        } => format!(
+            "gap beside wide {} is {}; needs at least {} where a shape is wider than {}",
+            name(*layer),
+            len(found),
+            len(*min),
+            len(*wide)
+        ),
+        RuleCheck::Spacing {
+            layer,
+            other: None,
+            min,
+            ..
         } => format!(
             "gap in {} is {}; needs at least {}",
             name(*layer),
@@ -42,6 +57,7 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             layer,
             other: Some(other),
             min,
+            ..
         } if found == 0 => format!(
             "{} touches or overlaps {}; needs a gap of at least {}",
             name(*other),
@@ -52,11 +68,25 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             layer,
             other: Some(other),
             min,
+            ..
         } => format!(
             "{} is {} from {}; needs at least {}",
             name(*other),
             len(found),
             name(*layer),
+            len(*min)
+        ),
+        RuleCheck::Enclosure {
+            inner,
+            outer,
+            min,
+            two_sides: true,
+            ..
+        } => format!(
+            "{} surrounds {} by only {}; needs at least {} left and right, or above and below",
+            name(*outer),
+            name(*inner),
+            len(found),
             len(*min)
         ),
         RuleCheck::Enclosure {
@@ -114,6 +144,26 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
                 area(*min, tech)
             )
         }
+        RuleCheck::EnclosedArea { layer, min } => {
+            let a = match v.measured {
+                Some(Measured::Area(a)) => a,
+                _ => 0,
+            };
+            format!(
+                "hole in {} has an area of {}; needs at least {}",
+                name(*layer),
+                area(a, tech),
+                area(*min, tech)
+            )
+        }
+        RuleCheck::Rectangle { layer } => {
+            format!("{} has a bend; must be a rectangle", name(*layer))
+        }
+        RuleCheck::Grid { layer, step } => format!(
+            "a corner of {} isn't on the {} grid",
+            name(*layer),
+            len(*step)
+        ),
         RuleCheck::Landing { layer, on } => {
             let names: Vec<&str> = on.iter().map(|l| name(*l)).collect();
             format!(

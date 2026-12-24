@@ -52,12 +52,18 @@ const REDO_SHIFT: KeyboardShortcut = KeyboardShortcut::new(Mods::COMMAND.plus(Mo
 const SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(Mods::COMMAND, Key::A);
 
 /// Grid spacings offered in the toolbar, in micrometres.
-const PITCHES_UM: &[f64] = &[0.01, 0.05, 0.1, 0.2, 0.5, 1.0, 5.0];
+/// The technology that lessons and new designs use.
+const TEACHING: &str = "iclp-edu";
+
+const PITCHES_UM: &[f64] = &[0.005, 0.01, 0.05, 0.1, 0.2, 0.5, 1.0, 5.0];
 
 /// Everything the user can ask for from a menu, button or key.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Command {
+    /// A new design in the technology of this one.
     New,
+    /// A new design in the technology of that name.
+    NewIn(&'static str),
     Open,
     Save,
     SaveAs,
@@ -95,7 +101,8 @@ enum Command {
 /// to say whether to save first.
 #[derive(Debug, Clone, PartialEq)]
 enum Pending {
-    New,
+    /// Start a new design in the technology of that name.
+    New(String),
     Open(Option<PathBuf>),
     /// Start a lesson: its place in the list, and the step.
     Lesson(usize, usize),
@@ -201,7 +208,7 @@ impl IclpApp {
 
     /// Everything but the GPU set-up, so tests can make an app.
     fn build(args: Args, outcome: Outcome) -> Result<Self, CreateError> {
-        let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
+        let tech = iclp_tech::bundled(TEACHING).expect("iclp-edu is bundled");
         let palette = Palette::from_technology(&tech);
         let session = EditSession::open(new_library(&tech), default_layer(&tech));
         let mut app = IclpApp {
@@ -245,7 +252,7 @@ impl IclpApp {
             counted: None,
             academy: Academy::new(),
         };
-        app.new_design();
+        app.new_design(TEACHING);
         if let Some(id) = args.lesson {
             // "A01.2:4" opens the lesson at its fourth step.
             let (id, step) = match id.split_once(':') {
@@ -298,8 +305,8 @@ impl IclpApp {
             .map(str::to_string);
         let active = keep.unwrap_or_else(|| default_layer(&tech).to_string());
         let mut session = EditSession::open(lib, &active);
-        if let Some(lambda) = tech.lambda {
-            session.grid_mut().set_pitch(lambda);
+        if let Some(pitch) = tech.lambda.or(tech.grid) {
+            session.grid_mut().set_pitch(pitch);
         }
         self.palette = Palette::from_technology(&tech);
         self.tech = Arc::new(tech);
@@ -324,8 +331,10 @@ impl IclpApp {
         }
     }
 
-    fn new_design(&mut self) {
-        let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
+    /// Starts an empty design in the technology of that name.
+    fn new_design(&mut self, tech: &str) {
+        let known = iclp_tech::bundled(tech).or_else(|| iclp_tech::bundled(TEACHING));
+        let tech = known.expect("iclp-edu is bundled");
         self.start(new_library(&tech), None, "untitled".into(), Vec::new());
     }
 
@@ -568,7 +577,7 @@ impl IclpApp {
 
     fn proceed(&mut self, pending: Pending, ctx: Option<&egui::Context>) {
         match pending {
-            Pending::New => self.new_design(),
+            Pending::New(tech) => self.new_design(&tech),
             Pending::Open(Some(path)) => {
                 self.open_path(path);
             }
@@ -602,7 +611,8 @@ impl IclpApp {
             return;
         }
         match command {
-            Command::New => self.request(Pending::New),
+            Command::New => self.request(Pending::New(self.tech.name.clone())),
+            Command::NewIn(tech) => self.request(Pending::New(tech.into())),
             Command::Open => self.request(Pending::Open(None)),
             Command::Save => {
                 self.save();
@@ -819,7 +829,7 @@ impl IclpApp {
         if let Some(cut) = self.session.take_cut_request() {
             // A click cuts across the part of the layout that is on screen,
             // with some room at each end.
-            let room = 5 * self.tech.lambda.unwrap_or(100);
+            let room = 5 * self.tech.unit();
             let seen = self.canvas.visible();
             let all = self.session.extent().and_then(|r| r.expanded(room));
             let part = all.and_then(|r| r.intersection(&seen));
@@ -871,7 +881,7 @@ impl IclpApp {
         let Some(lesson) = self.academy.lessons.get(index).cloned() else {
             return;
         };
-        self.new_design();
+        self.new_design(TEACHING);
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
         self.academy.enter_lesson(index, Player::new(lesson, step));
@@ -895,7 +905,7 @@ impl IclpApp {
         let drawn = self.session.extent().filter(|r| !r.is_empty());
         let a = drawn.map_or(area, |d| area.union_bbox(&d));
         // Some room around the edge, to draw in and to miss in.
-        let room = 3 * self.tech.lambda.unwrap_or(0);
+        let room = 3 * self.tech.unit();
         self.canvas.fit_area_next_frame(iclp_geom::Rect::new(
             a.x0 - room,
             a.y0 - room,
@@ -1176,7 +1186,7 @@ impl IclpApp {
             Action::ShowList => {
                 // Practice drawings go; a design the learner saved stays open.
                 if self.path.is_none() {
-                    self.new_design();
+                    self.new_design(TEACHING);
                 }
                 self.academy.leave_lesson();
             }
@@ -1235,7 +1245,7 @@ impl IclpApp {
         }
         if let Some(area) = compared.reveal {
             self.nets.clear();
-            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+            self.canvas.reveal(area, self.tech.unit());
         }
     }
 
@@ -1330,7 +1340,7 @@ impl IclpApp {
     fn wires_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
         let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
         if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
-            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+            self.canvas.reveal(area, self.tech.unit());
         }
     }
 
@@ -1339,7 +1349,7 @@ impl IclpApp {
             self.check_now(ctx);
         }
         if let Some(area) = actions.select.and_then(|i| self.checker.select(i)) {
-            self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
+            self.canvas.reveal(area, self.tech.unit());
         }
         if actions.show_what_happens
             && let Some(v) = self.checker.selected_violation()
@@ -1488,6 +1498,19 @@ impl IclpApp {
                 if item(ui, "New", Some(&NEW), true) {
                     commands.push(Command::New);
                 }
+                ui.menu_button("New for", |ui| {
+                    for &name in iclp_tech::BUNDLED {
+                        let what = match name {
+                            TEACHING => "iclp-edu, for learning",
+                            "sky130" => "sky130, for real chips",
+                            other => other,
+                        };
+                        if ui.button(what).clicked() {
+                            commands.push(Command::NewIn(name));
+                            ui.close();
+                        }
+                    }
+                });
                 if item(ui, "Open…", Some(&OPEN), true) {
                     commands.push(Command::Open);
                 }
@@ -1760,9 +1783,13 @@ impl IclpApp {
             egui::ComboBox::from_id_salt("grid pitch")
                 .selected_text(format!("Grid {}", describe(current)))
                 .show_ui(ui, |ui| {
-                    for um in PITCHES_UM {
+                    for &um in PITCHES_UM {
                         let pitch = (um * dbu).round() as i64;
-                        if pitch >= 1
+                        let fits = match self.tech.grid {
+                            Some(g) => pitch % g == 0,
+                            None => um >= 0.01,
+                        };
+                        if fits
                             && ui
                                 .selectable_label(pitch == current, describe(pitch))
                                 .clicked()
@@ -1807,6 +1834,9 @@ impl IclpApp {
                 ui.label("Drawing on");
                 ui.separator();
                 ui.label(format!("1 µm = {:.1} px", status.pixels_per_micron));
+                ui.separator();
+                ui.label(&self.tech.name)
+                    .on_hover_text(self.tech.description.trim());
                 let n = self.session.selection().len();
                 if n > 0 {
                     ui.separator();
@@ -1881,7 +1911,7 @@ impl IclpApp {
             }
             let mut choice = None;
             let verb = match pending {
-                Pending::New => "starting a new design",
+                Pending::New(_) => "starting a new design",
                 Pending::Open(_) => "opening another design",
                 Pending::Lesson(..) => "starting the lesson",
                 Pending::Quit => "quitting",
@@ -2219,8 +2249,10 @@ fn new_library(tech: &Technology) -> Library {
 /// The layer selected when a design opens: metal 1 if the technology has
 /// it (the easiest layer to start drawing with), else its first layer.
 fn default_layer(tech: &Technology) -> &str {
-    tech.layer("metal1")
-        .map(|_| "metal1")
+    let metal = ["metal1", "met1"];
+    metal
+        .into_iter()
+        .find(|name| tech.layer(name).is_some())
         .or_else(|| tech.layers.first().map(|l| l.name.as_str()))
         .unwrap_or("metal1")
 }
@@ -2279,8 +2311,8 @@ mod tests {
         let mut app = app();
         draw_something(&mut app);
         assert!(app.dirty());
-        app.request(Pending::New);
-        assert_eq!(app.confirm, Some(Pending::New));
+        app.request(Pending::New(TEACHING.into()));
+        assert_eq!(app.confirm, Some(Pending::New(TEACHING.into())));
         assert!(
             app.dirty(),
             "the drawing must survive until the user answers"
@@ -2288,13 +2320,13 @@ mod tests {
 
         // "Don't save" goes ahead.
         app.confirm = None;
-        app.proceed(Pending::New, None);
+        app.proceed(Pending::New(TEACHING.into()), None);
         assert!(!app.dirty());
         let lib = app.session.library();
         assert_eq!(lib.flat_shape_count(app.session.cell()), 0);
 
         // Nothing to lose: no question.
-        app.request(Pending::New);
+        app.request(Pending::New(TEACHING.into()));
         assert_eq!(app.confirm, None);
     }
 
@@ -2373,7 +2405,7 @@ mod tests {
         app.run(Command::CheckNow, &ctx);
         assert_eq!(check(&mut app), 1);
         // Another design starts afresh.
-        app.new_design();
+        app.new_design(TEACHING);
         assert!(app.checker.result().is_none());
     }
 

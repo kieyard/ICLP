@@ -117,14 +117,28 @@ pub fn what_happens(
 ) -> Option<WhatHappens> {
     let name = |l: LayerIndex| tech.layer_name(l);
     let well = |l: LayerIndex| name(l).contains("well");
+    // Implants and other masks that leave no shape of their own have no story
+    // here yet.
+    let (layer, others) = crate::check::involved(&tech.rules[v.rule].check);
+    let seen = |l: &LayerIndex| match tech.layers.get(l.0) {
+        Some(d) => d.wire || well(*l) || tech.connections.iter().any(|c| c.via == *l),
+        None => true,
+    };
+    if !others.iter().chain([&layer]).all(seen) {
+        return None;
+    }
     let reach = match &tech.rules[v.rule].check {
         RuleCheck::Width { min, .. }
         | RuleCheck::Spacing { min, .. }
         | RuleCheck::Enclosure { min, .. }
         | RuleCheck::Extension { min, .. } => *min,
         RuleCheck::ExactSize { size, .. } => *size,
-        RuleCheck::Area { min, .. } => (*min as f64).sqrt().round() as Coord,
-        RuleCheck::Landing { .. } => v.bbox().width().max(v.bbox().height()),
+        RuleCheck::Area { min, .. } | RuleCheck::EnclosedArea { min, .. } => {
+            (*min as f64).sqrt().round() as Coord
+        }
+        RuleCheck::Rectangle { .. } | RuleCheck::Grid { .. } | RuleCheck::Landing { .. } => {
+            v.bbox().width().max(v.bbox().height())
+        }
     }
     .max(1);
     let view = view(v.bbox(), reach);
@@ -156,6 +170,10 @@ pub fn what_happens(
     };
 
     match &tech.rules[v.rule].check {
+        RuleCheck::Width { along: Some(_), .. }
+        | RuleCheck::EnclosedArea { .. }
+        | RuleCheck::Rectangle { .. }
+        | RuleCheck::Grid { .. } => None,
         RuleCheck::Width { layer, .. } | RuleCheck::Area { layer, .. } => {
             let layer = *layer;
             // With this blur, a line as wide as the rule allows gets 68% of
@@ -267,6 +285,7 @@ pub fn what_happens(
             layer,
             other: Some(other),
             min,
+            ..
         } => {
             let s = slip(
                 v,

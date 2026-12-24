@@ -71,7 +71,8 @@ fn bundled_iclp_edu_loads_cleanly() {
         tech.rule("poly.width").unwrap().check,
         RuleCheck::Width {
             layer: poly,
-            min: 200
+            min: 200,
+            along: None,
         }
     );
     assert_eq!(
@@ -427,4 +428,90 @@ fn layers_say_where_they_are_from_the_side() {
         let error = load(&format!("stack = {stack}\n")).unwrap_err().to_string();
         assert!(error.contains(part), "{stack}: {error}");
     }
+}
+
+#[test]
+fn bundled_sky130_explains_everything() {
+    let tech = bundled("sky130").expect("bundled");
+    assert_eq!(tech.warnings, []);
+    assert_eq!((tech.lambda, tech.grid), (None, Some(5)));
+    // Numbers that every file for this process has to agree on.
+    for (name, layer, datatype) in [
+        ("nwell", 64, 20),
+        ("diff", 65, 20),
+        ("poly", 66, 20),
+        ("licon1", 66, 44),
+        ("li1", 67, 20),
+        ("met1", 68, 20),
+        ("met5", 72, 20),
+    ] {
+        let found = &tech.layers[tech.layer(name).unwrap().0];
+        assert_eq!(found.gds, GdsLayer { layer, datatype }, "{name}");
+    }
+    // Every limit can be drawn on the grid.
+    for r in &tech.rules {
+        assert!(!r.references.is_empty(), "{}", r.id);
+        if let RuleCheck::Width { min, .. }
+        | RuleCheck::Spacing { min, .. }
+        | RuleCheck::Enclosure { min, .. }
+        | RuleCheck::Extension { min, .. } = r.check
+        {
+            assert_eq!(min % 5, 0, "{}", r.id);
+        }
+    }
+    let grid = |layer: &str| tech.rule(&format!("grid.{layer}")).map(|r| r.check.kind());
+    assert_eq!((grid("poly"), grid("met5")), (Some("grid"), Some("grid")));
+    let nmos = &tech.devices[0];
+    assert!(nmos.is_body("vgnd") && nmos.is_body("GND") && !nmos.is_body("VPWR"));
+}
+
+#[test]
+fn options_in_the_wrong_place_are_explained() {
+    let head = r##"
+        [technology]
+        name = "t"
+        dbu_per_micron = 1000
+        [[layer]]
+        name = "m"
+        gds = { layer = 1, datatype = 0 }
+        label = { layer = 1, datatype = 5 }
+        style = { color = "#000000" }
+        [[layer]]
+        name = "v"
+        gds = { layer = 2, datatype = 0 }
+        style = { color = "#000000" }
+        "##;
+    for (rule, says) in [
+        (
+            "kind = 'area'\nlayer = 'm'\nmin = '1 um2'\ntwo_sides = true",
+            "only applies to enclosure",
+        ),
+        (
+            "kind = 'area'\nlayer = 'm'\nmin = '1 um2'\nalong = 'v'",
+            "only applies to width",
+        ),
+        (
+            "kind = 'width'\nlayer = 'm'\nmin = '1 um'\nmay_cross = true",
+            "only apply to spacing",
+        ),
+        (
+            "kind = 'spacing'\nlayer = 'm'\nmin = '1 um'\nmay_cross = true",
+            "need `other`",
+        ),
+        (
+            "kind = 'spacing'\nlayer = 'm'\nother = 'v'\nmin = '1 um'\nwider_than = '3 um'",
+            "can't be used with `other`",
+        ),
+        ("kind = 'grid'\non = ['m']", "needs `grid` in [technology]"),
+        ("kind = 'grid'\nlayer = 'm'", "needs `on`"),
+        ("kind = 'enclosed_area'\nlayer = 'm'", "needs `min`"),
+        ("kind = 'rectangle'", "needs `layer`"),
+    ] {
+        let error = Technology::from_toml(&format!("{head}[[rule]]\nid = 'r'\n{rule}\n"));
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains(says), "{rule}: {error}");
+    }
+    let taken = head.replace("layer = 2, datatype = 0", "layer = 1, datatype = 5");
+    let error = Technology::from_toml(&taken).unwrap_err().to_string();
+    assert!(error.contains("already used"), "{error}");
 }

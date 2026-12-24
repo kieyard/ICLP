@@ -254,8 +254,10 @@ fn other_rules(factors: &[u8]) -> Technology {
             | RuleCheck::Enclosure { min, .. }
             | RuleCheck::Extension { min, .. } => scale(min),
             RuleCheck::ExactSize { size, .. } => scale(size),
-            RuleCheck::Area { min, .. } => *min = *min * i128::from(*f) / 5,
-            RuleCheck::Landing { .. } => {}
+            RuleCheck::Area { min, .. } | RuleCheck::EnclosedArea { min, .. } => {
+                *min = *min * i128::from(*f) / 5
+            }
+            RuleCheck::Rectangle { .. } | RuleCheck::Grid { .. } | RuleCheck::Landing { .. } => {}
         }
     }
     tech

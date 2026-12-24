@@ -15,7 +15,7 @@ impl Rules<'_> {
 
     pub fn width(&self, l: LayerIndex) -> Coord {
         self.most(|c| match c {
-            RuleCheck::Width { layer, min } if *layer == l => Some(*min),
+            RuleCheck::Width { layer, min, .. } if *layer == l => Some(*min),
             _ => None,
         })
     }
@@ -23,7 +23,13 @@ impl Rules<'_> {
     /// The gap needed between shapes on two layers, or on one.
     pub fn gap(&self, a: LayerIndex, b: LayerIndex) -> Coord {
         self.most(|c| match c {
-            RuleCheck::Spacing { layer, other, min } => {
+            RuleCheck::Spacing {
+                layer,
+                other,
+                min,
+                wider_than: None,
+                ..
+            } => {
                 let pair = (*layer, other.unwrap_or(*layer));
                 (pair == (a, b) || pair == (b, a)).then_some(*min)
             }
@@ -35,7 +41,11 @@ impl Rules<'_> {
     pub fn around(&self, inside: LayerIndex, outside: LayerIndex) -> Coord {
         self.most(|c| match c {
             RuleCheck::Enclosure {
-                inner, outer, min, ..
+                inner,
+                outer,
+                min,
+                two_sides: false,
+                ..
             } if (*inner, *outer) == (inside, outside) => Some(*min),
             _ => None,
         })

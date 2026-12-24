@@ -204,6 +204,10 @@ def main():
             return [len(x) for x in ours], wrong, netlist
 
         for d in designs:
+            info = subprocess.run([cli, "info", "--json", d], check=True, capture_output=True, text=True)
+            if json.loads(info.stdout)["technology"] == "sky130":
+                print(f"skip {d}: check_sky130.py is for its technology")
+                continue
             subprocess.run([cli, "convert", d, gds], check=True, capture_output=True)
             (n, m), wrong, netlist = compare(d)
             if not wrong and not same_netlist(cli, gds, netlist, tmp):

@@ -113,8 +113,12 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    only once (hierarchical DRC) wasn't needed for that.
 4. ✅ **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
    separately: ICLP finds it, and explains how to get it if it's missing.
-5. **SKY130:** tech file and rule deck with explanations, cross-checked against KLayout/Magic.
-6. **Lessons D08** (abstraction and standard cells).
+5. **SKY130**, in two parts:
+   - ✅ Tech file and rule deck with explanations, cross-checked against KLayout and Magic,
+     and with the foundry's own cells and their netlists.
+   - SPICE models for its transistors, and drawing them with **Place**.
+6. **Lessons D08** (abstraction and standard cells), with two that teach SKY130's layers and
+   rules one at a time before the learner redraws their gates in it. In one or two pull requests.
 7. **Schematic editor v1** (ADR-019): draw a circuit from transistor and My Library symbols, wires
    and ports. LVS checks the layout against it, and clicking a net or device in one view
    highlights it in the other. It comes before D09, where learners draw the adder's circuit before
@@ -148,7 +152,8 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 
 ## M7: Tape-out
 - Tiny Tapeout project template export; full sign-off checklist UI.
-- Antenna, density, latch-up rule kinds complete for SKY130.
+- Antenna, density, latch-up rule kinds complete for SKY130, and the other rules that
+  [02](02-technology-and-drc.md#sky130) lists as left out.
 - **Lessons shippable:** G17–G18 (physical verification at scale, tape-out).
 
 ## Later / stretch

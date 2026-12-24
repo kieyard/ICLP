@@ -718,13 +718,13 @@ fn missing_supplies(circuit: &Circuit, tech: &Technology) -> Vec<String> {
     let mut out = Vec::new();
     for channel in [Channel::P, Channel::N] {
         let mut kinds = tech.devices.iter().filter(|d| d.channel == channel);
-        let named = |name: &str| {
+        let named = |d: &iclp_tech::Device| {
             let mut names = circuit.nets.iter().flat_map(|n| &n.names);
-            names.any(|n| n.eq_ignore_ascii_case(name))
+            names.any(|n| d.is_body(n))
         };
         if let Some(first) = kinds.next()
-            && !named(&first.body)
-            && !kinds.any(|d| named(&d.body))
+            && !named(first)
+            && !kinds.any(named)
         {
             out.push(first.body.clone());
         }

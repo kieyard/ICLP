@@ -42,11 +42,11 @@ impl Widths {
 fn narrowest(layer: &str, tech: &Technology) -> i64 {
     let index = tech.layer(layer);
     let least = tech.rules.iter().filter_map(|r| match &r.check {
-        RuleCheck::Width { layer, min } if Some(*layer) == index => Some(*min),
+        RuleCheck::Width { layer, min, .. } if Some(*layer) == index => Some(*min),
         RuleCheck::ExactSize { layer, size } if Some(*layer) == index => Some(*size),
         _ => None,
     });
-    least.max().unwrap_or(2 * tech.lambda.unwrap_or(100))
+    least.max().unwrap_or(2 * tech.unit())
 }
 
 /// Shows the bar at the bottom left of `canvas`, if there is anything to say.
@@ -200,7 +200,7 @@ fn trace_row(ui: &mut egui::Ui, session: &EditSession, tech: &Technology, widths
         let dbu = f64::from(tech.dbu_per_micron);
         let mut width = widths.get(&layer, tech) as f64 / dbu;
         ui.label("Width");
-        let step = tech.lambda.unwrap_or(100) as f64 / dbu;
+        let step = tech.unit() as f64 / dbu;
         let field = DragValue::new(&mut width)
             .range(2.0 / dbu..=1000.0)
             .speed(step / 10.0)

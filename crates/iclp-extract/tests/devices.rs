@@ -89,7 +89,7 @@ fn the_source_is_the_side_on_the_supply() {
             ("A", "poly", [500, 700]),
         ];
         let (_, text) = find(&[DIFFUSION, gate], &labels);
-        let line = "M1 Y A gnd GND nmos W=0.6u L=0.2u\n";
+        let line = "M1 Y A gnd gnd nmos W=0.6u L=0.2u\n";
         assert!(text.contains(line), "{text}");
         assert!(text.contains(".subckt top A Y gnd\n"), "{text}");
         assert!(!text.contains("WARNING"), "{text}");

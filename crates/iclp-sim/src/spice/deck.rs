@@ -121,7 +121,7 @@ impl Bench {
         let mut on_supply = vec![None; circuit.nets.len()];
         for (i, net) in circuit.nets.iter().enumerate() {
             for d in &tech.devices {
-                if net.names.iter().any(|n| n.eq_ignore_ascii_case(&d.body)) {
+                if net.names.iter().any(|n| d.is_body(n)) {
                     let high = d.channel == Channel::P;
                     if on_supply[i].is_some_and(|h| h != high) {
                         return Err(

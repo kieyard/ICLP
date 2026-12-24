@@ -132,13 +132,8 @@ watch the DRC fire → "Show me what happens" → read why → fix it.**
 - **Check:** quiz
 
 ### B04.12: Reading a real rule deck: SKY130
-- **Duration:** ~25 min
-- **Learning objectives:** Navigate the SKY130 rules in ICLP: find the poly
-  width, li1 spacing and mcon enclosure rules; read their explanations.
-- **Hands-on:** Port your `iclp-edu` inverter to `sky130`, run DRC, fix the
-  new violations (layers and values differ).
-- **Check:** SKY130-DRC-clean inverter
-- **Where this goes in the CPU:** your CPU will be built in SKY130, so these are the rules it must meet.
+Moved to D08.4 and D08.5, where the learner starts to use SKY130 and has just built the inverter
+that it needs.
 
 ### B04.13: Different technology, different rules
 - **Duration:** ~15 min

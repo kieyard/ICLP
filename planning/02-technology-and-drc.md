@@ -102,6 +102,9 @@ high resistance, or the contact etch punches through to whatever is beneath.
   **Implemented (M3), for transistors:** each `[[device]]` entry names the `gate` layer, the
   `diffusion` layer it cuts, whether the channel is `n` or `p`, and the supply its `body`
   belongs on.
+  **Also (M4):** `inside` names a layer that the whole gate must be in, which tells apart
+  transistors that share a gate and diffusion layer. `body_names` lists what else the supply of
+  the body may be called, such as VPWR.
 - **Electrical numbers (M4), for SPICE. Implemented:** `supply` in `[technology]` is the voltage of
   VDD. `[device.model]` holds the settings of an ngspice level 1 MOSFET model. `capacitance` on a layer
   is what it holds against the wafer: `area` in fF/µm² and `edge` in fF/µm. All are optional, and
@@ -157,8 +160,51 @@ area and landing. How they measure:
   overlap. Contacts use it because they sit on diffusion *or* poly.
 - Diagonal shapes aren't checked yet. Their layers are reported as unchecked.
 
+**Added for SKY130 (M4):**
+
+| Setting | On | Meaning |
+|---------|----|---------|
+| `along` | width | measures only along another layer's edges: the width of a transistor, not its length |
+| `wider_than` | spacing | only beside shapes wider than this |
+| `may_cross` | spacing | the other layer may cross this one, as poly does diffusion, but not run close beside it |
+| `even_inside` | spacing | pieces wholly inside the other layer are too close as well |
+| `two_sides` | enclosure | enough on two opposite sides |
+
+There are three new kinds: `enclosed_area`, `rectangle` (no bends) and `grid`, which checks that
+corners are on the `grid` of `[technology]` and takes a list of layers in `on`.
+
 `scripts/check_drc_with_klayout.py` compares width, spacing, enclosure and area with
 KLayout on thousands of random layouts, and runs in CI.
+
+## SKY130
+
+[`technologies/sky130.toml`](../technologies/sky130.toml) has the layers from the wells up to
+metal 5, the ordinary 1.8 V transistors and the high-threshold PMOS, and about 100 rules with
+explanations of our own. They cover the size, spacing, enclosure and area rules of those layers,
+and the exceptions for standard cells.
+
+**Left out so far.** Being clean in ICLP isn't enough to send a chip to the factory:
+
+- how far diffusion may be from a tap (LU.2, LU.3), and that every well needs one (nwell.4)
+- antenna and density rules
+- poly.6, a distance between a gate and a tap
+- high-voltage and low-threshold transistors, deep n-wells, resistors, capacitors, and the pad
+  and seal ring layers
+- 45° edges, which ICLP can't check in any technology yet
+
+`scripts/check_sky130.py` compares it with the official files. It needs a large download, so it
+is run by hand after a change to the rules, not in CI. Results (December 2026):
+
+- All 437 standard cells of `sky130_fd_sc_hd` with something in them keep the rules, except
+  `tapvgnd_1` and `tapvgnd2_1`, whose metal only gets large enough on a rail.
+- The circuits of 414 of its 441 cells are the same as their netlists. The other 27 have a
+  reason in the library itself, such as no transistors or two rails joined only through the
+  wafer. The script lists them.
+- In 3,000 cells damaged at random, ICLP marked the place of every mistake that KLayout's
+  official rules found. Magic marked five places where ICLP has nothing within 0.2 µm. Two come
+  from a mistake that ICLP marks a little further away, two are about the distance between wells
+  where there is only one well, and one is a contact near a bend in poly, where Magic measures
+  more strictly than KLayout's rules do.
 
 ## Physics behind rules: honesty notes for lesson writers
 
@@ -301,7 +347,8 @@ There are three levels of rule authoring:
 
 ## Importing existing rule decks
 
-- **SKY130/GF180:** ship hand-translated ICLP rule decks with full explanations,
-  cross-checked in CI against the official KLayout/Magic decks.
+- **SKY130/GF180:** ship ICLP rule decks written from the foundry's documentation, with full
+  explanations, cross-checked against the official KLayout/Magic decks. The KLayout deck is
+  GPLv3, so nothing is copied from it.
 - **KLayout DRC scripts (Ruby):** a partial translator for the common subset
   (`width`, `space`, `enclosing`, booleans) is a stretch goal.

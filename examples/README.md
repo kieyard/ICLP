@@ -1,7 +1,7 @@
 # Example designs
 
-Open any of these in the app with **File → Open**. They all use the `iclp-edu`
-teaching process and go from a single transistor to an 8-bit adder, in this order:
+Open any of these in the app with **File → Open**. All but the last use the `iclp-edu`
+teaching process. They go from a single transistor to an 8-bit adder, in this order:
 
 | File | What it is | Transistors | Inputs → outputs |
 |------|------------|------------:|------------------|
@@ -16,6 +16,7 @@ teaching process and go from a single transistor to an 8-bit adder, in this orde
 | [`full_adder.iclp`](full_adder.iclp) | Adds two bits and a carry: 2 XORs and 3 NANDs | 32 | A, B, CIN (carry in) → S (sum), COUT (carry out) |
 | [`adder2.iclp`](adder2.iclp) | Adds two 2-bit numbers and a carry: two full adders with the carry chained | 64 | A0, B0, A1, B1, CIN → S0, S1, COUT |
 | [`adder8.iclp`](adder8.iclp) | Adds two 8-bit numbers and a carry: eight `full_adder` cells. Press **K** to see them as black boxes | 256 | A0–A7, B0–B7, CIN → S0–S7, COUT |
+| [`sky130_inverter.iclp`](sky130_inverter.iclp) | The NOT gate again, drawn for SkyWater's real `sky130` process | 2 | A → Y |
 
 Each name is a label on the layout, on the wire it belongs to. In every gate, the metal1 rail along the top is VDD (logic 1) and the one along
 the bottom is GND (logic 0). All the gates are the same height, so they can be placed side
@@ -25,7 +26,8 @@ The adders use a cell called `xor2_core`. It is the XOR without the metal2 wires
 join its inputs, because the adder's own wiring does that job.
 
 The simple teaching process has no well or substrate taps yet, so these cells have none
-either; a real chip needs them.
+either; a real chip needs them. The `sky130` inverter does have them: they are the strips of
+`tap` under its rails.
 
 [`netlists/`](netlists) has the circuit of each gate and adder as a SPICE netlist, written by
 hand. ICLP's **Compare** button checks a layout against them.

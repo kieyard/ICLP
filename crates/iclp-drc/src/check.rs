@@ -173,9 +173,14 @@ fn break_rule(
     });
     let is_new = |area: &Rect| (changed.as_ref()).is_none_or(|c| tiles.touches(area, c));
 
-    if let RuleCheck::Width { min, .. }
+    if let RuleCheck::Width {
+        min, along: None, ..
+    }
     | RuleCheck::Spacing {
-        other: None, min, ..
+        other: None,
+        min,
+        wider_than: None,
+        ..
     } = check
     {
         let mut frames = tiles.frames(layer);
@@ -243,7 +248,7 @@ impl Memory {
 }
 
 /// The layer whose shapes a rule is about, and what it compares them with.
-fn involved(check: &RuleCheck) -> (LayerIndex, Vec<LayerIndex>) {
+pub(crate) fn involved(check: &RuleCheck) -> (LayerIndex, Vec<LayerIndex>) {
     match check {
         RuleCheck::Spacing {
             layer,
@@ -253,10 +258,13 @@ fn involved(check: &RuleCheck) -> (LayerIndex, Vec<LayerIndex>) {
         RuleCheck::Enclosure { inner, outer, .. } => (*inner, vec![*outer]),
         RuleCheck::Extension { layer, past, .. } => (*past, vec![*layer]),
         RuleCheck::Landing { layer, on } => (*layer, on.clone()),
-        RuleCheck::Width { layer, .. }
-        | RuleCheck::Spacing { layer, .. }
+        RuleCheck::Width { layer, along, .. } => (*layer, along.iter().copied().collect()),
+        RuleCheck::Spacing { layer, .. }
         | RuleCheck::ExactSize { layer, .. }
-        | RuleCheck::Area { layer, .. } => (*layer, Vec::new()),
+        | RuleCheck::Area { layer, .. }
+        | RuleCheck::EnclosedArea { layer, .. }
+        | RuleCheck::Rectangle { layer }
+        | RuleCheck::Grid { layer, .. } => (*layer, Vec::new()),
     }
 }
 
@@ -267,7 +275,12 @@ fn reach(check: &RuleCheck) -> Coord {
         | RuleCheck::Spacing { min, .. }
         | RuleCheck::Enclosure { min, .. }
         | RuleCheck::Extension { min, .. } => 2 * min + 2,
-        RuleCheck::ExactSize { .. } | RuleCheck::Area { .. } | RuleCheck::Landing { .. } => 0,
+        RuleCheck::ExactSize { .. }
+        | RuleCheck::Area { .. }
+        | RuleCheck::EnclosedArea { .. }
+        | RuleCheck::Rectangle { .. }
+        | RuleCheck::Grid { .. }
+        | RuleCheck::Landing { .. } => 0,
     }
 }
 
@@ -287,23 +300,52 @@ fn judge(
         between: None,
     };
     match check {
-        RuleCheck::Width { min, .. } => group(rule, gaps::narrow(shapes, *min, None), out),
+        RuleCheck::Width { min, along, .. } => {
+            let mut found = gaps::narrow(shapes, *min, None);
+            if along.is_some() {
+                let along = &near[0];
+                found.retain(|g| goes_on(along, g));
+            }
+            group(rule, found, out);
+        }
         RuleCheck::Spacing {
-            other: None, min, ..
-        } => group(rule, gaps::within(shapes, *min, None), out),
-        RuleCheck::Spacing { min, .. } => {
+            other: None,
+            min,
+            wider_than,
+            ..
+        } => {
+            let mut found = Vec::new();
+            match wider_than {
+                Some(limit) => {
+                    let wide = wide_parts(shapes, *limit);
+                    if !wide.is_empty() {
+                        found = gaps::within(shapes, *min, None);
+                        found.retain(|g| wide.rects().any(|w| faces(&w, &g.area)));
+                    }
+                }
+                None => found = gaps::within(shapes, *min, None),
+            }
+            group(rule, found, out);
+        }
+        RuleCheck::Spacing {
+            min,
+            may_cross,
+            even_inside,
+            ..
+        } => {
             let a = &near[0];
             let b: Region = shapes
                 .components()
                 .iter()
-                .filter(|c| !c.difference(a).is_empty())
+                .filter(|c| *even_inside || !c.difference(a).is_empty())
                 .flat_map(|c| c.rects().collect::<Vec<_>>())
                 .collect();
-            separate(rule, a, &b, *min, out);
+            separate(rule, a, &b, *min, *may_cross, out);
         }
         RuleCheck::Enclosure {
             min,
             where_overlapping,
+            two_sides,
             ..
         } => {
             let outer = &near[0];
@@ -316,9 +358,15 @@ fn judge(
                     .flat_map(|c| c.rects().collect::<Vec<_>>())
                     .collect();
             }
+            if *two_sides {
+                for c in inner.components() {
+                    out.extend(one_way(rule, &c, outer, *min));
+                }
+                return;
+            }
             let outside = gaps::outside(outer, &inner, *min);
             let mut found = Vec::new();
-            separate(rule, &inner, &outside, *min, &mut found);
+            separate(rule, &inner, &outside, *min, false, &mut found);
             out.extend(one_per_piece(found, &inner));
         }
         RuleCheck::Extension { min, .. } => extension(rule, &near[0], shapes, *min, out),
@@ -338,6 +386,45 @@ fn judge(
                 }
             }
         }
+        RuleCheck::EnclosedArea { min, .. } => {
+            for c in shapes.components() {
+                let around = gaps::outside(&c, &c, 1);
+                let edge = around.bbox().expect("it is larger than the shape");
+                for hole in around.components() {
+                    let open = hole.bbox() == Some(edge);
+                    if !open && hole.area() < *min {
+                        out.push(whole(&hole, Some(Measured::Area(hole.area()))));
+                    }
+                }
+            }
+        }
+        RuleCheck::Rectangle { .. } => {
+            for c in shapes.components() {
+                let full = c.bbox().map(|b| Region::from_rect(b).area());
+                if full != Some(c.area()) {
+                    out.push(whole(&c, None));
+                }
+            }
+        }
+        RuleCheck::Grid { step, .. } => {
+            let off = |v: Coord| v.rem_euclid(*step) != 0;
+            // One mark for each shape, at its corners that are off the grid.
+            for c in shapes.components() {
+                let points = c.contours().into_iter().flatten();
+                let markers: Vec<Rect> = points
+                    .filter(|p| off(p.x) || off(p.y))
+                    .map(|p| Rect::new(p.x - step, p.y - step, p.x + step, p.y + step))
+                    .collect();
+                if !markers.is_empty() {
+                    out.push(Violation {
+                        rule,
+                        markers,
+                        measured: None,
+                        between: None,
+                    });
+                }
+            }
+        }
         RuleCheck::Landing { .. } => {
             for c in shapes.components() {
                 let touched: Vec<&Region> = near
@@ -353,10 +440,128 @@ fn judge(
     }
 }
 
-/// Reports where `a` and `b` overlap or come closer than `min`.
-fn separate(rule: usize, a: &Region, b: &Region, min: Coord, out: &mut Vec<Violation>) {
+/// Whether `along` covers the ground just past both ends of a gap.
+fn goes_on(along: &Region, g: &Gap) -> bool {
+    let (dx, dy) = ((g.to.x - g.from.x).signum(), (g.to.y - g.from.y).signum());
+    let covered = |r: Rect| Region::from_rect(r).difference(along).is_empty();
+    let a = g.area;
+    match (dx, dy) {
+        (0, _) => {
+            covered(Rect::new(a.x0, a.y0 - 1, a.x1, a.y0))
+                && covered(Rect::new(a.x0, a.y1, a.x1, a.y1 + 1))
+        }
+        (_, 0) => {
+            covered(Rect::new(a.x0 - 1, a.y0, a.x0, a.y1))
+                && covered(Rect::new(a.x1, a.y0, a.x1 + 1, a.y1))
+        }
+        _ => false,
+    }
+}
+
+/// The parts of `shapes` that are wider than `limit`, both ways.
+fn wide_parts(shapes: &Region, limit: Coord) -> Region {
+    let large = |c: &Region| c.bbox().is_some_and(|b| b.width().min(b.height()) > limit);
+    // Twice the size, so that half of `limit` is a whole number.
+    let twice = |r: Rect| Rect::new(2 * r.x0, 2 * r.y0, 2 * r.x1, 2 * r.y1);
+    let half = |v: Coord| v.div_euclid(2);
+    shapes
+        .components()
+        .iter()
+        .filter(|c| large(c))
+        .flat_map(|c| {
+            let big: Region = c.rects().map(twice).collect();
+            let wide = big.sized(-limit).sized(limit);
+            let back = |r: Rect| Rect::new(half(r.x0), half(r.y0), half(r.x1), half(r.y1));
+            wide.rects().map(back).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Whether a gap starts or ends at the edge of `r`, or at its corner.
+fn faces(r: &Rect, gap: &Rect) -> bool {
+    share_edge(r, gap) || corners(r).iter().any(|p| corners(gap).contains(p))
+}
+
+fn corners(r: &Rect) -> [Point; 4] {
+    [(r.x0, r.y0), (r.x0, r.y1), (r.x1, r.y0), (r.x1, r.y1)].map(|(x, y)| Point::new(x, y))
+}
+
+/// Checks that `outer` reaches at least `min` past one shape on two opposite
+/// sides. A side can be short along part of its length, so this looks at the
+/// corners: where two sides meet, one of them has to be long enough.
+fn one_way(rule: usize, shape: &Region, outer: &Region, min: Coord) -> Option<Violation> {
+    let b = shape.bbox()?;
+    let mut worst: Option<(Coord, Point, Point, Vec<Rect>)> = None;
+    for (left, below) in [(true, true), (true, false), (false, true), (false, false)] {
+        // The ground beside the corner on each side, and what `outer` misses.
+        let x = if left { b.x0 } else { b.x1 - 1 };
+        let y = if below { b.y0 } else { b.y1 - 1 };
+        let beside = match left {
+            true => Rect::new(b.x0 - min, y, b.x0, y + 1),
+            false => Rect::new(b.x1, y, b.x1 + min, y + 1),
+        };
+        let under = match below {
+            true => Rect::new(x, b.y0 - min, x + 1, b.y0),
+            false => Rect::new(x, b.y1, x + 1, b.y1 + min),
+        };
+        let missed = |r: Rect| Region::from_rect(r).difference(outer).bbox();
+        let (Some(across), Some(up)) = (missed(beside), missed(under)) else {
+            continue;
+        };
+        let across = if left {
+            b.x0 - across.x1
+        } else {
+            across.x0 - b.x1
+        };
+        let up = if below { b.y0 - up.y1 } else { up.y0 - b.y1 };
+        let margin = across.max(up);
+        if worst.as_ref().is_some_and(|w| w.0 <= margin) {
+            continue;
+        }
+        let corner = Point::new(
+            if left { b.x0 } else { b.x1 },
+            if below { b.y0 } else { b.y1 },
+        );
+        // Show the side that needs the least.
+        let (to, side) = if across >= up {
+            let by = if left { -across } else { across };
+            let side = match left {
+                true => Rect::new(b.x0 - min, b.y0, b.x0, b.y1),
+                false => Rect::new(b.x1, b.y0, b.x1 + min, b.y1),
+            };
+            (Point::new(corner.x + by, corner.y), side)
+        } else {
+            let by = if below { -up } else { up };
+            let side = match below {
+                true => Rect::new(b.x0, b.y0 - min, b.x1, b.y0),
+                false => Rect::new(b.x0, b.y1, b.x1, b.y1 + min),
+            };
+            (Point::new(corner.x, corner.y + by), side)
+        };
+        let markers = Region::from_rect(side).difference(outer);
+        worst = Some((margin, corner, to, markers.rects().collect()));
+    }
+    let (margin, from, to, markers) = worst?;
+    Some(Violation {
+        rule,
+        markers,
+        measured: Some(Measured::Length(margin)),
+        between: Some((from, to)),
+    })
+}
+
+/// Reports where `a` and `b` come closer than `min`, or overlap, unless they
+/// may cross.
+fn separate(
+    rule: usize,
+    a: &Region,
+    b: &Region,
+    min: Coord,
+    may_cross: bool,
+    out: &mut Vec<Violation>,
+) {
     let overlap = a.intersection(b);
-    for c in overlap.components() {
+    for c in overlap.components().into_iter().filter(|_| !may_cross) {
         out.push(Violation {
             rule,
             markers: c.rects().collect(),
@@ -375,7 +580,9 @@ fn separate(rule: usize, a: &Region, b: &Region, min: Coord, out: &mut Vec<Viola
     if !overlap.is_empty() {
         let hit: Vec<Rect> = overlap.rects().collect();
         found.retain(|g| {
-            let point = g.from == g.to;
+            // Where they touch side by side, that isn't the crossing's doing.
+            let beside = may_cross && g.area.width().max(g.area.height()) > 0;
+            let point = g.from == g.to && !beside;
             !hit.iter()
                 .any(|r| share_edge(r, &g.area) || point && r.touches(&g.area))
         });
@@ -679,7 +886,7 @@ mod tests {
     /// Some shapes. A few reach across many tiles.
     fn some(most: usize) -> impl Strategy<Value = Vec<Drawn>> {
         let one = (
-            0..9usize,
+            0..36usize,
             -60..60i64,
             -60..60i64,
             1..14i64,
@@ -707,8 +914,10 @@ mod tests {
             later in proptest::collection::vec((some(4), 0..4usize), 0..4),
             per_tile in 1..30u32,
             step in prop_oneof![Just(100i64), Just(50), Just(37)],
+            sky in any::<bool>(),
         ) {
-            let tech = tech();
+            let sky130 = || iclp_tech::bundled("sky130").unwrap();
+            let tech = if sky { sky130() } else { tech() };
             let mut doc = Document::new(Library::new("t", 1000));
             let mut ed = doc.edit("draw");
             let cell = ed.create_cell("top").unwrap();

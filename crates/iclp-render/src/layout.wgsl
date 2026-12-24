@@ -105,7 +105,9 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let q = vec2<i32>(floor(in.position.xy / view.ppp));
     let fill_alpha = in.color.a;
     var alpha: f32;
-    if edge < line || tiny {
+    // The bit extra is for an edge exactly on the middle of a pixel, which would
+    // otherwise get no line at all.
+    if edge < line + 0.02 || tiny {
         alpha = 1.0;
     } else {
         var on = false;

@@ -29,7 +29,7 @@
 ### F16.4: Synthesis with Yosys
 - **Duration:** ~40 min
 - **Learning objectives:** Synthesis turns RTL into a gate-level netlist using a
-  standard-cell library (Liberty files, recall D08.6).
+  standard-cell library (Liberty files, recall D08.8).
 - **Hands-on:** Synthesise the core to `sky130_fd_sc_hd`; inspect the cell counts in ICLP.
   Optional: synthesise to *your own* library from D08.
 - **Check:** netlist produced; LVS of netlist vs RTL-sim equivalence (gate-level sim)

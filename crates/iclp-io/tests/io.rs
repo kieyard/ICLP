@@ -510,11 +510,10 @@ fn print_sample() {
 }
 
 /// Every bundled example opens cleanly, is saved exactly as ICLP would save
-/// it, uses only `iclp-edu` layers, and has one top cell named after the file.
+/// it, uses only its technology's layers, and has one top cell named after the file.
 #[test]
 fn examples_are_well_formed() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let tech = iclp_tech::bundled("iclp-edu").unwrap();
     let mut seen = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -528,7 +527,10 @@ fn examples_are_well_formed() {
             .library;
         assert_eq!(native::to_string(&lib), text, "{name}: not in saved form");
         assert_eq!(lib.name(), name);
-        assert_eq!(lib.technology(), Some("iclp-edu"), "{name}");
+        let sky = name.starts_with("sky130_");
+        let technology = if sky { "sky130" } else { "iclp-edu" };
+        assert_eq!(lib.technology(), Some(technology), "{name}");
+        let tech = iclp_tech::bundled(technology).unwrap();
         for (_, layer) in lib.layer_names() {
             assert!(tech.layer(layer).is_some(), "{name}: unknown layer {layer}");
         }
