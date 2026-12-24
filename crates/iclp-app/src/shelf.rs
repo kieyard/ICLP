@@ -3,7 +3,7 @@
 //! ordinary `.iclp` file in one folder, named after the cell.
 
 use crate::academy;
-use crate::checker::{Key as CheckKey, LIVE_LIMIT};
+use crate::checker::{FOLLOW_LIMIT, Key as CheckKey};
 use eframe::egui::{self, RichText};
 use iclp_db::{CellId, Library};
 use iclp_edit::{Copied, EditSession};
@@ -110,7 +110,7 @@ fn about(lib: &Library, cell: CellId, tech: &Technology) -> String {
     };
     let um = |v| v as f64 / f64::from(lib.dbu_per_micron());
     let size = format!("{} × {} µm", um(b.width()), um(b.height()));
-    if lib.flat_shape_count(cell) > LIVE_LIMIT as u64 {
+    if lib.flat_shape_count(cell) > FOLLOW_LIMIT as u64 {
         return size;
     }
     let n = iclp_extract::circuit(lib, cell, tech).transistors.len();

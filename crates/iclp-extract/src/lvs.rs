@@ -440,6 +440,7 @@ impl Search {
         let known = |l: &Look| l.1.iter().chain(&l.2).flatten().count();
         let mut best: Option<(usize, usize, usize)> = None;
         let mut all = Vec::new();
+        let mut only = Vec::new();
         for (look, [a, b]) in self.looks() {
             let many = a.len().min(b.len());
             let known = known(&look);
@@ -449,12 +450,22 @@ impl Search {
             if known == look.1.len() + 2 {
                 all.extend(a.into_iter().zip(b));
             } else if a.len() == 1 && b.len() == 1 {
-                // What is learnt from it can change what others look like.
-                best = best.max(Some((usize::MAX, a[0], b[0])));
+                only.push((a[0], b[0]));
             } else if !sure {
                 let even = usize::from(a.len() == b.len());
                 best = best.max(Some((2 * known + even, a[0], b[0])));
             }
+        }
+        if all.is_empty() && !only.is_empty() {
+            only.sort_unstable();
+            for (a, b) in only.into_iter().rev() {
+                // What is learnt from one can change what others look like.
+                let looks = |s: usize, i: usize| self.look(s, &self.sides[s].chains[i]);
+                if looks(0, a) == looks(1, b) {
+                    self.pair(a, b);
+                }
+            }
+            return true;
         }
         if all.is_empty() {
             all.extend(best.map(|(_, a, b)| (a, b)));
@@ -501,11 +512,37 @@ impl Search {
     /// Pairs up two transistors that are the same but for one wire.
     fn pair_almost(&mut self) -> bool {
         let mut best: Option<(u8, usize, usize, bool, usize, usize)> = None;
-        for (i, a) in self.sides[0].chains.iter().enumerate() {
-            for (j, b) in self.sides[1].chains.iter().enumerate() {
-                if self.done[0][i] || self.done[1][j] || a.device != b.device {
-                    continue;
+        // Two of the three wires have to fit, so look transistors up by those.
+        let twos = |s: usize, c: &Chain| {
+            let known = |n: usize| self.sides[s].known[n];
+            let mut out = Vec::new();
+            if let [x] = &c.links[..] {
+                let (g, [p, q]) = (known(x.gate), c.ends.map(known));
+                let with_gate = [p, q].into_iter().map(|e| g.zip(e).map(|t| (true, t)));
+                out.extend(with_gate.flatten());
+                out.extend(p.zip(q).map(|(p, q)| (false, (p.min(q), p.max(q)))));
+            }
+            out
+        };
+        let mut fitting: HashMap<_, Vec<usize>> = HashMap::new();
+        for (j, b) in self.sides[1].chains.iter().enumerate() {
+            if !self.done[1][j] {
+                for two in twos(1, b) {
+                    fitting.entry((b.device, two)).or_default().push(j);
                 }
+            }
+        }
+        for (i, a) in self.sides[0].chains.iter().enumerate() {
+            if self.done[0][i] {
+                continue;
+            }
+            let two = twos(0, a).into_iter();
+            let found = two.filter_map(|t| fitting.get(&(a.device, t)));
+            let mut found: Vec<usize> = found.flatten().copied().collect();
+            found.sort_unstable();
+            found.dedup();
+            for j in found {
+                let b = &self.sides[1].chains[j];
                 let ([x], [y]) = (&a.links[..], &b.links[..]) else {
                     continue;
                 };

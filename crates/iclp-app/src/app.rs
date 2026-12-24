@@ -4,7 +4,7 @@
 
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
-use crate::checker::{Checker, Key as CheckKey, LIVE_LIMIT};
+use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT};
 use crate::compare::Compare;
 use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
@@ -752,7 +752,7 @@ impl IclpApp {
             || self.probe.is_on()
             || self.compare.on
             || self.slice.is_on();
-        let keep_up = (labelled || watching) && self.shape_count() <= LIVE_LIMIT;
+        let keep_up = (labelled || watching) && self.shape_count() <= FOLLOW_LIMIT;
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
         } else {
@@ -1075,7 +1075,7 @@ impl IclpApp {
                 .default_size(size)
                 .show(ui, |ui| {
                     ui.add_space(6.0);
-                    let too_big = self.shape_count() > LIVE_LIMIT;
+                    let too_big = self.shape_count() > FOLLOW_LIMIT;
                     if generating {
                         self.generate_panel(ui);
                     }
@@ -1160,12 +1160,19 @@ impl IclpApp {
     fn problems_panel(&mut self, ui: &mut egui::Ui) {
         let shapes = self.shape_count();
         let now = self.check_key();
-        let too_big = shapes > LIVE_LIMIT;
+        let too_big = shapes > FOLLOW_LIMIT;
         self.generate_panel(ui);
         self.probe_panel(ui, too_big);
         self.compare_panel(ui, too_big);
         self.wires_panel(ui, too_big);
-        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
+        let actions = problems::show(
+            ui,
+            &mut self.checker,
+            &self.tech,
+            now,
+            shapes > LIVE_LIMIT,
+            shapes == 0,
+        );
         self.problem_actions(ui.ctx(), &actions);
     }
 

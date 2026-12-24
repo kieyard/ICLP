@@ -189,10 +189,24 @@ accurate. Common pitfalls:
 
 ### Approach
 
-**So far (M2):** the design is flattened and checked as a whole. A 2-bit adder (about 500
-rectangles) takes a few milliseconds and 12,000 rectangles about 0.3 s, but time grows
-roughly with the square of the size (112,000 take about 16 s). The points below are
-the plan for M4.
+**Now (M4):** the design is flattened and cut into square tiles of about 150 rectangles.
+Width and spacing rules are checked tile by tile. The other rules are about whole shapes, so
+those are first joined up across tiles, and then each is checked with what is around it. All
+processor cores share the work. After a change, only what is near it is checked again.
+Measured on 4 cores, with 8-bit adders side by side:
+
+| Transistors | Before | First check | After a small change |
+|------------:|-------:|------------:|---------------------:|
+| 4,096 | 1.4 s | 0.11 s | 0.025 s |
+| 16,384 | over 20 s | 0.44 s | 0.10 s |
+| 65,536 | | 1.7 s | 0.4 s |
+
+A random test checks that this finds exactly what one check of the whole design finds, also
+after several changes. `cargo test --release -p iclp-drc --test speed -- --ignored --nocapture`
+measures the times again.
+
+The points below were the plan. Checking each cell once (hierarchical DRC) hasn't been needed
+so far; it could make the first check of very large designs quicker.
 
 - Rules compile into a pipeline of **region operations** on flattened (or
   hierarchically processed) polygon sets: `size`, `and`, `or`, `not`, `edges`,
@@ -215,8 +229,8 @@ the plan for M4.
 | **Manual** | only when asked | experts / huge designs |
 
 **Implemented (M2):** live and manual. Checks run on a background thread after every
-change. Designs with more than 20,000 shapes are only checked on request (F5), until
-incremental checking arrives. "On save" isn't built yet.
+change. Designs with more than 200,000 shapes (about 20,000 transistors) are only checked on
+request (F5). Wires and the circuit are followed up to 40,000 shapes. "On save" isn't built yet.
 
 ### Violation presentation
 

@@ -3,7 +3,7 @@
 //! waits for it, and keeps the latest result.
 
 use iclp_db::{CellId, Library};
-use iclp_drc::{Report, Violation};
+use iclp_drc::{Memory, Report, Violation};
 use iclp_geom::Rect;
 use iclp_tech::Technology;
 use std::sync::Arc;
@@ -11,7 +11,11 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 /// Designs with more shapes than this are only checked when asked, because
 /// a check would lag behind the drawing.
-pub const LIVE_LIMIT: usize = 20_000;
+pub const LIVE_LIMIT: usize = 200_000;
+
+/// Wires are followed while drawing up to this many shapes. That happens
+/// between two frames, so it has to be quicker.
+pub const FOLLOW_LIMIT: usize = 40_000;
 
 /// Which state of which design a result belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,12 +184,20 @@ impl Checker {
 
 /// The background thread: checks the newest job until the app goes away.
 fn work(inbox: &Receiver<Job>, outbox: &Sender<Answer>, wake: &impl Fn()) {
+    // The last check, so that only what changed is checked again.
+    let mut memory = Memory::default();
+    let mut last: Option<Arc<Technology>> = None;
     while let Ok(mut job) = inbox.recv() {
         // Only the newest state matters.
         while let Ok(newer) = inbox.try_recv() {
             job = newer;
         }
-        let result = iclp_drc::check(&job.lib, job.key.cell, &job.tech).map_err(|e| e.to_string());
+        if !last.as_ref().is_some_and(|t| Arc::ptr_eq(t, &job.tech)) {
+            memory = Memory::default();
+            last = Some(job.tech.clone());
+        }
+        let result = iclp_drc::check_again(&mut memory, &job.lib, job.key.cell, &job.tech);
+        let result = result.map_err(|e| e.to_string());
         if outbox.send((job.key, result)).is_err() {
             return;
         }

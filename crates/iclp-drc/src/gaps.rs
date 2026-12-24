@@ -45,23 +45,53 @@ impl Gap {
     }
 }
 
-/// Gaps narrower than `min` inside one region, notches included.
-pub(crate) fn within(a: &Region, min: Coord) -> Vec<Gap> {
+/// Gaps narrower than `min` inside one region, notches included. With `tile`,
+/// only those that start in it, and cut off at its sides, so that several tiles
+/// next to each other find each gap once.
+pub(crate) fn within(a: &Region, min: Coord, tile: Option<Rect>) -> Vec<Gap> {
     let mut out = Vec::new();
     vertical_within(a, min, &mut out);
+    cut(&mut out, tile);
     let mut turned = Vec::new();
     vertical_within(&a.transposed(), min, &mut turned);
+    cut(&mut turned, tile.map(|t| Rect::new(t.y0, t.x0, t.y1, t.x1)));
     out.extend(turned.into_iter().map(Gap::transposed));
     let corners = a.convex_corners();
     // Looking only from shapes on the left finds each pair once, not twice.
     let left: Vec<Corner> = corners.iter().filter(|c| c.1.0 < 0).copied().collect();
+    let facing = out.len();
     corner_gaps(&left, &corners, min, &mut out);
+    if let Some(t) = tile {
+        let mut i = 0;
+        out.retain(|g| {
+            i += 1;
+            let p = g.from;
+            let inside = t.x0 <= p.x && p.x < t.x1 && t.y0 <= p.y && p.y < t.y1;
+            i <= facing || inside
+        });
+    }
     out
 }
 
+/// Keeps the part of each gap between a lower and an upper edge that belongs to
+/// a tile.
+fn cut(gaps: &mut Vec<Gap>, tile: Option<Rect>) {
+    let Some(t) = tile else { return };
+    gaps.retain_mut(|g| {
+        let (x0, x1) = (g.area.x0.max(t.x0), g.area.x1.min(t.x1));
+        if x0 >= x1 || g.area.y0 < t.y0 || g.area.y0 >= t.y1 {
+            return false;
+        }
+        let x = x0 + (x1 - x0) / 2;
+        g.area = Rect::new(x0, g.area.y0, x1, g.area.y1);
+        (g.from.x, g.to.x) = (x, x);
+        true
+    });
+}
+
 /// Places where `a` is narrower than `min`.
-pub(crate) fn narrow(a: &Region, min: Coord) -> Vec<Gap> {
-    let mut gaps = within(&outside(a, a, min), min);
+pub(crate) fn narrow(a: &Region, min: Coord, tile: Option<Rect>) -> Vec<Gap> {
+    let mut gaps = within(&outside(a, a, min), min, tile);
     // Two pieces touching only at a corner aren't joined there, so that is
     // zero spacing (which `within` reports), not zero width.
     gaps.retain(|g| g.from != g.to);
@@ -101,6 +131,7 @@ fn vertical_within(a: &Region, min: Coord, out: &mut Vec<Gap>) {
             push_facing(x0, x1, w[0].1, w[1].0, min, out);
         }
     }
+    join(out);
 }
 
 fn vertical_between(a: &Region, b: &Region, min: Coord, out: &mut Vec<Gap>) {
@@ -127,6 +158,23 @@ fn vertical_between(a: &Region, b: &Region, min: Coord, out: &mut Vec<Gap>) {
             j += 1;
         }
     }
+    join(out);
+}
+
+/// Puts gaps back together that were only cut up because something ends there
+/// elsewhere, however far up or down.
+fn join(gaps: &mut Vec<Gap>) {
+    gaps.sort_unstable_by_key(|g| (g.area.y0, g.area.y1, g.area.x0));
+    gaps.dedup_by(|next, g| {
+        let (a, b) = (g.area, next.area);
+        let same = (a.y0, a.y1, a.x1) == (b.y0, b.y1, b.x0);
+        if same {
+            let x = a.x0 + (b.x1 - a.x0) / 2;
+            g.area = Rect::new(a.x0, a.y0, b.x1, a.y1);
+            (g.from.x, g.to.x) = (x, x);
+        }
+        same
+    });
 }
 
 fn push_facing(x0: Coord, x1: Coord, y0: Coord, y1: Coord, min: Coord, out: &mut Vec<Gap>) {

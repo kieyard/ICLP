@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::DrcError;
 use crate::gaps::{self, Gap};
+use crate::tiles::{At, Name, PER_TILE, Piece, Pieces, Tiles, spread};
 use iclp_db::{CellId, Library};
 use iclp_geom::{Area, Coord, Point, Rect, Region};
 use iclp_tech::{LayerIndex, RuleCheck, Severity, Technology};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// A measurement, in database units (or square database units).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,53 +67,219 @@ impl Report {
 
 /// Checks `cell`, with everything inside its instances, against every rule.
 pub fn check(lib: &Library, cell: CellId, tech: &Technology) -> Result<Report, DrcError> {
+    check_again(&mut Memory::default(), lib, cell, tech)
+}
+
+/// What a check found, to save work next time.
+#[derive(Default)]
+pub struct Memory {
+    tiles: Option<Tiles>,
+    /// The connected shapes of each layer, with those put together that are this
+    /// close to each other.
+    pieces: HashMap<(LayerIndex, Coord), Arc<Pieces>>,
+    /// Those of the check before, for layers that have changed.
+    old: HashMap<(LayerIndex, Coord), Arc<Pieces>>,
+    found: Vec<Found>,
+}
+
+/// What broke one rule. Each has the area that was looked at to find it.
+#[derive(Default)]
+struct Found {
+    /// The gaps in each tile, for rules about a single layer.
+    gaps: Vec<(Rect, Vec<Gap>)>,
+    /// The violations around each piece, for the other rules.
+    whole: Vec<(Rect, Name, Vec<Violation>)>,
+}
+
+/// Like [`check`], but only looks again at what is near a change since the last
+/// check with the same `memory`. The result is the same. The technology must be
+/// the same each time, but the cell doesn't have to be.
+pub fn check_again(
+    memory: &mut Memory,
+    lib: &Library,
+    cell: CellId,
+    tech: &Technology,
+) -> Result<Report, DrcError> {
     if lib.dbu_per_micron() != tech.dbu_per_micron {
         return Err(DrcError::UnitsDiffer {
             design: lib.dbu_per_micron(),
             technology: tech.dbu_per_micron,
         });
     }
-    let mut report = Report::default();
-    let mut regions: Vec<Option<Region>> = tech
-        .layers
-        .iter()
-        .enumerate()
-        .map(|(i, layer)| match lib.find_layer(&layer.name) {
-            None => Some(Region::new()),
-            Some(id) => {
-                let region = lib.region(cell, id).ok();
-                if region.is_none() {
-                    report.unchecked.push(LayerIndex(i));
-                }
-                region
-            }
-        })
-        .collect();
-    // Derived layers come after the drawn ones, and each only uses layers
-    // before it.
-    for d in &tech.derived {
-        let region = d.expr.region(&|l| regions[l.0].clone());
-        regions.push(region);
+    Ok(in_tiles(memory, lib, cell, tech, PER_TILE))
+}
+
+fn in_tiles(
+    memory: &mut Memory,
+    lib: &Library,
+    cell: CellId,
+    tech: &Technology,
+    per_tile: u32,
+) -> Report {
+    let (tiles, unchecked) = Tiles::new(lib, cell, tech, per_tile);
+    let mut report = Report {
+        unchecked,
+        ..Report::default()
+    };
+    // Where each layer is different, if there is something to compare it with.
+    let old = memory.tiles.take();
+    let changed: Option<Vec<BTreeSet<At>>> = old.and_then(|old| {
+        let layers = (0..tech.layers.len() + tech.derived.len()).map(LayerIndex);
+        layers.map(|l| tiles.changed(&old, l)).collect()
+    });
+    match &changed {
+        Some(c) => {
+            let same = |(l, _): &(LayerIndex, Coord)| c[l.0].is_empty();
+            let pieces = std::mem::take(&mut memory.pieces);
+            (memory.pieces, memory.old) = pieces.into_iter().partition(|(k, _)| same(k));
+        }
+        None => *memory = Memory::default(),
     }
+    memory.found.resize_with(tech.rules.len(), Found::default);
     for (rule, r) in tech.rules.iter().enumerate() {
-        let start = report.violations.len();
-        // `None` means a layer the rule needs has diagonal edges.
-        let _ = run(&r.check, rule, &regions, &mut report.violations);
-        report.violations[start..].sort_by_key(|v| {
+        let mut found = break_rule(&tiles, rule, &r.check, changed.as_deref(), memory);
+        found.sort_by_key(|v| {
             let b = v.bbox();
             (b.x0, b.y0, b.x1, b.y1)
         });
+        report.violations.append(&mut found);
     }
-    Ok(report)
+    memory.tiles = Some(tiles);
+    memory.old.clear();
+    report
 }
 
-fn run(
+/// The places that break one rule. None if a layer that the rule needs has
+/// diagonal edges. `changed` has the tiles that are different on each layer
+/// since the last time, or nothing if there was none.
+fn break_rule(
+    tiles: &Tiles,
+    rule: usize,
+    check: &RuleCheck,
+    changed: Option<&[BTreeSet<At>]>,
+    memory: &mut Memory,
+) -> Vec<Violation> {
+    let (layer, others) = involved(check);
+    if !tiles.has(layer) || !others.iter().all(|l| tiles.has(*l)) {
+        return Vec::new();
+    }
+    // Far enough to see everything that is too close, and that a shape cut off
+    // there makes no difference.
+    let reach = reach(check);
+    let around = |r: Rect| r.expanded(reach).unwrap_or(r);
+    let changed: Option<BTreeSet<At>> = changed.map(|c| {
+        let layers = others.iter().chain([&layer]);
+        layers.flat_map(|l| c[l.0].iter().copied()).collect()
+    });
+    let is_new = |area: &Rect| (changed.as_ref()).is_none_or(|c| tiles.touches(area, c));
+
+    if let RuleCheck::Width { min, .. }
+    | RuleCheck::Spacing {
+        other: None, min, ..
+    } = check
+    {
+        let mut frames = tiles.frames(layer);
+        frames.retain(|f| is_new(&around(*f)));
+        let gaps = spread(&frames, |tile| {
+            let area = around(*tile);
+            let shapes = tiles.within(layer, area);
+            let gaps = match check {
+                RuleCheck::Width { .. } => gaps::narrow(&shapes, *min, Some(*tile)),
+                _ => gaps::within(&shapes, *min, Some(*tile)),
+            };
+            (area, gaps)
+        });
+        let known = &mut memory.found[rule].gaps;
+        known.retain(|(area, _)| !is_new(area));
+        known.extend(gaps.into_iter().filter(|g| !g.1.is_empty()));
+        let mut out = Vec::new();
+        let all = known.iter().flat_map(|g| &g.1).copied().collect();
+        group(rule, all, &mut out);
+        return out;
+    }
+
+    if changed.as_ref().is_some_and(BTreeSet::is_empty) {
+        let found = &memory.found[rule].whole;
+        return found.iter().flat_map(|f| &f.2).cloned().collect();
+    }
+    // Shapes near each other can be part of the same problem.
+    let now = memory.pieces(tiles, layer, reach);
+    // The same as now if this layer hasn't changed.
+    let before = memory.old.get(&(layer, reach)).unwrap_or(&now);
+    let found = &mut memory.found[rule].whole;
+    found.retain(|(area, name, _)| now.names.contains(name) && !is_new(area));
+    let mut pieces: Vec<&Piece> = now.all.iter().collect();
+    if let RuleCheck::Area { min, .. } = check {
+        // Most are large enough at first sight.
+        pieces.retain(|p| p.rects.iter().all(|r| r.area() < *min));
+    }
+    pieces.retain(|p| is_new(&around(p.bbox)) || !before.names.contains(&p.name()));
+    let new = spread(&pieces, |p| {
+        let area = around(p.bbox);
+        let near: Vec<Region> = others.iter().map(|l| tiles.within(*l, area)).collect();
+        let mut out = Vec::new();
+        judge(check, rule, &p.region(), &near, &mut out);
+        (area, p.name(), out)
+    });
+    found.extend(new.into_iter().filter(|f| !f.2.is_empty()));
+    found.iter().flat_map(|f| &f.2).cloned().collect()
+}
+
+impl Memory {
+    /// The connected shapes of a layer, with those put together that are no
+    /// further apart than `reach`, if it isn't 0.
+    fn pieces(&mut self, tiles: &Tiles, layer: LayerIndex, reach: Coord) -> Arc<Pieces> {
+        if let Some(p) = self.pieces.get(&(layer, reach)) {
+            return p.clone();
+        }
+        let pieces = match reach {
+            0 => tiles.pieces(layer),
+            _ => tiles.clusters(&self.pieces(tiles, layer, 0).all, reach),
+        };
+        let pieces = Arc::new(Pieces::from(pieces));
+        self.pieces.insert((layer, reach), pieces.clone());
+        pieces
+    }
+}
+
+/// The layer whose shapes a rule is about, and what it compares them with.
+fn involved(check: &RuleCheck) -> (LayerIndex, Vec<LayerIndex>) {
+    match check {
+        RuleCheck::Spacing {
+            layer,
+            other: Some(other),
+            ..
+        } => (*other, vec![*layer]),
+        RuleCheck::Enclosure { inner, outer, .. } => (*inner, vec![*outer]),
+        RuleCheck::Extension { layer, past, .. } => (*past, vec![*layer]),
+        RuleCheck::Landing { layer, on } => (*layer, on.clone()),
+        RuleCheck::Width { layer, .. }
+        | RuleCheck::Spacing { layer, .. }
+        | RuleCheck::ExactSize { layer, .. }
+        | RuleCheck::Area { layer, .. } => (*layer, Vec::new()),
+    }
+}
+
+/// How far from a shape a rule looks. 0 if it is only about the shape itself.
+fn reach(check: &RuleCheck) -> Coord {
+    match check {
+        RuleCheck::Width { min, .. }
+        | RuleCheck::Spacing { min, .. }
+        | RuleCheck::Enclosure { min, .. }
+        | RuleCheck::Extension { min, .. } => 2 * min + 2,
+        RuleCheck::ExactSize { .. } | RuleCheck::Area { .. } | RuleCheck::Landing { .. } => 0,
+    }
+}
+
+/// Checks some shapes against a rule. `near` has the other layers around them,
+/// both as [`involved`] gives them.
+fn judge(
     check: &RuleCheck,
     rule: usize,
-    regions: &[Option<Region>],
+    shapes: &Region,
+    near: &[Region],
     out: &mut Vec<Violation>,
-) -> Option<()> {
-    let get = |l: LayerIndex| regions[l.0].as_ref();
+) {
     let whole = |region: &Region, measured| Violation {
         rule,
         markers: region.rects().collect(),
@@ -118,23 +287,13 @@ fn run(
         between: None,
     };
     match check {
-        RuleCheck::Width { layer, min } => {
-            group(rule, gaps::narrow(get(*layer)?, *min), out);
-        }
+        RuleCheck::Width { min, .. } => group(rule, gaps::narrow(shapes, *min, None), out),
         RuleCheck::Spacing {
-            layer,
-            other: None,
-            min,
-        } => {
-            group(rule, gaps::within(get(*layer)?, *min), out);
-        }
-        RuleCheck::Spacing {
-            layer,
-            other: Some(other),
-            min,
-        } => {
-            let a = get(*layer)?;
-            let b: Region = get(*other)?
+            other: None, min, ..
+        } => group(rule, gaps::within(shapes, *min, None), out),
+        RuleCheck::Spacing { min, .. } => {
+            let a = &near[0];
+            let b: Region = shapes
                 .components()
                 .iter()
                 .filter(|c| !c.difference(a).is_empty())
@@ -143,13 +302,12 @@ fn run(
             separate(rule, a, &b, *min, out);
         }
         RuleCheck::Enclosure {
-            inner,
-            outer,
             min,
             where_overlapping,
+            ..
         } => {
-            let outer = get(*outer)?;
-            let mut inner = get(*inner)?.clone();
+            let outer = &near[0];
+            let mut inner = shapes.clone();
             if *where_overlapping {
                 inner = inner
                     .components()
@@ -163,11 +321,9 @@ fn run(
             separate(rule, &inner, &outside, *min, &mut found);
             out.extend(one_per_piece(found, &inner));
         }
-        RuleCheck::Extension { layer, past, min } => {
-            extension(rule, get(*layer)?, get(*past)?, *min, out);
-        }
-        RuleCheck::ExactSize { layer, size } => {
-            for c in get(*layer)?.components() {
+        RuleCheck::Extension { min, .. } => extension(rule, &near[0], shapes, *min, out),
+        RuleCheck::ExactSize { size, .. } => {
+            for c in shapes.components() {
                 let b = c.bbox().expect("components are never empty");
                 let (w, h) = (b.width(), b.height());
                 if (w, h) != (*size, *size) || c.area() != b.area() {
@@ -175,17 +331,16 @@ fn run(
                 }
             }
         }
-        RuleCheck::Area { layer, min } => {
-            for c in get(*layer)?.components() {
+        RuleCheck::Area { min, .. } => {
+            for c in shapes.components() {
                 if c.area() < *min {
                     out.push(whole(&c, Some(Measured::Area(c.area()))));
                 }
             }
         }
-        RuleCheck::Landing { layer, on } => {
-            let on = on.iter().map(|l| get(*l)).collect::<Option<Vec<_>>>()?;
-            for c in get(*layer)?.components() {
-                let touched: Vec<&&Region> = on
+        RuleCheck::Landing { .. } => {
+            for c in shapes.components() {
+                let touched: Vec<&Region> = near
                     .iter()
                     .filter(|r| !c.intersection(r).is_empty())
                     .collect();
@@ -196,7 +351,6 @@ fn run(
             }
         }
     }
-    Some(())
 }
 
 /// Reports where `a` and `b` overlap or come closer than `min`.
@@ -448,4 +602,146 @@ fn edge_neighbours(a: &Region, b: &Region) -> bool {
             w >= 0 && h >= 0 && w + h > 0
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iclp_db::{Document, Shape};
+    use proptest::prelude::*;
+
+    /// A violation without how it was cut up.
+    type Plain = (usize, Rect, Vec<Rect>, Option<Measured>);
+
+    fn plain(v: &Violation) -> Plain {
+        let flat = |r: &&Rect| r.is_empty();
+        let mut markers: Vec<Rect> = v.markers.iter().filter(flat).copied().collect();
+        markers.extend(Region::from_rects(v.markers.iter().copied()).rects());
+        markers.sort_unstable_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+        markers.dedup();
+        (v.rule, v.bbox(), markers, v.measured)
+    }
+
+    fn sorted(all: &[Violation]) -> Vec<Plain> {
+        let mut out: Vec<Plain> = all.iter().map(plain).collect();
+        out.sort_by_key(|p| (p.0, format!("{p:?}")));
+        out
+    }
+
+    /// Checks a cell in one go, which is slow but leaves little to go wrong.
+    fn in_one_go(lib: &Library, cell: CellId, tech: &Technology) -> Vec<Violation> {
+        let mut regions: Vec<Region> = Vec::new();
+        for l in &tech.layers {
+            let id = lib.find_layer(&l.name);
+            regions.push(id.map_or(Region::new(), |id| lib.region(cell, id).unwrap()));
+        }
+        for d in &tech.derived {
+            let region = d.expr.region(&|l| Some(regions[l.0].clone()));
+            regions.push(region.unwrap());
+        }
+        let mut out = Vec::new();
+        for (rule, r) in tech.rules.iter().enumerate() {
+            let (layer, others) = involved(&r.check);
+            let near: Vec<Region> = others.iter().map(|l| regions[l.0].clone()).collect();
+            judge(&r.check, rule, &regions[layer.0], &near, &mut out);
+        }
+        out
+    }
+
+    fn tech() -> Technology {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/my-tech.toml");
+        Technology::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    /// The gap starts on the border of a tile with nothing in it.
+    #[test]
+    fn a_gap_on_the_border_of_an_empty_tile_is_found() {
+        let tech = tech();
+        let mut doc = Document::new(Library::new("t", 1000));
+        let mut ed = doc.edit("draw");
+        let cell = ed.create_cell("top").unwrap();
+        let layer = ed.layer(&tech.layers[0].name);
+        for r in [Rect::new(0, 0, 800, 100), Rect::new(-500, -1100, 0, -300)] {
+            ed.add_shape(cell, layer, Shape::Rect(r)).unwrap();
+        }
+        ed.commit();
+        let found = in_tiles(&mut Memory::default(), doc.library(), cell, &tech, 1);
+        let want = in_one_go(doc.library(), cell, &tech);
+        assert_eq!(sorted(&found.violations), sorted(&want));
+        assert!(
+            want.iter()
+                .any(|v| v.between == Some((Point::new(0, -300), Point::new(0, 0))))
+        );
+    }
+
+    type Drawn = (usize, i64, i64, i64, i64, u8);
+
+    /// Some shapes. A few reach across many tiles.
+    fn some(most: usize) -> impl Strategy<Value = Vec<Drawn>> {
+        let one = (
+            0..9usize,
+            -60..60i64,
+            -60..60i64,
+            1..14i64,
+            1..14i64,
+            0..6u8,
+        );
+        proptest::collection::vec(one, 1..most)
+    }
+
+    fn shape((_, x, y, w, h, long): Drawn, step: i64) -> Shape {
+        let (w, h) = match long {
+            0 => (w * 8, h),
+            1 => (w, h * 8),
+            _ => (w, h),
+        };
+        let r = Rect::new(x * step, y * step, (x + w) * step, (y + h) * step);
+        Shape::Rect(r)
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(300))]
+        #[test]
+        fn tiles_find_the_same_as_one_go(
+            shapes in some(140),
+            later in proptest::collection::vec((some(4), 0..4usize), 0..4),
+            per_tile in 1..30u32,
+            step in prop_oneof![Just(100i64), Just(50), Just(37)],
+        ) {
+            let tech = tech();
+            let mut doc = Document::new(Library::new("t", 1000));
+            let mut ed = doc.edit("draw");
+            let cell = ed.create_cell("top").unwrap();
+            let layer = |l: usize| &tech.layers[l % tech.layers.len()].name;
+            for s in shapes {
+                let l = ed.layer(layer(s.0));
+                ed.add_shape(cell, l, shape(s, step)).unwrap();
+            }
+            ed.commit();
+            let mut memory = Memory::default();
+            let mut compare = |doc: &Document| {
+                let lib = doc.library();
+                let found = in_tiles(&mut memory, lib, cell, &tech, per_tile).violations;
+                (sorted(&found), sorted(&in_one_go(lib, cell, &tech)))
+            };
+            let (found, want) = compare(&doc);
+            prop_assert_eq!(found, want);
+            // Then with a few changes, which only looks again near those.
+            for (more, fewer) in later {
+                let lib = doc.library();
+                let old: Vec<_> = lib.cell(cell).unwrap().shapes().map(|s| s.0).collect();
+                let mut ed = doc.edit("change");
+                for id in old.into_iter().step_by(17).take(fewer) {
+                    ed.remove_shape(cell, id).unwrap();
+                }
+                for s in more {
+                    let l = ed.layer(layer(s.0));
+                    ed.add_shape(cell, l, shape(s, step)).unwrap();
+                }
+                ed.commit();
+                let (found, want) = compare(&doc);
+                prop_assert_eq!(found, want);
+            }
+        }
+    }
 }

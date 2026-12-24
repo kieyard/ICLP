@@ -108,8 +108,9 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    be kept with one click.
 2. ✅ **Black-box view and arrays:** hide a cell's insides and show only its pins (K); place rows
    and grids of cells.
-3. **Faster checks:** hierarchical, incremental and multi-threaded DRC, and extraction and LVS
-   that keep up with thousands of transistors.
+3. ✅ **Faster checks:** multi-threaded DRC that only looks again at what changed, and
+   comparison with a netlist that keeps up with thousands of transistors. Checking each cell
+   only once (hierarchical DRC) wasn't needed for that.
 4. **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
    separately: ICLP finds it, and explains how to get it if it's missing.
 5. **SKY130:** tech file and rule deck with explanations, cross-checked against KLayout/Magic.
