@@ -32,15 +32,17 @@
 //! - Notches in a single shape must meet the spacing rule too.
 //!
 //! The hierarchy is flattened first, so mistakes between neighbouring cells
-//! are found. Shapes with diagonal edges aren't supported yet: rules on their
+//! are found. The layout is then cut into tiles that are checked at the same
+//! time, on every processor core. Shapes with diagonal edges aren't supported yet: rules on their
 //! layers are skipped and listed in [`Report::unchecked`].
 
 mod check;
 mod describe;
 mod gaps;
+mod tiles;
 pub mod what_happens;
 
-pub use check::{Measured, Report, Violation, check};
+pub use check::{Measured, Memory, Report, Violation, check, check_again};
 pub use describe::{describe, describe_length};
 pub use what_happens::what_happens;
 
