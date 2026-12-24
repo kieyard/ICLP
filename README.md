@@ -73,7 +73,7 @@ to draw on it.
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert, inspect and check designs |
 
 Technology files live in [`technologies/`](technologies/); example designs,
-from a single transistor to a 2-bit adder, in [`examples/`](examples/README.md).
+from a single transistor to an 8-bit adder, in [`examples/`](examples/README.md).
 
 For example, to bring a design from the original Python version into
 KLayout:

@@ -150,6 +150,10 @@ pub struct Canvas {
     built_from: Option<BuiltFrom>,
     /// The placed cells that are shown as boxes.
     boxes: Boxes,
+    /// The light and the simulated wires without what is inside the boxes, and
+    /// what they were made from.
+    lit: Option<(u64, Highlight, Highlight)>,
+    levels: Option<((u64, u64), probe::Shapes)>,
     generation: u64,
     /// The primary button went down on the canvas and is still held, so the
     /// release goes to the session even if it happens outside.
@@ -169,6 +173,8 @@ impl Canvas {
             scene: Arc::new(Scene::default()),
             built_from: None,
             boxes: Boxes::default(),
+            lit: None,
+            levels: None,
             generation: 0,
             primary_held: false,
             fit_pending: true,
@@ -238,10 +244,9 @@ impl Canvas {
             })
             .collect();
         let around = surroundings(session, palette, &visible);
-        self.boxes = Boxes::new(lib, session.cell(), marks.boxes);
-        let pins = self.boxes.metal();
+        self.boxes = Boxes::new(lib, session.cell(), marks.boxes, marks.tech);
         let cell = session.cell();
-        let scene = Scene::build_with(lib, cell, palette, &visible, &derived, &open, &pins);
+        let scene = Scene::build_with(lib, cell, palette, &visible, &derived, &open);
         let scene = scene.beneath(&around);
         self.scene = Arc::new(scene);
         self.generation += 1;
@@ -276,6 +281,10 @@ impl Canvas {
         self.draw_grid(&painter, rect, session);
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.12);
         self.draw_boxes(&painter, rect);
+        self.look_outside(session, marks);
+        if marks.probe.is_none() && marks.net.is_none() {
+            self.draw_rails(&painter, rect, session, marks, palette, hidden);
+        }
 
         let ppp = ui.ctx().pixels_per_point();
         painter.add(egui_wgpu::Callback::new_paint_callback(
@@ -292,10 +301,19 @@ impl Canvas {
             },
         ));
         if let Some(view) = marks.probe {
-            self.draw_levels(&painter, rect, view, session, marks, hidden);
+            painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.85));
+            self.draw_rails(&painter, rect, session, marks, palette, hidden);
+            let view = match &self.levels {
+                Some((_, shapes)) => view.with(shapes),
+                None => view,
+            };
+            self.draw_levels(&painter, rect, view, marks.tech, hidden);
         }
-        if marks.net.is_some() {
-            self.draw_net(&painter, rect, session, marks, palette, hidden);
+        if let Some(net) = marks.net.filter(|n| !n.layers.is_empty()) {
+            painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.8));
+            self.draw_rails(&painter, rect, session, marks, palette, hidden);
+            let net = self.lit.as_ref().map_or(net, |(_, _, seen)| seen);
+            self.draw_net(&painter, rect, net, palette, hidden);
         }
         // Again without the fill, so outlines show on top of other layers.
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
@@ -309,7 +327,7 @@ impl Canvas {
         let transistor = marks
             .circuit
             .and_then(|c| self.draw_transistors(&painter, rect, c, marks, palette, pointer));
-        self.draw_box_names(&painter, rect, session, marks, palette, hidden);
+        self.draw_pins(&painter, rect, session, marks, palette, hidden, pointer);
         self.draw_labels(&painter, rect, session, palette, hidden, marks.probe);
         if marks.probe.is_some() && marks.net.is_none() {
             let text = match session.tool() {
@@ -642,34 +660,21 @@ impl Canvas {
         }
     }
 
-    /// Fades everything, then draws the net again on top.
+    /// Draws the net again, on top of a faded layout.
     fn draw_net(
         &self,
         painter: &egui::Painter,
         rect: Rect,
-        session: &EditSession,
-        marks: &Marks<'_>,
+        net: &Highlight,
         palette: &Palette,
         hidden: &BTreeSet<String>,
     ) {
-        let Some(net) = marks.net.filter(|n| !n.layers.is_empty()) else {
-            return;
-        };
-        painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.8));
         for (layer, region) in &net.layers {
             if hidden.contains(layer) {
                 continue;
             }
             let style = palette.style(layer).1;
             let mut fill = egui::Mesh::default();
-            // Without what is inside black boxes.
-            let mut kept = None;
-            if !self.boxes.is_empty() {
-                let mut rects: Vec<_> = region.rects().collect();
-                rects.retain(|r| !self.is_hidden(session, marks, layer, r));
-                kept = Some(iclp_geom::Region::from_rects(rects));
-            }
-            let region = kept.as_ref().unwrap_or(region);
             for r in region.rects() {
                 let r = self.screen_rect(rect, &r);
                 if r.intersects(rect) {
@@ -688,26 +693,21 @@ impl Canvas {
         }
     }
 
-    /// Fades everything, then draws every wire again in the colour of its
-    /// level. X has stripes and Z isn't filled, for anyone who can't tell the
+    /// Draws every wire again in the colour of its level. X has stripes and Z isn't filled, for anyone who can't tell the
     /// colours apart.
     fn draw_levels(
         &self,
         painter: &egui::Painter,
         rect: Rect,
         view: probe::View<'_>,
-        session: &EditSession,
-        marks: &Marks<'_>,
+        tech: &Technology,
         hidden: &BTreeSet<String>,
     ) {
-        let tech = marks.tech;
-        let boxed = |layer, r: &_| self.is_hidden(session, marks, tech.layer_name(layer), r);
-        painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.85));
         let shown = |layer| !hidden.contains(tech.layer_name(layer));
         let mut fill = egui::Mesh::default();
         for (level, layer, area) in view.rects() {
             let r = self.screen_rect(rect, area);
-            if !shown(layer) || !r.intersects(rect) || boxed(layer, area) {
+            if !shown(layer) || !r.intersects(rect) {
                 continue;
             }
             match level {
@@ -733,18 +733,13 @@ impl Canvas {
             for (from, to) in outline {
                 let a = self.to_screen(rect, [from.x as f64, from.y as f64]);
                 let b = self.to_screen(rect, [to.x as f64, to.y as f64]);
-                if Rect::from_two_pos(a, b).intersects(rect)
-                    && !boxed(layer, &iclp_geom::Rect::from_points(*from, *to))
-                {
+                if Rect::from_two_pos(a, b).intersects(rect) {
                     painter.line_segment([a, b], line);
                 }
             }
         }
         for (level, area) in view.tags() {
             let r = self.screen_rect(rect, area);
-            if self.boxes.covers(area) {
-                continue;
-            }
             if r.width().min(r.height()) >= 14.0 && r.intersects(rect) {
                 let font = egui::FontId::proportional(12.0);
                 let color = probe::color(level);
@@ -980,17 +975,42 @@ impl Canvas {
         }
     }
 
-    /// Whether a piece of a wire is out of sight inside a black box.
-    fn is_hidden(
-        &self,
-        session: &EditSession,
-        marks: &Marks<'_>,
-        layer: &str,
-        r: &iclp_geom::Rect,
-    ) -> bool {
+    /// Leaves out what is inside black boxes from what is lit up or simulated.
+    fn look_outside(&mut self, session: &EditSession, marks: &Marks<'_>) {
+        if self.boxes.is_empty() {
+            (self.lit, self.levels) = (None, None);
+            return;
+        }
         let lib = session.library();
-        let layer = lib.find_layer(layer);
-        layer.is_some_and(|l| self.boxes.hides(lib, session.cell(), marks.boxes, l, r))
+        let seen = |layer: &str, wire: &iclp_geom::Region| match lib.find_layer(layer) {
+            Some(l) => boxes::outside(lib, session.cell(), marks.boxes, l, wire),
+            None => iclp_geom::Region::new(),
+        };
+        let now = self.generation;
+        let same =
+            |lit: &(u64, Highlight, Highlight), net: &Highlight| lit.0 == now && lit.1 == *net;
+        match marks.net {
+            Some(net) if !self.lit.as_ref().is_some_and(|l| same(l, net)) => {
+                let mut out = net.clone();
+                for (layer, region) in &mut out.layers {
+                    *region = seen(layer, region);
+                }
+                self.lit = Some((now, net.clone(), out));
+            }
+            Some(_) => {}
+            None => self.lit = None,
+        }
+        self.levels = match (marks.probe, marks.circuit) {
+            (Some(view), Some(circuit)) => {
+                let key = (now, view.version());
+                let old = self.levels.take().filter(|(k, _)| *k == key);
+                old.or_else(|| {
+                    let seen = |l, r: &_| seen(marks.tech.layer_name(l), r);
+                    Some((key, probe::Shapes::only(circuit, &seen)))
+                })
+            }
+            _ => None,
+        };
     }
 
     /// The black boxes themselves, under everything.
@@ -1002,8 +1022,25 @@ impl Canvas {
         painter.add(fill);
     }
 
-    /// The edges of the black boxes, their names, and the names of their pins.
-    fn draw_box_names(
+    /// How a pin of a black box is coloured, and its level while simulating.
+    fn pin_style(
+        &self,
+        pin: &boxes::Seen<'_>,
+        layer: &str,
+        marks: &Marks<'_>,
+        palette: &Palette,
+    ) -> (Color32, Option<Level>) {
+        let level = marks.probe.zip(marks.circuit).and_then(|(view, circuit)| {
+            let net = circuit.nets.at_on(marks.tech.layer(layer)?, pin.at)?;
+            Some(view.level(net))
+        });
+        let style = palette.style(layer).1;
+        let color = level.map_or(swatches::color(&style, 1.0), probe::color);
+        (color, level)
+    }
+
+    /// The supplies of the black boxes: pale strips under the wires.
+    fn draw_rails(
         &self,
         painter: &egui::Painter,
         rect: Rect,
@@ -1012,53 +1049,146 @@ impl Canvas {
         palette: &Palette,
         hidden: &BTreeSet<String>,
     ) {
-        let seen = self.viewport.visible();
-        let mut left = MOST_LABELS;
+        let mut fill = egui::Mesh::default();
+        for p in self.boxes.pins(self.viewport.visible()) {
+            let layer = session.library().layer_name(p.pin.layer).unwrap_or("");
+            let Some(shape) = p.shape.filter(|_| p.rail && !hidden.contains(layer)) else {
+                continue;
+            };
+            let r = self.screen_rect(rect, &shape);
+            if r.width().max(r.height()) >= 4.0 {
+                let strength = if is_lit(marks, layer, &p) { 0.5 } else { 0.18 };
+                let color = self.pin_style(&p, layer, marks, palette).0;
+                fill.add_colored_rect(r, color.gamma_multiply(strength));
+            }
+        }
+        painter.add(fill);
+    }
+
+    /// The edges of the black boxes, their pins, and the names of both. Names
+    /// that would cover others are left out until there is room for them.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_pins(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        session: &EditSession,
+        marks: &Marks<'_>,
+        palette: &Palette,
+        hidden: &BTreeSet<String>,
+        pointer: Option<Pos2>,
+    ) {
+        let (seen, lib) = (self.viewport.visible(), session.library());
+        let mut edges = Vec::new();
         for (area, name) in self.boxes.seen(seen) {
             let r = self.screen_rect(rect, &area);
             // Too small to make out.
-            if r.width().max(r.height()) < 4.0 {
+            if r.width().max(r.height()) >= 4.0 {
+                painter.rect_stroke(r, 0.0, Stroke::new(1.5, BOX_EDGE), StrokeKind::Inside);
+                edges.push((r, name));
+            }
+        }
+        // What is taken already: the pins, then the names that are written.
+        let mut taken = Vec::new();
+        let mut names = Vec::new();
+        let mut pointed = None;
+        for p in self.boxes.pins(seen) {
+            let layer = lib.layer_name(p.pin.layer).unwrap_or("");
+            let area = self.screen_rect(rect, &p.area);
+            if area.width().min(area.height()) < 24.0 || hidden.contains(layer) {
                 continue;
             }
-            painter.rect_stroke(r, 0.0, Stroke::new(1.5, BOX_EDGE), StrokeKind::Inside);
-            if r.width() < 30.0 || r.height() < 14.0 || left == 0 {
+            let at = self.to_screen(rect, [p.at.x as f64, p.at.y as f64]);
+            let shape = match &p.shape {
+                Some(s) => self.screen_rect(rect, s),
+                None => Rect::from_center_size(at, Vec2::splat(4.0)),
+            };
+            if !shape.intersects(rect) {
                 continue;
             }
-            left -= 1;
+            let (color, level) = self.pin_style(&p, layer, marks, palette);
+            if !p.rail {
+                let dim =
+                    marks.net.is_some_and(|n| !n.layers.is_empty()) && !is_lit(marks, layer, &p);
+                let strength = if dim { 0.3 } else { 1.0 };
+                painter.rect_filled(shape, 0.0, BOX);
+                painter.rect_filled(shape, 0.0, color.gamma_multiply(0.45 * strength));
+                let line = Stroke::new(1.5, color.gamma_multiply(strength));
+                painter.rect_stroke(shape, 0.0, line, StrokeKind::Inside);
+            }
+            taken.push(shape);
+            if pointer.is_some_and(|at| shape.expand(3.0).contains(at)) && !self.primary_held {
+                pointed = Some((p, layer, color, level));
+                continue;
+            }
+            // Supplies are the same everywhere, so they can wait for more room.
+            let need = if p.rail { 260.0 } else { 45.0 };
+            if area.width().min(area.height()) >= need && names.len() < MOST_LABELS {
+                names.push((area, shape, at, p.rail, level, &p.pin.name, color));
+            }
+        }
+        for (r, name) in edges {
+            let place = r.intersect(rect);
+            if r.width() < 30.0 || r.height() < 14.0 || !place.is_positive() {
+                continue;
+            }
             let size = (r.height() / 6.0).clamp(11.0, 18.0);
             let font = egui::FontId::proportional(size);
             let text = painter.layout_no_wrap(name.to_owned(), font, BOX_EDGE);
-            // In the middle of what can be seen of it.
-            let place = r.intersect(rect);
-            if text.size().x + 4.0 < place.width() {
-                let back = Rect::from_center_size(place.center(), text.size());
-                painter.rect_filled(back.expand(2.0), 2.0, BOX);
-                painter.galley(back.min, text, BOX_EDGE);
-            }
-        }
-        let lib = session.library();
-        for (area, pin, at) in self.boxes.pins(seen) {
-            // Pins need room, or they'd cover the box.
-            let r = self.screen_rect(rect, &area);
-            let layer = lib.layer_name(pin.layer).unwrap_or("");
-            if r.width().min(r.height()) < 70.0 || hidden.contains(layer) {
+            if text.size().x + 4.0 >= place.width() {
                 continue;
             }
-            if left == 0 {
-                break;
+            // In the middle of what can be seen of it, or near there.
+            let at = |part: f32| {
+                let middle = Pos2::new(place.center().x, place.top() + part * place.height());
+                Rect::from_center_size(middle, text.size())
+            };
+            let free = |b: &Rect| {
+                place.contains_rect(*b) && !taken.iter().any(|t| t.intersects(b.expand(2.0)))
+            };
+            let parts = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map(at);
+            let back = parts.into_iter().find(free).unwrap_or(at(0.5));
+            painter.rect_filled(back.expand(2.0), 2.0, BOX);
+            painter.galley(back.min, text, BOX_EDGE);
+            taken.push(back);
+        }
+        for (area, shape, at, rail, level, name, color) in names {
+            let text = match level {
+                Some(l) => format!("{name}={}", l.symbol()),
+                None => name.clone(),
+            };
+            let color = if level.is_some() { color } else { BOX_EDGE };
+            let text = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), color);
+            // A rail's name goes on the rail itself.
+            let free = |back: &Rect| {
+                let blocked = |t: &Rect| t.intersects(back.expand(1.0)) && !(rail && *t == shape);
+                (rail || area.contains_rect(*back)) && !taken.iter().any(blocked)
+            };
+            let on_it = [Rect::from_center_size(at, text.size())];
+            let next_to = beside(area, shape, text.size());
+            let mut places = if rail { on_it.iter() } else { next_to.iter() };
+            let Some(back) = places.find(|b| free(b)).copied() else {
+                continue;
+            };
+            painter.rect_filled(back.expand(1.0), 2.0, BOX.gamma_multiply(0.85));
+            painter.galley(back.min, text, color);
+            taken.push(back);
+        }
+        if let Some((p, layer, color, level)) = pointed {
+            for r in p.metal() {
+                let r = self.screen_rect(rect, &r).intersect(rect);
+                if r.is_positive() {
+                    painter.rect_filled(r, 0.0, color.gamma_multiply(0.45));
+                }
             }
-            left -= 1;
-            let level = marks.probe.zip(marks.circuit).and_then(|(view, circuit)| {
-                let net = circuit.nets.at_on(marks.tech.layer(layer)?, at)?;
-                Some(view.level(net))
-            });
             let label = iclp_db::Label {
-                layer: pin.layer,
-                text: pin.name.clone(),
-                at,
+                layer: p.pin.layer,
+                text: p.pin.name.clone(),
+                at: p.at,
                 pin: true,
             };
-            let at = self.to_screen(rect, [at.x as f64, at.y as f64]);
+            let at = self.to_screen(rect, [p.at.x as f64, p.at.y as f64]);
+            let at = rect.shrink(16.0).clamp(at);
             draw_label(painter, at, &label, &palette.style(layer).1, false, level);
         }
     }
@@ -1271,6 +1401,38 @@ fn draw_label(
     painter.rect_filled(back, corner, Color32::from_white_alpha(225));
     painter.rect_stroke(back, corner, border, StrokeKind::Outside);
     painter.galley(back.min + Vec2::new(4.0, 1.0), text, Color32::BLACK);
+}
+
+/// Whether a pin of a black box is on the net that is lit up.
+fn is_lit(marks: &Marks<'_>, layer: &str, pin: &boxes::Seen<'_>) -> bool {
+    let mut layers = marks.net.iter().flat_map(|n| &n.layers);
+    layers.any(|(l, region)| l == layer && region.contains(pin.at))
+}
+
+/// Room for a pin's name next to the pin. The best place is the one away from
+/// the nearest edge of its box.
+fn beside(area: Rect, pin: Rect, size: Vec2) -> [Rect; 4] {
+    const GAP: f32 = 3.0;
+    let c = pin.center();
+    let away = (pin.size() + size) / 2.0 + Vec2::splat(GAP);
+    let mut places = [
+        (area.bottom() - c.y, Vec2::new(0.0, -away.y)),
+        (c.y - area.top(), Vec2::new(0.0, away.y)),
+        (c.x - area.left(), Vec2::new(away.x, 0.0)),
+        (area.right() - c.x, Vec2::new(-away.x, 0.0)),
+    ];
+    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let inner = area.shrink(3.0);
+    places.map(|(_, way)| {
+        let back = Rect::from_center_size(c + way, size);
+        if way.x != 0.0 {
+            return back;
+        }
+        // The name of a pin in a corner would stick out.
+        let left = (inner.left() - back.left()).max(0.0);
+        let right = (back.right() - inner.right()).max(0.0);
+        back.translate(Vec2::new(left - right, 0.0))
+    })
 }
 
 /// Diagonal lines across `r`, a few pixels apart. They line up between

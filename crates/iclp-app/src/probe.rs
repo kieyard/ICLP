@@ -31,7 +31,7 @@ type Outline = Vec<(Point, Point)>;
 
 /// The parts of the drawing that don't depend on the levels.
 #[derive(Default)]
-struct Shapes {
+pub struct Shapes {
     /// Every wire cut into rectangles, from the bottom layer up.
     rects: Vec<(usize, LayerIndex, Rect)>,
     outlines: Vec<(usize, LayerIndex, Outline)>,
@@ -88,6 +88,8 @@ pub struct Probe {
     /// The simulation, and the state of the design it belongs to.
     sim: Option<(Key, Simulator)>,
     shapes: Shapes,
+    /// Goes up whenever the shapes change.
+    version: u64,
     /// The wire being explained, by a place on it.
     asked: Option<(LayerIndex, Point)>,
     /// The ways that current takes to it.
@@ -151,6 +153,7 @@ impl Probe {
         sim.restore(&self.steps[self.at].levels);
         self.sim = Some((now, sim));
         self.shapes = Shapes::new(circuit);
+        self.version += 1;
         self.trace(circuit, tech);
     }
 
@@ -500,7 +503,11 @@ impl Probe {
     /// What the canvas needs, if there is something to show.
     pub fn view(&self) -> Option<View<'_>> {
         let (_, sim) = self.sim.as_ref().filter(|_| self.on)?;
-        Some(View { probe: self, sim })
+        Some(View {
+            probe: self,
+            shapes: &self.shapes,
+            sim,
+        })
     }
 
     /// The panel beside the canvas: the pins with their levels, and why the
@@ -640,6 +647,37 @@ fn missing_supplies(circuit: &Circuit, tech: &Technology) -> Vec<String> {
 }
 
 impl Shapes {
+    /// The same, with only the part of each wire that `seen` returns.
+    pub fn only(
+        circuit: &Circuit,
+        seen: &dyn Fn(LayerIndex, &iclp_geom::Region) -> iclp_geom::Region,
+    ) -> Shapes {
+        let nets = &circuit.nets;
+        let mut out = Shapes::default();
+        for (i, net) in nets.iter().enumerate() {
+            let mut largest: Option<Rect> = None;
+            for (layer, region) in nets.regions(i) {
+                let region = seen(layer, &region);
+                for r in region.rects() {
+                    out.rects.push((i, layer, r));
+                    let room = |r: &Rect| r.width().min(r.height());
+                    if largest.is_none_or(|l| room(&r) >= room(&l)) {
+                        largest = Some(r);
+                    }
+                }
+                if !region.is_empty() {
+                    out.outlines.push((i, layer, region.outline()));
+                }
+            }
+            match net.labels.is_empty() {
+                true => out.tags.extend(largest.map(|r| (i, r))),
+                false => out.labels.extend(net.labels.iter().map(|l| (*l, i))),
+            }
+        }
+        out.rects.sort_by_key(|(_, layer, _)| *layer);
+        out
+    }
+
     fn new(circuit: &Circuit) -> Shapes {
         let nets = &circuit.nets;
         let mut out = Shapes::default();
@@ -670,31 +708,42 @@ impl Shapes {
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     probe: &'a Probe,
+    shapes: &'a Shapes,
     sim: &'a Simulator,
 }
 
 impl<'a> View<'a> {
+    /// Draws these shapes instead.
+    pub fn with(self, shapes: &'a Shapes) -> View<'a> {
+        View { shapes, ..self }
+    }
+
+    /// Which shapes these are. The number changes with them.
+    pub fn version(self) -> u64 {
+        self.probe.version
+    }
+
     /// Every wire's rectangles, from the bottom layer up.
     pub fn rects(self) -> impl Iterator<Item = (Level, LayerIndex, &'a Rect)> {
-        let rects = self.probe.shapes.rects.iter();
+        let rects = self.shapes.rects.iter();
         rects.map(move |(net, l, r)| (self.sim.level(*net), *l, r))
     }
 
     /// The edges of every wire.
     pub fn outlines(self) -> impl Iterator<Item = (Level, LayerIndex, &'a [(Point, Point)])> {
-        let outlines = self.probe.shapes.outlines.iter();
+        let outlines = self.shapes.outlines.iter();
         outlines.map(move |(net, l, o)| (self.sim.level(*net), *l, &o[..]))
     }
 
     /// Where to write the levels of the wires without a label.
     pub fn tags(self) -> impl Iterator<Item = (Level, &'a Rect)> {
-        let tags = self.probe.shapes.tags.iter();
+        let tags = self.shapes.tags.iter();
         tags.map(move |(net, r)| (self.sim.level(*net), r))
     }
 
     /// The level of the wire a label is on.
     pub fn label(self, id: LabelId) -> Option<Level> {
-        let net = self.probe.shapes.labels.get(&id)?;
+        let net = self.shapes.labels.get(&id)?;
         Some(self.sim.level(*net))
     }
 

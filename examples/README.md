@@ -1,7 +1,7 @@
 # Example designs
 
 Open any of these in the app with **File → Open**. They all use the `iclp-edu`
-teaching process and go from a single transistor to a small adder, in this order:
+teaching process and go from a single transistor to an 8-bit adder, in this order:
 
 | File | What it is | Transistors | Inputs → outputs |
 |------|------------|------------:|------------------|
@@ -15,6 +15,7 @@ teaching process and go from a single transistor to a small adder, in this order
 | [`xor2.iclp`](xor2.iclp) | XOR gate: a NOR feeding a second gate that decides the output, with metal2 wires joining the two halves' inputs | 10 | A, B → Y |
 | [`full_adder.iclp`](full_adder.iclp) | Adds two bits and a carry: 2 XORs and 3 NANDs | 32 | A, B, CIN (carry in) → S (sum), COUT (carry out) |
 | [`adder2.iclp`](adder2.iclp) | Adds two 2-bit numbers and a carry: two full adders with the carry chained | 64 | A0, B0, A1, B1, CIN → S0, S1, COUT |
+| [`adder8.iclp`](adder8.iclp) | Adds two 8-bit numbers and a carry: eight `full_adder` cells. Press **K** to see them as black boxes | 256 | A0–A7, B0–B7, CIN → S0–S7, COUT |
 
 Each name is a label on the layout, on the wire it belongs to. In every gate, the metal1 rail along the top is VDD (logic 1) and the one along
 the bottom is GND (logic 0). All the gates are the same height, so they can be placed side

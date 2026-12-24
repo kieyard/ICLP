@@ -119,11 +119,11 @@ impl Scene {
         visible: &dyn Fn(LayerId) -> bool,
         derived: &[(LayerStyle, Region)],
     ) -> Scene {
-        Self::build_with(lib, cell, palette, visible, derived, &|_| true, &[])
+        Self::build_with(lib, cell, palette, visible, derived, &|_| true)
     }
 
     /// Like [`build`](Self::build), but leaves out what is inside placed cells
-    /// for which `open` returns false, and draws `pins` on their layers.
+    /// for which `open` returns false.
     pub fn build_with(
         lib: &Library,
         cell: CellId,
@@ -131,7 +131,6 @@ impl Scene {
         visible: &dyn Fn(LayerId) -> bool,
         derived: &[(LayerStyle, Region)],
         open: &dyn Fn(CellId) -> bool,
-        pins: &[(LayerId, Rect)],
     ) -> Scene {
         let Some(extent) = lib.bbox(cell) else {
             return Scene::default();
@@ -166,9 +165,6 @@ impl Scene {
                     },
                 ))
             };
-            for (_, r) in pins.iter().filter(|(l, _)| *l == layer) {
-                push(r);
-            }
             for flat in lib.query_open(cell, layer, extent, open) {
                 match &flat.shape {
                     iclp_db::Shape::Rect(r) => push(r),
