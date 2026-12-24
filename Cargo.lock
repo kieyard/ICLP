@@ -1576,6 +1576,7 @@ dependencies = [
  "iclp-io",
  "iclp-tech",
  "proptest",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

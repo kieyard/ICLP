@@ -133,6 +133,31 @@ fn everything_is_inherited() {
 }
 
 #[test]
+fn electrical_numbers_can_be_changed_and_are_checked() {
+    let mine = Technology::from_toml(&extending(
+        "supply = 3.3\n[[layer]]\nname = \"poly\"\ncapacitance = { area = 0.2, edge = 0.1 }",
+    ))
+    .unwrap();
+    assert_eq!(mine.supply, Some(3.3));
+    let poly = mine.layers.iter().find(|l| l.name == "poly").unwrap();
+    assert_eq!(poly.capacitance.unwrap().area, 0.2);
+    let device = "[[device]]\nname = \"nmos\"\n[device.model]\n";
+    for (rest, part) in [
+        ("supply = 0", "`supply`"),
+        ("supply = inf", "`supply`"),
+        (
+            "[[layer]]\nname = \"poly\"\ncapacitance = { area = -1, edge = 0 }",
+            "less than 0",
+        ),
+        (&format!("{device}vto = nan"), "must be a number"),
+        (&format!("{device}\"a\\n.b\" = 1"), "letters and digits"),
+    ] {
+        let p = problems(&extending(rest));
+        assert!(p.contains(part), "{rest}: {p}");
+    }
+}
+
+#[test]
 fn a_new_lambda_rescales_every_rule() {
     let mine = Technology::from_toml(&extending("lambda = \"0.2 um\"")).unwrap();
     let edu = iclp_tech::bundled("iclp-edu").unwrap();

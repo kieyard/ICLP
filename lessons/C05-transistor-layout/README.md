@@ -8,7 +8,7 @@
 ---
 
 > **In ICLP now:** all seven lessons. They differ from this plan in a few places. The exact I–V curves in
-> C05.3 wait for SPICE (milestone M4). The transistors aren't saved to **My Library**: the gates
+> C05.3 aren't shown yet. The transistors aren't saved to **My Library**: the gates
 > of C06 are the first cells worth keeping.
 > W and L are read off the canvas, as there's no ruler tool.
 

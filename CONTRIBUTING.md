@@ -46,6 +46,7 @@ use Windows or macOS, please run the same checks there before opening a pull req
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo test -p iclp-sim -p iclp-academy -- --ignored    # if you have ngspice
 cargo run -p iclp-app          # open an example, draw something, save it
 ```
 

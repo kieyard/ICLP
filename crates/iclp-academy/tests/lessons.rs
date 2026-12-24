@@ -111,6 +111,7 @@ fn lesson_text_has_no_stray_markup() {
                 StepKind::Mistake { after, hint, .. } => texts.extend([after.as_str(), hint]),
                 StepKind::Draw { hint, .. }
                 | StepKind::Probe { hint, .. }
+                | StepKind::Spice { hint, .. }
                 | StepKind::Compare { hint, .. }
                 | StepKind::Slice { hint, .. } => texts.push(hint),
                 StepKind::Quiz { choices } => {
@@ -818,4 +819,84 @@ fn cells_worth_keeping_are_finished() {
     names.dedup();
     assert_eq!(names.len(), all, "a name is used twice");
     assert!(all >= 7);
+}
+
+/// Makes `lessons/spice` with the ngspice that is installed, if `ICLP_SAVE` is
+/// set, and otherwise compares the two.
+#[test]
+#[ignore = "needs ngspice"]
+fn the_saved_voltages_are_what_ngspice_gives() {
+    use iclp_sim::spice::{Curves, Ngspice, thresholds};
+    let tech = edu();
+    let ngspice = Ngspice::find(None).expect("ngspice is installed");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lessons/spice/");
+    for l in bundled(&tech) {
+        for (i, s) in l.steps.iter().enumerate() {
+            let StepKind::Spice { raise, .. } = &s.kind else {
+                continue;
+            };
+            let raise = raise.as_deref();
+            let (bench, deck) = iclp_academy::spice_deck(&l.layout_at(i), raise, &tech).unwrap();
+            let limit = std::time::Duration::from_secs(60);
+            let raw = ngspice.raw(&deck, limit, &|| false).unwrap();
+            let name = format!("{folder}{}-{}", l.id, i + 1);
+            if std::env::var_os("ICLP_SAVE").is_some() {
+                std::fs::write(format!("{name}.cir"), &deck).unwrap();
+                std::fs::write(format!("{name}.raw"), &raw).unwrap();
+                continue;
+            }
+            let old = iclp_academy::saved_curves(&deck).expect("saved");
+            let new = Curves::from_raw(&raw).unwrap();
+            for net in &bench.outputs {
+                let (old_net, new_net) = (old.net(*net).unwrap(), new.net(*net).unwrap());
+                for (x, v) in old.at.iter().zip(old_net) {
+                    assert!((new.value(new_net, *x) - v).abs() < 0.02, "{name} at {x}");
+                }
+            }
+            let supply = tech.supply.unwrap();
+            let both = [&old, &new].map(|c| thresholds(c, &bench.outputs, supply).len());
+            assert_eq!(both[0], both[1]);
+        }
+    }
+}
+
+/// C07.5 asks for numbers that the learner measures.
+#[test]
+fn the_voltages_are_as_the_lesson_says() {
+    use iclp_sim::spice::{changes, thresholds};
+    let tech = edu();
+    let supply = tech.supply.unwrap();
+    let lessons = bundled(&tech);
+    let lesson = lessons.iter().find(|l| l.id == "C07.5").unwrap();
+    let result = |step: usize, raise: Option<&str>| {
+        let canvas = lesson.layout_at(step - 1);
+        let (bench, deck) = iclp_academy::spice_deck(&canvas, raise, &tech).unwrap();
+        (iclp_academy::saved_curves(&deck).expect("saved"), bench)
+    };
+    let answer = |step: usize| match &lesson.steps[step - 1].kind {
+        StepKind::Number {
+            answer, tolerance, ..
+        } => (*answer, *tolerance),
+        other => panic!("{other:?}"),
+    };
+    let (curves, bench) = result(3, None);
+    let found = changes(&curves, &bench, &bench.outputs, supply);
+    let [fall, rise] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert!(!fall.rises && rise.rises);
+    let (want, slack) = answer(4);
+    let delays = [fall.delay(), rise.delay()].map(|d| d * 1e12);
+    assert!((delays[0] - want).abs() < slack / 2.0, "{delays:?}");
+    assert!(delays[1] > delays[0] * 1.3, "{delays:?}");
+
+    let at = |step| {
+        let (curves, bench) = result(step, Some("A"));
+        let found = thresholds(&curves, &bench.outputs, supply);
+        assert_eq!(found.len(), 1);
+        found[0].at
+    };
+    let (want, slack) = answer(8);
+    assert!((at(7) - want).abs() < slack / 2.0, "{}", at(7));
+    assert!((at(9) - supply / 2.0).abs() < 0.015, "{}", at(9));
 }

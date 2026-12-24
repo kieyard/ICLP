@@ -4,11 +4,11 @@
 use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
-    Channel, Color, Connection, Device, FillPattern, GdsLayer, Layer, LayerIndex, LayerStyle, Rule,
-    RuleCheck, Severity, Stack, Technology,
+    Capacitance, Channel, Color, Connection, Device, FillPattern, GdsLayer, Layer, LayerIndex,
+    LayerStyle, Rule, RuleCheck, Severity, Stack, Technology,
 };
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 /// One problem found in a technology file, with where it was found.
@@ -69,6 +69,7 @@ struct RawInfo {
     dbu_per_micron: u32,
     lambda: Option<String>,
     trench: Option<String>,
+    supply: Option<f64>,
     extends: Option<String>,
     #[serde(default)]
     remove_rules: Vec<String>,
@@ -91,6 +92,8 @@ struct RawDevice {
     body: String,
     tap: Option<String>,
     well: Option<String>,
+    #[serde(default)]
+    model: BTreeMap<String, f64>,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +118,7 @@ struct RawLayer {
     #[serde(default)]
     description: String,
     stack: Option<RawStack>,
+    capacitance: Option<Capacitance>,
     style: RawStyle,
     explain: Option<String>,
 }
@@ -377,6 +381,10 @@ pub(crate) fn load(
         }
     }
 
+    if info.supply.is_some_and(|v| !(v > 0.0 && v.is_finite())) {
+        cx.err("[technology]", "`supply` must be a voltage above 0");
+    }
+
     // ---- layers ----
     let mut layers: Vec<Layer> = Vec::with_capacity(raw.layer.len());
     let mut cut_by = Vec::new();
@@ -446,6 +454,11 @@ pub(crate) fn load(
                 "no `description`: learners won't know what this layer is",
             );
         }
+        if let Some(c) = l.capacitance
+            && ![c.area, c.edge].iter().all(|v| *v >= 0.0 && v.is_finite())
+        {
+            cx.err(&loc, "`capacitance` can't be less than 0");
+        }
         if let Some(by) = l.cut_by {
             cut_by.push((layers.len(), by));
         }
@@ -460,6 +473,7 @@ pub(crate) fn load(
             cut_by: None,
             description: l.description,
             stack,
+            capacitance: l.capacitance,
             style,
             explain: l.explain,
         });
@@ -526,6 +540,19 @@ pub(crate) fn load(
         if d.body.trim().is_empty() {
             cx.err(&loc, "`body` must name a supply, such as \"GND\"");
         }
+        // These are written into a file for SPICE as they are.
+        for (name, value) in &d.model {
+            let letters = name.chars().all(|c| c.is_ascii_alphanumeric());
+            if !letters || !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                cx.err(
+                    &loc,
+                    format!("`model`: {name:?} may use only letters and digits"),
+                );
+            }
+            if !value.is_finite() {
+                cx.err(&loc, format!("`model`: {name} must be a number"));
+            }
+        }
         let mut layer = |key: &str, name: &str| {
             let found = position(&layers, &[], name);
             if found.is_none() {
@@ -563,6 +590,7 @@ pub(crate) fn load(
             body: d.body,
             tap,
             well,
+            model: d.model,
         });
     }
 
@@ -784,6 +812,7 @@ pub(crate) fn load(
         dbu_per_micron: info.dbu_per_micron,
         lambda: units.lambda,
         trench,
+        supply: info.supply,
         extends: info.extends.clone(),
         layers,
         derived,

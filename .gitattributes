@@ -3,3 +3,4 @@
 # are byte-for-byte the same everywhere.
 * text=auto eol=lf
 *.gds binary
+*.raw binary

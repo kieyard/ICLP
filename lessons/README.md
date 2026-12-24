@@ -158,6 +158,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
 | `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]`, and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
+| `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination. The result comes with ICLP, for learners without ngspice: see below |
 | `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
@@ -173,6 +174,14 @@ it's unlocked everywhere.
 
 A `draw` or `probe` step with `keep = "my_inv"` offers, once it's done, to keep the cell in
 **My Library** under that name.
+
+The results of `spice` steps are in [`spice`](spice). They belong to one exact circuit, so make them again
+after changing the drawing of such a step, `iclp-edu`'s electrical numbers or what ICLP writes for
+ngspice. For a new step, also add its name to the list in `crates/iclp-academy/src/saved.rs`. With ngspice installed:
+
+```sh
+ICLP_SAVE=1 cargo test -p iclp-academy --test lessons -- --ignored
+```
 
 A `read`, `draw`, `quiz` or `number` step with `netlist = true` shows the SPICE netlist of what is
 on the canvas, and keeps it up to date.

@@ -97,8 +97,8 @@ can only ship once the features they need exist.
   top–bottom, as one undoable step. Works on shapes, labels and placed cells, and on a
   generated part before it is placed. Lesson D08 needs it.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
-  - ✅ C05 (your first transistors), C06 (CMOS logic gates) and C07 (verification), except
-    C07.5, which is about SPICE and comes with it in M4.
+  - ✅ C05 (your first transistors), C06 (CMOS logic gates) and C07 (verification). C07.5, which
+    is about SPICE, came with it in M4.
 
 ## M4: Hierarchy at scale + SKY130
 Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the bigger ones.
@@ -111,7 +111,7 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 3. ✅ **Faster checks:** multi-threaded DRC that only looks again at what changed, and
    comparison with a netlist that keeps up with thousands of transistors. Checking each cell
    only once (hierarchical DRC) wasn't needed for that.
-4. **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
+4. ✅ **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed
    separately: ICLP finds it, and explains how to get it if it's missing.
 5. **SKY130:** tech file and rule deck with explanations, cross-checked against KLayout/Magic.
 6. **Lessons D08** (abstraction and standard cells).

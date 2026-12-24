@@ -28,9 +28,11 @@ mod nets;
 mod palette;
 mod probe;
 mod problems;
+mod scope;
 mod shelf;
 mod sims;
 mod slice;
+mod volts;
 mod waves;
 mod what_happens;
 

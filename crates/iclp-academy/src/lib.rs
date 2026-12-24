@@ -17,6 +17,7 @@ pub mod markdown;
 mod player;
 mod progress;
 mod rehearse;
+mod saved;
 pub mod sim;
 
 pub use bundled::{LESSON_FILES, bundled};
@@ -25,4 +26,5 @@ pub use layout::{Layout, Name, Placed};
 pub use lesson::{Aim, Choice, Fault, Lesson, LessonError, Step, StepKind};
 pub use player::{Goal, Player, RowToTry, Update};
 pub use progress::Progress;
-pub use rehearse::{cut_layers, rehearse};
+pub use rehearse::{cut_layers, rehearse, spice_deck};
+pub use saved::saved_curves;
