@@ -92,8 +92,8 @@ can only ship once the features they need exist.
   layer-stack description added to the tech file (order and nominal thickness of
   each layer), starting with `iclp-edu`. Probe mode colours work in it too.
   C05.1 uses it to map the A02 transistor cross-section onto a real layout.
-- Polygon and path (wire) tools; edit-in-place hierarchy.
-- **Rotate and mirror:** turn the selection by 90° (R), or mirror it left–right or
+- ✅ Polygon and path (wire) tools; edit-in-place hierarchy.
+- ✅ **Rotate and mirror:** turn the selection by 90° (R), or mirror it left–right or
   top–bottom, as one undoable step. Works on shapes, labels and placed cells, and on a
   generated part before it is placed. Lesson D08 needs it.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).

@@ -5,7 +5,7 @@ use iclp_db::{
     Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label, LabelId,
     LayerId, Library, Shape,
 };
-use iclp_geom::{Coord, Point, Rect, Transform};
+use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use std::collections::BTreeSet;
 
 /// The editing tools.
@@ -18,6 +18,12 @@ pub enum Tool {
     Select,
     /// Drag (or click twice) to draw a rectangle on the active layer.
     Box,
+    /// Click each corner of a shape in turn, then the first one again. Edges
+    /// are level or upright.
+    Polygon,
+    /// Click where a wire starts and each place it turns, and click twice where
+    /// it ends. See [`EditSession::set_wire_width`].
+    Wire,
     /// Drag anywhere to move the selection (or the item under the pointer
     /// if nothing is selected).
     Move,
@@ -36,6 +42,27 @@ pub enum Tool {
     /// Drag a line to see the layout from the side, or click to cut right
     /// across it. The app does that: see [`EditSession::take_cut_request`].
     Slice,
+}
+
+/// A way to turn the selection round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    /// A quarter turn, anticlockwise.
+    Left,
+    /// Swap left and right.
+    MirrorX,
+    /// Swap top and bottom.
+    MirrorY,
+}
+
+impl Turn {
+    fn orientation(self) -> Orientation {
+        match self {
+            Turn::Left => Orientation::R90,
+            Turn::MirrorX => Orientation::MY,
+            Turn::MirrorY => Orientation::MX,
+        }
+    }
 }
 
 /// A cut asked for with the slice tool.
@@ -113,6 +140,15 @@ pub enum Overlay {
         /// How far they will move, in database units.
         offset: Point,
     },
+    /// What the polygon or wire tool has drawn so far.
+    Trace {
+        /// Layer it will be drawn on.
+        layer: LayerId,
+        /// The corners, the last of them under the pointer.
+        points: Vec<Point>,
+        /// What finishing here would draw, if that works.
+        shape: Option<Shape>,
+    },
     /// Where the next point will land (the snapped cursor).
     Cursor(Point),
     /// The line being dragged with the slice tool.
@@ -149,11 +185,27 @@ enum State {
         anchor: Point,
         current: Point,
     },
+    /// Polygon and wire tools, after the first click.
+    Tracing {
+        points: Vec<Point>,
+        current: Point,
+        /// Where the pointer was last pressed or released.
+        clicked: Option<Point>,
+    },
     /// Box tool, after a click without dragging: the next click finishes.
     BoxSecondClick {
         anchor: Point,
         current: Point,
     },
+}
+
+/// One level down into a placed cell.
+#[derive(Debug, Clone, Copy)]
+struct Step {
+    parent: CellId,
+    instance: InstanceId,
+    /// How it was placed when it was opened.
+    transform: Transform,
 }
 
 /// An open design being edited: the document with its undo history, the
@@ -167,6 +219,11 @@ enum State {
 pub struct EditSession {
     doc: Document,
     cell: CellId,
+    /// The placed cells that were opened to get to `cell`, outermost first.
+    path: Vec<Step>,
+    /// From the old coordinates to the new ones, after going into or out of a
+    /// placed cell.
+    view_change: Option<Transform>,
     layer: LayerId,
     selection: Selection,
     grid: Grid,
@@ -186,6 +243,9 @@ pub struct EditSession {
     stamp: Option<Stamp>,
     /// The shapes of the stamp, on the design's own layers.
     ghost: Vec<(LayerId, Rect)>,
+    /// Which way round the stamp is placed.
+    stamp_turn: Orientation,
+    wire_width: Coord,
 }
 
 impl EditSession {
@@ -205,6 +265,8 @@ impl EditSession {
         EditSession {
             doc,
             cell,
+            path: Vec::new(),
+            view_change: None,
             layer,
             selection: Selection::new(),
             grid: Grid::new(100),
@@ -221,6 +283,8 @@ impl EditSession {
             cut_request: None,
             stamp: None,
             ghost: Vec::new(),
+            stamp_turn: Orientation::R0,
+            wire_width: 200,
         }
     }
 
@@ -278,6 +342,11 @@ impl EditSession {
         self.message.as_deref()
     }
 
+    /// Shows a note in the status bar.
+    pub fn say(&mut self, message: &str) {
+        self.message = Some(message.to_owned());
+    }
+
     /// True if the layer is hidden. Hidden layers cannot be selected.
     pub fn is_hidden(&self, layer: LayerId) -> bool {
         self.hidden.contains(&layer)
@@ -322,9 +391,118 @@ impl EditSession {
     pub fn set_cell(&mut self, cell: CellId) {
         if self.library().cell(cell).is_some() {
             self.cell = cell;
+            self.path.clear();
             self.selection.clear();
             self.state = State::Idle;
         }
+    }
+
+    // ------------------------------------------------------- placed cells
+
+    /// The placed cell that is selected, if one is and nothing else, and it can
+    /// be opened with [`enter`](Self::enter). Generated parts can't, as they are
+    /// changed by their numbers.
+    pub fn selected_cell(&self) -> Option<InstanceId> {
+        let Some(Item::Instance(id)) = self.selection.iter().next() else {
+            return None;
+        };
+        let lib = self.library();
+        let placed = lib.cell(self.cell)?.instance(id)?;
+        let drawn = lib.cell(placed.cell)?.generated().is_none();
+        (self.selection.len() == 1 && drawn).then_some(id)
+    }
+
+    /// Opens a placed cell, to edit it where it is. Every other place it is used
+    /// changes as well.
+    pub fn enter(&mut self, instance: InstanceId) -> bool {
+        let lib = self.library();
+        let placed = lib.cell(self.cell).and_then(|c| c.instance(instance));
+        let Some(placed) = placed.cloned() else {
+            return false;
+        };
+        let name = match lib.cell(placed.cell) {
+            Some(c) if c.generated().is_none() => c.name().to_owned(),
+            _ => {
+                self.message = Some("Select a generated part to change its numbers instead".into());
+                return false;
+            }
+        };
+        self.path.push(Step {
+            parent: self.cell,
+            instance,
+            transform: placed.transform,
+        });
+        self.cell = placed.cell;
+        self.view_changed(placed.transform.inverse());
+        self.message = Some(format!("Editing {name}"));
+        true
+    }
+
+    /// Goes back to the cell that this one was opened from, and selects it there.
+    pub fn leave(&mut self) -> bool {
+        let Some(step) = self.path.pop() else {
+            return false;
+        };
+        self.cell = step.parent;
+        self.view_changed(step.transform);
+        let item = Item::Instance(step.instance);
+        if self.exists(item) {
+            self.selection.set([item]);
+        }
+        self.message = Some(self.describe_selection());
+        true
+    }
+
+    fn view_changed(&mut self, by: Transform) {
+        let before = self.view_change.unwrap_or(Transform::IDENTITY);
+        self.view_change = Some(by.compose(&before));
+        self.selection.clear();
+        self.state = State::Idle;
+        self.last_click = None;
+        self.label_request = None;
+        self.net_request = None;
+        self.cut_request = None;
+    }
+
+    /// Where the old coordinates are in the new ones, once after going into or
+    /// out of a placed cell, so that the view can stay where it was.
+    pub fn take_view_change(&mut self) -> Option<Transform> {
+        self.view_change.take()
+    }
+
+    /// The cells from the outermost one to the one being edited.
+    pub fn open_cells(&self) -> Vec<CellId> {
+        let parents = self.path.iter().map(|s| s.parent);
+        parents.chain([self.cell]).collect()
+    }
+
+    /// How many times the cell being edited is placed.
+    pub fn times_placed(&self) -> usize {
+        let cells = self.library().cells();
+        let all = cells.flat_map(|(_, c)| c.instances());
+        all.filter(|(_, i)| i.cell == self.cell).count()
+    }
+
+    /// What is around the placed cell being edited, on one layer: everything else
+    /// in the outermost cell that touches `area`, in this cell's coordinates.
+    pub fn surroundings(&self, layer: LayerId, area: Rect) -> Vec<Shape> {
+        let Some(outermost) = self.path.first() else {
+            return Vec::new();
+        };
+        let lib = self.library();
+        let mut place = Transform::IDENTITY;
+        for s in &self.path {
+            if let Some(i) = lib.cell(s.parent).and_then(|c| c.instance(s.instance)) {
+                place = place.compose(&i.transform);
+            }
+        }
+        let back = place.inverse();
+        let here: Vec<InstanceId> = self.path.iter().map(|s| s.instance).collect();
+        lib.query(outermost.parent, layer, place.apply_rect(&area))
+            .into_iter()
+            .filter(|f| !f.path.starts_with(&here))
+            .map(|f| f.shape.transformed(&back))
+            .collect()
     }
 
     /// Shows or hides a layer. Hiding a layer unselects its shapes.
@@ -361,8 +539,14 @@ impl EditSession {
 
     // ----------------------------------------------------------- commands
 
-    /// Undoes the last edit. Returns its label.
+    /// Undoes the last edit. Returns its label. While drawing a polygon or a
+    /// wire it takes back the last corner instead.
     pub fn undo(&mut self) -> Option<String> {
+        if self.is_tracing() {
+            // The last thing done was a corner.
+            self.step_back();
+            return None;
+        }
         self.state = State::Idle;
         let label = self.doc.undo()?;
         self.after_history_change(format!("Undid: {label}"));
@@ -378,10 +562,23 @@ impl EditSession {
     }
 
     fn after_history_change(&mut self, message: String) {
+        // Go back out of a placed cell that is no longer there.
+        let lib = self.doc.library();
+        let next = |i: usize| self.path.get(i + 1).map_or(self.cell, |s| s.parent);
+        let gone = self.path.iter().enumerate().position(|(i, s)| {
+            let placed = lib.cell(s.parent).and_then(|c| c.instance(s.instance));
+            placed.is_none_or(|p| p.cell != next(i))
+        });
+        if let Some(i) = gone {
+            while self.path.len() > i {
+                self.leave();
+            }
+        }
         if self.library().cell(self.cell).is_none() {
             // The edited cell was undone away; fall back to a top cell.
             if let Some(&top) = self.library().top_cells().first() {
                 self.cell = top;
+                self.path.clear();
             }
         }
         self.selection
@@ -487,7 +684,7 @@ impl EditSession {
         let label = format!("Place {}", stamp.name);
         let mut ed = self.doc.edit(label);
         let placed = master(&mut ed, &stamp).and_then(|master| {
-            let there = Instance::new(master, Transform::translate(at.x, at.y));
+            let there = Instance::new(master, Transform::new(self.stamp_turn, at));
             ed.add_instance(self.cell, there)
         });
         match placed {
@@ -585,13 +782,47 @@ impl EditSession {
         if items.is_empty() || offset == Point::new(0, 0) {
             return;
         }
-        let label = describe("Move", items.len());
-        let cell = self.cell;
         let shift = Transform::translate(offset.x, offset.y);
+        self.transform_items(items, &shift, describe("Move", items.len()));
+    }
+
+    /// Turns the selected items round their middle, as one undoable step. With
+    /// the `Place` tool, turns the part that is about to be placed instead.
+    pub fn turn(&mut self, turn: Turn) {
+        if self.tool == Tool::Place {
+            self.stamp_turn = turn.orientation().compose(self.stamp_turn);
+            return;
+        }
+        let (Some(b), false) = (self.selection_bbox(), self.is_tracing()) else {
+            if !self.is_tracing() {
+                self.message = Some("Select something to turn first".into());
+            }
+            return;
+        };
+        let (verb, corner) = match turn {
+            Turn::Left => {
+                // The middle may be between grid points, so the turned box goes
+                // on the nearest ones. Rounding towards zero means that turning
+                // again comes back to where it was.
+                let step = if self.grid.snap { self.grid.pitch() } else { 1 };
+                let shift = (b.width() - b.height()) / (2 * step) * step;
+                ("Rotate", Point::new(b.x0 + shift, b.y0 - shift))
+            }
+            Turn::MirrorX | Turn::MirrorY => ("Mirror", b.min()),
+        };
+        let turned = Transform::new(turn.orientation(), Point::ORIGIN);
+        let offset = corner - turned.apply_rect(&b).min();
+        let items: Vec<Item> = self.selection.iter().collect();
+        let label = describe(verb, items.len());
+        self.transform_items(&items, &Transform::new(turn.orientation(), offset), label);
+    }
+
+    fn transform_items(&mut self, items: &[Item], shift: &Transform, label: String) {
+        let cell = self.cell;
         let mut ed = self.doc.edit(label.clone());
         for &item in items {
             let _ = match item {
-                Item::Shape(id) => ed.transform_shape(cell, id, &shift),
+                Item::Shape(id) => ed.transform_shape(cell, id, shift),
                 Item::Instance(id) => {
                     let current = ed
                         .library()
@@ -717,6 +948,7 @@ impl EditSession {
         match self.tool {
             Tool::Select => self.select_tool(kind, world, snapped, modifiers),
             Tool::Box => self.box_tool(kind, snapped),
+            Tool::Polygon | Tool::Wire => self.trace_tool(kind, world),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
             Tool::Slice => self.slice_tool(kind, world, modifiers),
@@ -974,6 +1206,164 @@ impl EditSession {
         self.changed(format!("Drew a {size} rectangle on {layer_name}"));
     }
 
+    // ------------------------------------------------- polygons and wires
+
+    /// Sets how wide the wire tool draws. Odd widths are rounded up, as the
+    /// middle of a wire is on a whole database unit.
+    pub fn set_wire_width(&mut self, width: Coord) {
+        self.wire_width = (width.max(1) + 1) / 2 * 2;
+    }
+
+    /// How wide the wire tool draws.
+    pub fn wire_width(&self) -> Coord {
+        self.wire_width
+    }
+
+    /// True while a polygon or a wire has been started and not finished.
+    pub fn is_tracing(&self) -> bool {
+        matches!(self.state, State::Tracing { .. })
+    }
+
+    /// Where a corner goes. The edges of a wire go on the grid, so its middle may
+    /// have to be between grid points.
+    fn corner_near(&self, world: [f64; 2]) -> Point {
+        if self.tool != Tool::Wire || !self.grid.snap {
+            return self.grid.snap(world);
+        }
+        let off = self.wire_width / 2 % self.grid.pitch();
+        self.grid.snap(world.map(|v| v - off as f64)) + Point::new(off, off)
+    }
+
+    fn trace_tool(&mut self, kind: Pointer, world: [f64; 2]) {
+        let p = self.corner_near(world);
+        self.cursor = Some(p);
+        let State::Tracing {
+            mut points,
+            clicked,
+            ..
+        } = self.state.clone()
+        else {
+            if kind == Pointer::Down {
+                self.state = State::Tracing {
+                    points: vec![p],
+                    current: p,
+                    clicked: Some(p),
+                };
+                self.message = Some(match self.tool {
+                    Tool::Wire => "Click where it turns, and twice where it ends".into(),
+                    _ => "Click each corner, then the first one again".into(),
+                });
+            }
+            return;
+        };
+        let mut now = clicked;
+        match kind {
+            Pointer::Move => {}
+            Pointer::Down => {
+                let closes = self.tool == Tool::Polygon && points.len() > 2 && p == points[0];
+                if closes || clicked == Some(p) || points.last() == Some(&p) {
+                    self.finish();
+                    return;
+                }
+                extend(&mut points, p);
+                now = Some(p);
+            }
+            Pointer::Up => {
+                // Dragging from corner to corner works too.
+                if clicked.is_some_and(|c| c != p) {
+                    extend(&mut points, p);
+                    now = Some(p);
+                }
+            }
+        }
+        self.state = State::Tracing {
+            points,
+            current: p,
+            clicked: now,
+        };
+    }
+
+    /// Takes back the last corner of an unfinished polygon or wire.
+    pub fn step_back(&mut self) {
+        if let State::Tracing {
+            points, clicked, ..
+        } = &mut self.state
+        {
+            points.pop();
+            *clicked = None;
+            if points.is_empty() {
+                self.state = State::Idle;
+            }
+        }
+    }
+
+    /// Finishes the polygon or wire with the corners it has. If they don't make
+    /// a shape yet it says why, and drawing goes on.
+    pub fn finish(&mut self) {
+        let State::Tracing { points, .. } = &self.state else {
+            return;
+        };
+        let shape = match self.traced(points) {
+            Ok(shape) => shape,
+            Err(why) => {
+                self.message = Some(why.into());
+                return;
+            }
+        };
+        let what = match self.tool {
+            Tool::Wire => "wire",
+            _ => "polygon",
+        };
+        let name = self.library().layer_name(self.layer).unwrap_or("?");
+        let (label, done) = (
+            format!("Draw {what} on {name}"),
+            format!("Drew a {what} on {name}"),
+        );
+        let mut ed = self.doc.edit(label);
+        let id = ed
+            .add_shape(self.cell, self.layer, shape)
+            .expect("the edited cell exists");
+        ed.commit();
+        self.selection.set([Item::Shape(id)]);
+        self.changed(done);
+    }
+
+    /// The shape with these corners, or why there isn't one.
+    fn traced(&self, points: &[Point]) -> Result<Shape, &'static str> {
+        if self.tool == Tool::Wire {
+            return Path::new(points.to_vec(), self.wire_width, PathEnd::Square)
+                .map(Shape::Path)
+                .ok_or("Click where the wire goes next");
+        }
+        const MORE: &str = "A polygon needs more corners than this";
+        let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
+            return Err(MORE);
+        };
+        // Unless the last corner is level with the first, or in line with it, it
+        // takes one more to come back with straight edges. There are two places
+        // for it, and one of them may cut off some of what was drawn.
+        let ends = match last.x == first.x || last.y == first.y {
+            true => vec![last],
+            false => vec![Point::new(last.x, first.y), Point::new(first.x, last.y)],
+        };
+        let closed = |end: Point| {
+            let points = points.iter().copied().chain([end]).collect();
+            Polygon::new(points)?.simplified()
+        };
+        let all: Vec<Polygon> = ends.into_iter().filter_map(closed).collect();
+        if all.is_empty() {
+            return Err(MORE);
+        }
+        let good = all.into_iter().filter(Polygon::is_simple);
+        let whole = good
+            .max_by_key(|p| (p.points().len(), p.area()))
+            .ok_or("The edges of a polygon can't cross or touch each other")?;
+        Ok(match whole.points().len() {
+            4 => Shape::Rect(whole.bbox()),
+            _ => Shape::Polygon(whole),
+        })
+    }
+
     fn move_tool(&mut self, kind: Pointer, world: [f64; 2], p: Point) {
         match (kind, self.state.clone()) {
             (Pointer::Down, _) => {
@@ -1078,6 +1468,17 @@ impl EditSession {
                     });
                 }
             }
+            State::Tracing {
+                points, current, ..
+            } => {
+                let mut points = points.clone();
+                extend(&mut points, *current);
+                out.push(Overlay::Trace {
+                    layer: self.layer,
+                    shape: self.traced(&points).ok(),
+                    points,
+                });
+            }
             State::Moving {
                 items,
                 start,
@@ -1096,18 +1497,47 @@ impl EditSession {
         if self.tool == Tool::Place
             && let Some(c) = self.cursor
         {
-            out.extend(self.ghost.iter().map(|&(layer, r)| Overlay::Ghost {
-                layer,
-                rect: Rect::new(r.x0 + c.x, r.y0 + c.y, r.x1 + c.x, r.y1 + c.y),
+            let place = Transform::new(self.stamp_turn, c);
+            out.extend(self.ghost.iter().map(|(layer, r)| Overlay::Ghost {
+                layer: *layer,
+                rect: place.apply_rect(r),
             }));
         }
-        if matches!(self.tool, Tool::Box | Tool::Label)
-            && let Some(c) = self.cursor
+        if matches!(
+            self.tool,
+            Tool::Box | Tool::Polygon | Tool::Wire | Tool::Label
+        ) && let Some(c) = self.cursor
         {
             out.push(Overlay::Cursor(c));
         }
         out
     }
+}
+
+/// Adds the next corner, level with the last one or straight above or below it,
+/// whichever is nearer to `p`.
+fn extend(points: &mut Vec<Point>, p: Point) {
+    let Some(&last) = points.last() else {
+        points.push(p);
+        return;
+    };
+    let next = match (p.x - last.x).abs() >= (p.y - last.y).abs() {
+        true => Point::new(p.x, last.y),
+        false => Point::new(last.x, p.y),
+    };
+    if next == last {
+        return;
+    }
+    // Going on in the same direction, or back, moves the last corner.
+    if let [.., before, _] = points[..]
+        && ((before.x == last.x && last.x == next.x) || (before.y == last.y && last.y == next.y))
+    {
+        points.pop();
+        if before == next {
+            return;
+        }
+    }
+    points.push(next);
 }
 
 /// A length for people: "200 nm" below a micrometre, "1.25 µm" above.

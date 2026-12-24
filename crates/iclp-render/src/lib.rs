@@ -182,6 +182,31 @@ impl Scene {
         }
     }
 
+    /// Puts more rectangles under everything else, such as what is around the
+    /// cell. They don't count towards [`extent`](Self::extent).
+    pub fn beneath(mut self, under: &[(LayerStyle, Vec<Rect>)]) -> Scene {
+        if self.is_empty()
+            && let Some(r) = under.iter().flat_map(|(_, rects)| rects).next()
+        {
+            self.origin = [r.x0, r.y0];
+        }
+        let origin = self.origin;
+        let below = under.iter().flat_map(|(style, rects)| {
+            rects.iter().map(move |r| RectInstance {
+                rect: [
+                    (r.x0 - origin[0]) as f32,
+                    (r.y0 - origin[1]) as f32,
+                    (r.x1 - origin[0]) as f32,
+                    (r.y1 - origin[1]) as f32,
+                ],
+                color: pack(style),
+                pattern: pattern_code(style.pattern),
+            })
+        });
+        self.instances = below.chain(self.instances.iter().copied()).collect();
+        self
+    }
+
     /// The point all instance coordinates are relative to.
     pub fn origin(&self) -> [i64; 2] {
         self.origin

@@ -66,6 +66,41 @@ impl Polygon {
         self.edges().all(|(a, b)| a.x == b.x || a.y == b.y)
     }
 
+    /// The same area without corners in the middle of a straight edge, and
+    /// without edges that go back over themselves. `None` if nothing is left.
+    /// Only for polygons whose edges are horizontal or vertical.
+    pub fn simplified(&self) -> Option<Polygon> {
+        let mut points = self.points.clone();
+        let straight = |a: Point, b: Point, c: Point| {
+            a == b || (a.x == b.x && b.x == c.x) || (a.y == b.y && b.y == c.y)
+        };
+        loop {
+            let n = points.len();
+            if n < 4 {
+                return None;
+            }
+            let extra =
+                (0..n).find(|&i| straight(points[(i + n - 1) % n], points[i], points[(i + 1) % n]));
+            match extra {
+                Some(i) => points.remove(i),
+                None => return Some(Polygon { points }),
+            };
+        }
+    }
+
+    /// True if no two edges cross or touch, apart from neighbours at the corner
+    /// they share. Only for simplified polygons whose edges are horizontal or
+    /// vertical.
+    pub fn is_simple(&self) -> bool {
+        let edges: Vec<Rect> = self.edges().map(|(a, b)| Rect::from_points(a, b)).collect();
+        let n = edges.len();
+        (0..n).all(|i| {
+            (i + 2..n)
+                .filter(|&j| !(i == 0 && j == n - 1))
+                .all(|j| !edges[i].touches(&edges[j]))
+        })
+    }
+
     /// Applies a transform to every vertex.
     pub fn transformed(&self, t: &Transform) -> Polygon {
         Polygon {

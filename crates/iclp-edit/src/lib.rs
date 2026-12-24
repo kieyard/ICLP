@@ -13,7 +13,7 @@
 //! - [`pick`] and [`pick_in_rect`]: what is under the cursor or inside a box.
 //! - [`Selection`]: the selected shapes and instances.
 //! - [`EditSession`]: the document, the cell being edited, the active layer
-//!   and the select, box and move tools.
+//!   and the drawing and editing tools.
 //!
 //! ```
 //! use iclp_db::Library;
@@ -43,6 +43,6 @@ pub use grid::Grid;
 pub use pick::{pick, pick_in_rect};
 pub use selection::{Item, Selection};
 pub use session::{
-    CutRequest, EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool,
+    CutRequest, EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool, Turn,
 };
 pub use viewport::Viewport;
