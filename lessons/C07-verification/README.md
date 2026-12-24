@@ -8,6 +8,13 @@
 
 ---
 
+> **In ICLP now:** every lesson except C07.5, which is about SPICE itself and comes with it in milestone
+> M4. The others differ from this plan in a few places:
+>
+> - C07.3 starts with an open to find, then a short to make, then a wrong size to find.
+> - C07.6 and C07.7 use simple models in place of SPICE. C07.6 says so.
+> - C07.6 looks for the best size of a driver in place of plotting 1, 4 and 16 loads.
+
 ### C07.1: DRC-clean is not enough
 - **Duration:** ~10 min
 - **Learning objectives:** Explain that a layout can pass every design rule and

@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.2"
+title = "From shapes to a circuit"
+module = "Is it what I meant?"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+This is how the finished layout of a CPU gets turned back into a circuit, so that it can be compared with the design.
+"""
+
+[[step]]
+kind = "read"
+title = "What ICLP sees"
+text = """
+You see an inverter here. ICLP only sees rectangles, so it has to work out the circuit. That's called **extraction**, and it takes two steps:
+
+1. **Find the wires.** Shapes that touch are joined, and contacts and vias join one layer to another. Everything joined together is one *net*.
+2. **Find the transistors.** There's one wherever poly crosses diffusion. The gate is the net of the poly, and the source and drain are the nets on either side.
+
+The result is below: a **netlist**. It's a list of parts and what they're connected to, and says nothing about where anything is.
+"""
+start = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+netlist = true
+
+[[step]]
+kind = "read"
+title = "How to read it"
+text = """
+The format is called **SPICE**, after a famous simulator. Each line that starts with **M** is a transistor (M for *MOS*):
+
+`M1 Y A GND GND nmos W=0.6u L=0.2u`
+
+- `M1` is its name.
+- `Y A GND` are its **drain**, **gate** and **source**.
+- The next `GND` is the silicon under it.
+- `nmos` is its kind, and then come its width and length. The `u` stands for µm.
+
+`.subckt` starts the circuit and lists the wires that lead out of it, and `.ends` ends it.
+"""
+netlist = true
+
+[[step]]
+kind = "quiz"
+title = "Read the other line"
+text = "Look at the line of the **pmos** in the netlist. What is its gate connected to?"
+netlist = true
+
+[[step.choice]]
+text = "A"
+right = true
+reply = "Yes, it's the second of the three wires. The NMOS has A there too, since both share one strip of poly."
+
+[[step.choice]]
+text = "VDD"
+reply = "That's its source, and the silicon under it."
+
+[[step.choice]]
+text = "Y"
+reply = "That's its drain: the output."
+
+[[step]]
+kind = "draw"
+title = "Change it"
+text = """
+The netlist follows your drawing. Make the NMOS **8λ** wide in place of 6λ, by drawing a bit more `ndiff` on top of it.
+
+Watch its W in the netlist as you do. Nothing else changes: it's the same circuit, with a stronger transistor.
+"""
+netlist = true
+ghost = [["ndiff", 5, 13, 17, 15]]
+check = ["transistors(device='nmos', count=1, w='8 lambda')", "transistors(device='pmos', count=1, w='8 lambda')", "no_violations()"]
+hint = "Click `ndiff` in the layer list and trace the outline. It joins on to the box below it."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] }, ["ndiff", 5, 13, 17, 15],
+]
+
+[[step]]
+kind = "quiz"
+title = "A wire with no name"
+text = """
+This is your NAND. One of the wires in its netlist is called `n1`. You never named it, so ICLP made that up.
+
+Which wire is it?
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+netlist = true
+
+[[step.choice]]
+text = "The ndiff at the left"
+reply = "That one has a contact, and is joined to Y."
+
+[[step.choice]]
+text = "The poly of input B"
+reply = "That's joined to the pad with the label B on it."
+
+[[step.choice]]
+text = "The ndiff between the two NMOS gates"
+right = true
+reply = "Yes. It joins the two NMOS, so it's a net like any other, even though no metal ever touches it."
+
+[[step]]
+kind = "number"
+title = "Count the wires"
+text = "How many different nets does this NAND have?"
+answer = 6
+reply = "Yes: A, B, Y, VDD, GND and `n1`."
+hint = "Count the names after `.subckt`, and add the one that stays inside."
+netlist = true

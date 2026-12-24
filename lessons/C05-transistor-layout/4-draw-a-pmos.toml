@@ -91,13 +91,13 @@ title = "Which is which?"
 text = "Someone hands you a layout with the colours removed. How can you tell which transistor is the PMOS?"
 
 [[step.choice]]
+text = "It's the one with the longer gate"
+reply = "Both can have any size. PMOS transistors are often *wider*, but that's a choice, not a rule."
+
+[[step.choice]]
 text = "It's the one in a well"
 right = true
 reply = "Yes. In a real chip that's how you'd find it too."
-
-[[step.choice]]
-text = "It's the one with the longer gate"
-reply = "Both can have any size. PMOS transistors are often *wider*, but that's a choice, not a rule."
 
 [[step.choice]]
 text = "It's the one with more contacts"

@@ -67,6 +67,13 @@ lessons![
     "C06-cmos-logic-gates/08-xor2.toml",
     "C06-cmos-logic-gates/09-multiplexer.toml",
     "C06-cmos-logic-gates/10-recap.toml",
+    "C07-verification/1-clean-is-not-enough.toml",
+    "C07-verification/2-extraction.toml",
+    "C07-verification/3-lvs.toml",
+    "C07-verification/4-switch-level.toml",
+    "C07-verification/6-delay-and-fanout.toml",
+    "C07-verification/7-power.toml",
+    "C07-verification/8-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP. `tech` must be `iclp-edu`.

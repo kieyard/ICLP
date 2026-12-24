@@ -50,17 +50,17 @@ title = "What gate is it?"
 text = "A = 0 gives Y = 1, and A = 1 gives Y = 0. Which gate from the last lesson is that?"
 
 [[step.choice]]
-text = "NOT"
-right = true
-reply = "Yes. On a chip, a NOT gate is usually called an **inverter**."
-
-[[step.choice]]
 text = "AND"
 reply = "AND has two inputs."
 
 [[step.choice]]
 text = "None of them"
 reply = "Have another look at the table of NOT."
+
+[[step.choice]]
+text = "NOT"
+right = true
+reply = "Yes. On a chip, a NOT gate is usually called an **inverter**."
 
 [[step]]
 kind = "experiment"
@@ -166,14 +166,14 @@ title = "Where does the power go?"
 text = "A CMOS gate uses most of its power when…"
 
 [[step.choice]]
-text = "its output switches"
-right = true
-reply = "Yes. Every change fills or empties the wires it drives, as you saw in A01.4."
-
-[[step.choice]]
 text = "its output is 1"
 reply = "While the output stays at 1, the pull-down is off, so no current flows."
 
 [[step.choice]]
 text = "its output is 0"
 reply = "While the output stays at 0, the pull-up is off, so no current flows."
+
+[[step.choice]]
+text = "its output switches"
+right = true
+reply = "Yes. Every change fills or empties the wires it drives, as you saw in A01.4."

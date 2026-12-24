@@ -102,13 +102,13 @@ title = "De Morgan"
 text = "\"The alarm is silent if the door is **not** (open **or** broken).\" Which says the same?"
 
 [[step.choice]]
+text = "The door is not open or not broken"
+reply = "Then an open door that isn't broken would be fine too."
+
+[[step.choice]]
 text = "The door is not open and not broken"
 right = true
 reply = "Right. Moving the \"not\" inside the brackets turns \"or\" into \"and\"."
-
-[[step.choice]]
-text = "The door is not open or not broken"
-reply = "Then an open door that isn't broken would be fine too."
 
 [[step.choice]]
 text = "The door is open and broken"

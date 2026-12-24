@@ -287,3 +287,164 @@ pub fn sizing(s: &Sheet, sim: &Sim) {
         "Y after the input changes, with a few gates to drive",
     );
 }
+
+/// An inverter, drawn as the usual triangle with a small circle.
+fn inverter(s: &Sheet, x: f32, y: f32, h: f32) {
+    let w = h * 0.8;
+    s.line(
+        &[
+            (x, y - h / 2.0),
+            (x + w, y),
+            (x, y + h / 2.0),
+            (x, y - h / 2.0),
+        ],
+        3.0,
+        INK,
+    );
+    s.circle(x + w + 5.0, y, 4.0, Color32::WHITE);
+}
+
+/// A small gate, a second one of any size, and all that it has to drive. Below
+/// it, the time for both against the size of the second.
+pub fn delay(s: &Sheet, sim: &Sim) {
+    let (load, size) = (sim.values()[0], sim.values()[1]);
+    let y = 65.0;
+    s.line(&[(20.0, y), (50.0, y)], 3.0, INK);
+    inverter(s, 50.0, y, 28.0);
+    // Bigger gates look bigger, but not 32 times.
+    let h = 28.0 + 16.0 * (size as f32).log2();
+    let x = 180.0;
+    s.line(&[(82.0, y), (x, y)], 3.0, INK);
+    inverter(s, x, y, h);
+    let end = x + h * 0.8 + 9.0;
+    s.line(&[(end, y), (400.0, y)], 3.0, INK);
+    middle(s, 66.0, 135.0, 14.0, "First gate, 1×");
+    middle(s, x + 30.0, 135.0, 14.0, format!("Second gate, {size}×"));
+    // One square for each gate to drive, in rows about the wire.
+    let top = y - 5.5 * (load / 16.0).ceil() as f32 + 1.5;
+    for i in 0..load as usize {
+        let (col, row) = ((i % 16) as f32, (i / 16) as f32);
+        let (gx, gy) = (404.0 + 11.0 * col, top + 11.0 * row);
+        s.painter
+            .rect_filled(s.rect(area(gx, gy, gx + 8.0, gy + 8.0)), 0.0, INK);
+    }
+    let plural = if load == 1.0 { "" } else { "s" };
+    middle(
+        s,
+        490.0,
+        135.0,
+        14.0,
+        format!("{load} gate{plural} to drive"),
+    );
+
+    let (left, right, top, bottom) = (70.0, 570.0, 175.0, 345.0);
+    let total = |size: f64| logic::delay(size, 1.0) + logic::delay(load, size);
+    // The scale fits the curve, in round steps.
+    let highest = (total(1.0).max(total(32.0)) / 200.0).ceil() * 200.0;
+    let px = |size: f64| left + (right - left) * ((size - 1.0) / 31.0) as f32;
+    let py = |t: f64| bottom - (bottom - top) * (t / highest) as f32;
+    s.line(&[(left, top), (left, bottom), (right, bottom)], 2.0, INK);
+    for t in [0.0, highest / 2.0, highest] {
+        s.text(
+            left - 8.0,
+            py(t),
+            Align2::RIGHT_CENTER,
+            13.0,
+            format!("{t} ps"),
+        );
+    }
+    for size in [1.0, 8.0, 16.0, 24.0, 32.0] {
+        s.text(
+            px(size),
+            bottom + 6.0,
+            Align2::CENTER_TOP,
+            13.0,
+            format!("{size}×"),
+        );
+    }
+    let curve: Vec<(f32, f32)> = (0..=310)
+        .map(|i| 1.0 + f64::from(i) / 10.0)
+        .map(|size| (px(size), py(total(size))))
+        .collect();
+    s.line(&curve, 3.0, level(false));
+    s.circle(px(size), py(total(size)), 5.0, level(true));
+    middle(
+        s,
+        320.0,
+        bottom + 40.0,
+        15.0,
+        "Time for both gates, against the size of the second",
+    );
+}
+
+/// An inverter's output over time, and the current it draws from the supply.
+pub fn supply(s: &Sheet, sim: &Sim) {
+    /// How much time is shown, in nanoseconds.
+    const SPAN: f64 = 20.0;
+    let (clock, leak) = (sim.values()[0], sim.values()[1]);
+    let (left, right) = (90.0, 580.0);
+    let x = |t: f64| left + (right - left) * (t / SPAN) as f32;
+    let (high, low) = (40.0, 110.0);
+    let (peak, zero) = (170.0, 310.0);
+    s.text(left - 10.0, high, Align2::RIGHT_CENTER, 15.0, "Y = 1");
+    s.text(left - 10.0, low, Align2::RIGHT_CENTER, 15.0, "Y = 0");
+    s.text(left - 10.0, 230.0, Align2::RIGHT_CENTER, 15.0, "Current");
+    s.line(
+        &[(left, peak - 10.0), (left, zero), (right, zero)],
+        2.0,
+        INK,
+    );
+    for t in [0.0, 5.0, 10.0, 15.0, 20.0] {
+        s.text(
+            x(t),
+            zero + 8.0,
+            Align2::CENTER_TOP,
+            14.0,
+            format!("{t} ns"),
+        );
+    }
+    // Y starts at 0, and goes up half way through each period.
+    let period = if clock > 0.0 {
+        1000.0 / clock
+    } else {
+        f64::INFINITY
+    };
+    let up = |t: f64| (t / period).fract() >= 0.5;
+    let mut output = vec![(x(0.0), low)];
+    let mut current = Vec::new();
+    let floor = zero - 45.0 * (leak / 1000.0) as f32;
+    let mut was = false;
+    for i in 0..=1000 {
+        let t = f64::from(i) * SPAN / 1000.0;
+        let now = up(t);
+        if now != was {
+            let y = |on: bool| if on { high } else { low };
+            output.extend([(x(t), y(was)), (x(t), y(now))]);
+            was = now;
+        }
+        // Filling up what Y drives takes a short burst of current.
+        let since = (t / period).fract() - 0.5;
+        let burst = match since >= 0.0 {
+            true => (-since * period / 0.15).exp() as f32,
+            false => 0.0,
+        };
+        current.push((x(t), floor - (floor - peak) * burst));
+    }
+    output.push((right, if was { high } else { low }));
+    s.line(&output, 3.0, INK);
+    s.line(&current, 3.0, level(true));
+    middle(
+        s,
+        335.0,
+        zero + 50.0,
+        15.0,
+        "What an inverter takes from VDD, with a few gates to drive",
+    );
+    middle(
+        s,
+        335.0,
+        zero + 72.0,
+        13.0,
+        "The leak is drawn much larger than it is, next to the bursts",
+    );
+}

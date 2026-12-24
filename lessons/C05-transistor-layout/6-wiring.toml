@@ -114,17 +114,17 @@ title = "What have you learned?"
 text = "Why did the design check miss the short circuit?"
 
 [[step.choice]]
-text = "It only knows what can be made, not what you meant"
-right = true
-reply = "Right. To find such mistakes, something has to know what you wanted: names, a simulation, or a circuit to compare with. You'll meet all three."
-
-[[step.choice]]
 text = "Short circuits are allowed"
 reply = "The *factory* allows them, as joining wires is what metal is for. Your circuit doesn't!"
 
 [[step.choice]]
 text = "The strip was too wide"
 reply = "Its width was fine. It would have been a short at any width."
+
+[[step.choice]]
+text = "It only knows what can be made, not what you meant"
+right = true
+reply = "Right. To find such mistakes, something has to know what you wanted: names, a simulation, or a circuit to compare with. You'll meet all three."
 
 [[step]]
 kind = "probe"

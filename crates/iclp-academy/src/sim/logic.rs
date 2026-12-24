@@ -79,6 +79,27 @@ pub fn tipping_point(p: f64, n: f64) -> f64 {
     (V_TH + r * (VDD - V_TH)) / (1.0 + r)
 }
 
+/// How long the smallest inverter takes to switch, with nothing to drive, in
+/// picoseconds.
+const BARE: f64 = 15.0;
+
+/// The delay of an inverter that is `size` times as wide as the smallest one
+/// and drives `load` gates of the smallest size, in picoseconds. The inverter
+/// itself counts as a gate to drive too, `size` times over.
+pub fn delay(load: f64, size: f64) -> f64 {
+    BARE * (1.0 + load / size)
+}
+
+/// The power an inverter uses to switch and by leaking, in microwatts. `clock`
+/// is how often its output rises and falls, in megahertz, and `leak` is the
+/// current that leaks through it, in nanoamps.
+pub fn power(clock: f64, leak: f64) -> (f64, f64) {
+    (
+        LOAD * 1e-15 * VDD * VDD * clock * 1e6 * 1e6,
+        leak * 1e-9 * VDD * 1e6,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,6 +109,25 @@ mod tests {
         // 2 = NAND(A, 1), 3 = NAND(1, B), 4 = NAND(2, 3).
         assert_eq!(right_rows(&[0.0, 2.0, 2.0, 1.0, 3.0, 4.0]), 4);
         assert!(right_rows(&[0.0; 6]) < 4);
+    }
+
+    #[test]
+    fn two_equal_steps_drive_a_big_load_fastest() {
+        let total = |size: f64| delay(size, 1.0) + delay(64.0, size);
+        // Each step then drives 8 times its own size.
+        assert_eq!(delay(8.0, 1.0), delay(64.0, 8.0));
+        for size in [1.0, 4.0, 7.0, 9.0, 16.0, 32.0] {
+            assert!(total(size) > total(8.0), "{size}");
+        }
+    }
+
+    #[test]
+    fn power_is_what_switches_plus_what_leaks() {
+        // C V² f: 20 fF × 1.8 V × 1.8 V × 100 MHz.
+        let (switching, leaking) = power(100.0, 1.0);
+        assert!((switching - 6.48).abs() < 1e-9);
+        assert!((leaking - 0.0018).abs() < 1e-12);
+        assert_eq!(power(0.0, 1.0), (0.0, leaking));
     }
 
     #[test]

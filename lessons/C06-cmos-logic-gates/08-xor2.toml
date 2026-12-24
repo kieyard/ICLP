@@ -101,17 +101,17 @@ title = "Before you look"
 text = "A = 0 and B = 1. What is N, the output of the NOR?"
 
 [[step.choice]]
-text = "0, because one of the inputs is 1"
-right = true
-reply = "Right. So N's NMOS is off and its PMOS is on."
-
-[[step.choice]]
 text = "1, because one of the inputs is 0"
 reply = "NOR gives 1 only when *both* are 0."
 
 [[step.choice]]
 text = "It's floating"
 reply = "The NOR always pulls its output one way or the other."
+
+[[step.choice]]
+text = "0, because one of the inputs is 1"
+right = true
+reply = "Right. So N's NMOS is off and its PMOS is on."
 
 [[step]]
 kind = "probe"

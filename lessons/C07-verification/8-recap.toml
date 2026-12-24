@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.8"
+title = "Recap"
+module = "Is it what I meant?"
+minutes = 5
+technology = "iclp-edu"
+cpu = """
+From now on, you can prove that each piece of your CPU is right before you build on it.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Pick the check"
+text = "The design check is happy and the truth table is right, but the gate is slower than it should be. Which check could tell you why?"
+
+[[step.choice]]
+text = "DRC"
+reply = "The sizes are allowed, or it would have complained."
+
+[[step.choice]]
+text = "LVS, if the schematic gives the sizes"
+right = true
+reply = "Right. A transistor of the wrong size still switches, so only its W and L give it away."
+
+[[step.choice]]
+text = "The truth table again"
+reply = "It has no idea of time."
+
+[[step]]
+kind = "quiz"
+title = "Pick the check again"
+text = "You compared your layout with a schematic of an AND, and they match. But the CPU needed an OR. What would have found that?"
+
+[[step.choice]]
+text = "A simulation of what the CPU needs"
+right = true
+reply = "Yes. LVS only compares the layout with what you asked for."
+
+[[step.choice]]
+text = "LVS with a stricter setting"
+reply = "It can't know that the schematic is the wrong one."
+
+[[step.choice]]
+text = "DRC"
+reply = "Both an AND and an OR can be made."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- say what DRC, LVS and a simulation each can and can't find
+- read a netlist, and tell which wire is which
+- compare a layout with the circuit it should be, and mend an open, a short and a wrong size
+- tell X from Z, and say why an input must never float
+- drive a big load in equal steps
+- say where a chip's power goes when it's busy, and when it's idle
+
+You've finished every lesson there is for now. Next, you'll turn your gates into standard cells, and stack them up into an adder.
+"""

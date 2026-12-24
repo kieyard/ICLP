@@ -4,7 +4,7 @@
 
 use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
-use iclp_extract::{Circuit, Transistor};
+use iclp_extract::{Circuit, KNOWN, Known, Transistor};
 use iclp_geom::{Coord, Rect, Region};
 use iclp_sim::{Formula, TruthTable};
 use iclp_tech::Technology;
@@ -49,6 +49,17 @@ impl<'a> Design<'a> {
         self.truth
             .get_or_init(|| TruthTable::new(self.circuit(), self.tech).ok())
             .as_ref()
+    }
+
+    /// Whether this is the same circuit as a ready-made one, which is what LVS
+    /// asks. An empty design isn't compared.
+    fn is_same(&self, as_what: &Known) -> Option<bool> {
+        if self.lib.flat_shape_count(self.cell) == 0 {
+            return None;
+        }
+        let want = as_what.netlist(self.tech).ok()?;
+        let result = iclp_extract::compare(self.circuit(), &want, self.tech);
+        Some(result.differences.is_empty())
     }
 
     /// The transistors of a kind: a place in the technology's list.
@@ -186,6 +197,17 @@ pub enum Check {
         /// Greatest height.
         h: Coord,
     },
+    /// `matches(circuit='nand2')`: it is the same circuit as a ready-made one.
+    Matches {
+        /// The circuit.
+        circuit: &'static Known,
+    },
+    /// `differs(circuit='nand2')`: something is drawn, and it is a different
+    /// circuit.
+    Differs {
+        /// The circuit.
+        circuit: &'static Known,
+    },
     /// `matches_ghost()`: the shapes are where the step's outlines are, give
     /// or take 1λ.
     MatchesGhost,
@@ -259,6 +281,12 @@ impl Check {
                 a: args.layer("a")?,
                 b: args.layer("b")?,
             },
+            "matches" => Check::Matches {
+                circuit: known(&args.need("circuit")?)?,
+            },
+            "differs" => Check::Differs {
+                circuit: known(&args.need("circuit")?)?,
+            },
             "matches_ghost" => Check::MatchesGhost,
             "no_violations" => Check::NoViolations {
                 rule: match args.take("rule") {
@@ -270,7 +298,7 @@ impl Check {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
                      side_by_side, label, joined, apart, whole, truth, placed, fits, \
-                     matches_ghost or no_violations"
+                     matches, differs, matches_ghost or no_violations"
                 ));
             }
         };
@@ -359,6 +387,8 @@ impl Check {
                 .lib
                 .bbox(d.cell)
                 .is_some_and(|b| b.width() <= *w && b.height() <= *h),
+            Check::Matches { circuit } => d.is_same(circuit) == Some(true),
+            Check::Differs { circuit } => d.is_same(circuit) == Some(false),
             Check::MatchesGhost => untraced(d, ghost).is_empty(),
             Check::NoViolations { rule } => {
                 d.report.unchecked.is_empty()
@@ -368,6 +398,14 @@ impl Check {
                         .iter()
                         .any(|v| rule.is_none_or(|r| r == v.rule))
             }
+        }
+    }
+
+    /// The circuit that the design is compared with, if that is what this asks.
+    pub fn compared_with(&self) -> Option<&'static Known> {
+        match self {
+            Check::Matches { circuit } | Check::Differs { circuit } => Some(circuit),
+            _ => None,
         }
     }
 
@@ -439,6 +477,8 @@ impl Check {
                 describe_length(*w, tech),
                 describe_length(*h, tech)
             ),
+            Check::Matches { circuit } => format!("The same circuit as {}", circuit.title),
+            Check::Differs { circuit } => format!("Not the same circuit as {}", circuit.title),
             Check::MatchesGhost => "Shapes that match the dashed outlines".into(),
             Check::NoViolations { rule: None } => "No broken design rules".into(),
             Check::NoViolations { rule: Some(r) } => format!("{} fixed", tech.rules[*r].id),
@@ -471,6 +511,14 @@ pub(crate) fn untraced(d: &Design, ghost: &[(String, Rect)]) -> Vec<(String, Rec
 
 fn grow(r: Rect, by: Coord) -> Rect {
     Rect::new(r.x0 - by, r.y0 - by, r.x1 + by, r.y1 + by)
+}
+
+/// A ready-made circuit, by name.
+pub(crate) fn known(name: &str) -> Result<&'static Known, String> {
+    Known::find(name).ok_or_else(|| {
+        let names: Vec<&str> = KNOWN.iter().map(|k| k.name).collect();
+        format!("unknown circuit {name:?}; use one of {}", names.join(", "))
+    })
 }
 
 pub(crate) fn rule_index(id: &str, tech: &Technology) -> Result<usize, String> {

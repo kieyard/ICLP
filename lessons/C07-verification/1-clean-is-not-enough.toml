@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.1"
+title = "No broken rules isn't enough"
+module = "Is it what I meant?"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+A real CPU has billions of transistors, and one wrong wire can ruin it. More time goes into checking a chip than into designing it.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Spot the mistake"
+text = """
+A friend drew this **NAND** and asks you to check it. The design check is happy: no broken rules.
+
+Remember how a NAND works: its NMOS are in series and its PMOS in parallel. Look closely at the metal. Will it work?
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 13, 8, 17, 27], ["metal1", 13, 23, 25, 27], ["metal1", 21, 23, 25, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step.choice]]
+text = "Yes, everything is there"
+reply = "All four transistors are there. But follow GND: which ends of the NMOS pair does it reach?"
+
+[[step.choice]]
+text = "No: this is a NOR"
+right = true
+reply = "Well spotted! GND reaches *both* ends of the NMOS pair, so they're in parallel. And VDD only reaches one end of the PMOS pair."
+
+[[step.choice]]
+text = "No: a transistor is missing"
+reply = "Count them: two strips of poly, each crossing two boxes of diffusion. That's four."
+
+[[step]]
+kind = "probe"
+title = "Prove it"
+text = """
+Let's be sure. Click **Simulate** in the toolbar, then **Y**. Try all four combinations.
+
+A NAND would give 1, 1, 1, 0.
+"""
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y"
+gives = ["1", "0", "0", "0"]
+hint = "Click A and B on the canvas to switch them. Y stays chosen."
+
+[[step]]
+kind = "read"
+title = "Three questions"
+text = """
+Checking a design is called **verification**. It comes down to three questions:
+
+1. **Can it be made?** That's the design rule check, or **DRC**.
+2. **Is it the circuit I meant?** ICLP works out the circuit from your shapes, and compares it with the one you wanted. That's called **LVS**.
+3. **Does it work?** That takes a **simulation**.
+
+Your friend's gate passes the first and fails the second.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Which question?"
+text = "Two wires that should be separate are touching. Which check is *sure* to find it?"
+
+[[step.choice]]
+text = "DRC"
+reply = "It only knows what can be made. You saw that in C05.6."
+
+[[step.choice]]
+text = "A simulation"
+reply = "It might, but only if you happen to try an input for which it matters."
+
+[[step.choice]]
+text = "LVS"
+right = true
+reply = "Right: the circuit is no longer the one you meant."

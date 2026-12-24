@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.3"
+title = "Layout versus schematic"
+module = "Is it what I meant?"
+minutes = 25
+technology = "iclp-edu"
+cpu = """
+Every block of your CPU will have to pass this before you use it in a bigger one.
+"""
+
+[[step]]
+kind = "read"
+title = "Two circuits, one question"
+text = """
+A **schematic** is a drawing of a circuit with symbols in place of shapes. It says what you *meant*. The layout says what you *drew*.
+
+**LVS** stands for *layout versus schematic*. It takes the netlist of each and tries to pair up every transistor and every wire. If that works out, they're the same
+circuit, however different they look.
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "compare"
+title = "Compare your NAND"
+text = """
+Let's check your NAND.
+
+1. Click **Compare** in the toolbar.
+2. Under *Compare*, choose **NAND, 2 inputs**.
+"""
+circuit = "nand2"
+same = true
+hint = "The list is at the bottom of this panel, once Compare is switched on."
+
+[[step]]
+kind = "read"
+title = "The same circuit"
+text = """
+**It is the same circuit.** That's the result every designer wants to see.
+
+It looks at the *names* of the wires that lead out too. If your label A were missing, the comparison would tell you.
+
+Now for some circuits that aren't right. You'll fix three.
+"""
+
+[[step]]
+kind = "draw"
+title = "Round 1"
+text = """
+Something is wrong with this NAND, but no rules are broken. Look at the differences below, and click them to see where they are.
+
+Then mend it.
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 22, 39, 24, 41],
+    ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49], ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "Y", on = "metal1", at = [15, 18] },
+    { label = "VDD", on = "metal1", at = [15, 47] }, { label = "GND", on = "metal1", at = [15, 2] },
+]
+check = ["matches(circuit='nand2')", "no_violations()"]
+hint = "The two PMOS share the island in the middle, and Y should reach it. The metal is there, but what connects metal to diffusion? Compare it with the islands to its left and right."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "mistake"
+title = "Round 2: a short that hides"
+text = "You found an **open**. Next, its opposite. Draw this small bar of `poly`, right under the metal of Y."
+ghost = [["poly", 10, 22, 20, 24]]
+makes = "joined(a='A', b='B')"
+broken = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42], ["poly", 10, 22, 20, 24],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+after = """
+**A short circuit.** The bar joins the gates of A and B, so they're one input now. The metal on top makes it hard to see, but the comparison
+finds it at once.
+
+A simulation can miss a short like this: as long as A and B happen to be equal, nothing looks wrong. LVS doesn't need to be lucky.
+
+Take the bar away again.
+"""
+check = ["matches(circuit='nand2')"]
+fixed = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+hint = "Press Ctrl+Z, or select the bar and press Delete."
+
+[[step]]
+kind = "draw"
+title = "Round 3: the wrong size"
+text = """
+This inverter is wired up correctly, so it does work. But the design asks for an NMOS of W = 0.6 µm and a PMOS of 0.8 µm, and somebody has
+mixed them up.
+
+A simulation of zeros and ones would never notice. Look at the differences below, then put it right: **6λ** for the NMOS and **8λ** for the PMOS.
+"""
+start = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 15], ["pdiff", 5, 36, 17, 42], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+check = ["matches(circuit='inverter_sized')", "no_violations()"]
+hint = "Click the ndiff with Select, press Delete, and draw it again from x = 0.5, y = 0.7 to x = 1.7, y = 1.3 µm. For the pdiff, add a strip 2λ tall on top."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+
+[[step]]
+kind = "quiz"
+title = "What LVS can't tell you"
+text = "Your layout is the same as the schematic. What could still be wrong?"
+
+[[step.choice]]
+text = "A missing contact"
+reply = "That would make the circuit different, so LVS would find it."
+
+[[step.choice]]
+text = "The schematic itself"
+right = true
+reply = "Right. If you meant the wrong thing, LVS will happily confirm that you drew it. That's what simulation is for."
+
+[[step.choice]]
+text = "Two wires that touch"
+reply = "That would make the circuit different too."

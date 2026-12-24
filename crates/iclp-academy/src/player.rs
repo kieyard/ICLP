@@ -107,6 +107,13 @@ impl Player {
                 }];
                 self.sim = None;
             }
+            StepKind::Compare { circuit, .. } => {
+                self.goals = vec![Goal {
+                    text: format!("Compare it with {}", circuit.title),
+                    met: false,
+                }];
+                self.sim = None;
+            }
             StepKind::Draw { .. } | StepKind::Mistake { .. } => self.sim = None,
             // Stays on show, to look at while reading or answering.
             StepKind::Read | StepKind::Quiz { .. } | StepKind::Number { .. } => {}
@@ -121,6 +128,7 @@ impl Player {
                 StepKind::Draw { .. }
                 | StepKind::Mistake { .. }
                 | StepKind::Probe { .. }
+                | StepKind::Compare { .. }
                 | StepKind::Slice { .. } => return None,
                 _ => {}
             }
@@ -253,6 +261,7 @@ impl Player {
             StepKind::Draw { hint, .. }
             | StepKind::Experiment { hint, .. }
             | StepKind::Probe { hint, .. }
+            | StepKind::Compare { hint, .. }
             | StepKind::Slice { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
             StepKind::Mistake { hint, .. } if self.broken => Some(hint),
@@ -302,6 +311,24 @@ impl Player {
         self.done = self.goals.iter().all(|g| g.met);
     }
 
+    /// Marks a comparison with the ready-made circuit called `name`.
+    pub fn compared(&mut self, name: &str, differences: usize) {
+        if let StepKind::Compare { circuit, .. } = &self.lesson.steps[self.step].kind
+            && circuit.name == name
+        {
+            let result = match differences {
+                0 => "the same circuit".to_owned(),
+                1 => "1 difference".to_owned(),
+                n => format!("{n} differences"),
+            };
+            self.goals = vec![Goal {
+                text: format!("Compared with {}: {result}", circuit.title),
+                met: true,
+            }];
+            self.done = true;
+        }
+    }
+
     /// A cut that does what a slice step asks.
     pub fn line(&self) -> Option<(iclp_geom::Point, iclp_geom::Point)> {
         match self.kind() {
@@ -330,6 +357,7 @@ impl Player {
             | StepKind::Quiz { .. }
             | StepKind::Experiment { .. }
             | StepKind::Probe { .. }
+            | StepKind::Compare { .. }
             | StepKind::Slice { .. }
             | StepKind::Number { .. } => return result,
             StepKind::Draw { checks, ghost, .. } => {

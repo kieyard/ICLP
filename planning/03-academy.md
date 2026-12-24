@@ -39,7 +39,7 @@ Part G: Real silicon     Physical verification at scale, tape-out (Tiny Tapeout)
 > built is described in [`lessons/README.md`](../lessons/README.md#writing-a-lesson). The
 > rest of this section is the wider plan.
 >
-> **Added in M3:** `probe` (called `trace` below) and `slice` steps, checks on transistors,
+> **Added in M3:** `probe` (called `trace` below), `slice` and `compare` (part of `verify`) steps, checks on transistors,
 > wires, names and truth tables, and lessons that place ready-made cells.
 
 Lessons are plain files in the repo, so anyone can contribute via pull request.

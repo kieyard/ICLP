@@ -824,6 +824,7 @@ impl IclpApp {
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
         self.academy.enter_lesson(index, Player::new(lesson, step));
+        self.compare.on = false;
         self.tidy_tools();
         self.fit_view();
     }
@@ -902,6 +903,7 @@ impl IclpApp {
 
     /// Marks what the learner does with the probe and the slice tool.
     fn mark_tools(&mut self) {
+        let key = self.check_key();
         let Some(player) = &mut self.academy.player else {
             return;
         };
@@ -917,6 +919,9 @@ impl IclpApp {
         if self.slice.is_on() {
             player.sliced(&self.slice.layers(&self.tech));
         }
+        if let Some((name, differences)) = self.compare.found(key) {
+            player.compared(name, differences);
+        }
     }
 
     /// Puts tools away that would be in the way of the step that begins.
@@ -924,7 +929,18 @@ impl IclpApp {
         let Some(player) = &self.academy.player else {
             return;
         };
-        let kind = &player.lesson().steps[player.step()].kind;
+        let step = &player.lesson().steps[player.step()];
+        let kind = &step.kind;
+        if let Some(circuit) = step.compared_with() {
+            self.compare.on = true;
+            self.compare.set_known(circuit);
+        } else if matches!(
+            kind,
+            StepKind::Draw { .. } | StepKind::Mistake { .. } | StepKind::Probe { .. }
+        ) {
+            self.compare.on = false;
+        }
+        self.compare.unpick();
         if matches!(kind, StepKind::Draw { .. } | StepKind::Mistake { .. }) {
             self.probe.stop();
             self.slice.close();
@@ -948,7 +964,10 @@ impl IclpApp {
             return;
         }
         while self.session.leave() {}
-        if let Some(layout) = player.solution() {
+        if let StepKind::Compare { circuit, .. } = &player.lesson().steps[player.step()].kind {
+            self.compare.on = true;
+            self.compare.set_known(circuit);
+        } else if let Some(layout) = player.solution() {
             let (library, cell) = layout.to_library(&self.tech);
             self.session.replace_with("Show me", &library, cell);
         } else if let Some(line) = player.line() {
@@ -1008,10 +1027,23 @@ impl IclpApp {
         let simulating = self.simulating();
         let generating = self.session.tool() == Tool::Place
             || (self.can_generate() && self.session.selected_part().is_some());
-        let tools = !simulating && (self.probe.is_on() || self.nets.transistors || generating);
+        let netlist = self
+            .academy
+            .player
+            .as_ref()
+            .is_some_and(|p| p.lesson().steps[p.step()].netlist);
+        let tools = !simulating
+            && (self.probe.is_on()
+                || self.nets.transistors
+                || self.compare.on
+                || netlist
+                || generating);
         if tools || (!simulating && self.nets.has_problems()) {
             // What is said about a circuit takes more room.
+            let only_netlist = netlist
+                && !(self.probe.is_on() || self.nets.transistors || self.compare.on || generating);
             let (id, size) = match tools {
+                true if only_netlist => ("lesson netlist", 125.0),
                 true => ("lesson tools", 300.0),
                 false => ("lesson wires", 130.0),
             };
@@ -1025,6 +1057,10 @@ impl IclpApp {
                         self.generate_panel(ui);
                     }
                     self.probe_panel(ui, too_big);
+                    if netlist {
+                        self.netlist_panel(ui);
+                    }
+                    self.compare_panel(ui, too_big);
                     egui::ScrollArea::vertical()
                         .id_salt("lesson wire names")
                         .auto_shrink(false)
@@ -1090,6 +1126,13 @@ impl IclpApp {
         let too_big = shapes > LIVE_LIMIT;
         self.generate_panel(ui);
         self.probe_panel(ui, too_big);
+        self.compare_panel(ui, too_big);
+        self.wires_panel(ui, too_big);
+        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
+        self.problem_actions(ui.ctx(), &actions);
+    }
+
+    fn compare_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
         let circuit = self.nets.circuit();
         let compared = self.compare.panel(ui, circuit, &self.tech, too_big);
         if compared.open {
@@ -1099,9 +1142,24 @@ impl IclpApp {
             self.nets.clear();
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
         }
-        self.wires_panel(ui, too_big);
-        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
-        self.problem_actions(ui.ctx(), &actions);
+    }
+
+    /// The circuit on the canvas as a SPICE netlist, without the comments.
+    fn netlist_panel(&mut self, ui: &mut egui::Ui) {
+        let Some(circuit) = self.nets.circuit() else {
+            return;
+        };
+        let (lib, cell) = (self.session.library(), self.session.cell());
+        let text = iclp_extract::spice(circuit, lib, cell, &self.tech);
+        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('*')).collect();
+        ui.strong("Netlist");
+        egui::ScrollArea::horizontal()
+            .id_salt("lesson netlist")
+            .show(ui, |ui| {
+                let text = egui::RichText::new(lines.join("\n")).monospace().size(12.0);
+                ui.add(egui::Label::new(text).extend());
+            });
+        ui.separator();
     }
 
     fn generate_panel(&mut self, ui: &mut egui::Ui) {
