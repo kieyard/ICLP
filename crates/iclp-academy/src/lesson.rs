@@ -40,6 +40,9 @@ pub struct Step {
     pub start: Option<Layout>,
     /// Show the netlist of what is on the canvas.
     pub netlist: bool,
+    /// Once the step is done, offer to keep the cell in My Library under this
+    /// name.
+    pub keep: Option<String>,
     /// What the learner does.
     pub kind: StepKind,
 }
@@ -271,6 +274,7 @@ enum RawStep {
         hint: String,
         #[serde(default)]
         generator: bool,
+        keep: Option<String>,
     },
     Mistake {
         title: String,
@@ -315,6 +319,7 @@ enum RawStep {
         #[serde(default)]
         gives: Vec<String>,
         hint: String,
+        keep: Option<String>,
     },
     Compare {
         title: String,
@@ -580,6 +585,7 @@ impl Loader<'_> {
 
     fn step(&mut self, raw: RawStep) -> Step {
         let mut shown = false;
+        let mut kept = None;
         let (title, text, start, kind) = match raw {
             RawStep::Read {
                 title,
@@ -600,8 +606,10 @@ impl Loader<'_> {
                 solution,
                 hint,
                 generator,
+                keep,
             } => {
                 shown = netlist;
+                kept = keep;
                 let ghost = self.ghost(ghost);
                 let checks = self.checks(&check, &ghost);
                 if check.is_empty() {
@@ -683,7 +691,9 @@ impl Loader<'_> {
                 wire,
                 gives,
                 hint,
+                keep,
             } => {
+                kept = keep;
                 if rows.is_empty() {
                     self.problem("needs at least one row");
                 }
@@ -768,6 +778,7 @@ impl Loader<'_> {
             text,
             start: start.map(|s| self.layout(s)),
             netlist: shown,
+            keep: kept,
             kind,
         }
     }

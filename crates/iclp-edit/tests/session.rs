@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 
-use iclp_db::{Document, Generated, Instance, Library, Shape};
+use iclp_db::{CellId, Document, Generated, Instance, Library, Shape};
 use iclp_edit::{
-    CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Turn, Viewport,
+    Copied, CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Turn, Viewport,
 };
 use iclp_geom::{Point, Rect, Transform};
 
@@ -996,4 +996,114 @@ fn replace_with_brings_placed_cells_along() {
     s.undo();
     s.undo();
     assert_eq!(s.library().cell(s.cell()).unwrap().shapes().count(), 1);
+}
+
+/// A design with a cell `inv`: a wide box that isn't drawn from 0, with a
+/// smaller cell in it.
+fn other_design(width: i64) -> (std::sync::Arc<Library>, CellId) {
+    let mut doc = Document::new(Library::new("other", 1000));
+    let poly = doc.layer("poly");
+    let mut ed = doc.edit("Make");
+    let inv = ed.create_cell("inv").unwrap();
+    let dot = ed.create_cell("dot").unwrap();
+    let area = Rect::new(1000, 2000, 1000 + width, 2100);
+    ed.add_shape(inv, poly, Shape::Rect(area)).unwrap();
+    ed.add_shape(dot, poly, Shape::Rect(Rect::new(0, 0, width / 2, 50)))
+        .unwrap();
+    ed.add_instance(inv, Instance::new(dot, Transform::translate(1000, 2000)))
+        .unwrap();
+    ed.commit();
+    (std::sync::Arc::new(doc.into_library()), inv)
+}
+
+#[test]
+fn cells_from_other_designs_are_held_by_their_corner() {
+    let mut s = new_session();
+    let (from, cell) = other_design(300);
+    let from = Some(from);
+    s.set_tool(Tool::Place);
+    s.set_cell_stamp(Copied { from, cell });
+    s.turn(Turn::Left);
+    click(&mut s, at(5.0, 3.0), Modifiers::NONE);
+    assert_eq!(parts(&s), ["inv", "dot"]);
+    let turned = Rect::new(400, 300, 500, 600);
+    assert_eq!(s.library().bbox(s.cell()), Some(turned));
+    s.pointer(Pointer::Move, at(5.0, 3.0), Modifiers::NONE);
+    let ghost = s.overlays().into_iter().find_map(|o| match o {
+        Overlay::Ghost { rect, .. } => Some(rect),
+        _ => None,
+    });
+    assert_eq!(ghost, Some(turned), "shown where it goes");
+    // Twice shares one cell, and one undo takes away everything it brought.
+    click(&mut s, at(15.0, 3.0), Modifiers::NONE);
+    assert_eq!(parts(&s), ["inv", "dot"]);
+    s.undo();
+    s.undo();
+    assert!(parts(&s).is_empty());
+}
+
+#[test]
+fn a_cell_of_the_design_can_be_placed_again_but_not_in_itself() {
+    let mut s = new_session();
+    let (from, cell) = other_design(300);
+    s.set_tool(Tool::Place);
+    s.set_cell_stamp(Copied {
+        from: Some(from),
+        cell,
+    });
+    click(&mut s, at(0.0, 0.0), Modifiers::NONE);
+    let inv = s.library().find_cell("inv").unwrap();
+    let own = Copied {
+        from: None,
+        cell: inv,
+    };
+    s.set_cell_stamp(own.clone());
+    click(&mut s, at(10.0, 0.0), Modifiers::NONE);
+    assert_eq!(s.message(), Some("Placed inv"));
+    s.enter(s.selected_cell().unwrap());
+    s.set_cell_stamp(own);
+    click(&mut s, at(10.0, 0.0), Modifiers::NONE);
+    assert_eq!(s.message(), Some("inv can't be placed inside itself"));
+}
+
+#[test]
+fn a_different_cell_with_the_same_name_is_numbered_until_it_is_updated() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    let (old, cell) = other_design(300);
+    s.set_cell_stamp(Copied {
+        from: Some(old),
+        cell,
+    });
+    click(&mut s, at(0.0, 0.0), Modifiers::NONE);
+    let (new, cell) = other_design(600);
+    let newer = Copied {
+        from: Some(new.clone()),
+        cell,
+    };
+    s.set_cell_stamp(newer);
+    click(&mut s, at(10.0, 0.0), Modifiers::NONE);
+    let message = "Placed inv as inv_2, as this design has a different inv";
+    assert_eq!(s.message(), Some(message));
+    s.undo();
+
+    let inv = s.library().find_cell("inv").unwrap();
+    s.update_cell(inv, &new, cell).unwrap();
+    assert!(s.library().same_cell(inv, &new, cell));
+    assert_eq!(parts(&s), ["inv", "dot_2"], "the old dot is gone");
+    assert_eq!(s.library().bbox(s.cell()), Some(Rect::new(0, 0, 600, 100)));
+    s.undo();
+    assert_eq!(parts(&s), ["inv", "dot"]);
+
+    // If the open cell goes, the one it was in takes its place.
+    s.select_all();
+    s.enter(s.selected_cell().unwrap());
+    let dot = s.library().find_cell("dot").unwrap();
+    let mut inside = s.library().cell(inv).unwrap().instances();
+    let id = inside.find(|(_, i)| i.cell == dot).unwrap().0;
+    drop(inside);
+    s.enter(id);
+    s.update_cell(inv, &new, cell).unwrap();
+    assert_eq!(s.cell(), inv);
+    assert_eq!(parts(&s), ["top", "dot_2"]);
 }

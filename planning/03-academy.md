@@ -115,7 +115,7 @@ check = "extract_devices() == [nmos]"
 | `verify` | Runs DRC, extraction or LVS | Clean results / device match |
 | `explore` | Free play in a sandbox with a goal ("make it smaller") | Optional metrics (area, delay) |
 | `write_rule` | Writes a DRC rule in the rule editor | Rule passes/fails hidden test layouts |
-| `checkpoint` | Saves the cell into the learner's personal **component library** | Cell is DRC/LVS clean |
+| `checkpoint` | Offers to keep the cell in the learner's personal **component library**. ✅ A `keep` setting on `draw` and `probe` steps (M4) | The step is done |
 
 ### Check language
 
@@ -198,7 +198,7 @@ screenshot of the M1 app. They will be regenerated when the real engine exists.
 
 ## Abstraction made visible
 
-- **Personal component library:** each `checkpoint` saves a verified cell
+- **Personal component library** (✅ M4, called My Library): each `checkpoint` keeps a verified cell
   (e.g. `my_inv`, `my_nand2`, `my_full_adder`). Later lessons *instance the learner's
   own cells*, so their 8-bit adder is literally built from the inverter they drew in
   week one. A reference library is offered if they want to skip ahead or their cell has

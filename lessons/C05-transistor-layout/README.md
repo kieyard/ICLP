@@ -8,7 +8,8 @@
 ---
 
 > **In ICLP now:** all seven lessons. They differ from this plan in a few places. The exact I–V curves in
-> C05.3 wait for SPICE (milestone M4), and saving cells to **My Library** comes in M4 too.
+> C05.3 wait for SPICE (milestone M4). The transistors aren't saved to **My Library**: the gates
+> of C06 are the first cells worth keeping.
 > W and L are read off the canvas, as there's no ruler tool.
 
 ### C05.1: Anatomy of a transistor layout
@@ -77,5 +78,5 @@
 
 ### C05.7: Recap
 - **You can now:** draw NMOS/PMOS transistors, set W/L, use fingers, and wire with
-  contacts and vias. Your first cells are saved to **My Library**.
+  contacts and vias.
 - **Next:** combine an NMOS and a PMOS into your first logic gate.

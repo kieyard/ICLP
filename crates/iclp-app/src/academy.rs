@@ -26,13 +26,16 @@ pub struct Academy {
     /// What is typed in a number step, and whether it can be read.
     typed: String,
     unreadable: bool,
+    /// Whether the learner's cell is in My Library, in a step that is about
+    /// keeping it.
+    pub kept: Option<bool>,
     progress: Progress,
     /// Where progress is kept. `None` means it isn't.
     file: Option<PathBuf>,
 }
 
 /// What the learner did in the panel.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     /// Start a lesson (its place in the list) at a step.
     Start(usize, usize),
@@ -45,11 +48,13 @@ pub enum Action {
     Answer(usize),
     /// Put the model answer on the canvas.
     ShowMe,
+    /// Keep the cell in My Library, under this name.
+    Keep(String),
 }
 
-/// The file that keeps the learner's progress, in the usual place for each
-/// operating system.
-pub fn progress_file() -> Option<PathBuf> {
+/// The folder for everything ICLP remembers about a person, in the usual place
+/// for each operating system.
+pub fn data_folder() -> Option<PathBuf> {
     let env = |name| {
         std::env::var_os(name)
             .map(PathBuf::from)
@@ -62,7 +67,12 @@ pub fn progress_file() -> Option<PathBuf> {
     } else {
         env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
     };
-    base.map(|b| b.join("iclp").join("academy.toml"))
+    base.map(|b| b.join("iclp"))
+}
+
+/// The file that keeps the learner's progress.
+pub fn progress_file() -> Option<PathBuf> {
+    data_folder().map(|f| f.join("academy.toml"))
 }
 
 impl Academy {
@@ -78,6 +88,7 @@ impl Academy {
             hint: false,
             typed: String::new(),
             unreadable: false,
+            kept: None,
             progress: Progress::default(),
             file: None,
         }
@@ -452,6 +463,20 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
                     });
                 } else if ui.button("I'm stuck").clicked() {
                     hint = true;
+                }
+            }
+            if let (Some(name), Some(kept)) = (&step.keep, academy.kept)
+                && player.done()
+            {
+                ui.add_space(8.0);
+                if kept {
+                    ui.label(RichText::new(format!("{name} is in My Library.")).color(good(ui)));
+                } else {
+                    let button = ui.button(format!("Keep it in My Library as {name}"));
+                    let tip = "Then you can place it in any design, with the Place tool";
+                    if button.on_hover_text(tip).clicked() {
+                        action = Some(Action::Keep(name.clone()));
+                    }
                 }
             }
             if player.is_last() && player.done() && !lesson.cpu.is_empty() {

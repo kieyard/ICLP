@@ -171,6 +171,9 @@ test the lesson.
 A `draw` step with `generator = true` lets the learner use the generator. After that lesson,
 it's unlocked everywhere.
 
+A `draw` or `probe` step with `keep = "my_inv"` offers, once it's done, to keep the cell in
+**My Library** under that name.
+
 A `read`, `draw`, `quiz` or `number` step with `netlist = true` shows the SPICE netlist of what is
 on the canvas, and keeps it up to date.
 

@@ -10,6 +10,7 @@ use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::NetView;
 use crate::probe::Probe;
+use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
 use crate::{Args, bar, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
@@ -63,6 +64,7 @@ enum Command {
     ExportCif,
     ExportPicture,
     ExportNetlist,
+    KeepCell,
     Quit,
     Undo,
     Redo,
@@ -143,6 +145,12 @@ pub struct IclpApp {
     probe: Probe,
     compare: Compare,
     generate: Generate,
+    /// My Library.
+    shelf: Shelf,
+    /// Whether the Place tool puts down cells rather than generated parts.
+    placing_cells: bool,
+    /// The window that asks what to call a cell that is to be kept.
+    keeping: Option<shelf::Window>,
     slice: Slice,
     widths: bar::Widths,
     /// Counts the designs opened, so results are never mixed up.
@@ -179,6 +187,7 @@ impl IclpApp {
                 }
             };
             app.academy.welcome = first_time && greet;
+            app.shelf.set_folder(shelf::folder());
         }
         Ok(app)
     }
@@ -217,6 +226,9 @@ impl IclpApp {
             probe: Probe::default(),
             compare: Compare::default(),
             generate: Generate::default(),
+            shelf: Shelf::default(),
+            placing_cells: false,
+            keeping: None,
             slice: Slice::default(),
             widths: bar::Widths::default(),
             design: 0,
@@ -284,6 +296,7 @@ impl IclpApp {
         self.design += 1;
         self.checker.reset();
         self.academy.leave_lesson();
+        self.keeping = None;
         self.saved_revision = session.revision();
         self.session = session;
         self.path = path;
@@ -590,6 +603,7 @@ impl IclpApp {
             Command::ExportCif => self.export("CIF", "cif"),
             Command::ExportPicture => self.export_picture(),
             Command::ExportNetlist => self.export_netlist(),
+            Command::KeepCell => self.ask_to_keep(),
             Command::Quit => {
                 if self.dirty() {
                     self.confirm = Some(Pending::Quit);
@@ -941,6 +955,9 @@ impl IclpApp {
             self.compare.on = false;
         }
         self.compare.unpick();
+        if matches!(kind, StepKind::Draw { generator, .. } if *generator) {
+            self.placing_cells = false;
+        }
         if matches!(kind, StepKind::Draw { .. } | StepKind::Mistake { .. }) {
             self.probe.stop();
             self.slice.close();
@@ -1078,9 +1095,22 @@ impl IclpApp {
                 .inner;
             self.problem_actions(ui.ctx(), &actions);
         }
+        self.academy.kept = self.is_kept();
         if let Some(action) = academy::show(ui, &mut self.academy, &self.tech) {
             self.academy_action(action);
         }
+    }
+
+    /// Whether the lesson's cell is in My Library, if the step is done and is
+    /// about keeping it.
+    fn is_kept(&mut self) -> Option<bool> {
+        let player = self.academy.player.as_ref().filter(|p| p.done())?;
+        let name = player.lesson().steps[player.step()].keep.clone()?;
+        if !self.shelf.is_ready() || self.session.open_cells().len() > 1 {
+            return None;
+        }
+        let key = self.check_key();
+        Some(self.shelf.holds(&name, &self.session, key))
     }
 
     fn academy_action(&mut self, action: Action) {
@@ -1114,6 +1144,7 @@ impl IclpApp {
                 }
             }
             Action::ShowMe => self.show_me(),
+            Action::Keep(name) => self.keeping = self.shelf.keep_or_ask(&name, &self.session),
         }
         if let Err(e) = self.academy.save_progress() {
             self.error("Could not save your Academy progress".into(), e);
@@ -1163,8 +1194,64 @@ impl IclpApp {
     }
 
     fn generate_panel(&mut self, ui: &mut egui::Ui) {
+        if self.session.tool() == Tool::Place {
+            let before = self.placing_cells;
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.placing_cells, false, "Generated parts");
+                ui.selectable_value(&mut self.placing_cells, true, "Cells")
+                    .on_hover_text("Cells from My Library and from this design");
+            });
+            ui.add_space(4.0);
+            if self.placing_cells {
+                if !before {
+                    self.shelf.read();
+                }
+                let key = self.check_key();
+                match self.shelf.panel(ui, &mut self.session, key) {
+                    Some(shelf::Action::Keep) => self.ask_to_keep(),
+                    Some(shelf::Action::Open(path)) => self.request(Pending::Open(Some(path))),
+                    None => {}
+                }
+                ui.separator();
+                return;
+            }
+        }
         self.generate
             .panel(ui, &mut self.session, &self.tech, self.design);
+    }
+
+    /// Asks what to call the open cell in My Library.
+    fn ask_to_keep(&mut self) {
+        let cell = self.session.library().cell(self.session.cell());
+        let name = cell.map_or("", |c| c.name());
+        // Every new design starts with a cell called `top`.
+        let name = if name == "top" {
+            self.name.as_str()
+        } else {
+            name
+        };
+        let name = match name {
+            "untitled" => "my_cell",
+            name => name,
+        };
+        self.keeping = Some(shelf::Window::new(name));
+    }
+
+    fn keep_window(&mut self, ctx: &egui::Context) {
+        let Some(window) = &mut self.keeping else {
+            return;
+        };
+        let key = CheckKey {
+            design: self.design,
+            revision: self.session.revision(),
+            cell: self.session.cell(),
+        };
+        let report = self.checker.report();
+        let broken = report.filter(|_| self.checker.is_current(key));
+        let broken = broken.map(|r| r.violations.len());
+        if !window.show(ctx, &mut self.shelf, &mut self.session, broken) {
+            self.keeping = None;
+        }
     }
 
     fn probe_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
@@ -1346,6 +1433,9 @@ impl IclpApp {
                 if item(ui, "Save As…", Some(&SAVE_AS), true) {
                     commands.push(Command::SaveAs);
                 }
+                if item(ui, "Keep in My Library…", None, self.shelf.is_ready()) {
+                    commands.push(Command::KeepCell);
+                }
                 if item(ui, "Export GDSII…", None, true) {
                     commands.push(Command::ExportGds);
                 }
@@ -1524,12 +1614,12 @@ impl IclpApp {
                 }
             }
             let placing = self.session.tool() == Tool::Place;
-            let button = egui::Button::selectable(placing, "Generate");
+            let button = egui::Button::selectable(placing, "Place");
             if ui
                 .add_enabled(self.can_generate(), button)
                 .on_hover_text(
-                    "G: place a transistor, contacts or a tap by typing its size. Click one \
-                     with Select to change it",
+                    "G: place a transistor, contacts or a tap by typing its size, or a cell from \
+                     My Library",
                 )
                 .on_disabled_hover_text(
                     "You get this in lesson C05.5, once you've drawn transistors yourself. Close \
@@ -2019,6 +2109,7 @@ impl eframe::App for IclpApp {
         }
         self.what_happens_window(&ctx);
         self.label_window(&ctx);
+        self.keep_window(&ctx);
         self.dialogs(&ctx);
         self.update_title(&ctx);
         self.screenshot_step(&ctx);
@@ -2305,6 +2396,36 @@ mod tests {
         settle(&mut app);
         assert_eq!(app.session.open_cells().len(), 1);
         assert!(app.academy.player.as_ref().unwrap().done());
+    }
+
+    #[test]
+    fn a_gate_from_a_lesson_can_be_kept_and_opened_again() {
+        let mut app = app();
+        let folder = std::env::temp_dir().join(format!("iclp-app-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let lesson = app.academy.find("C06.3").unwrap();
+        let steps = &app.academy.lessons[lesson].steps;
+        let step = steps.iter().position(|s| s.keep.is_some()).unwrap();
+        app.start_lesson(lesson, step);
+        settle(&mut app);
+        for _ in 0..2 {
+            assert_eq!(app.is_kept(), None, "not before it works");
+            app.academy_action(Action::ShowMe);
+            settle(&mut app);
+        }
+        assert_eq!(app.is_kept(), None, "there is nowhere to keep it");
+        app.shelf.set_folder(Some(folder.clone()));
+        assert_eq!(app.is_kept(), Some(false));
+        app.academy_action(Action::Keep("my_inv".into()));
+        assert_eq!(app.is_kept(), Some(true));
+        assert!(app.keeping.is_none());
+
+        // Opened, changed and saved, it goes back where it was.
+        let path = folder.join("my_inv.iclp");
+        app.proceed(Pending::Open(Some(path.clone())), None);
+        assert_eq!(app.name, "my_inv");
+        assert!(app.save());
+        assert_eq!(app.path.as_deref(), Some(path.as_path()));
     }
 
     #[test]

@@ -28,6 +28,7 @@
 //! ```
 
 mod cell;
+mod copy;
 mod edit;
 mod label;
 mod library;

@@ -43,6 +43,6 @@ pub use grid::Grid;
 pub use pick::{pick, pick_in_rect};
 pub use selection::{Item, Selection};
 pub use session::{
-    CutRequest, EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool, Turn,
+    Copied, CutRequest, EditSession, LabelRequest, Modifiers, Overlay, Pointer, Stamp, Tool, Turn,
 };
 pub use viewport::Viewport;

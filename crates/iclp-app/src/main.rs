@@ -27,6 +27,7 @@ mod nets;
 mod palette;
 mod probe;
 mod problems;
+mod shelf;
 mod sims;
 mod slice;
 mod waves;

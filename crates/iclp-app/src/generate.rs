@@ -234,7 +234,6 @@ impl Generate {
             self.tech.clone_from(&tech.name);
             self.chosen = 0;
         }
-        ui.strong("Generate");
         let Some((title, _)) = self.parts.get(self.chosen) else {
             ui.label("This technology doesn't say how its transistors are made.");
             return;

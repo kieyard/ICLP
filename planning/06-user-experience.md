@@ -72,10 +72,16 @@ A single setting (changeable at any time) that tunes the UI:
 - ✅ **Probe mode** (M3): click an input to set it to 0 or 1, and the nets take the colours
   of their logic levels. A toolbar button and a shortcut toggle it. Editing still works
   while probing and re-simulates immediately.
-- ✅ **Device generator** (M3): the Generate tool has a small form (W, L, fingers) and a
+- ✅ **Device generator** (M3): the Place tool has a small form (W, L, fingers) and a
   live preview that follows the cursor. It also places contacts, vias and taps. Select a
   generated part to change its numbers, or to turn it into ordinary shapes. The tool is
   off while the Academy is open, until C05.5 unlocks it.
+- ✅ **My Library** (M4): the Place tool also lists the cells you've kept and the cells in the open
+  design. "Keep this cell…" puts a copy of the open cell in My Library. Each is an ordinary `.iclp`
+  file in a `my-library` folder next to the Academy progress file, so it can be opened, changed,
+  saved, copied and shared like any other. A design holds its own copies, so it never changes
+  behind your back: if a kept cell is different, an **Update** button brings the design's copies up
+  to date. A cell whose name is taken by a different one gets a number.
 - ✅ **Seen from the side** (M3): drag a line with the Slice tool, or click to cut right
   across what is on screen. The slice appears in a panel under the canvas. Clicking a wire,
   a well or a channel in either view lights it up in both, and the pointer's place along the

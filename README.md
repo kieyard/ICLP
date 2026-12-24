@@ -5,10 +5,11 @@ up for people with **no experience**. It has a built-in **Academy** that takes y
 from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** early development. This is a ground-up rewrite in Rust for
-> Windows, macOS and Linux. Milestones 0 and 1 are done:
-> you can draw, select, move and undo, save designs, import files from the
-> original Python ICLP, and export GDSII. Milestone 2 is under way: the design
-> rule checker explains mistakes as you draw, and the first Academy lessons work.
+> Windows, macOS and Linux. You can draw transistors and gates, check them against the
+> design rules, simulate them, compare them with the circuit you meant, see them from the
+> side, and exchange designs with other programs. The Academy goes from the very beginning
+> to working logic gates. SPICE, SKY130 and adders come next: see the
+> [roadmap](planning/07-roadmap.md).
 
 ![An Academy lesson: the learner has moved two wires too close together, and ICLP explains why that matters](docs/images/academy.png)
 
