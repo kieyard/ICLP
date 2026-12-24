@@ -149,6 +149,10 @@ Design points:
 - **Snapping:** grid snap, edge/vertex snap, and *technology-aware snap* (e.g.
   snap a wire to the minimum width for its layer). That last one is helpful for beginners.
 - **Edit-in-place:** descend into an instance to edit its master cell in context.
+  **Implemented (M3):** the cell is shown in its own orientation, so a turned instance
+  turns the view, with its neighbours in pale colours around it. Checks, nets and
+  simulation cover the open cell alone. Generated cells aren't opened, as they
+  are changed by their numbers.
 
 ## iclp-render: rendering
 

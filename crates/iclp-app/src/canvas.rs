@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use eframe::egui_wgpu::{self, wgpu};
 use iclp_drc::Violation;
 use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Tool, Viewport};
+use iclp_geom::Point;
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
 use iclp_sim::{Level, Switch};
 use iclp_tech::Technology;
@@ -217,7 +218,9 @@ impl Canvas {
                 Some((*marks.tech.layer_style(layer), region))
             })
             .collect();
+        let around = surroundings(session, palette, &visible);
         let scene = Scene::build(lib, session.cell(), palette, &visible, &derived);
+        let scene = scene.beneath(&around);
         self.scene = Arc::new(scene);
         self.generation += 1;
         self.built_from = Some(key);
@@ -339,6 +342,13 @@ impl Canvas {
     /// The part of the layout on screen.
     pub fn visible(&self) -> iclp_geom::Rect {
         self.viewport.visible()
+    }
+
+    /// Keeps the view where it was when the coordinates change.
+    pub fn follow(&mut self, change: &iclp_geom::Transform) {
+        let [x, y] = self.viewport.center().map(|v| v.round() as i64);
+        let p = change.apply(iclp_geom::Point::new(x, y));
+        self.viewport.set_center([p.x as f64, p.y as f64]);
     }
 
     /// Keeps a place on screen if a panel is about to open over it.
@@ -847,6 +857,38 @@ impl Canvas {
     }
 
     /// The way from one label to another, or a ring round a single place.
+    /// Outlines a polygon or a wire. Returns false for anything else, which has
+    /// a box round it instead.
+    fn draw_edges(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        session: &EditSession,
+        item: Item,
+        offset: Point,
+        line: Stroke,
+    ) -> bool {
+        let Item::Shape(id) = item else {
+            return false;
+        };
+        let cell = session.library().cell(session.cell());
+        let shape = match cell.and_then(|c| c.shape(id)) {
+            None | Some((_, iclp_db::Shape::Rect(_))) => return false,
+            Some((_, shape)) => shape,
+        };
+        let Some(region) = shape.to_region() else {
+            return false;
+        };
+        let place = |p: Point| {
+            let p = p + offset;
+            self.to_screen(rect, [p.x as f64, p.y as f64])
+        };
+        for (a, b) in region.outline() {
+            painter.line_segment([place(a), place(b)], line);
+        }
+        true
+    }
+
     /// The line that the layout is cut along.
     fn draw_cut(
         &self,
@@ -939,6 +981,10 @@ impl Canvas {
             if !matches!(item, Item::Label(_))
                 && let Some(b) = session.item_bbox(item)
             {
+                let line = Stroke::new(2.0, SELECTION);
+                if self.draw_edges(painter, rect, session, item, Point::ORIGIN, line) {
+                    continue;
+                }
                 let r = self.screen_rect(rect, &b).expand(1.0);
                 painter.rect_stroke(r, 0.0, Stroke::new(2.0, SELECTION), StrokeKind::Outside);
             }
@@ -963,7 +1009,11 @@ impl Canvas {
                     );
                 }
                 Overlay::Moving { items, offset } => {
+                    let line = Stroke::new(1.5, Color32::from_gray(40));
                     for item in items {
+                        if self.draw_edges(painter, rect, session, item, offset, line) {
+                            continue;
+                        }
                         if let Some(b) = session.item_bbox(item) {
                             let moved = iclp_geom::Rect::new(
                                 b.x0 + offset.x,
@@ -975,13 +1025,34 @@ impl Canvas {
                             if matches!(item, Item::Label(_)) {
                                 r = r.expand(6.0);
                             }
-                            painter.rect_stroke(
-                                r,
-                                0.0,
-                                Stroke::new(1.5, Color32::from_gray(40)),
-                                StrokeKind::Inside,
-                            );
+                            painter.rect_stroke(r, 0.0, line, StrokeKind::Inside);
                         }
+                    }
+                }
+                Overlay::Trace {
+                    layer,
+                    points,
+                    shape,
+                } => {
+                    let name = session.library().layer_name(layer).unwrap_or("");
+                    let style = palette.style(name).1;
+                    let place = |p: Point| self.to_screen(rect, [p.x as f64, p.y as f64]);
+                    let color = swatches::color(&style, 1.0);
+                    if let Some(region) = shape.and_then(|s| s.to_region()) {
+                        for r in region.rects() {
+                            let r = self.screen_rect(rect, &r);
+                            painter.rect_filled(r, 0.0, swatches::color(&style, 0.35));
+                        }
+                        for (a, b) in region.outline() {
+                            painter.line_segment([place(a), place(b)], Stroke::new(1.5, color));
+                        }
+                    }
+                    let line = Stroke::new(1.5, Color32::from_gray(40));
+                    for w in points.windows(2) {
+                        painter.line_segment([place(w[0]), place(w[1])], line);
+                    }
+                    for p in &points {
+                        painter.circle(place(*p), 3.0, Color32::WHITE, line);
                     }
                 }
                 Overlay::Cut(a, b) => {
@@ -1001,6 +1072,43 @@ impl Canvas {
 }
 
 /// Says what the canvas is showing.
+/// What is near a placed cell that is being edited, in pale colours.
+fn surroundings(
+    session: &EditSession,
+    palette: &Palette,
+    visible: &dyn Fn(iclp_db::LayerId) -> bool,
+) -> Vec<(iclp_tech::LayerStyle, Vec<iclp_geom::Rect>)> {
+    if session.open_cells().len() < 2 {
+        return Vec::new();
+    }
+    // Enough to see the neighbours. In a large chip, everything would be a lot
+    // to draw again after each change.
+    let b = session.extent().unwrap_or(iclp_geom::Rect::new(0, 0, 0, 0));
+    let room = (3 * b.width().max(b.height())).max(20_000);
+    let Some(area) = b.expanded(room) else {
+        return Vec::new();
+    };
+    let layers = session.library().layer_names().filter(|(l, _)| visible(*l));
+    let mut found: Vec<_> = layers
+        .map(|(layer, name)| {
+            let (slot, mut style) = palette.style(name);
+            let pale = |c: u8| c / 3 + 160;
+            style.color.r = pale(style.color.r);
+            style.color.g = pale(style.color.g);
+            style.color.b = pale(style.color.b);
+            style.alpha *= 0.5;
+            let shapes = session.surroundings(layer, area);
+            let rects = shapes.iter().flat_map(|s| match s.to_region() {
+                Some(region) => region.rects().collect(),
+                None => vec![s.bbox()],
+            });
+            (slot, style, rects.collect())
+        })
+        .collect();
+    found.sort_by_key(|f| f.0);
+    found.into_iter().map(|(_, s, r)| (s, r)).collect()
+}
+
 fn draw_caption(painter: &egui::Painter, rect: Rect, text: String) {
     let font = egui::FontId::proportional(13.0);
     let text = painter.layout(text, font, Color32::WHITE, (rect.width() - 40.0).max(50.0));

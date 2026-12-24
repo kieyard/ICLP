@@ -175,3 +175,25 @@ fn path_requires_even_positive_width() {
     assert!(Path::new(vec![Point::new(0, 0)], 2, PathEnd::Flush).is_none());
     assert!(Path::new(pts, 2, PathEnd::Flush).is_some());
 }
+
+#[test]
+fn polygons_lose_corners_that_do_nothing() {
+    let poly = |points: &[(i64, i64)]| {
+        Polygon::new(points.iter().map(|&(x, y)| Point::new(x, y)).collect()).unwrap()
+    };
+    // A corner half way along an edge, and one that starts half way along too.
+    let square = poly(&[(5, 0), (10, 0), (10, 4), (10, 10), (0, 10), (0, 0)]);
+    let tidy = square.simplified().unwrap();
+    assert_eq!(tidy.points().len(), 4);
+    assert!(tidy.is_simple());
+    assert_eq!(tidy.to_region(), square.to_region());
+    // An edge that goes out and back.
+    let spike = poly(&[(0, 0), (10, 0), (10, 10), (15, 10), (0, 10)]);
+    assert_eq!(spike.simplified().unwrap().bbox(), Rect::new(0, 0, 10, 10));
+    assert_eq!(poly(&[(0, 0), (10, 0), (20, 0)]).simplified(), None);
+    // A figure of eight, and two squares that share a corner.
+    let eight = [(0, 0), (4, 0), (4, 4), (2, 4), (2, -4), (0, -4)];
+    assert!(!poly(&eight).is_simple());
+    let corner = [(0, 0), (2, 0), (2, 4), (4, 4), (4, 2), (0, 2)];
+    assert!(!poly(&corner).is_simple());
+}

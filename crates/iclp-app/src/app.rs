@@ -11,11 +11,11 @@ use crate::labels::{self, Choice};
 use crate::nets::NetView;
 use crate::probe::Probe;
 use crate::slice::{Clicked, Look, Slice};
-use crate::{Args, files, palette, problems, sims, what_happens};
+use crate::{Args, bar, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Update};
 use iclp_db::Library;
-use iclp_edit::{EditSession, Tool};
+use iclp_edit::{EditSession, Tool, Turn};
 use iclp_io::picture::Picture;
 use iclp_render::Palette;
 use iclp_tech::Technology;
@@ -73,6 +73,11 @@ enum Command {
     ZoomIn,
     ZoomOut,
     Tool(Tool),
+    Turn(Turn),
+    /// Finish the polygon or wire being drawn.
+    Finish,
+    EnterCell,
+    LeaveCell,
     CheckNow,
     ToggleLiveCheck,
     ToggleAcademy,
@@ -139,6 +144,7 @@ pub struct IclpApp {
     compare: Compare,
     generate: Generate,
     slice: Slice,
+    widths: bar::Widths,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -212,6 +218,7 @@ impl IclpApp {
             compare: Compare::default(),
             generate: Generate::default(),
             slice: Slice::default(),
+            widths: bar::Widths::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -557,7 +564,14 @@ impl IclpApp {
     fn run(&mut self, command: Command, ctx: &egui::Context) {
         let edits = matches!(
             command,
-            Command::Undo | Command::Redo | Command::Delete | Command::SelectAll
+            Command::Undo
+                | Command::Redo
+                | Command::Delete
+                | Command::SelectAll
+                | Command::Turn(_)
+                | Command::Finish
+                | Command::EnterCell
+                | Command::LeaveCell
         );
         if edits && self.simulating() {
             // Nobody wants a drawing they can't see to change.
@@ -589,9 +603,23 @@ impl IclpApp {
             Command::Redo => {
                 self.session.redo();
             }
+            Command::Delete if self.session.is_tracing() => self.session.step_back(),
             Command::Delete => self.session.delete_selection(),
             Command::SelectAll => self.session.select_all(),
-            // One thing at a time: first the light, then the selection.
+            Command::Turn(turn) => self.session.turn(turn),
+            Command::Finish => self.session.finish(),
+            Command::EnterCell => match self.session.selected_cell() {
+                Some(id) => {
+                    self.session.enter(id);
+                }
+                None => self.session.say("Select a placed cell to edit it"),
+            },
+            Command::LeaveCell => {
+                self.session.leave();
+            }
+            // One thing at a time: what is being drawn, then the light, then the
+            // selection.
+            Command::Cancel if self.session.is_tracing() => self.session.cancel(),
             Command::Cancel if self.compare.highlight().is_some() => self.compare.unpick(),
             Command::Cancel if self.nets.is_on() => self.nets.clear(),
             Command::Cancel if self.slice.highlight().is_some() => self.slice.unpick(),
@@ -1034,6 +1062,7 @@ impl IclpApp {
             return out;
         }
         let typing = ctx.egui_wants_keyboard_input();
+        let tracing = self.session.is_tracing();
         ctx.input_mut(|i| {
             // Shift variants first: Ctrl+Shift+Z also matches Ctrl+Z.
             for (shortcut, command) in [
@@ -1061,6 +1090,14 @@ impl IclpApp {
         // Single keys only when no text field is being typed in.
         if !typing {
             ctx.input_mut(|i| {
+                // Left alone at other times, as it presses the button in focus.
+                if tracing && i.consume_key(Mods::NONE, Key::Enter) {
+                    out.push(Command::Finish);
+                }
+                // Before the keys without Shift, which it would match as well.
+                if i.consume_key(Mods::SHIFT, Key::E) {
+                    out.push(Command::LeaveCell);
+                }
                 for (key, command) in [
                     (Key::S, Command::Tool(Tool::Select)),
                     (Key::B, Command::Tool(Tool::Box)),
@@ -1069,6 +1106,12 @@ impl IclpApp {
                     (Key::N, Command::Tool(Tool::Net)),
                     (Key::G, Command::Tool(Tool::Place)),
                     (Key::X, Command::Tool(Tool::Slice)),
+                    (Key::Y, Command::Tool(Tool::Polygon)),
+                    (Key::W, Command::Tool(Tool::Wire)),
+                    (Key::R, Command::Turn(Turn::Left)),
+                    (Key::H, Command::Turn(Turn::MirrorX)),
+                    (Key::V, Command::Turn(Turn::MirrorY)),
+                    (Key::E, Command::EnterCell),
                     (Key::Delete, Command::Delete),
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
@@ -1159,6 +1202,29 @@ impl IclpApp {
                 if item(ui, "Select All", Some(&SELECT_ALL), true) {
                     commands.push(Command::SelectAll);
                 }
+                ui.separator();
+                let placing = self.session.tool() == Tool::Place;
+                for (text, key, turn) in [
+                    ("Rotate", "R", Turn::Left),
+                    ("Mirror Left to Right", "H", Turn::MirrorX),
+                    ("Mirror Top to Bottom", "V", Turn::MirrorY),
+                ] {
+                    let button = egui::Button::new(text).shortcut_text(key);
+                    if ui.add_enabled(any || placing, button).clicked() {
+                        commands.push(Command::Turn(turn));
+                    }
+                }
+                ui.separator();
+                let cell = self.session.selected_cell().is_some();
+                let enter = egui::Button::new("Edit Placed Cell").shortcut_text("E");
+                if ui.add_enabled(cell, enter).clicked() {
+                    commands.push(Command::EnterCell);
+                }
+                let inside = self.session.open_cells().len() > 1;
+                let leave = egui::Button::new("Leave Placed Cell").shortcut_text("Shift+E");
+                if ui.add_enabled(inside, leave).clicked() {
+                    commands.push(Command::LeaveCell);
+                }
             });
             ui.menu_button("View", |ui| {
                 if ui
@@ -1232,6 +1298,18 @@ impl IclpApp {
                     Tool::Box,
                     "Box",
                     "B: drag to draw a rectangle on the active layer",
+                ),
+                (
+                    Tool::Polygon,
+                    "Polygon",
+                    "Y: click each corner of a shape on the active layer, then the first one \
+                     again",
+                ),
+                (
+                    Tool::Wire,
+                    "Wire",
+                    "W: click where a wire starts and each place it turns, and click twice \
+                     where it ends",
                 ),
                 (
                     Tool::Move,
@@ -1313,18 +1391,6 @@ impl IclpApp {
             }
             ui.separator();
 
-            let active = self
-                .session
-                .library()
-                .layer_name(self.session.active_layer())
-                .unwrap_or("")
-                .to_string();
-            ui.label("Drawing on");
-            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
-            palette::swatch(ui.painter(), rect, &self.palette.style(&active).1);
-            ui.strong(&active);
-            ui.separator();
-
             let grid = self.session.grid_mut();
             ui.checkbox(&mut grid.snap, "Snap")
                 .on_hover_text("Keep every point on the grid. Beginners: leave this on.");
@@ -1380,6 +1446,14 @@ impl IclpApp {
             ui.separator();
             ui.label(self.session.message().unwrap_or("Ready"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let layer = self.session.active_layer();
+                let active = self.session.library().layer_name(layer).unwrap_or("");
+                ui.strong(active);
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::Vec2::splat(12.0), egui::Sense::hover());
+                palette::swatch(ui.painter(), rect, &self.palette.style(active).1);
+                ui.label("Drawing on");
+                ui.separator();
                 ui.label(format!("1 µm = {:.1} px", status.pixels_per_micron));
                 let n = self.session.selection().len();
                 if n > 0 {
@@ -1651,6 +1725,13 @@ impl eframe::App for IclpApp {
                 .default_size(190.0)
                 .show(ui, |ui| self.palette_panel(ui));
         }
+        if let Some(change) = self.session.take_view_change() {
+            self.canvas.follow(&change);
+        }
+        let layer = self.session.library();
+        let layer = layer.layer_name(self.session.active_layer()).unwrap_or("");
+        let width = self.widths.get(layer, &self.tech);
+        self.session.set_wire_width(width);
         self.live_check(&ctx);
         self.follow_slice();
         self.follow_nets();
@@ -1719,6 +1800,20 @@ impl eframe::App for IclpApp {
                     self.canvas
                         .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
                 self.slice.pointer = status.cursor;
+                let area = ui.max_rect();
+                let widths = &mut self.widths;
+                let action = bar::show(ui.ctx(), area, &mut self.session, &self.tech, widths);
+                match action {
+                    Some(bar::Action::Enter(id)) => {
+                        self.session.enter(id);
+                    }
+                    Some(bar::Action::Leave(levels)) => {
+                        for _ in 0..levels {
+                            self.session.leave();
+                        }
+                    }
+                    None => {}
+                }
             });
         let status_rect = status_panel.response.rect;
         ui.scope_builder(

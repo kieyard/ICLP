@@ -40,10 +40,18 @@ cargo test --workspace                    # run the tests
 On Linux the app needs a Vulkan or OpenGL driver; without a GPU, Mesa's
 software driver (`mesa-vulkan-drivers` on Debian/Ubuntu) works.
 
-In the app: **S** select, **B** box, **M** move, **L** label, **N** light up a
-net, **G** generate a transistor, contacts or a tap from its size, **T** show the transistors, **P**
-simulate, **C** compare with a netlist, **X** see the layout from the side, **Del** delete, **Ctrl+Z/Y** undo and redo, **F** zoom
-to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette to draw on it.
+In the app:
+
+- **Draw:** **B** box, **Y** polygon, **W** wire, **L** label, **G** generate a transistor,
+  contacts or a tap from its size.
+- **Change:** **S** select, **M** move, **R** rotate, **H** mirror left to right, **V** mirror
+  top to bottom, **Del** delete, **E** edit a placed cell and **Shift+E** go back out,
+  **Ctrl+Z/Y** undo and redo.
+- **Look:** **N** light up a net, **T** show the transistors, **P** simulate, **C** compare with
+  a netlist, **X** see the layout from the side, **F** zoom to fit.
+
+Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette
+to draw on it.
 
 | Crate | What it does |
 |-------|--------------|
@@ -56,7 +64,7 @@ to fit. Scroll to zoom, and drag with the middle or right button to pan. Click a
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables and state-flow diagrams |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
-| [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the select, box and move tools |
+| [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the drawing and editing tools |
 | [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |
 | [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert, inspect and check designs |

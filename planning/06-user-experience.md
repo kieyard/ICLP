@@ -81,6 +81,14 @@ A single setting (changeable at any time) that tunes the UI:
   a well or a channel in either view lights it up in both, and the pointer's place along the
   cut is marked in both. It follows edits, and takes the colours of the levels while
   simulating. Heights are stretched to fit, and the gate oxide is drawn thicker than it is.
+- ✅ **Polygon and wire** (M3): click each corner. Edges are level or upright, and a preview
+  shows what would be drawn. Backspace or Ctrl+Z takes back a corner. A wire starts at the
+  narrowest width its layer allows, and its edges stay on the grid. Slanted edges have to
+  wait for the region engine.
+- ✅ **Rotate and mirror** (M3): R, H and V turn the selection, or a generated part before it
+  is placed. Everything stays on the grid, and four turns come back to where they started.
+- ✅ **Placed cells** (M3): select one and press E to edit it where it is. A bar shows which
+  cells are open and how many places will change.
 - **Layer palette** shows each layer's colour/pattern, visibility, lock and selectability,
   plus an ⓘ for "what is this layer physically?".
 

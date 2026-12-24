@@ -3,7 +3,7 @@
 
 use iclp_db::{Document, Generated, Instance, Library, Shape};
 use iclp_edit::{
-    CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Viewport,
+    CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Turn, Viewport,
 };
 use iclp_geom::{Point, Rect, Transform};
 
@@ -687,4 +687,262 @@ fn the_slice_tool_asks_for_a_cut_off_the_grid() {
     s.pointer(Pointer::Up, [900.0, 240.0], Modifiers::NONE);
     assert_eq!(s.take_cut_request(), None, "Escape gives up");
     assert!(rects(&s).is_empty() && s.revision() == 0);
+}
+
+fn trace(s: &mut EditSession, corners: &[(f64, f64)]) {
+    for (x, y) in corners {
+        s.pointer(Pointer::Move, at(*x, *y), Modifiers::NONE);
+        click(s, at(*x, *y), Modifiers::NONE);
+    }
+}
+
+fn only_shape(s: &EditSession) -> Shape {
+    let cell = s.library().cell(s.cell()).unwrap();
+    assert_eq!(cell.shape_count(), 1);
+    cell.shapes().next().unwrap().2.clone()
+}
+
+#[test]
+fn a_polygon_is_drawn_corner_by_corner() {
+    let mut s = new_session();
+    s.set_tool(Tool::Polygon);
+    let l_shape = [(0.0, 0.0), (6.0, 1.0), (6.0, 2.0), (2.0, 2.4), (2.0, 5.0)];
+    trace(&mut s, &l_shape);
+    assert!(s.is_tracing());
+    // The last corner is worked out.
+    trace(&mut s, &[(0.0, 0.0)]);
+    assert!(!s.is_tracing());
+    let area = only_shape(&s).to_region().unwrap();
+    let whole = [r(0.0, 0.0, 6.0, 2.0), r(0.0, 2.0, 2.0, 5.0)];
+    assert_eq!(area, iclp_geom::Region::from_rects(whole));
+    s.undo();
+    assert!(rects(&s).is_empty(), "one step");
+
+    // Four corners make an ordinary rectangle.
+    trace(&mut s, &[(0.0, 0.0), (4.0, 0.0), (4.0, 3.0)]);
+    s.finish();
+    assert_eq!(only_shape(&s), Shape::Rect(r(0.0, 0.0, 4.0, 3.0)));
+}
+
+#[test]
+fn a_polygon_that_crosses_itself_is_refused() {
+    let mut s = new_session();
+    s.set_tool(Tool::Polygon);
+    trace(&mut s, &[(0.0, 0.0), (4.0, 0.0)]);
+    s.finish();
+    assert!(s.message().unwrap().contains("more corners"));
+    trace(&mut s, &[(4.0, 4.0), (2.0, 4.0), (2.0, -4.0), (0.0, -4.0)]);
+    s.finish();
+    assert!(s.message().unwrap().contains("cross"));
+    assert!(s.is_tracing() && rects(&s).is_empty());
+    let half_done = s.overlays();
+    let bad = |o: &Overlay| matches!(o, Overlay::Trace { shape: None, .. });
+    assert!(half_done.iter().any(bad));
+    // Taking corners back makes it right again.
+    s.step_back();
+    s.undo();
+    s.finish();
+    assert_eq!(only_shape(&s), Shape::Rect(r(0.0, 0.0, 4.0, 4.0)));
+}
+
+#[test]
+fn a_wire_has_its_edges_on_the_grid() {
+    let mut s = new_session();
+    s.set_tool(Tool::Wire);
+    s.set_wire_width(300);
+    trace(&mut s, &[(0.0, 0.0), (5.0, 0.0), (5.0, 7.0)]);
+    // Twice in the same place ends it.
+    trace(&mut s, &[(5.0, 7.0)]);
+    let Shape::Path(wire) = only_shape(&s) else {
+        panic!("a wire");
+    };
+    assert_eq!((wire.width, wire.points.len()), (300, 3));
+    for q in wire.to_region().unwrap().rects() {
+        assert!(
+            [q.x0, q.y0, q.x1, q.y1].iter().all(|v| v % 100 == 0),
+            "{q:?}"
+        );
+    }
+    s.undo();
+    // Dragging makes a straight one, and Escape gives up.
+    s.set_wire_width(400);
+    drag(&mut s, at(0.0, 0.0), at(8.0, 1.0), Modifiers::NONE);
+    s.finish();
+    assert_eq!(only_shape(&s).bbox(), r(-2.0, -2.0, 10.0, 2.0));
+    s.undo();
+    trace(&mut s, &[(0.0, 0.0), (5.0, 0.0)]);
+    s.cancel();
+    assert!(!s.is_tracing() && rects(&s).is_empty());
+    s.set_wire_width(301);
+    assert_eq!(s.wire_width(), 302);
+}
+
+#[test]
+fn turning_comes_back_to_where_it_was() {
+    let mut s = plate_and_contact();
+    s.set_tool(Tool::Box);
+    drag(&mut s, at(0.0, 12.0), at(3.0, 14.0), Modifiers::NONE);
+    s.select_all();
+    let before = rects(&s);
+    let corner = s.selection_bbox().unwrap();
+    s.turn(Turn::Left);
+    assert_ne!(rects(&s), before);
+    let b = s.selection_bbox().unwrap();
+    assert_eq!((b.width(), b.height()), (corner.height(), corner.width()));
+    for (_, r) in rects(&s) {
+        assert!([r.x0, r.y0, r.x1, r.y1].iter().all(|v| v % 100 == 0));
+    }
+    for _ in 0..3 {
+        s.turn(Turn::Left);
+    }
+    assert_eq!(rects(&s), before);
+    for t in [Turn::MirrorX, Turn::MirrorY] {
+        s.turn(t);
+        assert_eq!(s.selection_bbox(), Some(corner), "it stays in its box");
+        assert_ne!(rects(&s), before);
+        s.undo();
+        assert_eq!(rects(&s), before);
+    }
+}
+
+/// A box of 3 by 2 has its middle between grid points.
+#[test]
+fn an_uneven_box_does_not_creep_when_it_turns() {
+    let mut s = new_session();
+    s.set_tool(Tool::Box);
+    drag(&mut s, at(1.0, 1.0), at(4.0, 3.0), Modifiers::NONE);
+    let before = rects(&s);
+    s.turn(Turn::Left);
+    s.turn(Turn::Left);
+    assert_eq!(rects(&s), before);
+    drag(&mut s, at(10.0, 1.0), at(17.0, 3.0), Modifiers::NONE);
+    s.select_all();
+    let before = rects(&s);
+    for _ in 0..4 {
+        s.turn(Turn::Left);
+    }
+    assert_eq!(rects(&s), before);
+}
+
+#[test]
+fn a_part_can_be_turned_before_it_is_placed() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    s.set_stamp(Some(stamp(300)));
+    s.turn(Turn::Left);
+    s.pointer(Pointer::Move, at(5.0, 3.0), Modifiers::NONE);
+    let ghosts: Vec<Rect> = s
+        .overlays()
+        .into_iter()
+        .filter_map(|o| match o {
+            Overlay::Ghost { rect, .. } => Some(rect),
+            _ => None,
+        })
+        .collect();
+    click(&mut s, at(5.0, 3.0), Modifiers::NONE);
+    let (id, _) = s.selected_part().unwrap();
+    s.take_apart(id).unwrap();
+    let mut placed: Vec<Rect> = rects(&s).into_iter().map(|r| r.1).collect();
+    let mut ghosts = ghosts;
+    ghosts.sort_by_key(|r| (r.x0, r.y0, r.x1));
+    placed.sort_by_key(|r| (r.x0, r.y0, r.x1));
+    assert_eq!(placed, ghosts);
+    assert!(
+        placed.contains(&Rect::new(400, 300, 500, 600)),
+        "{placed:?}"
+    );
+}
+
+/// A design that places `part` twice, once turned, and has a plate of its own.
+fn two_parts() -> (EditSession, [iclp_db::InstanceId; 2]) {
+    let mut doc = Document::new(Library::new("t", 1000));
+    let mut ed = doc.edit("Make");
+    let top = ed.create_cell("top").unwrap();
+    let part = ed.create_cell("part").unwrap();
+    let l = ed.layer("metal1");
+    ed.add_shape(part, l, Shape::Rect(Rect::new(0, 0, 300, 100)))
+        .unwrap();
+    ed.add_shape(top, l, Shape::Rect(Rect::new(0, 500, 900, 600)))
+        .unwrap();
+    let turned = Transform::new(iclp_geom::Orientation::R90, Point::new(2000, 0));
+    let ids = [Transform::translate(1000, 0), turned]
+        .map(|t| ed.add_instance(top, Instance::new(part, t)).unwrap());
+    ed.commit();
+    (EditSession::open(doc.into_library(), "metal1"), ids)
+}
+
+#[test]
+fn a_placed_cell_is_edited_where_it_is() {
+    let (mut s, [first, turned]) = two_parts();
+    let top = s.cell();
+    s.set_tool(Tool::Select);
+    click(&mut s, [1050.0, 50.0], Modifiers::NONE);
+    assert_eq!(s.selected_cell(), Some(first));
+    assert!(s.enter(turned));
+    assert_eq!((s.open_cells().len(), s.times_placed()), (2, 2));
+    // The same place in both cells.
+    let there = s.take_view_change().unwrap();
+    assert_eq!(there.apply(Point::new(2000, 0)), Point::new(0, 0));
+    assert_eq!(there.apply(Point::new(2000, 300)), Point::new(300, 0));
+    assert_eq!(s.take_view_change(), None);
+
+    // Around it are the plate and the other part, but not itself.
+    let metal = s.active_layer();
+    let everywhere = Rect::new(-9000, -9000, 9000, 9000);
+    let mut around: Vec<Rect> = s
+        .surroundings(metal, everywhere)
+        .iter()
+        .map(Shape::bbox)
+        .collect();
+    around.sort_by_key(|r| r.y0);
+    assert_eq!(
+        around,
+        [
+            Rect::new(500, 1100, 600, 2000),
+            Rect::new(0, 700, 100, 1000)
+        ]
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+    );
+
+    // An edit shows in both places.
+    s.set_tool(Tool::Box);
+    drag(&mut s, at(0.0, 4.0), at(3.0, 6.0), Modifiers::NONE);
+    assert!(s.leave());
+    assert_eq!(s.cell(), top);
+    assert!(s.selection().contains(Item::Instance(turned)));
+    assert_eq!(s.library().flat_shape_count(top), 5);
+    assert_eq!(
+        s.take_view_change().map(|t| t.apply(Point::ORIGIN)),
+        Some(Point::new(2000, 0))
+    );
+    assert!(!s.leave(), "nothing to go back to");
+    assert!(s.surroundings(metal, everywhere).is_empty());
+}
+
+#[test]
+fn undoing_a_placement_leaves_the_cell() {
+    let (mut s, [first, _]) = two_parts();
+    let top = s.cell();
+    click(&mut s, [1050.0, 50.0], Modifiers::NONE);
+    let id = first;
+    s.delete_selection();
+    s.undo();
+    assert!(s.enter(id));
+    s.redo();
+    assert_eq!(s.cell(), top, "the cell it was opened from");
+    assert_eq!(s.open_cells(), [top]);
+}
+
+#[test]
+fn generated_parts_are_not_opened() {
+    let mut s = new_session();
+    s.set_tool(Tool::Place);
+    s.set_stamp(Some(stamp(300)));
+    click(&mut s, at(5.0, 3.0), Modifiers::NONE);
+    let (id, _) = s.selected_part().unwrap();
+    assert_eq!(s.selected_cell(), None);
+    assert!(!s.enter(id));
+    assert_eq!(s.open_cells().len(), 1);
 }
