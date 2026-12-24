@@ -184,9 +184,9 @@ Design points:
   properties panel, DRC results panel, **Academy panel**, console/log.
 - Native desktop app for **Windows, macOS and Linux**
   (see [ADR-015](08-decisions.md#adr-015-desktop-only-windows-macos-linux)).
-- Platform differences (file dialogs, config/progress storage location,
-  finding external tools such as ngspice) are handled in `iclp-app`, so the
-  lower crates stay GUI-free and platform-neutral.
+- Platform differences (file dialogs, config/progress storage location) are handled in
+  `iclp-app`, so the lower crates stay GUI-free. The one exception is finding and running
+  ngspice, which is in `iclp-sim` so that `iclp-cli` can use it too.
 
 ## iclp-cli: headless use
 

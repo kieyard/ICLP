@@ -34,6 +34,8 @@ USAGE:
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
+    iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>]
+                   [--step <NS>] [--load <FF>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
 
 `drc` checks each top cell against the technology's design rules and explains
@@ -58,6 +60,11 @@ With --expect it exits with 1 if an output is wrong anywhere.
 `flow` draws a state-flow diagram: every wire in the colour of its level, every
 transistor marked ON or OFF, and how the level reaches one wire.
 
+`spice` runs ngspice, which has to be installed, and prints how long each output
+takes to follow its inputs. It tries every combination of the inputs. With
+--sweep it raises one input slowly instead, and prints where the outputs switch.
+With an output file, it only writes the input for ngspice.
+
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
 
@@ -79,6 +86,11 @@ OPTIONS:
                     Can be given once for each output.
     --set <LEVELS>  Levels for the inputs, such as A=1,B=0. The others are 0.
     --show <WIRE>   The wire to explain. Default: the first output.
+    --sweep <INPUT> The input to raise. --set says what the others are.
+    --step <NS>     How long to wait after every change, in nanoseconds.
+                    Default: 1.
+    --load <FF>     What each output has to fill, in femtofarads. Default: 3,
+                    which is about one small inverter.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -97,6 +109,9 @@ struct Args {
     expect: Vec<String>,
     set: Option<String>,
     show: Option<String>,
+    sweep: Option<String>,
+    step: f64,
+    load: f64,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -111,6 +126,15 @@ fn parse_args() -> Result<Args, String> {
     let mut expect = Vec::new();
     let mut set = None;
     let mut show = None;
+    let mut sweep = None;
+    let mut step = iclp_sim::spice::STEP_NS;
+    let mut load = iclp_sim::spice::LOAD_FF;
+    let number = |name: &str, text: Option<String>| {
+        let value = text.and_then(|t| t.parse::<f64>().ok());
+        value
+            .filter(|v| (0.0..=1e6).contains(v))
+            .ok_or(format!("{name} needs a number"))
+    };
     while let Some(a) = args.next() {
         match a.as_str() {
             "-h" | "--help" => return Err(String::new()),
@@ -122,6 +146,9 @@ fn parse_args() -> Result<Args, String> {
             "--expect" => expect.push(args.next().ok_or("--expect needs a formula")?),
             "--set" => set = Some(args.next().ok_or("--set needs levels")?),
             "--show" => show = Some(args.next().ok_or("--show needs a name")?),
+            "--sweep" => sweep = Some(args.next().ok_or("--sweep needs an input")?),
+            "--step" => step = number("--step", args.next())?,
+            "--load" => load = number("--load", args.next())?,
             "--cell" => cell = Some(args.next().ok_or("--cell needs a value")?),
             "--tech" => tech = Some(args.next().ok_or("--tech needs a value")?),
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
@@ -140,6 +167,9 @@ fn parse_args() -> Result<Args, String> {
         expect,
         set,
         show,
+        sweep,
+        step,
+        load,
     })
 }
 
@@ -824,6 +854,102 @@ fn flow(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Real delays and voltages, from ngspice.
+fn spice(args: &Args) -> Result<(), String> {
+    use iclp_sim::spice::{Bench, Drive, Kind, Ngspice, changes, every_combination, thresholds};
+    let (input, output) = match &args.files[..] {
+        [input] => (input, None),
+        [input, output] => (input, Some(output)),
+        _ => return Err("spice needs one file, and maybe an output file".into()),
+    };
+    if args.step < 0.05 {
+        return Err("--step can't be shorter than 0.05".into());
+    }
+    let (loaded, tech) = read(input, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let circuit = iclp_extract::circuit(lib, one_cell(args, lib)?, &tech);
+    let pins = iclp_sim::Pins::new(&circuit, &iclp_sim::Simulator::new(&circuit, &tech));
+    let outputs: Vec<usize> = pins.outputs.iter().flat_map(|p| p.nets.clone()).collect();
+    let (drives, kind) = match &args.sweep {
+        None if pins.inputs.len() > 6 => {
+            return Err("there are more than 6 inputs, which is too many to try them all".into());
+        }
+        None => (every_combination(&pins), Kind::Steps(args.step * 1e-9)),
+        Some(name) => {
+            let mut high = Vec::new();
+            for part in args.set.iter().flat_map(|s| s.split(',')) {
+                match part.split_once('=').map(|(n, l)| (n.trim(), l.trim())) {
+                    Some((n, l @ ("0" | "1"))) if pins.inputs.iter().any(|p| p.name == n) => {
+                        high.extend((l == "1").then_some(n));
+                    }
+                    _ => return Err(format!("{part:?} should look like A=1, with an input")),
+                }
+            }
+            let drives = pins.inputs.iter().map(|p| Drive {
+                name: p.name.clone(),
+                nets: p.nets.clone(),
+                levels: vec![high.contains(&p.name.as_str())],
+            });
+            let mut names = pins.inputs.iter();
+            let at = names.position(|p| p.name == *name);
+            let at = at.ok_or(format!("there is no input called {name}"))?;
+            (drives.collect(), Kind::Sweep(at))
+        }
+    };
+    let bench = Bench {
+        drives,
+        outputs: outputs.clone(),
+        load: args.load * 1e-15,
+        kind,
+    };
+    let deck = bench.deck(&circuit, &tech)?;
+    if let Some(output) = output {
+        std::fs::write(output, deck).map_err(|e| format!("{}: {e}", output.display()))?;
+        eprintln!("wrote {}", output.display());
+        return Ok(());
+    }
+    let program = Ngspice::find(None)
+        .ok_or("ngspice isn't installed. It is free: see https://ngspice.sourceforge.io")?;
+    let limit = std::time::Duration::from_secs(600);
+    let curves = program
+        .run(&deck, limit, &|| false)
+        .map_err(|e| e.to_string())?;
+    let supply = tech.supply.unwrap_or(0.0);
+    let direction = |rises| if rises { "rises" } else { "falls" };
+    if let Some(name) = &args.sweep {
+        for t in thresholds(&curves, &outputs, supply) {
+            let wire = circuit.nets.name(t.net);
+            println!(
+                "{wire} {} when {name} passes {:.3} V",
+                direction(t.rises),
+                t.at
+            );
+        }
+        return Ok(());
+    }
+    for c in changes(&curves, &bench, &outputs, supply) {
+        let cause = |i: &usize| {
+            let drive = &bench.drives[*i];
+            format!("{} {}", drive.name, direction(drive.levels[c.step]))
+        };
+        let causes: Vec<String> = c.causes.iter().map(cause).collect();
+        let slope = c
+            .slope
+            .map_or(String::new(), |s| format!(" (takes {:.1} ps)", s * 1e12));
+        println!(
+            "{} {} {:.1} ps after {}{slope}",
+            circuit.nets.name(c.net),
+            direction(c.rises),
+            c.delay() * 1e12,
+            causes.join(" and "),
+        );
+    }
+    if iclp_sim::spice::unsettled(&curves, &bench, &outputs, supply) {
+        println!("An output was still changing when the next step began. Try a longer --step.");
+    }
+    Ok(())
+}
+
 /// One net: its names, and its area on each layer.
 fn net_json(
     nets: &iclp_extract::Nets,
@@ -927,6 +1053,7 @@ fn main() -> ExitCode {
         "nets" => nets(&args),
         "netlist" => netlist(&args),
         "flow" => flow(&args),
+        "spice" => spice(&args),
         "lesson" => lesson(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };

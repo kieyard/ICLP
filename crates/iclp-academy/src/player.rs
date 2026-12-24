@@ -107,6 +107,16 @@ impl Player {
                 }];
                 self.sim = None;
             }
+            StepKind::Spice { raise, .. } => {
+                self.goals = vec![Goal {
+                    text: match raise {
+                        Some(input) => format!("Raise {input} slowly, and see the voltages"),
+                        None => "See the voltages".into(),
+                    },
+                    met: false,
+                }];
+                self.sim = None;
+            }
             StepKind::Compare { circuit, .. } => {
                 self.goals = vec![Goal {
                     text: format!("Compare it with {}", circuit.title),
@@ -128,6 +138,7 @@ impl Player {
                 StepKind::Draw { .. }
                 | StepKind::Mistake { .. }
                 | StepKind::Probe { .. }
+                | StepKind::Spice { .. }
                 | StepKind::Compare { .. }
                 | StepKind::Slice { .. } => return None,
                 _ => {}
@@ -261,6 +272,7 @@ impl Player {
             StepKind::Draw { hint, .. }
             | StepKind::Experiment { hint, .. }
             | StepKind::Probe { hint, .. }
+            | StepKind::Spice { hint, .. }
             | StepKind::Compare { hint, .. }
             | StepKind::Slice { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
@@ -329,6 +341,17 @@ impl Player {
         }
     }
 
+    /// Marks a simulation of the real voltages. `raised` is the input that went
+    /// up slowly, if one did.
+    pub fn simulated(&mut self, raised: Option<&str>) {
+        if let StepKind::Spice { raise, .. } = self.kind()
+            && raise.as_deref() == raised
+        {
+            self.goals.iter_mut().for_each(|g| g.met = true);
+            self.done = true;
+        }
+    }
+
     /// A cut that does what a slice step asks.
     pub fn line(&self) -> Option<(iclp_geom::Point, iclp_geom::Point)> {
         match self.kind() {
@@ -357,6 +380,7 @@ impl Player {
             | StepKind::Quiz { .. }
             | StepKind::Experiment { .. }
             | StepKind::Probe { .. }
+            | StepKind::Spice { .. }
             | StepKind::Compare { .. }
             | StepKind::Slice { .. }
             | StepKind::Number { .. } => return result,

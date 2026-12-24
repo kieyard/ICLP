@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C07.5"
+title = "Real voltages with SPICE"
+module = "Is it what I meant?"
+minutes = 25
+technology = "iclp-edu"
+cpu = """
+Nobody simulates a whole CPU this way, as it would take far too long. Instead, every standard cell is measured with SPICE once, and the results go in a table. The tools
+that work out your CPU's clock speed add up the numbers from that table.
+"""
+
+[[step]]
+kind = "read"
+title = "Between 0 and 1"
+text = """
+To the switch-level simulator, a wire is 0 or 1 and changes at once. A real wire has a **voltage**. It takes time to get from 0 V to 1.8 V, and goes through everything
+in between.
+
+To see that, you need another kind of simulator: **SPICE**. It works out the current through every transistor from its voltages. Then it moves time on a tiny bit and does it
+again, thousands of times.
+
+SPICE was written at the University of California in Berkeley in the early 1970s, and chip designers have used its descendants ever since.
+"""
+start = [
+    { cell = "inv", at = [0, 0] }, { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+
+[[step]]
+kind = "read"
+title = "A transistor in numbers"
+text = """
+How does SPICE know how much current a transistor lets through? From a **model**: a formula, with numbers for one kind of transistor. Two of them:
+
+- the **threshold voltage**: how high the gate has to go before the transistor starts to conduct.
+- its **strength**: how much current you get for its width and length.
+
+The factory measures these on test structures, like the ones you met in B04.2, and gives them to designers. `iclp-edu` isn't a real process, so its numbers are made up, but
+they're about right for transistors of this size.
+
+ICLP uses **ngspice**, a free version of SPICE. It's a separate program, and ICLP shows you how to get it. You can do this lesson without it, as its results come with ICLP.
+"""
+
+[[step]]
+kind = "spice"
+title = "See the voltages"
+text = """
+Here's your inverter again.
+
+1. Click **Simulate**.
+2. Click **Voltages** in the panel below.
+
+Under the layout, you see A go up and down, and Y do the opposite. The line at the bottom is the current out of VDD.
+
+Scroll on the plot to zoom in on the moment that A rises. Y doesn't fall at once, and it doesn't drop straight down.
+"""
+hint = "Simulate is in the bar at the top. Voltages is next to Truth table and Waveforms."
+
+[[step]]
+kind = "number"
+title = "Measure the delay"
+text = """
+The **delay** of a gate is the time from when its input is halfway, at 0.9 V, to when its output is halfway.
+
+To measure it, drag the two dashed lines on the plot. They stick to the places where a curve is halfway. Or click a change in the list on the right, and ICLP puts them there.
+
+How long after A **rises** does Y **fall**?
+"""
+answer = 25
+tolerance = 2
+unit = "ps"
+reply = "Yes. A picosecond is a millionth of a millionth of a second. In that time, light goes a third of a millimetre."
+hint = "Look for \"Y falls\" in the list to the right of the plot."
+
+[[step]]
+kind = "quiz"
+title = "Slower one way"
+text = """
+Now look at the other change: Y **rises** after A falls. It takes longer.
+
+In this inverter the PMOS is 8λ wide and the NMOS 6λ. So why is the PMOS slower?
+"""
+
+[[step.choice]]
+text = "It has more to fill"
+reply = "Both fill or empty the same wire: Y."
+
+[[step.choice]]
+text = "Holes move less easily than electrons"
+right = true
+reply = "Right. For the same width, this PMOS has less than half the strength of the NMOS, and 8λ isn't enough to make up for that."
+
+[[step.choice]]
+text = "It is further away from the output"
+reply = "The wires are so short that it makes no difference here."
+
+[[step]]
+kind = "quiz"
+title = "Make a guess"
+text = "Now you'll raise A very slowly, from 0 V to 1.8 V. What will Y do?"
+
+[[step.choice]]
+text = "Stay high for a while, then drop quickly"
+right = true
+reply = "Let's see."
+
+[[step.choice]]
+text = "Go down evenly, as A goes up"
+reply = "Then a slightly wrong input would give a slightly wrong output, and mistakes would add up from gate to gate."
+
+[[step.choice]]
+text = "Drop as soon as A is above 0 V"
+reply = "At first A is below the threshold voltage of the NMOS, so that stays off."
+
+[[step]]
+kind = "spice"
+title = "Raise the input slowly"
+text = """
+Next to **Inputs**, above the plot, choose **Raise A slowly**.
+
+Now the bottom of the plot isn't time but the voltage of A.
+
+- On the left, Y stays at 1.8 V. On the right, it's at 0 V.
+- In between it drops steeply. So a 0 that isn't quite 0 V still gives a clean 1. That's why digital chips can ignore small disturbances: every gate cleans up its input.
+- Both transistors conduct in the middle, so current goes straight from VDD to GND. You can see it in the line at the bottom.
+"""
+raise = "A"
+hint = "The box next to Inputs says \"Every combination\" at first. If you don't see it, click Simulate and then Voltages."
+
+[[step]]
+kind = "number"
+title = "Where does it switch?"
+text = """
+The voltage of A at which Y is halfway is called the **switching threshold** of the gate. Below it, the gate takes A as a 0; above it, as a 1.
+
+What is it for this inverter? Click the change in the list, or use the lines.
+"""
+answer = 0.83
+tolerance = 0.02
+unit = "V"
+reply = "Yes. That's a little below 0.9 V, half of the supply: the stronger NMOS pulls Y down before A is halfway."
+hint = "The list on the right says when Y falls."
+
+[[step]]
+kind = "spice"
+title = "A wider PMOS"
+text = """
+This inverter has a PMOS of 14λ, so it's almost as strong as the NMOS.
+
+Choose **Raise A slowly** again if it isn't chosen now, and see where Y switches.
+"""
+start = [
+    ["nwell", 0, 25, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 30, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 6, 33, 8, 35], ["contact", 14, 33, 16, 35], ["contact", 3, 17, 5, 19],
+    ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 32, 9, 49],
+    ["metal1", 2, 16, 6, 20], ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 25] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+raise = "A"
+hint = "Click Simulate and Voltages if you don't see the plot. Then choose Raise A slowly next to Inputs."
+
+[[step]]
+kind = "quiz"
+title = "What is it good for?"
+text = "With the wider PMOS, Y switches when A is close to half of the supply. Why is that good?"
+
+[[step.choice]]
+text = "The inverter uses less power"
+reply = "A wider transistor has a bigger gate to fill, so it uses a little more."
+
+[[step.choice]]
+text = "The inverter gets smaller"
+reply = "It got bigger."
+
+[[step.choice]]
+text = "A 0 and a 1 can both be off by about as much"
+right = true
+reply = "Right. The input can be disturbed by almost 0.9 V either way before the gate gets it wrong. And as both transistors are about as strong, rising and falling take about as long."
+
+[[step]]
+kind = "read"
+title = "Only as good as its model"
+text = """
+SPICE gives exact numbers, but that doesn't make them true. They depend on the model and on what you told it.
+
+ICLP gives SPICE every transistor with its size, and what each wire holds as a **capacitor**. It leaves out the resistance of the wires, and what one wire does to its neighbour. For
+gates like these that's fine, but not for long wires.
+
+Factories also give models for transistors that came out a bit too fast or too slow, and for hot and cold chips. A design has to work with all of them.
+
+> The full story: real processes need models with hundreds of numbers for each transistor. The one here is the oldest and simplest, from 1968. It's good for seeing how things work,
+> not for designing a chip that will be made.
+"""

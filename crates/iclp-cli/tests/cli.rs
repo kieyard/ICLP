@@ -204,6 +204,26 @@ fn truth_tables_and_flow_diagrams() {
 }
 
 #[test]
+fn a_circuit_can_be_written_for_ngspice() {
+    let deck = scratch("inverter.cir");
+    let spice = |file: &str, more: &[&str]| {
+        let mut run = cli();
+        run.arg("spice").args([&repo(file), &deck]).args(more);
+        let out = run.output().unwrap();
+        let said = String::from_utf8(out.stderr).unwrap();
+        (out.status.success(), said)
+    };
+    let (ok, said) = spice("examples/inverter.iclp", &["--sweep", "A"]);
+    assert!(ok, "{said}");
+    let text = std::fs::read_to_string(&deck).unwrap();
+    assert!(text.contains(".dc ") && text.contains("nmos_model"));
+    assert!(spice("examples/inverter.iclp", &["--set", "A=1"]).0);
+    assert!(!spice("examples/inverter.iclp", &["--sweep", "Q"]).0);
+    let (ok, said) = spice("examples/nmos.iclp", &[]);
+    assert!(!ok && said.contains("GND"), "{said}");
+}
+
+#[test]
 fn a_layout_can_be_compared_with_a_netlist() {
     let lvs = |netlist: &str| {
         let mut run = cli();

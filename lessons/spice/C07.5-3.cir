@@ -1,0 +1,19 @@
+* Written by ICLP
+.model nmos_model nmos cgdo=3e-10 cgso=3e-10 gamma=4e-1 kp=1.1e-4 lambda=1e-1 level=1e0 phi=8e-1 tox=4.1e-9 vto=4.5e-1
+.model pmos_model pmos cgdo=3e-10 cgso=3e-10 gamma=4e-1 kp=4.5e-5 lambda=1e-1 level=1e0 phi=8e-1 tox=4.1e-9 vto=-4.5e-1
+Vsupply high 0 1.8
+M0 n1 n3 0 0 nmos_model W=0.6000u L=0.2000u
+M1 n1 n3 high high pmos_model W=0.8000u L=0.2000u
+C1_0 n1 0 4.17440f
+C1_high n1 high 0.92000f
+C3_0 n3 0 0.68240f
+Vin0 in0 0 pwl(0 0
++ 1.000000e-9 0 1.020000e-9 1.8
++ 2.000000e-9 1.8 2.020000e-9 0)
+R0_3 in0 n3 1
+.option rshunt=1e12 method=gear
+.save v(n1)
+.save v(n3)
+.save i(Vsupply)
+.tran 5.0000e-12 3.000000e-9 0 5.0000e-12
+.end

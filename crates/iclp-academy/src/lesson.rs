@@ -120,6 +120,13 @@ pub enum StepKind {
         /// Shown when the learner asks for help.
         hint: String,
     },
+    /// Look at the real voltages in the circuit on the canvas.
+    Spice {
+        /// The input to raise slowly, if not every combination is tried.
+        raise: Option<String>,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
     /// Compare what is on the canvas with a ready-made circuit.
     Compare {
         /// The circuit.
@@ -320,6 +327,13 @@ enum RawStep {
         gives: Vec<String>,
         hint: String,
         keep: Option<String>,
+    },
+    Spice {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        raise: Option<String>,
+        hint: String,
     },
     Compare {
         title: String,
@@ -708,6 +722,13 @@ impl Loader<'_> {
                 };
                 (title, text, start, kind)
             }
+            RawStep::Spice {
+                title,
+                text,
+                start,
+                raise,
+                hint,
+            } => (title, text, start, StepKind::Spice { raise, hint }),
             RawStep::Compare {
                 title,
                 text,

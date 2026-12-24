@@ -25,6 +25,7 @@ pub use derived::{Derived, Expr};
 pub use load::{Problem, TechError};
 
 use iclp_geom::{Area, Coord, Region};
+use std::collections::BTreeMap;
 
 /// Names of the technologies built into ICLP.
 pub const BUNDLED: &[&str] = &["iclp-edu"];
@@ -56,6 +57,9 @@ pub struct Technology {
     pub lambda: Option<Coord>,
     /// How deep the glass between transistors goes, or 0 if the file doesn't say.
     pub trench: Coord,
+    /// The voltage between the supplies, in volts, for technologies that can be
+    /// simulated with SPICE.
+    pub supply: Option<f64>,
     /// The technology this one builds on, if any.
     pub extends: Option<String>,
     /// Drawn layers, in display order.
@@ -115,10 +119,22 @@ pub struct Layer {
     /// Where it is in the finished chip, seen from the side. Contacts and vias
     /// have none, as they reach from whatever they land on to the layer above.
     pub stack: Option<Stack>,
+    /// How much charge a wire on it holds.
+    pub capacitance: Option<Capacitance>,
     /// How the layer is drawn on screen.
     pub style: LayerStyle,
     /// Optional link to a lesson page explaining the layer in depth.
     pub explain: Option<String>,
+}
+
+/// How much charge a wire holds, for every volt, against what is under it.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capacitance {
+    /// For its area, in fF per square micrometre.
+    pub area: f64,
+    /// For its edges, in fF per micrometre.
+    pub edge: f64,
 }
 
 /// A kind of hole that joins the layers above and below it.
@@ -141,7 +157,7 @@ pub enum Channel {
 }
 
 /// A kind of transistor: what to look for in a layout.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Device {
     /// Its name, which is also what a netlist calls it, e.g. `nmos`.
     pub name: String,
@@ -157,6 +173,8 @@ pub struct Device {
     pub tap: Option<LayerIndex>,
     /// The layer the transistor sits in, if it isn't the bare wafer.
     pub well: Option<LayerIndex>,
+    /// The numbers that SPICE needs for its `.model` line, by name.
+    pub model: BTreeMap<String, f64>,
 }
 
 /// GDSII layer/datatype pair.

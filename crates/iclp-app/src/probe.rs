@@ -9,6 +9,7 @@ use eframe::egui::{self, Color32, RichText};
 use iclp_db::LabelId;
 use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
+use iclp_sim::spice::Drive;
 use iclp_sim::{
     Formula, Level, Pins, Route, Simulator, Switch, TruthTable, diagram, explain, routes,
 };
@@ -95,6 +96,10 @@ pub struct Probe {
     /// The ways that current takes to it.
     routes: Vec<Route>,
     show_waves: bool,
+    /// Show voltages, worked out with SPICE.
+    show_volts: bool,
+    /// Goes up whenever a step or the step that is shown changes.
+    edits: u64,
     show_table: bool,
     /// The table, and the state of the design it belongs to.
     table: Option<(Key, Result<TruthTable, String>)>,
@@ -113,12 +118,16 @@ impl Probe {
     pub fn start(&mut self) {
         *self = Probe {
             on: true,
+            edits: self.edits + 1,
             ..Probe::default()
         };
     }
 
     pub fn stop(&mut self) {
-        *self = Probe::default();
+        *self = Probe {
+            edits: self.edits + 1,
+            ..Probe::default()
+        };
     }
 
     /// Stops explaining a wire. Returns false if none was being explained.
@@ -134,7 +143,10 @@ impl Probe {
             return;
         }
         if old.is_some_and(|k| (k.design, k.cell) != (now.design, now.cell)) {
+            // Panels that were open stay open.
+            let (waves, volts) = (self.show_waves, self.show_volts);
             self.start();
+            (self.show_waves, self.show_volts) = (waves, volts);
         }
         // The same steps again, in the circuit as it is now.
         let mut sim = Simulator::new(circuit, tech);
@@ -206,6 +218,7 @@ impl Probe {
             return;
         }
         sim.settle();
+        self.edits += 1;
         next.levels = sim.levels().to_vec();
         self.steps.truncate(self.at + 1);
         self.steps.push(next);
@@ -223,12 +236,14 @@ impl Probe {
         };
         step.apply(sim, circuit);
         sim.restore(&step.levels);
+        self.edits += 1;
         self.at = at;
         self.trace(circuit, tech);
     }
 
     /// Forgets all steps but the one that is shown.
     fn clear_steps(&mut self) {
+        self.edits += 1;
         self.steps = vec![self.steps.swap_remove(self.at)];
         self.at = 0;
     }
@@ -245,6 +260,70 @@ impl Probe {
     /// Whether the waveforms should be shown.
     pub fn shows_waves(&self) -> bool {
         self.on && self.show_waves && self.sim.is_some()
+    }
+
+    /// Whether the voltages should be shown.
+    pub fn shows_volts(&self) -> bool {
+        self.on && self.show_volts && self.sim.is_some()
+    }
+
+    /// Shows the voltages, as if the user had asked for them.
+    pub fn show_volts(&mut self) {
+        self.show_volts = true;
+        self.show_waves = false;
+    }
+
+    /// Which state the steps are in. The number changes with them.
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
+    /// How many steps there are, and which one is shown.
+    pub fn steps(&self) -> (usize, usize) {
+        (self.steps.len(), self.at)
+    }
+
+    /// The pins of the circuit, and the wire that is being explained.
+    pub fn signals(&self, circuit: &Circuit) -> (Pins, Option<usize>) {
+        let pins = self.sim.as_ref().map(|(_, s)| Pins::new(circuit, s));
+        (pins.unwrap_or_default(), self.asked_net(circuit))
+    }
+
+    /// Everything that is held, with its level in every step.
+    pub fn drives(&self, circuit: &Circuit) -> Vec<Drive> {
+        let Some((_, sim)) = &self.sim else {
+            return Vec::new();
+        };
+        let mut sim = sim.clone();
+        let mut out: Vec<Drive> = Vec::new();
+        for (i, step) in self.steps.iter().enumerate() {
+            step.apply(&mut sim, circuit);
+            for net in (0..circuit.nets.len()).filter(|n| !sim.is_supply(*n)) {
+                let Some(level) = sim.held(net) else { continue };
+                let name = circuit.nets.name(net);
+                let at = out.iter().position(|d| d.name == name).unwrap_or_else(|| {
+                    out.push(Drive {
+                        name,
+                        nets: Vec::new(),
+                        levels: Vec::new(),
+                    });
+                    out.len() - 1
+                });
+                let drive = &mut out[at];
+                if !drive.nets.contains(&net) {
+                    drive.nets.push(net);
+                }
+                // One that was let go for a while keeps its level.
+                let before = drive.levels.last().copied().unwrap_or(level);
+                drive.levels.resize(i, before);
+                drive.levels.push(level);
+            }
+        }
+        for d in &mut out {
+            let last = d.levels.last().copied().unwrap_or(false);
+            d.levels.resize(self.steps.len(), last);
+        }
+        out
     }
 
     /// The panel under the canvas, with the waveforms.
@@ -550,8 +629,15 @@ impl Probe {
         ui.horizontal(|ui| {
             ui.toggle_value(&mut self.show_table, "Truth table")
                 .on_hover_text("What comes out for every combination of the inputs");
-            ui.toggle_value(&mut self.show_waves, "Waveforms")
+            let waves = ui
+                .toggle_value(&mut self.show_waves, "Waveforms")
                 .on_hover_text("How the levels changed with every step");
+            let volts = ui
+                .toggle_value(&mut self.show_volts, "Voltages")
+                .on_hover_text("Real voltages, delays and currents, worked out with SPICE");
+            // There is room for one of them.
+            self.show_volts &= !waves.clicked();
+            self.show_waves &= !volts.clicked();
         });
         egui::ScrollArea::vertical()
             .id_salt("simulation")

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Design, Fault, Layout, Lesson, Player, StepKind, Update};
 use iclp_extract::{Cut, Material, Section};
+use iclp_sim::spice::{Bench, changes, thresholds};
 use iclp_sim::{Pins, Simulator};
 use iclp_tech::Technology;
 
@@ -15,6 +16,21 @@ pub fn cut_layers(section: &Section, tech: &Technology) -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+/// What ngspice is given for a circuit in a lesson, if the learner changes
+/// nothing. `raise` is an input to raise slowly.
+pub fn spice_deck(
+    canvas: &Layout,
+    raise: Option<&str>,
+    tech: &Technology,
+) -> Result<(Bench, String), String> {
+    let (lib, cell) = canvas.to_library(tech);
+    let circuit = iclp_extract::circuit(&lib, cell, tech);
+    let pins = Pins::new(&circuit, &Simulator::new(&circuit, tech));
+    let bench = Bench::usual(&pins, raise).ok_or("there is no input with that name")?;
+    let deck = bench.deck(&circuit, tech)?;
+    Ok((bench, deck))
 }
 
 /// Tries every row of a probe step on the canvas. Returns what doesn't work.
@@ -124,6 +140,24 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                 for p in try_rows(&mut player, &canvas, tech) {
                     problem(p);
                 }
+            }
+            StepKind::Spice { raise, .. } => {
+                match spice_deck(&canvas, raise.as_deref(), tech) {
+                    Ok((bench, deck)) => match crate::saved_curves(&deck) {
+                        Some(curves) => {
+                            let supply = tech.supply.unwrap_or(0.0);
+                            let nets = &bench.outputs;
+                            let seen = changes(&curves, &bench, nets, supply).len()
+                                + thresholds(&curves, nets, supply).len();
+                            if seen == 0 {
+                                problem("no output changes".into());
+                            }
+                        }
+                        None => problem("there is no saved result for this circuit".into()),
+                    },
+                    Err(e) => problem(e),
+                }
+                player.simulated(raise.as_deref());
             }
             StepKind::Compare { circuit, same, .. } => {
                 let (lib, cell) = canvas.to_library(tech);

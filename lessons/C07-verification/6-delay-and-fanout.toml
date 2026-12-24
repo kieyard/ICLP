@@ -106,5 +106,5 @@ For bigger loads, add more steps. Designers often make each gate drive about **f
 branching out like a tree.
 
 > The full story: this simulation uses a simple rule, that delay grows in step with load ÷ size. It leaves out the wires, which matter a lot over long distances. For
-> exact numbers you need SPICE, which is coming in a later version of ICLP.
+> better numbers, simulate your own gates with SPICE, and change the **load on each output**.
 """

@@ -6,9 +6,10 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 
 > **Status:** early development. This is a ground-up rewrite in Rust for
 > Windows, macOS and Linux. You can draw transistors and gates, check them against the
-> design rules, simulate them, compare them with the circuit you meant, see them from the
+> design rules, simulate them (with real voltages too, if you install
+> [ngspice](https://ngspice.sourceforge.io)), compare them with the circuit you meant, see them from the
 > side, and exchange designs with other programs. The Academy goes from the very beginning
-> to working logic gates. SPICE, SKY130 and adders come next: see the
+> to working logic gates. SKY130 and adders come next: see the
 > [roadmap](planning/07-roadmap.md).
 
 ![An Academy lesson: the learner has moved two wires too close together, and ICLP explains why that matters](docs/images/academy.png)
@@ -64,7 +65,7 @@ to draw on it.
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
 | [`iclp-gen`](crates/iclp-gen) | Draws transistors, contact and via arrays and taps from a few numbers, following the technology's rules |
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
-| [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables and state-flow diagrams |
+| [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, and real voltages through ngspice |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the drawing and editing tools |
@@ -120,6 +121,13 @@ To see a cell's truth table, check it against a formula, or draw how the level r
 ```sh
 cargo run -p iclp-cli -- truth examples/nand2.iclp --expect "Y = not (A and B)"
 cargo run -p iclp-cli -- flow examples/xor2.iclp xor2.svg --set A=1,B=0
+```
+
+To see how long the outputs take to change, install [ngspice](https://ngspice.sourceforge.io) and run:
+
+```sh
+cargo run -p iclp-cli -- spice examples/inverter.iclp
+cargo run -p iclp-cli -- spice examples/inverter.iclp --sweep A
 ```
 
 To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),

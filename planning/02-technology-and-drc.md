@@ -102,6 +102,10 @@ high resistance, or the contact etch punches through to whatever is beneath.
   **Implemented (M3), for transistors:** each `[[device]]` entry names the `gate` layer, the
   `diffusion` layer it cuts, whether the channel is `n` or `p`, and the supply its `body`
   belongs on.
+- **Electrical numbers (M4), for SPICE. Implemented:** `supply` in `[technology]` is the voltage of
+  VDD. `[device.model]` holds the settings of an ngspice level 1 MOSFET model. `capacitance` on a layer
+  is what it holds against the wafer: `area` in fF/µm² and `edge` in fF/µm. All are optional, and
+  a technology without them can't be simulated with SPICE.
 - **Layer stack (M3):** for the cross-section viewer, each layer says how it is
   made and where it sits vertically: `stack = { kind = "implant", depth = "0.15 um" }`
   for wells and diffusion, and `{ kind = "deposit", z = "0.6 um", thickness = "0.3 um" }`

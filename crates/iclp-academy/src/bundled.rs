@@ -71,6 +71,7 @@ lessons![
     "C07-verification/2-extraction.toml",
     "C07-verification/3-lvs.toml",
     "C07-verification/4-switch-level.toml",
+    "C07-verification/5-spice.toml",
     "C07-verification/6-delay-and-fanout.toml",
     "C07-verification/7-power.toml",
     "C07-verification/8-recap.toml",

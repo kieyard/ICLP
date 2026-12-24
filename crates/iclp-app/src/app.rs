@@ -12,6 +12,7 @@ use crate::nets::NetView;
 use crate::probe::Probe;
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
+use crate::volts::Volts;
 use crate::{Args, bar, boxes, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, StepKind, Update};
@@ -144,6 +145,9 @@ pub struct IclpApp {
     nets: NetView,
     /// Shows the level of every wire.
     probe: Probe,
+    volts: Volts,
+    /// The voltages were on show in the last frame.
+    volts_open: bool,
     compare: Compare,
     generate: Generate,
     /// My Library.
@@ -227,6 +231,8 @@ impl IclpApp {
             label: None,
             nets: NetView::default(),
             probe: Probe::default(),
+            volts: Volts::default(),
+            volts_open: false,
             compare: Compare::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
@@ -783,6 +789,31 @@ impl IclpApp {
         }
     }
 
+    /// Keeps the layout in view when the voltages are about to open under it.
+    fn make_room_for_volts(&mut self) {
+        let open = self.probe.shows_volts();
+        if open && !self.volts_open {
+            // The panel takes a good part of the canvas. If everything was in
+            // view, keep it so.
+            let (seen, all) = (self.canvas.visible(), self.session.extent());
+            if all.is_some_and(|a| seen.contains_rect(&a)) {
+                self.fit_view();
+            }
+        }
+        self.volts_open = open;
+    }
+
+    /// Works out the voltages, if they are on show.
+    fn follow_volts(&mut self, ctx: &egui::Context) {
+        let key = self.check_key();
+        if self.probe.shows_volts()
+            && let Some(circuit) = self.nets.circuit()
+        {
+            self.volts
+                .refresh(ctx, key, &self.probe, circuit, &self.tech);
+        }
+    }
+
     /// Cuts the layout where the slice tool was used, and keeps up with changes.
     fn follow_slice(&mut self) {
         if let Some(cut) = self.session.take_cut_request() {
@@ -936,6 +967,11 @@ impl IclpApp {
             let inputs = self.probe.inputs(circuit);
             player.probed(&inputs, self.probe.explained(circuit));
         }
+        if self.probe.shows_volts()
+            && let Some(raised) = self.volts.result()
+        {
+            player.simulated(raised);
+        }
         if self.slice.is_on() {
             player.sliced(&self.slice.layers(&self.tech));
         }
@@ -956,7 +992,10 @@ impl IclpApp {
             self.compare.set_known(circuit);
         } else if matches!(
             kind,
-            StepKind::Draw { .. } | StepKind::Mistake { .. } | StepKind::Probe { .. }
+            StepKind::Draw { .. }
+                | StepKind::Mistake { .. }
+                | StepKind::Probe { .. }
+                | StepKind::Spice { .. }
         ) {
             self.compare.on = false;
         }
@@ -990,6 +1029,18 @@ impl IclpApp {
         if let StepKind::Compare { circuit, .. } = &player.lesson().steps[player.step()].kind {
             self.compare.on = true;
             self.compare.set_known(circuit);
+        } else if let StepKind::Spice { raise, .. } = &player.lesson().steps[player.step()].kind {
+            // As it was, in case the learner has changed something.
+            let layout = player.lesson().layout_at(player.step());
+            self.volts.reset();
+            match raise {
+                Some(input) => self.volts.raise(input),
+                None => self.volts.try_all(),
+            }
+            self.put_on_canvas(&layout);
+            self.probe.start();
+            self.probe.show_volts();
+            self.session.set_tool(Tool::Probe);
         } else if let Some(layout) = player.solution() {
             let (library, cell) = layout.to_library(&self.tech);
             self.session.replace_with("Show me", &library, cell);
@@ -2036,6 +2087,7 @@ impl eframe::App for IclpApp {
         self.live_check(&ctx);
         self.follow_slice();
         self.follow_nets();
+        self.follow_volts(ui.ctx());
         self.mark_lesson();
         if !self.can_generate() && self.session.tool() == Tool::Place {
             self.session.set_tool(Tool::Select);
@@ -2059,6 +2111,18 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(160.0)
                 .show(ui, |ui| self.probe.waves_panel(ui, circuit, &self.tech));
+        }
+        self.make_room_for_volts();
+        if !simulating
+            && self.probe.shows_volts()
+            && let Some(circuit) = self.nets.circuit()
+        {
+            egui::Panel::bottom("volts")
+                .resizable(true)
+                .default_size(330.0)
+                .show(ui, |ui| {
+                    self.volts.panel(ui, &self.probe, circuit, &self.tech)
+                });
         }
         if !simulating && self.slice.is_on() {
             egui::Panel::bottom("slice")
@@ -2325,6 +2389,7 @@ mod tests {
         }
         app.follow_slice();
         app.follow_nets();
+        app.follow_volts(&ctx);
         app.mark_lesson();
     }
 
@@ -2333,6 +2398,7 @@ mod tests {
         let mut app = app();
         // Lessons are marked even if the learner switched live checking off.
         app.checker.live = false;
+        app.volts = Volts::without_ngspice();
         for i in 0..app.academy.lessons.len() {
             app.academy_action(Action::Start(i, 0));
             let id = app.academy.lessons[i].id.clone();

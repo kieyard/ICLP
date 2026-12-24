@@ -19,8 +19,10 @@ DRC answers "can this be manufactured?". Two more questions matter:
    average length of the two edges they share with it, and L is the gate's area divided by W,
    as in KLayout. Taps can be drawn, but the well and the
    wafer aren't followed as wires yet, so netlists always put the bodies on the supplies.
-3. **Parasitics (later):** area/perimeter capacitance and wire resistance
+3. **Parasitics:** area/perimeter capacitance and wire resistance
    estimates from the tech file. Enough for teaching timing intuition. Not sign-off.
+   **Capacitance to the wafer is implemented (M4)**, for SPICE. Wire resistance and
+   wire-to-wire capacitance are left out so far.
 4. **Output:** an in-memory netlist plus SPICE export.
    **Implemented (M3).** The cell is written as one flat `.subckt`, with its pins as ports.
 
@@ -84,7 +86,7 @@ Three levels, matching how the Academy introduces them:
 |-------|--------|----------|-------|
 | **Switch-level** | Built-in: transistors as ideal switches (IRSIM-style) | First gates: "does my NAND compute NAND?" | Instant |
 | **Logic / gate-level** | Built-in event-driven simulator on extracted gates or Verilog | Adders, ALU, CPU running RISC-V programs | Fast |
-| **Analog (SPICE)** | External **ngspice** (bundled or detected), with Xyce as an option | Transistor curves, delay, power, "why is my gate slow?" | Slower |
+| **Analog (SPICE)** | External **ngspice**, installed separately and found by ICLP | Transistor curves, delay, power, "why is my gate slow?" | Slower |
 
 **Switch level, implemented (M3).** An NMOS conducts when its gate is 1 and a PMOS when its
 gate is 0. A wire is 1 or 0 if it is joined to a supply or a held wire through switches that
@@ -93,9 +95,17 @@ by ternary simulation (Brzozowski and Yoeli), which keeps what a latch holds and
 the answer depends on which transistor is quicker. Not modelled yet: weaker levels through
 the "wrong" kind of transistor, transistor strength, and charge left on a floating wire.
 
+**SPICE, implemented (M4).** ICLP writes a circuit for ngspice, runs it as a separate program in a
+temporary folder and reads its result. Inputs either go through steps (all combinations, one
+change at a time, or the learner's own) or one of them is raised slowly. Delays are from
+halfway to halfway, and how long a change takes is from a tenth to nine tenths. The results
+of lesson C07.5 come with ICLP, so it can be done without ngspice. CI has no ngspice: the tests that
+need it are ignored there, and are run with
+`cargo test -p iclp-sim -p iclp-academy -- --ignored`.
+
 ### Simulation UI
 
-- **Waveform viewer** built in: digital (✅ M3) and analog (M4) traces. In switch-level
+- **Waveform viewer** built in: digital (✅ M3) and analog (✅ M4) traces. In switch-level
   simulation time is counted in steps, one for every change of an input. After an edit
   the same steps are simulated again.
 - ✅ **Live probe mode (M3, ADR-019):** the canvas becomes the simulator. Click an
