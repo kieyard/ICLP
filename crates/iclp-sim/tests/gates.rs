@@ -23,6 +23,39 @@ fn net(c: &Circuit, name: &str) -> usize {
     found.unwrap_or_else(|| panic!("no wire {name}"))
 }
 
+/// Tries some sums, as there are too many to try them all. The first are the
+/// ones where the carry goes all the way.
+#[test]
+fn the_8_bit_adder_adds() {
+    let c = example("adder8");
+    let mut sim = Simulator::new(&c, &tech());
+    let bus = |n: &str| -> Vec<usize> { (0..8).map(|i| net(&c, &format!("{n}{i}"))).collect() };
+    let (a, b, cin) = (bus("A"), bus("B"), net(&c, "CIN"));
+    let mut out = bus("S");
+    out.push(net(&c, "COUT"));
+    let mixed = (0..200u32).map(|i| i.wrapping_mul(0x9E37_79B1) >> 15);
+    for bits in [0x000FF, 0x100FF, 0x001FF, 0x1FFFF, 0]
+        .into_iter()
+        .chain(mixed)
+    {
+        let (x, y, z) = (bits & 0xFF, bits >> 8 & 0xFF, bits >> 16);
+        for i in 0..8 {
+            sim.set(a[i], Some(x >> i & 1 == 1));
+            sim.set(b[i], Some(y >> i & 1 == 1));
+        }
+        sim.set(cin, Some(z == 1));
+        sim.settle();
+        for (i, pin) in out.iter().enumerate() {
+            let want = (x + y + z) >> i & 1 == 1;
+            assert_eq!(
+                sim.level(*pin).bit(),
+                Some(want),
+                "{x} + {y} + {z}, bit {i}"
+            );
+        }
+    }
+}
+
 /// Tries every combination of the inputs. `want` turns the inputs, the first
 /// one as the lowest bit, into the outputs in the same way.
 fn check(cell: &str, inputs: &[&str], outputs: &[&str], want: impl Fn(u32) -> u32) {

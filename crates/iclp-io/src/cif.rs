@@ -201,8 +201,10 @@ pub fn write(lib: &Library, map: &LayerMap) -> Result<String, Error> {
             fit(l.at.y.saturating_mul(2))?;
         }
         for (_, i) in cell.instances() {
-            fit(i.transform.offset.x.saturating_mul(2))?;
-            fit(i.transform.offset.y.saturating_mul(2))?;
+            for t in i.places() {
+                fit(t.offset.x.saturating_mul(2))?;
+                fit(t.offset.y.saturating_mul(2))?;
+            }
         }
     }
     let unit = unit.max(1);
@@ -266,14 +268,16 @@ pub fn write(lib: &Library, map: &LayerMap) -> Result<String, Error> {
                 Orientation::MY => " MX",
                 Orientation::MYR90 => " MX R 0 1",
             };
-            let at = i.transform.offset;
-            let _ = writeln!(
-                out,
-                "C {}{turn} T {} {};",
-                numbers[&i.cell],
-                2 * at.x / unit,
-                2 * at.y / unit
-            );
+            // CIF has no arrays, so every copy is written.
+            for t in i.places() {
+                let _ = writeln!(
+                    out,
+                    "C {}{turn} T {} {};",
+                    numbers[&i.cell],
+                    2 * t.offset.x / unit,
+                    2 * t.offset.y / unit
+                );
+            }
         }
         out.push_str("DF;\n");
     }
@@ -879,6 +883,7 @@ fn cells(
                         cell: cell_name.clone(),
                         transform: Transform::new(transform.orient, place(transform.offset, line)?),
                         name: None,
+                        array: None,
                     });
                     continue;
                 }

@@ -17,6 +17,7 @@
 mod academy;
 mod app;
 mod bar;
+mod boxes;
 mod canvas;
 mod checker;
 mod compare;

@@ -47,9 +47,11 @@ In the app:
   contacts or a tap from its size.
 - **Change:** **S** select, **M** move, **R** rotate, **H** mirror left to right, **V** mirror
   top to bottom, **Del** delete, **E** edit a placed cell and **Shift+E** go back out,
-  **Ctrl+Z/Y** undo and redo.
+  **Ctrl+Z/Y** undo and redo. Select a placed cell to set how many columns and rows of it
+  there are.
 - **Look:** **N** light up a net, **T** show the transistors, **P** simulate, **C** compare with
-  a netlist, **X** see the layout from the side, **F** zoom to fit.
+  a netlist, **X** see the layout from the side, **K** show placed cells as black boxes, **F** zoom
+  to fit.
 
 Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette
 to draw on it.
@@ -71,7 +73,7 @@ to draw on it.
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert, inspect and check designs |
 
 Technology files live in [`technologies/`](technologies/); example designs,
-from a single transistor to a 2-bit adder, in [`examples/`](examples/README.md).
+from a single transistor to an 8-bit adder, in [`examples/`](examples/README.md).
 
 For example, to bring a design from the original Python version into
 KLayout:

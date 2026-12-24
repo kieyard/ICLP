@@ -34,6 +34,7 @@ pub const KNOWN: &[Known] = known![
     "XOR, 2 inputs" "xor2",
     "Full adder" "full_adder",
     "Adder, 2 bits" "adder2",
+    "Adder, 8 bits" "adder8",
 ];
 
 impl Known {

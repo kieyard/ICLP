@@ -12,7 +12,7 @@ use crate::nets::NetView;
 use crate::probe::Probe;
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
-use crate::{Args, bar, files, palette, problems, sims, what_happens};
+use crate::{Args, bar, boxes, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, StepKind, Update};
 use iclp_db::Library;
@@ -84,6 +84,7 @@ enum Command {
     ToggleLiveCheck,
     ToggleAcademy,
     ToggleTransistors,
+    ToggleBoxes,
     ToggleProbe,
     ToggleCompare,
     About,
@@ -152,6 +153,8 @@ pub struct IclpApp {
     /// The window that asks what to call a cell that is to be kept.
     keeping: Option<shelf::Window>,
     slice: Slice,
+    /// Placed cells shown without what is inside them.
+    boxes: boxes::Choice,
     widths: bar::Widths,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
@@ -230,6 +233,7 @@ impl IclpApp {
             placing_cells: false,
             keeping: None,
             slice: Slice::default(),
+            boxes: boxes::Choice::default(),
             widths: bar::Widths::default(),
             design: 0,
             counted: None,
@@ -297,6 +301,7 @@ impl IclpApp {
         self.checker.reset();
         self.academy.leave_lesson();
         self.keeping = None;
+        self.boxes = boxes::Choice::default();
         self.saved_revision = session.revision();
         self.session = session;
         self.path = path;
@@ -665,6 +670,7 @@ impl IclpApp {
             Command::ToggleAcademy => self.academy.open = !self.academy.open,
             Command::ToggleLiveCheck => self.checker.live = !self.checker.live,
             Command::ToggleTransistors => self.nets.transistors = !self.nets.transistors,
+            Command::ToggleBoxes => self.boxes.switch_all(),
             Command::ToggleProbe => self.toggle_probe(),
             Command::ToggleCompare => {
                 self.compare.on = !self.compare.on;
@@ -1389,6 +1395,7 @@ impl IclpApp {
                     (Key::Backspace, Command::Delete),
                     (Key::Escape, Command::Cancel),
                     (Key::T, Command::ToggleTransistors),
+                    (Key::K, Command::ToggleBoxes),
                     (Key::P, Command::ToggleProbe),
                     (Key::C, Command::ToggleCompare),
                     (Key::F, Command::Fit),
@@ -1522,6 +1529,14 @@ impl IclpApp {
                     commands.push(Command::ZoomOut);
                 }
                 ui.separator();
+                let mut on = self.boxes.all;
+                if ui
+                    .checkbox(&mut on, "Placed Cells as Black Boxes (K)")
+                    .on_hover_text("Shows only the names and pins of placed cells")
+                    .clicked()
+                {
+                    commands.push(Command::ToggleBoxes);
+                }
                 let mut on = self.nets.transistors;
                 if ui.checkbox(&mut on, "Show Transistors").clicked() {
                     commands.push(Command::ToggleTransistors);
@@ -2073,6 +2088,7 @@ impl eframe::App for IclpApp {
                     numbers: comparing && !self.nets.transistors,
                     cut: self.slice.mark(),
                     probe: self.probe.view(),
+                    boxes: &self.boxes,
                     picked: self.nets.picked(),
                 };
                 status =
@@ -2081,11 +2097,20 @@ impl eframe::App for IclpApp {
                 self.slice.pointer = status.cursor;
                 let area = ui.max_rect();
                 let widths = &mut self.widths;
-                let action = bar::show(ui.ctx(), area, &mut self.session, &self.tech, widths);
+                let action = bar::show(
+                    ui.ctx(),
+                    area,
+                    &mut self.session,
+                    &self.tech,
+                    widths,
+                    &self.boxes,
+                );
                 match action {
                     Some(bar::Action::Enter(id)) => {
                         self.session.enter(id);
                     }
+                    Some(bar::Action::Switch(cell)) => self.boxes.switch(cell),
+                    Some(bar::Action::Failed(e)) => self.session.say(&e),
                     Some(bar::Action::Leave(levels)) => {
                         for _ in 0..levels {
                             self.session.leave();

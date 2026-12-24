@@ -203,7 +203,7 @@ screenshot of the M1 app. They will be regenerated when the real engine exists.
   own cells*, so their 8-bit adder is literally built from the inverter they drew in
   week one. A reference library is offered if they want to skip ahead or their cell has
   issues.
-- **Abstract view toggle:** any instance can be shown as full layout or as a
+- ✅ **Abstract view toggle** (M4, the K key): any instance can be shown as full layout or as a
   labelled black box with pins. Lessons use this to show "you don't need to see inside
   anymore".
 - **Abstraction ladder widget:** a persistent sidebar graphic showing

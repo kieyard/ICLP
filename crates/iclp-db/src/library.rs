@@ -25,9 +25,10 @@ pub struct FlatShape {
     pub cell: CellId,
     /// The shape's id within that cell.
     pub id: ShapeId,
-    /// The instances passed through to reach it, outermost first. Empty for
-    /// shapes drawn directly in the queried cell.
-    pub path: Vec<InstanceId>,
+    /// The instances passed through to reach it, outermost first, each with the
+    /// number of the copy if it is an array. Empty for shapes drawn directly in
+    /// the queried cell.
+    pub path: Vec<(InstanceId, usize)>,
 }
 
 /// Returned when a region is requested for layout containing diagonal edges,
@@ -183,7 +184,7 @@ impl Library {
         let mut bbox = cell.local_bbox();
         for (_, inst) in cell.instances() {
             if let Some(child) = self.bbox_cached(inst.cell, cache) {
-                let placed = inst.transform.apply_rect(&child);
+                let placed = inst.area(&child);
                 bbox = Some(bbox.map_or(placed, |b| b.union_bbox(&placed)));
             }
         }
@@ -194,6 +195,18 @@ impl Library {
     /// Every shape on `layer` touching `area`, anywhere in the hierarchy below
     /// `top`, transformed into `top`'s coordinates.
     pub fn query(&self, top: CellId, layer: LayerId, area: Rect) -> Vec<FlatShape> {
+        self.query_open(top, layer, area, &|_| true)
+    }
+
+    /// Like [`query`](Self::query), but leaves out what is inside placed cells
+    /// for which `open` returns false.
+    pub fn query_open(
+        &self,
+        top: CellId,
+        layer: LayerId,
+        area: Rect,
+        open: &dyn Fn(CellId) -> bool,
+    ) -> Vec<FlatShape> {
         let mut out = Vec::new();
         let mut cache = HashMap::new();
         let mut path = Vec::new();
@@ -202,6 +215,7 @@ impl Library {
             &Transform::IDENTITY,
             layer,
             area,
+            open,
             &mut path,
             &mut cache,
             &mut out,
@@ -216,7 +230,8 @@ impl Library {
         t: &Transform,
         layer: LayerId,
         area: Rect,
-        path: &mut Vec<InstanceId>,
+        open: &dyn Fn(CellId) -> bool,
+        path: &mut Vec<(InstanceId, usize)>,
         cache: &mut HashMap<CellId, Option<Rect>>,
         out: &mut Vec<FlatShape>,
     ) {
@@ -233,13 +248,16 @@ impl Library {
             });
         }
         for (iid, inst) in cell.instances() {
-            let placed = t.compose(&inst.transform);
+            if !open(inst.cell) {
+                continue;
+            }
             let Some(child_bbox) = self.bbox_cached(inst.cell, cache) else {
                 continue;
             };
-            if placed.apply_rect(&child_bbox).touches(&area) {
-                path.push(iid);
-                self.query_rec(inst.cell, &placed, layer, area, path, cache, out);
+            for (copy, place) in inst.touching(&child_bbox, &local_area) {
+                let placed = t.compose(&place);
+                path.push((iid, copy));
+                self.query_rec(inst.cell, &placed, layer, area, open, path, cache, out);
                 path.pop();
             }
         }
@@ -248,11 +266,22 @@ impl Library {
     /// All shapes on `layer` in the hierarchy below `top`, flattened and merged
     /// into one [`Region`] in `top`'s coordinates.
     pub fn region(&self, top: CellId, layer: LayerId) -> Result<Region, NonManhattanShape> {
+        self.region_open(top, layer, &|_| true)
+    }
+
+    /// Like [`region`](Self::region), but leaves out what is inside placed
+    /// cells for which `open` returns false.
+    pub fn region_open(
+        &self,
+        top: CellId,
+        layer: LayerId,
+        open: &dyn Fn(CellId) -> bool,
+    ) -> Result<Region, NonManhattanShape> {
         let Some(bbox) = self.bbox(top) else {
             return Ok(Region::new());
         };
         let mut rects = Vec::new();
-        for f in self.query(top, layer, bbox) {
+        for f in self.query_open(top, layer, bbox, open) {
             let r = f.shape.to_region().ok_or(NonManhattanShape {
                 cell: f.cell,
                 shape: f.id,
@@ -275,7 +304,7 @@ impl Library {
             let n = cell.shape_count() as u64
                 + cell
                     .instances()
-                    .map(|(_, i)| rec(lib, i.cell, cache))
+                    .map(|(_, i)| i.count() as u64 * rec(lib, i.cell, cache))
                     .sum::<u64>();
             cache.insert(id, n);
             n

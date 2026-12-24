@@ -1,0 +1,49 @@
+(
+    format: "iclp-layout",
+    format_version: 4,
+    name: "arrays",
+    technology: Some("iclp-edu"),
+    dbu_per_micron: 1000,
+    layers: [
+        "poly",
+        "metal1",
+    ],
+    cells: [
+        (
+            name: "ell",
+            shapes: [
+                Rect(layer: "poly", rect: (0, 0, 800, 200)),
+                Rect(layer: "metal1", rect: (0, 0, 300, 1100)),
+            ],
+            instances: [],
+        ),
+        (
+            name: "block",
+            shapes: [],
+            instances: [
+                (cell: "ell", orient: R0, at: (0, 0), array: Some((columns: 2, rows: 1, pitch: (1300, -1500)))),
+                (cell: "ell", orient: R90, at: (9000, 500), array: Some((columns: 3, rows: 2, pitch: (1400, 1500)))),
+                (cell: "ell", orient: R180, at: (18000, 1000), array: Some((columns: 4, rows: 3, pitch: (1500, -1500)))),
+                (cell: "ell", orient: R270, at: (27000, 1500), array: Some((columns: 5, rows: 1, pitch: (1600, 1500)))),
+                (cell: "ell", orient: MX, at: (36000, 2000), array: Some((columns: 2, rows: 2, pitch: (1700, -1500)))),
+                (cell: "ell", orient: MXR90, at: (45000, 2500), array: Some((columns: 3, rows: 3, pitch: (1800, 1500)))),
+                (cell: "ell", orient: MY, at: (54000, 3000), array: Some((columns: 4, rows: 1, pitch: (1900, -1500)))),
+                (cell: "ell", orient: MYR90, at: (63000, 3500), array: Some((columns: 5, rows: 2, pitch: (2000, 1500)))),
+            ],
+        ),
+        (
+            name: "top",
+            shapes: [],
+            instances: [
+                (cell: "block", orient: R0, at: (0, 0), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: R90, at: (200000, 0), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: R180, at: (400000, 0), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: R270, at: (600000, 0), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: MX, at: (0, 200000), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: MXR90, at: (200000, 200000), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: MY, at: (400000, 200000), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+                (cell: "block", orient: MYR90, at: (600000, 200000), array: Some((columns: 2, rows: 2, pitch: (90000, 80000)))),
+            ],
+        ),
+    ],
+)

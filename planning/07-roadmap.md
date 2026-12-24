@@ -106,8 +106,8 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 **M4a: from single gates to a 32-bit adder in a real process**
 1. ✅ **My Library:** keep your own cells and place them in any design. Finished gates in C06 can
    be kept with one click.
-2. **Black-box view and arrays:** hide a cell's insides and show only its pins; place rows and
-   grids of cells.
+2. ✅ **Black-box view and arrays:** hide a cell's insides and show only its pins (K); place rows
+   and grids of cells.
 3. **Faster checks:** hierarchical, incremental and multi-threaded DRC, and extraction and LVS
    that keep up with thousands of transistors.
 4. **SPICE:** real voltages, delays and currents, and lesson C07.5. ngspice is installed

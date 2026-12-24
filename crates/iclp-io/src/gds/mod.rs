@@ -7,7 +7,7 @@
 //! [`LayerMap::from_technology`].
 //!
 //! Supported: boundaries, boxes, paths with flush or square ends, cell
-//! references (SREF) and arrays (AREF, expanded into single instances), with
+//! references (SREF) and arrays (AREF), with
 //! any of the eight Manhattan orientations. Text becomes labels. GDSII has no
 //! way to say which labels are pins, so all are read as pins. Nodes are skipped
 //! with a warning. Magnified or off-angle references, round path ends and
@@ -17,7 +17,7 @@ mod record;
 
 use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Label, Library, Shape};
+use iclp_db::{Array, Label, Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Transform};
 use iclp_tech::Technology;
 use record::{RecordReader, RecordWriter, rt};
@@ -172,9 +172,12 @@ impl Default for WriteOptions {
     }
 }
 
-/// Largest GDSII array (AREF) the reader expands into single instances. A
-/// damaged or hostile file could otherwise ask for a billion of them.
-const MAX_ARRAY_MEMBERS: i64 = 1_000_000;
+/// Largest GDSII array (AREF) the reader accepts. A damaged or hostile file
+/// could otherwise ask for a billion copies.
+const MAX_ARRAY_MEMBERS: i64 = Array::MOST as i64;
+
+/// Most columns or rows one AREF can have.
+const MAX_AREF_SIDE: u32 = i16::MAX as u32;
 
 /// Most points one XY record can hold (the record length is 16 bits).
 const MAX_XY_POINTS: usize = (u16::MAX as usize - 4) / 8;
@@ -349,17 +352,48 @@ pub fn write(lib: &Library, map: &LayerMap, options: &WriteOptions) -> Result<Ve
                 .expect("instances refer to existing cells");
             let what = || format!("an instance of {:?} in cell {cell_name:?}", master.name());
             let (reflect, angle) = orientation_to_gds(inst.transform.orient);
-            w.none(rt::SREF);
-            w.string(rt::SNAME, master.name());
-            if reflect || angle != 0 {
-                w.bits(rt::STRANS, if reflect { 0x8000 } else { 0 });
-                if angle != 0 {
-                    w.reals(rt::ANGLE, &[f64::from(angle)]);
+            let start = |w: &mut RecordWriter, kind| {
+                w.none(kind);
+                w.string(rt::SNAME, master.name());
+                if reflect || angle != 0 {
+                    w.bits(rt::STRANS, if reflect { 0x8000 } else { 0 });
+                    if angle != 0 {
+                        w.reals(rt::ANGLE, &[f64::from(angle)]);
+                    }
+                }
+            };
+            let at = inst.transform.offset;
+            let Some(a) = inst.array else {
+                start(&mut w, rt::SREF);
+                w.i32s(rt::XY, &[coord(at.x, &what)?, coord(at.y, &what)?]);
+                w.none(rt::ENDEL);
+                continue;
+            };
+            // Counts are 16-bit numbers, so a huge array is written in parts.
+            let side = MAX_AREF_SIDE as usize;
+            for r in (0..a.rows).step_by(side) {
+                for c in (0..a.columns).step_by(side) {
+                    let (columns, rows) = (
+                        (a.columns - c).min(MAX_AREF_SIDE),
+                        (a.rows - r).min(MAX_AREF_SIDE),
+                    );
+                    let x = at.x + i64::from(c) * a.pitch.x;
+                    let y = at.y + i64::from(r) * a.pitch.y;
+                    start(&mut w, rt::AREF);
+                    w.i16s(rt::COLROW, &[columns as i16, rows as i16]);
+                    let xy = [
+                        (x, y),
+                        (x + i64::from(columns) * a.pitch.x, y),
+                        (x, y + i64::from(rows) * a.pitch.y),
+                    ];
+                    let mut points = Vec::new();
+                    for (x, y) in xy {
+                        points.extend([coord(x, &what)?, coord(y, &what)?]);
+                    }
+                    w.i32s(rt::XY, &points);
+                    w.none(rt::ENDEL);
                 }
             }
-            let at = inst.transform.offset;
-            w.i32s(rt::XY, &[coord(at.x, &what)?, coord(at.y, &what)?]);
-            w.none(rt::ENDEL);
         }
         w.none(rt::ENDSTR);
     }
@@ -572,7 +606,7 @@ pub fn read(bytes: &[u8], map: &LayerMap) -> Result<Loaded, Error> {
     }
     if skipped.arrays > 0 {
         warnings.push(format!(
-            "expanded {} into {} (ICLP has no array instances yet)",
+            "expanded {} into {} (ICLP's arrays have straight rows and columns)",
             plural(skipped.arrays, "array", "arrays"),
             plural(skipped.array_members, "single instance", "single instances")
         ));
@@ -723,6 +757,7 @@ fn convert_element(
                     cell: sname,
                     transform: Transform::new(orient, origin),
                     name: None,
+                    array: None,
                 });
                 return Ok(());
             }
@@ -735,7 +770,7 @@ fn convert_element(
             let (cols, rows) = (i64::from(cols), i64::from(rows));
             if cols * rows > MAX_ARRAY_MEMBERS {
                 return Err(err(format!(
-                    "an array of {cols} × {rows} instances is too large to expand \
+                    "an array of {cols} × {rows} instances is too large \
                      (the limit is {MAX_ARRAY_MEMBERS})"
                 )));
             }
@@ -752,6 +787,24 @@ fn convert_element(
             }
             let col_step = Point::new(col_span.x / cols, col_span.y / cols);
             let row_step = Point::new(row_span.x / rows, row_span.y / rows);
+            // Columns can go up and rows sideways, if the whole array is turned.
+            let straight = |c: Point, r: Point| c.y == 0 && r.x == 0;
+            let grid = if straight(col_step, row_step) {
+                Some((cols, rows, Point::new(col_step.x, row_step.y)))
+            } else if straight(row_step, col_step) {
+                Some((rows, cols, Point::new(row_step.x, col_step.y)))
+            } else {
+                None
+            };
+            if let Some((columns, rows, pitch)) = grid {
+                cell.instances.push(RawInstance {
+                    cell: sname,
+                    transform: Transform::new(orient, origin),
+                    name: None,
+                    array: Array::new(columns as u32, rows as u32, pitch),
+                });
+                return Ok(());
+            }
             skipped.arrays += 1;
             for r in 0..rows {
                 for c in 0..cols {
@@ -763,6 +816,7 @@ fn convert_element(
                         cell: sname.clone(),
                         transform: Transform::new(orient, at),
                         name: None,
+                        array: None,
                     });
                     skipped.array_members += 1;
                 }
@@ -878,19 +932,66 @@ mod tests {
     }
 
     #[test]
-    fn arrays_are_expanded_with_a_warning() {
+    fn arrays_come_and_go_as_arrays() {
+        // Rows of three upwards, and two of them sideways.
+        let bytes = file(|w| {
+            w.none(rt::AREF);
+            w.string(rt::SNAME, "A");
+            w.reals(rt::ANGLE, &[90.0]);
+            w.i16s(rt::COLROW, &[3, 2]);
+            w.i32s(rt::XY, &[5, 0, 5, 150, -75, 0]);
+            w.none(rt::ENDEL);
+        });
+        let loaded = read(&bytes, &LayerMap::new()).unwrap();
+        assert!(loaded.warnings.is_empty());
+        let one = |lib: &Library| {
+            let top = lib.cell(lib.find_cell("TOP").unwrap()).unwrap();
+            let all: Vec<_> = top.instances().map(|(_, i)| i.clone()).collect();
+            assert_eq!(all.len(), 1);
+            all[0].clone()
+        };
+        let i = one(&loaded.library);
+        assert_eq!(i.array, Array::new(2, 3, Point::new(-40, 50)));
+        let again = write(&loaded.library, &LayerMap::new(), &WriteOptions::default()).unwrap();
+        let again = read(&again, &LayerMap::new()).unwrap();
+        assert_eq!(one(&again.library), i);
+    }
+
+    #[test]
+    fn an_array_with_too_many_columns_for_gdsii_is_split() {
+        let mut lib = read(&file(|_| ()), &LayerMap::new()).unwrap().library;
+        let (a, top) = (lib.find_cell("A").unwrap(), lib.find_cell("TOP").unwrap());
+        let mut doc = iclp_db::Document::new(lib);
+        let mut ed = doc.edit("Array");
+        let mut i = iclp_db::Instance::new(a, Transform::IDENTITY);
+        i.array = Array::new(70_000, 1, Point::new(20, 0));
+        ed.add_instance(top, i).unwrap();
+        ed.commit();
+        lib = doc.into_library();
+        let bytes = write(&lib, &LayerMap::new(), &WriteOptions::default()).unwrap();
+        let again = read(&bytes, &LayerMap::new()).unwrap().library;
+        let top_again = again.find_cell("TOP").unwrap();
+        assert_eq!(again.cell(top_again).unwrap().instances().count(), 3);
+        assert_eq!(again.flat_shape_count(top_again), 70_000);
+        assert_eq!(again.bbox(top_again), lib.bbox(top));
+    }
+
+    #[test]
+    fn slanted_arrays_are_expanded_with_a_warning() {
         let bytes = file(|w| {
             w.none(rt::AREF);
             w.string(rt::SNAME, "A");
             w.i16s(rt::COLROW, &[3, 2]);
-            // Origin, origin + 3 columns × 50, origin + 2 rows × 40.
-            w.i32s(rt::XY, &[0, 0, 150, 0, 0, 80]);
+            // Origin, origin + 3 columns × (50, 1), origin + 2 rows × 40.
+            w.i32s(rt::XY, &[0, 0, 150, 3, 0, 80]);
             w.none(rt::ENDEL);
         });
         let loaded = read(&bytes, &LayerMap::new()).unwrap();
         assert_eq!(
             loaded.warnings,
-            ["expanded 1 array into 6 single instances (ICLP has no array instances yet)"]
+            [
+                "expanded 1 array into 6 single instances (ICLP's arrays have straight rows and columns)"
+            ]
         );
         let mut at: Vec<_> = top_instances(&loaded.library)
             .iter()
@@ -899,7 +1000,7 @@ mod tests {
         at.sort();
         assert_eq!(
             at,
-            [(0, 0), (0, 40), (50, 0), (50, 40), (100, 0), (100, 40)]
+            [(0, 0), (0, 40), (50, 1), (50, 41), (100, 2), (100, 42)]
         );
     }
 

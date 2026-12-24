@@ -8,7 +8,7 @@ use iclp_geom::{Point, Rect, Region};
 use iclp_tech::Technology;
 use proptest::prelude::*;
 
-const EXAMPLES: [&str; 8] = [
+const EXAMPLES: [&str; 9] = [
     "inverter",
     "nand2",
     "nor2",
@@ -17,6 +17,7 @@ const EXAMPLES: [&str; 8] = [
     "xor2",
     "full_adder",
     "adder2",
+    "adder8",
 ];
 
 fn tech() -> Technology {

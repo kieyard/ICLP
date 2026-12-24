@@ -32,12 +32,14 @@ mod copy;
 mod edit;
 mod label;
 mod library;
+mod pins;
 mod shape;
 
-pub use cell::{Cell, Generated, Instance};
+pub use cell::{Array, Cell, Generated, Instance};
 pub use edit::{Document, EditError, Editor};
 pub use label::Label;
 pub use library::{FlatShape, Library, NonManhattanShape};
+pub use pins::Pin;
 pub use shape::Shape;
 
 /// Identifies a cell within a [`Library`]. Never reused, even after deletion.

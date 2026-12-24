@@ -119,6 +119,19 @@ impl Scene {
         visible: &dyn Fn(LayerId) -> bool,
         derived: &[(LayerStyle, Region)],
     ) -> Scene {
+        Self::build_with(lib, cell, palette, visible, derived, &|_| true)
+    }
+
+    /// Like [`build`](Self::build), but leaves out what is inside placed cells
+    /// for which `open` returns false.
+    pub fn build_with(
+        lib: &Library,
+        cell: CellId,
+        palette: &Palette,
+        visible: &dyn Fn(LayerId) -> bool,
+        derived: &[(LayerStyle, Region)],
+        open: &dyn Fn(CellId) -> bool,
+    ) -> Scene {
         let Some(extent) = lib.bbox(cell) else {
             return Scene::default();
         };
@@ -142,17 +155,17 @@ impl Scene {
             let (slot, style) = palette.style(name);
             let color = pack(&style);
             let pattern = pattern_code(style.pattern);
-            for flat in lib.query(cell, layer, extent) {
-                let mut push = |r: &Rect| {
-                    slotted.push((
-                        slot,
-                        RectInstance {
-                            rect: rel(r),
-                            color,
-                            pattern,
-                        },
-                    ))
-                };
+            let mut push = |r: &Rect| {
+                slotted.push((
+                    slot,
+                    RectInstance {
+                        rect: rel(r),
+                        color,
+                        pattern,
+                    },
+                ))
+            };
+            for flat in lib.query_open(cell, layer, extent, open) {
                 match &flat.shape {
                     iclp_db::Shape::Rect(r) => push(r),
                     other => match other.to_region() {

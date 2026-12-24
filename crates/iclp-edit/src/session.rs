@@ -2,8 +2,8 @@
 use crate::pick::{item_bbox, shape_hits};
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
 use iclp_db::{
-    Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label, LabelId,
-    LayerId, Library, Shape,
+    Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label,
+    LabelId, LayerId, Library, Shape,
 };
 use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use std::collections::BTreeSet;
@@ -236,6 +236,8 @@ enum State {
 struct Step {
     parent: CellId,
     instance: InstanceId,
+    /// Which copy, if it is an array.
+    copy: usize,
     /// How it was placed when it was opened.
     transform: Transform,
 }
@@ -462,13 +464,22 @@ impl EditSession {
                 return false;
             }
         };
+        // Of an array, the copy that was clicked.
+        let area = self.library().bbox(placed.cell);
+        let clicked = self.last_click.zip(area).and_then(|((p, _), area)| {
+            let here = placed.touching(&area, &Rect::from_points(p, p));
+            here.first().map(|(copy, _)| *copy)
+        });
+        let copy = clicked.unwrap_or(0);
+        let transform = placed.place(copy);
         self.path.push(Step {
             parent: self.cell,
             instance,
-            transform: placed.transform,
+            copy,
+            transform,
         });
         self.cell = placed.cell;
-        self.view_changed(placed.transform.inverse());
+        self.view_changed(transform.inverse());
         self.message = Some(format!("Editing {name}"));
         true
     }
@@ -515,7 +526,8 @@ impl EditSession {
     pub fn times_placed(&self) -> usize {
         let cells = self.library().cells();
         let all = cells.flat_map(|(_, c)| c.instances());
-        all.filter(|(_, i)| i.cell == self.cell).count()
+        let here = all.filter(|(_, i)| i.cell == self.cell);
+        here.map(|(_, i)| i.count()).sum()
     }
 
     /// What is around the placed cell being edited, on one layer: everything else
@@ -528,11 +540,12 @@ impl EditSession {
         let mut place = Transform::IDENTITY;
         for s in &self.path {
             if let Some(i) = lib.cell(s.parent).and_then(|c| c.instance(s.instance)) {
-                place = place.compose(&i.transform);
+                // The array may have become smaller.
+                place = place.compose(&i.place(s.copy.min(i.count() - 1)));
             }
         }
         let back = place.inverse();
-        let here: Vec<InstanceId> = self.path.iter().map(|s| s.instance).collect();
+        let here: Vec<_> = self.path.iter().map(|s| (s.instance, s.copy)).collect();
         lib.query(outermost.parent, layer, place.apply_rect(&area))
             .into_iter()
             .filter(|f| !f.path.starts_with(&here))
@@ -848,6 +861,78 @@ impl EditSession {
         Ok(())
     }
 
+    /// The placed cell or part that is selected, if one is and nothing else.
+    pub fn selected_instance(&self) -> Option<(InstanceId, &Instance)> {
+        match self.selection.iter().next() {
+            Some(Item::Instance(id)) if self.selection.len() == 1 => {
+                let placed = self.library().cell(self.cell)?.instance(id)?;
+                Some((id, placed))
+            }
+            _ => None,
+        }
+    }
+
+    /// How far apart the copies of a placed cell go so that they touch without
+    /// overlapping, on the grid.
+    pub fn snug_pitch(&self, id: InstanceId) -> Point {
+        let placed = self.library().cell(self.cell).and_then(|c| c.instance(id));
+        let area = placed.and_then(|i| {
+            let one = self.library().bbox(i.cell)?;
+            Some(i.transform.apply_rect(&one))
+        });
+        let area = area.unwrap_or(Rect::new(0, 0, 1, 1));
+        let step = self.grid.pitch().max(1);
+        let up = |v: Coord| (v + step - 1).div_euclid(step).max(1) * step;
+        Point::new(up(area.width()), up(area.height()))
+    }
+
+    /// Places copies of a placed cell in columns and rows, or only one of it.
+    /// With `again`, this replaces the last change made to the array, so that
+    /// trying out a few numbers is a single step to undo.
+    pub fn set_array(
+        &mut self,
+        id: InstanceId,
+        array: Option<Array>,
+        again: bool,
+    ) -> Result<(), EditError> {
+        const LABEL: &str = "Change array";
+        if again && self.doc.undo_label() == Some(LABEL) {
+            self.doc.undo();
+        }
+        let mut ed = self.doc.edit(LABEL);
+        ed.change_instance(self.cell, id, |i| Instance { array, ..i.clone() })?;
+        ed.commit();
+        self.changed(match array {
+            Some(a) => format!("{} by {}, {} copies", a.columns, a.rows, a.len()),
+            None => "One copy".into(),
+        });
+        Ok(())
+    }
+
+    /// Splits an array into cells placed one by one, as one undoable step.
+    pub fn split_array(&mut self, id: InstanceId) -> Result<(), EditError> {
+        let cell = self.cell;
+        let placed = self.library().cell(cell).and_then(|c| c.instance(id));
+        let missing = EditError::NoSuchInstance { cell, instance: id };
+        let placed = placed.ok_or(missing)?.clone();
+        let mut ed = self.doc.edit("Split array");
+        ed.remove_instance(cell, id)?;
+        let mut items = Vec::new();
+        for t in placed.places() {
+            let one = Instance {
+                transform: t,
+                array: None,
+                ..placed.clone()
+            };
+            items.push(Item::Instance(ed.add_instance(cell, one)?));
+        }
+        ed.commit();
+        let n = items.len();
+        self.selection.set(items);
+        self.changed(format!("Split into {n} placed cells"));
+        Ok(())
+    }
+
     /// The part that is selected, if one generated part is and nothing else.
     pub fn selected_part(&self) -> Option<(InstanceId, &Generated)> {
         let Some(Item::Instance(id)) = self.selection.iter().next() else {
@@ -883,7 +968,9 @@ impl EditSession {
         let missing = EditError::NoSuchInstance { cell, instance: id };
         let placed = placed.ok_or(missing)?.clone();
         let mut shapes = Vec::new();
-        flatten(lib, placed.cell, &placed.transform, &mut shapes);
+        for t in placed.places() {
+            flatten(lib, placed.cell, &t, &mut shapes);
+        }
         let made = self.generated_cells();
         let mut ed = self.doc.edit("Turn into shapes");
         ed.remove_instance(cell, id)?;
@@ -971,17 +1058,7 @@ impl EditSession {
         for &item in items {
             let _ = match item {
                 Item::Shape(id) => ed.transform_shape(cell, id, shift),
-                Item::Instance(id) => {
-                    let current = ed
-                        .library()
-                        .cell(cell)
-                        .and_then(|c| c.instance(id))
-                        .map(|i| i.transform);
-                    match current {
-                        Some(t) => ed.set_instance_transform(cell, id, shift.compose(&t)),
-                        None => continue,
-                    }
-                }
+                Item::Instance(id) => ed.change_instance(cell, id, |i| i.transformed(shift)),
                 Item::Label(id) => {
                     let current = ed.library().cell(cell).and_then(|c| c.label(id));
                     match current.cloned() {
@@ -1779,6 +1856,8 @@ fn flatten(lib: &Library, cell: CellId, t: &Transform, out: &mut Vec<(LayerId, S
     let Some(c) = lib.cell(cell) else { return };
     out.extend(c.shapes().map(|(_, l, s)| (l, s.transformed(t))));
     for (_, i) in c.instances() {
-        flatten(lib, i.cell, &t.compose(&i.transform), out);
+        for place in i.places() {
+            flatten(lib, i.cell, &t.compose(&place), out);
+        }
     }
 }

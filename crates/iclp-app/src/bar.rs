@@ -2,19 +2,24 @@
 //! The small bar in the corner of the canvas: how to use the polygon and wire
 //! tools, and which placed cell is open.
 
+use crate::boxes;
 use eframe::egui::{self, DragValue, RichText};
-use iclp_db::InstanceId;
+use iclp_db::{Array, CellId, InstanceId};
 use iclp_edit::{EditSession, Tool};
 use iclp_tech::{RuleCheck, Technology};
 use std::collections::BTreeMap;
 
 /// What was clicked in the bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Open the selected cell.
     Enter(InstanceId),
+    /// Show or hide what is inside a cell.
+    Switch(CellId),
     /// Go back out through this many cells.
     Leave(usize),
+    /// Something couldn't be done.
+    Failed(String),
 }
 
 /// The widths wires are drawn with.
@@ -22,6 +27,8 @@ pub enum Action {
 pub struct Widths {
     /// Chosen by the user, by layer.
     chosen: BTreeMap<String, i64>,
+    /// A number of an array is being dragged, and has been changed already.
+    dragging: bool,
 }
 
 impl Widths {
@@ -49,11 +56,15 @@ pub fn show(
     session: &mut EditSession,
     tech: &Technology,
     widths: &mut Widths,
+    boxes: &boxes::Choice,
 ) -> Option<Action> {
     let cells = session.open_cells();
     let tool = session.tool();
-    let selected = (tool == Tool::Select).then(|| session.selected_cell());
-    let selected = selected.flatten();
+    let placing = tool == Tool::Place;
+    let selected = session
+        .selected_instance()
+        .filter(|_| tool == Tool::Select || placing);
+    let selected = selected.map(|(id, i)| (id, i.cell));
     let tracing = matches!(tool, Tool::Wire | Tool::Polygon);
     if cells.len() < 2 && selected.is_none() && !tracing {
         return None;
@@ -70,27 +81,109 @@ pub fn show(
                 if tracing {
                     trace_row(ui, session, tech, widths);
                 }
-                if let Some(id) = selected {
-                    ui.horizontal(|ui| {
-                        let lib = session.library();
-                        let placed = lib.cell(session.cell()).and_then(|c| c.instance(id));
-                        let name = placed
-                            .and_then(|p| lib.cell(p.cell))
-                            .map_or("", |c| c.name());
-                        ui.label("Placed cell");
-                        ui.strong(name);
-                        let tip = "E: open this cell and change it where it is";
-                        if ui.button("Edit").on_hover_text(tip).clicked() {
-                            action = Some(Action::Enter(id));
-                        }
-                    });
+                if let Some((id, cell)) = selected {
+                    let lib = session.library();
+                    let shown = lib.cell(cell);
+                    let drawn = shown.is_some_and(|c| c.generated().is_none());
+                    if drawn {
+                        ui.horizontal(|ui| {
+                            ui.label("Placed cell");
+                            ui.strong(shown.map_or("", |c| c.name()));
+                            let tip = "E: open this cell and change it where it is";
+                            if ui.button("Edit").on_hover_text(tip).clicked() {
+                                action = Some(Action::Enter(id));
+                            }
+                            let (text, tip) = if boxes.is_box(lib, cell) {
+                                ("Show inside", "Show everything that is in this cell")
+                            } else {
+                                (
+                                    "Black box",
+                                    "Show only the pins of this cell. K does it to all placed cells",
+                                )
+                            };
+                            if ui.button(text).on_hover_text(tip).clicked() {
+                                action = Some(Action::Switch(cell));
+                            }
+                        });
+                    }
+                    action = array_row(ui, session, id, tech, widths).or(action.take());
                 }
                 if cells.len() > 1 {
-                    action = action.or(path_row(ui, session, &cells));
+                    action = action.take().or(path_row(ui, session, &cells));
                 }
             });
         });
     action
+}
+
+/// How many copies of the selected cell there are, and how far apart.
+fn array_row(
+    ui: &mut egui::Ui,
+    session: &mut EditSession,
+    id: InstanceId,
+    tech: &Technology,
+    widths: &mut Widths,
+) -> Option<Action> {
+    let now = session.selected_instance()?.1.array;
+    let unit = f64::from(tech.dbu_per_micron);
+    let step = session.grid().pitch().max(1);
+    let mut a = now.unwrap_or_else(|| Array {
+        columns: 1,
+        rows: 1,
+        pitch: session.snug_pitch(id),
+    });
+    let before = a;
+    let mut dragged = false;
+    let mut split = false;
+    ui.horizontal(|ui| {
+        let mut number = |ui: &mut egui::Ui, name: &str, tip: &str, value: &mut u32| {
+            ui.label(name);
+            let field = DragValue::new(value).speed(0.05).range(1..=1000);
+            let field = ui.add(field.update_while_editing(false)).on_hover_text(tip);
+            dragged |= field.dragged();
+        };
+        number(ui, "Columns", "Copies side by side", &mut a.columns);
+        number(ui, "Rows", "Copies above each other", &mut a.rows);
+        let mut apart = |ui: &mut egui::Ui, name: &str, tip: &str, value: &mut i64| {
+            let mut microns = *value as f64 / unit;
+            let field = DragValue::new(&mut microns)
+                .speed(step as f64 / unit / 4.0)
+                .max_decimals(3)
+                .prefix(name)
+                .suffix(" µm");
+            let field = ui.add(field.update_while_editing(false)).on_hover_text(tip);
+            dragged |= field.dragged();
+            if field.changed() {
+                *value = (microns * unit / step as f64).round() as i64 * step;
+            }
+        };
+        if a.columns > 1 {
+            let tip = "From one column to the next";
+            apart(ui, "across ", tip, &mut a.pitch.x);
+        }
+        if a.rows > 1 {
+            let tip = "From one row to the next";
+            apart(ui, "up ", tip, &mut a.pitch.y);
+        }
+        if now.is_some() {
+            let tip = "Turn the array into cells placed one by one";
+            split = ui.button("Split").on_hover_text(tip).clicked();
+        }
+    });
+    let mut failed = None;
+    if a != before {
+        // A whole drag is one step to undo.
+        let array = Array::new(a.columns, a.rows, a.pitch);
+        let result = session.set_array(id, array, widths.dragging);
+        widths.dragging = dragged;
+        failed = result.err();
+    } else if !dragged {
+        widths.dragging = false;
+    }
+    if split {
+        failed = session.split_array(id).err();
+    }
+    failed.map(|e| Action::Failed(e.to_string()))
 }
 
 fn trace_row(ui: &mut egui::Ui, session: &EditSession, tech: &Technology, widths: &mut Widths) {

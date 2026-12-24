@@ -10,7 +10,7 @@ pub(crate) fn item_bbox(lib: &Library, cell: CellId, item: Item) -> Option<Rect>
         Item::Shape(id) => c.shape(id).map(|(_, s)| s.bbox()),
         Item::Instance(id) => {
             let inst = c.instance(id)?;
-            lib.bbox(inst.cell).map(|b| inst.transform.apply_rect(&b))
+            lib.bbox(inst.cell).map(|b| inst.area(&b))
         }
         Item::Label(id) => c.label(id).map(|l| Rect::from_points(l.at, l.at)),
     }
