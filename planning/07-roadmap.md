@@ -85,7 +85,7 @@ can only ship once the features they need exist.
   or PMOS by typing W, L and the number of fingers, plus contact and via arrays
   and well/substrate taps. The result is real, DRC-clean geometry that can
   be regenerated with new parameters.
-- **Simple cross-section viewer** (ADR-019): draw a cut line across your own
+- ✅ **Simple cross-section viewer** (ADR-019): draw a cut line across your own
   layout and see a 2D slice of the layer stack along it (substrate, wells,
   diffusion, gate oxide, poly, contacts, metals), linked to the layout so that
   clicking either one highlights the other. Layer heights come from a simple

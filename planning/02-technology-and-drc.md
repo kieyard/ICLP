@@ -103,11 +103,13 @@ high resistance, or the contact etch punches through to whatever is beneath.
   `diffusion` layer it cuts, whether the channel is `n` or `p`, and the supply its `body`
   belongs on.
 - **Layer stack (M3):** for the cross-section viewer, each layer says how it is
-  made and where it sits vertically: `stack = { kind = "implant", depth = "0.3 um" }`
-  for wells and diffusion, `{ kind = "deposit", z = "0.35 um", thickness = "0.2 um" }`
-  for poly and metals, and `{ kind = "cut", from = "diff", to = "metal1" }` for
-  contacts and vias. Nominal numbers are fine: the view teaches what is on top of
+  made and where it sits vertically: `stack = { kind = "implant", depth = "0.15 um" }`
+  for wells and diffusion, and `{ kind = "deposit", z = "0.6 um", thickness = "0.3 um" }`
+  for poly and metals. Nominal numbers are fine: the view teaches what is on top of
   what, not exact process profiles.
+  **Implemented (M3).** Contacts and vias need no entry: they go down from the higher of
+  the layers in their `[[connect]]` until they meet something. `trench` in
+  `[technology]` is the depth of the glass between transistors.
 - **Rule decks:** groups of rules (e.g. `basic`, `full`, `antenna`, `density`)
   that can be switched on progressively, which the Academy uses.
 - **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.

@@ -39,10 +39,12 @@ mod devices;
 mod lvs;
 mod netlist;
 mod nets;
+mod section;
 mod spice;
 
 pub use devices::{BadGate, Circuit, Transistor, circuit};
 pub use lvs::{Comparison, Difference, Kind, compare};
 pub use netlist::{Netlist, Part};
 pub use nets::{Net, Nets, Problem, nets};
+pub use section::{Block, Cut, Material, Section, section};
 pub use spice::spice;

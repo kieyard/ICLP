@@ -54,6 +54,8 @@ pub struct Technology {
     pub dbu_per_micron: u32,
     /// One lambda in DBU, for technologies with scalable (Mead–Conway) rules.
     pub lambda: Option<Coord>,
+    /// How deep the glass between transistors goes, or 0 if the file doesn't say.
+    pub trench: Coord,
     /// The technology this one builds on, if any.
     pub extends: Option<String>,
     /// Drawn layers, in display order.
@@ -75,6 +77,24 @@ pub struct Technology {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerIndex(pub usize);
 
+/// Where a layer is in the finished chip. Heights are nominal, and measured from
+/// the surface of the silicon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stack {
+    /// Doped into the silicon, down from the surface.
+    Implant {
+        /// How deep it goes.
+        depth: Coord,
+    },
+    /// Laid on top.
+    Deposit {
+        /// Where its bottom is.
+        z: Coord,
+        /// How thick it is.
+        thickness: Coord,
+    },
+}
+
 /// A drawn layer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layer {
@@ -92,6 +112,9 @@ pub struct Layer {
     pub cut_by: Option<LayerIndex>,
     /// What the layer physically is, in one or two plain sentences.
     pub description: String,
+    /// Where it is in the finished chip, seen from the side. Contacts and vias
+    /// have none, as they reach from whatever they land on to the layer above.
+    pub stack: Option<Stack>,
     /// How the layer is drawn on screen.
     pub style: LayerStyle,
     /// Optional link to a lesson page explaining the layer in depth.

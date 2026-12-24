@@ -385,3 +385,46 @@ fn connections_name_a_hole_and_the_wires_it_joins() {
         assert!(e.to_string().contains(says), "{to}: {e}");
     }
 }
+
+#[test]
+fn layers_say_where_they_are_from_the_side() {
+    let tech = bundled("iclp-edu").unwrap();
+    let stack = |name: &str| tech.layers[tech.layer(name).unwrap().0].stack;
+    assert_eq!(stack("nwell"), Some(Stack::Implant { depth: 800 }));
+    assert_eq!(
+        stack("poly"),
+        Some(Stack::Deposit {
+            z: 20,
+            thickness: 200
+        })
+    );
+    assert_eq!(stack("contact"), None, "it fills the gap");
+    assert_eq!(tech.trench, 300);
+    // Nothing overlaps on the way up.
+    let mut top = 0;
+    for layer in &tech.layers {
+        if let Some(Stack::Deposit { z, thickness }) = layer.stack {
+            assert!(z > top, "{} starts inside the layer below", layer.name);
+            top = z + thickness;
+        }
+    }
+    for (stack, part) in [
+        (
+            r#"{ kind = "implant", depth = "0 um" }"#,
+            "depth is too small",
+        ),
+        (
+            r#"{ kind = "deposit", z = "1 um" }"#,
+            "missing field `thickness`",
+        ),
+        (
+            r#"{ kind = "deposit", z = "-1 um", thickness = "1 um" }"#,
+            "z",
+        ),
+        (r#"{ kind = "implant", depth = "3" }"#, "depth"),
+        (r#"{ kind = "sprayed" }"#, "sprayed"),
+    ] {
+        let error = load(&format!("stack = {stack}\n")).unwrap_err().to_string();
+        assert!(error.contains(part), "{stack}: {error}");
+    }
+}

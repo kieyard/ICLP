@@ -21,18 +21,26 @@ complexity of a real one such as SKY130.
 """
 dbu_per_micron = 1000
 lambda = "0.1 um"
+trench = "0.3 um"
 
 # ---------------------------------------------------------------- layers
 #
 # `wire = true` marks the layers that carry signals from place to place, which
 # are the ones a label can name. `cut_by` names a layer that interrupts one:
 # diffusion under poly is a transistor's channel, not a wire.
+#
+# `stack` says where a layer is when the chip is seen from the side: how deep it
+# goes into the silicon, or how high above the surface it starts and how thick
+# it is. Contacts and vias need none, as they fill the gap between the layers
+# they join. The heights are nominal teaching numbers. `trench` above is the
+# depth of the glass that fills the gaps between transistors.
 
 [[layer]]
 name = "nwell"
 gds = { layer = 1, datatype = 0 }
 cif = "NW"
 description = "A large region of n-type silicon. PMOS transistors are built inside it."
+stack = { kind = "implant", depth = "0.8 um" }
 style = { color = "#9ACD32", pattern = "dots", alpha = 0.3 }
 
 [[layer]]
@@ -42,6 +50,7 @@ cif = "ND"
 wire = true
 cut_by = "poly"
 description = "Heavily doped n-type silicon (n+). Forms the source and drain of NMOS transistors."
+stack = { kind = "implant", depth = "0.15 um" }
 style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
@@ -51,6 +60,7 @@ cif = "PD"
 wire = true
 cut_by = "poly"
 description = "Heavily doped p-type silicon (p+). Forms the source and drain of PMOS transistors."
+stack = { kind = "implant", depth = "0.15 um" }
 style = { color = "#DAA520", pattern = "hatch", alpha = 0.5 }
 
 [[layer]]
@@ -60,6 +70,7 @@ gds = { layer = 20, datatype = 0 }
 cif = "TP"
 wire = true
 description = "Silicon doped the same way as what it sits in, so that metal can connect to it. In the bare wafer it joins the wafer to GND; in an n-well it joins the well to VDD."
+stack = { kind = "implant", depth = "0.15 um" }
 style = { color = "#12A5A5", pattern = "hatch", alpha = 0.55 }
 
 [[layer]]
@@ -68,6 +79,7 @@ gds = { layer = 4, datatype = 0 }
 cif = "PO"
 wire = true
 description = "Polysilicon. Where it crosses diffusion it forms a transistor gate; elsewhere it is a short wire."
+stack = { kind = "deposit", z = "0.02 um", thickness = "0.2 um" }
 style = { color = "#E03030", pattern = "solid", alpha = 0.6 }
 
 [[layer]]
@@ -83,6 +95,7 @@ gds = { layer = 6, datatype = 0 }
 cif = "M1"
 wire = true
 description = "The first layer of metal wiring, above the transistors."
+stack = { kind = "deposit", z = "0.6 um", thickness = "0.3 um" }
 style = { color = "#4169E1", pattern = "back-hatch", alpha = 0.5 }
 
 [[layer]]
@@ -98,6 +111,7 @@ gds = { layer = 8, datatype = 0 }
 cif = "M2"
 wire = true
 description = "The second layer of metal wiring, above metal1. Lets wires cross over each other."
+stack = { kind = "deposit", z = "1.3 um", thickness = "0.4 um" }
 style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
 
 # ---------------------------------------------------------- connections

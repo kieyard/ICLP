@@ -654,6 +654,11 @@ impl<'a> View<'a> {
         Some(self.sim.level(*net))
     }
 
+    /// The level of a wire.
+    pub fn level(self, net: usize) -> Level {
+        self.sim.level(net)
+    }
+
     /// The state of a transistor.
     pub fn switch(self, transistor: usize) -> Switch {
         self.sim.switch(transistor)

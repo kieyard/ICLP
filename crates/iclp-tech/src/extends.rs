@@ -161,10 +161,13 @@ fn combine(
     }
 }
 
-/// Sets a value. Tables, such as a layer's style, are combined.
+/// Sets a value. Tables, such as a layer's style, are combined, unless the new
+/// one is of another `kind`, which has settings of its own.
 fn merge(into: &mut Table, key: String, value: Value) {
     match (into.get_mut(&key), value) {
-        (Some(Value::Table(old)), Value::Table(new)) => {
+        (Some(Value::Table(old)), Value::Table(new))
+            if new.get("kind").is_none_or(|k| old.get("kind") == Some(k)) =>
+        {
             for (k, v) in new {
                 merge(old, k, v);
             }

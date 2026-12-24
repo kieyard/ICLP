@@ -76,6 +76,11 @@ A single setting (changeable at any time) that tunes the UI:
   live preview that follows the cursor. It also places contacts, vias and taps. Select a
   generated part to change its numbers, or to turn it into ordinary shapes. The tool is
   off while the Academy is open, until C05.5 unlocks it.
+- ✅ **Seen from the side** (M3): drag a line with the Slice tool, or click to cut right
+  across what is on screen. The slice appears in a panel under the canvas. Clicking a wire,
+  a well or a channel in either view lights it up in both, and the pointer's place along the
+  cut is marked in both. It follows edits, and takes the colours of the levels while
+  simulating. Heights are stretched to fit, and the gate oxide is drawn thicker than it is.
 - **Layer palette** shows each layer's colour/pattern, visibility, lock and selectability,
   plus an ⓘ for "what is this layer physically?".
 

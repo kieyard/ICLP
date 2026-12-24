@@ -2,7 +2,9 @@
 #![allow(missing_docs)]
 
 use iclp_db::{Document, Generated, Instance, Library, Shape};
-use iclp_edit::{EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Viewport};
+use iclp_edit::{
+    CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Viewport,
+};
 use iclp_geom::{Point, Rect, Transform};
 
 const L: f64 = 100.0; // one lambda in DBU; the session's default grid
@@ -659,4 +661,30 @@ fn only_generated_cells_are_tidied_away() {
     assert_eq!(s.selected_part(), None);
     s.take_apart(item).unwrap();
     assert_eq!(parts(&s), ["drawn"]);
+}
+
+#[test]
+fn the_slice_tool_asks_for_a_cut_off_the_grid() {
+    let mut s = new_session();
+    s.set_tool(Tool::Slice);
+    assert_eq!(s.take_cut_request(), None);
+    let (from, to) = (Point::new(130, 240), Point::new(910, 250));
+    let world = |p: Point| [p.x as f64, p.y as f64];
+    let shift = false;
+    drag(&mut s, world(from), world(to), Modifiers::NONE);
+    assert_eq!(s.take_cut_request(), Some(CutRequest { from, to, shift }));
+    assert_eq!(s.take_cut_request(), None, "only once");
+
+    let shift = true;
+    click(&mut s, world(from), Modifiers { shift });
+    let to = from;
+    assert_eq!(s.take_cut_request(), Some(CutRequest { from, to, shift }));
+
+    s.pointer(Pointer::Down, world(from), Modifiers::NONE);
+    s.pointer(Pointer::Move, [900.0, 240.0], Modifiers::NONE);
+    assert!(s.overlays().iter().any(|o| matches!(o, Overlay::Cut(..))));
+    s.cancel();
+    s.pointer(Pointer::Up, [900.0, 240.0], Modifiers::NONE);
+    assert_eq!(s.take_cut_request(), None, "Escape gives up");
+    assert!(rects(&s).is_empty() && s.revision() == 0);
 }

@@ -269,3 +269,25 @@ fn mistakes_in_an_extending_file_are_explained() {
         Err(TechError::Syntax(_))
     ));
 }
+
+#[test]
+fn a_layer_can_move_from_the_silicon_to_the_top() {
+    let stack = |text: &str| {
+        let tech = Technology::from_toml(&extending(&format!(
+            "[[layer]]\nname = \"tap\"\nstack = {text}\n"
+        )))
+        .unwrap();
+        tech.layers[tech.layer("tap").unwrap().0].stack
+    };
+    assert_eq!(
+        stack(r#"{ kind = "deposit", z = "3 um", thickness = "1 um" }"#),
+        Some(iclp_tech::Stack::Deposit {
+            z: 3000,
+            thickness: 1000
+        })
+    );
+    assert_eq!(
+        stack(r#"{ depth = "0.4 um" }"#),
+        Some(iclp_tech::Stack::Implant { depth: 400 })
+    );
+}
