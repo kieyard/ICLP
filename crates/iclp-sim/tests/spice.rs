@@ -163,6 +163,22 @@ fn delays_and_energy_are_measured() {
 }
 
 #[test]
+fn results_can_be_text_as_on_windows() {
+    let text = "Title: test\nNo. Variables: 2\nNo. Points: 2     \nVariables:\n\
+        \t0\ttime\ttime\n\t1\tv(n1)\tvoltage\nValues:\n\
+        0\t\t0.000000000000000e+00\n\t1.799999985235715e+00\n\n\
+        1\t\t5.000000000000000e-14\n\t-2.5e-01\n\n";
+    for text in [text.to_owned(), text.replace('\n', "\r\n")] {
+        let curves = Curves::from_raw(text.as_bytes()).unwrap();
+        assert_eq!(curves.at, [0.0, 5e-14]);
+        assert_eq!(curves.net(1).unwrap(), [1.799999985235715, -0.25]);
+        // The last point is missing, or something isn't a number.
+        assert!(Curves::from_raw(&text.as_bytes()[..text.len() - 12]).is_err());
+        assert!(Curves::from_raw(text.replace("-2.5e-01", "x").as_bytes()).is_err());
+    }
+}
+
+#[test]
 fn broken_results_are_refused() {
     let good = raw(&["time", "v(n1)"], &[&[0.0, 1.0], &[0.0, 1.0]]);
     assert!(Curves::from_raw(&good).is_ok());

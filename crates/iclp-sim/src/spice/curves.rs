@@ -17,18 +17,19 @@ impl Curves {
     /// Reads a file that ngspice wrote.
     pub fn from_raw(raw: &[u8]) -> Result<Curves, String> {
         let bad = || "ngspice's result could not be read.".to_owned();
-        const START: &[u8] = b"Binary:\n";
-        // On Windows, lines can end in two characters.
-        let text_end = raw
-            .windows(START.len())
-            .position(|w| w == START)
-            .map(|i| (i, i + START.len()))
-            .or_else(|| {
-                let start = b"Binary:\r\n";
-                let i = raw.windows(start.len()).position(|w| w == start)?;
-                Some((i, i + start.len()))
-            });
-        let (head, body) = text_end.ok_or_else(bad)?;
+        // The numbers are binary or text: ngspice for Windows writes text. Its
+        // lines also end in two characters.
+        let starts: [(&[u8], bool); 4] = [
+            (b"\nBinary:\n", true),
+            (b"\nBinary:\r\n", true),
+            (b"\nValues:\n", false),
+            (b"\nValues:\r\n", false),
+        ];
+        let found = starts.iter().filter_map(|(start, binary)| {
+            let i = raw.windows(start.len()).position(|w| w == *start)?;
+            Some((i, i + start.len(), *binary))
+        });
+        let (head, body, binary) = found.min().ok_or_else(bad)?;
         let head = String::from_utf8_lossy(&raw[..head]);
         let number = |key: &str| {
             let line = head.lines().find_map(|l| l.strip_prefix(key))?;
@@ -45,14 +46,32 @@ impl Curves {
             .filter_map(|l| l.split_whitespace().nth(1))
             .collect();
         let body = &raw[body..];
-        let size = count.checked_mul(points).and_then(|n| n.checked_mul(8));
+        // Every number takes at least this much, so a wrong count is found before
+        // making room for it.
+        let each = if binary { 8 } else { 2 };
+        let size = count.checked_mul(points).and_then(|n| n.checked_mul(each));
         if names.len() != count || points == 0 || size.is_none_or(|s| body.len() < s) {
             return Err(bad());
         }
         let mut columns = vec![Vec::with_capacity(points); count];
-        for row in body.chunks_exact(8 * count).take(points) {
-            for (column, v) in columns.iter_mut().zip(row.as_chunks::<8>().0) {
-                column.push(f64::from_le_bytes(*v));
+        if binary {
+            for row in body.chunks_exact(8 * count).take(points) {
+                for (column, v) in columns.iter_mut().zip(row.as_chunks::<8>().0) {
+                    column.push(f64::from_le_bytes(*v));
+                }
+            }
+        } else {
+            let text = std::str::from_utf8(body).map_err(|_| bad())?;
+            let mut words = text.split_whitespace();
+            for point in 0..points {
+                // Each point starts with its number.
+                if words.next().and_then(|w| w.parse().ok()) != Some(point) {
+                    return Err(bad());
+                }
+                for column in &mut columns {
+                    let value = words.next().and_then(|w| w.parse().ok());
+                    column.push(value.ok_or_else(bad)?);
+                }
             }
         }
         let mut out = Curves::default();
