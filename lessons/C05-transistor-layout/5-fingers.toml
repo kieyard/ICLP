@@ -101,6 +101,10 @@ unlocked the **generator**.
 3. Click on the canvas to place it.
 
 It follows all the design rules by itself. You can use it in every lesson from now on, or keep drawing by hand.
+
+Look closely: it puts **two contacts** on each island, where you drew one. They're under the same metal, so they're still one
+connection. But two share the current, which halves the resistance, and if one comes out badly, the other still works. Designers fit
+in as many as they can.
 """
 start = []
 check = ["side_by_side(device='nmos', count=4)", "transistors(device='nmos', count=4, w='8 lambda')", "no_violations()"]
