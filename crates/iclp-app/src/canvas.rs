@@ -3,6 +3,7 @@
 //! grid and the editing overlays drawn by egui on top, and the mouse input
 //! that drives the [`EditSession`].
 
+use crate::boxes::{self, Boxes};
 use crate::nets::Highlight;
 use crate::palette as swatches;
 use crate::probe;
@@ -26,6 +27,9 @@ const GRID_DOT: Color32 = Color32::from_rgb(190, 190, 185);
 const AXIS: Color32 = Color32::from_rgb(215, 215, 210);
 const SELECTION: Color32 = Color32::from_rgb(255, 140, 0);
 const PROBLEM: Color32 = Color32::from_rgb(214, 0, 60);
+/// A black box is pale, so that wires over it can be seen.
+const BOX: Color32 = Color32::from_rgb(226, 228, 234);
+const BOX_EDGE: Color32 = Color32::from_rgb(40, 44, 60);
 const CUT: Color32 = Color32::from_rgb(40, 40, 40);
 const RUBBER_BAND: Color32 = Color32::from_rgb(30, 110, 220);
 
@@ -111,6 +115,8 @@ pub struct Marks<'a> {
     pub cut: Option<(iclp_extract::Cut, Option<i64>)>,
     /// The levels of the wires, while simulating.
     pub probe: Option<probe::View<'a>>,
+    /// Which placed cells are black boxes.
+    pub boxes: &'a boxes::Choice,
     /// The transistor picked from the list, or the bad gate after them all.
     pub picked: Option<usize>,
 }
@@ -127,13 +133,23 @@ pub struct Status {
     pub approximated: usize,
 }
 
+type BuiltFrom = (
+    u64,
+    iclp_db::CellId,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    boxes::Choice,
+);
+
 /// The canvas state that lives between frames.
 pub struct Canvas {
     pub viewport: Viewport,
     scene: Arc<Scene>,
     /// What the cached scene was built from: design revision, cell, hidden
-    /// layers and derived layers.
-    built_from: Option<(u64, iclp_db::CellId, BTreeSet<String>, BTreeSet<String>)>,
+    /// layers, derived layers and black boxes.
+    built_from: Option<BuiltFrom>,
+    /// The placed cells that are shown as boxes.
+    boxes: Boxes,
     generation: u64,
     /// The primary button went down on the canvas and is still held, so the
     /// release goes to the session even if it happens outside.
@@ -152,6 +168,7 @@ impl Canvas {
             viewport: Viewport::new([800.0, 600.0]),
             scene: Arc::new(Scene::default()),
             built_from: None,
+            boxes: Boxes::default(),
             generation: 0,
             primary_held: false,
             fit_pending: true,
@@ -196,6 +213,7 @@ impl Canvas {
             session.cell(),
             hidden.clone(),
             marks.derived.clone(),
+            marks.boxes.clone(),
         );
         if self.built_from.as_ref() == Some(&key) {
             return;
@@ -205,8 +223,9 @@ impl Canvas {
             lib.layer_name(layer)
                 .is_none_or(|name| !hidden.contains(name))
         };
+        let open = |cell| !marks.boxes.is_box(lib, cell);
         let drawn = |name: &str| match lib.find_layer(name) {
-            Some(id) => lib.region(session.cell(), id).ok(),
+            Some(id) => lib.region_open(session.cell(), id, &open).ok(),
             None => Some(iclp_geom::Region::new()),
         };
         let derived: Vec<_> = marks
@@ -219,7 +238,10 @@ impl Canvas {
             })
             .collect();
         let around = surroundings(session, palette, &visible);
-        let scene = Scene::build(lib, session.cell(), palette, &visible, &derived);
+        self.boxes = Boxes::new(lib, session.cell(), marks.boxes);
+        let pins = self.boxes.metal();
+        let cell = session.cell();
+        let scene = Scene::build_with(lib, cell, palette, &visible, &derived, &open, &pins);
         let scene = scene.beneath(&around);
         self.scene = Arc::new(scene);
         self.generation += 1;
@@ -253,6 +275,7 @@ impl Canvas {
         painter.rect_filled(rect, 0.0, BACKGROUND);
         self.draw_grid(&painter, rect, session);
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.12);
+        self.draw_boxes(&painter, rect);
 
         let ppp = ui.ctx().pixels_per_point();
         painter.add(egui_wgpu::Callback::new_paint_callback(
@@ -269,10 +292,10 @@ impl Canvas {
             },
         ));
         if let Some(view) = marks.probe {
-            self.draw_levels(&painter, rect, view, marks.tech, hidden);
+            self.draw_levels(&painter, rect, view, session, marks, hidden);
         }
-        if let Some(net) = marks.net {
-            self.draw_net(&painter, rect, net, palette, hidden);
+        if marks.net.is_some() {
+            self.draw_net(&painter, rect, session, marks, palette, hidden);
         }
         // Again without the fill, so outlines show on top of other layers.
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
@@ -286,6 +309,7 @@ impl Canvas {
         let transistor = marks
             .circuit
             .and_then(|c| self.draw_transistors(&painter, rect, c, marks, palette, pointer));
+        self.draw_box_names(&painter, rect, session, marks, palette, hidden);
         self.draw_labels(&painter, rect, session, palette, hidden, marks.probe);
         if marks.probe.is_some() && marks.net.is_none() {
             let text = match session.tool() {
@@ -623,13 +647,14 @@ impl Canvas {
         &self,
         painter: &egui::Painter,
         rect: Rect,
-        net: &Highlight,
+        session: &EditSession,
+        marks: &Marks<'_>,
         palette: &Palette,
         hidden: &BTreeSet<String>,
     ) {
-        if net.layers.is_empty() {
+        let Some(net) = marks.net.filter(|n| !n.layers.is_empty()) else {
             return;
-        }
+        };
         painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.8));
         for (layer, region) in &net.layers {
             if hidden.contains(layer) {
@@ -637,6 +662,14 @@ impl Canvas {
             }
             let style = palette.style(layer).1;
             let mut fill = egui::Mesh::default();
+            // Without what is inside black boxes.
+            let mut kept = None;
+            if !self.boxes.is_empty() {
+                let mut rects: Vec<_> = region.rects().collect();
+                rects.retain(|r| !self.is_hidden(session, marks, layer, r));
+                kept = Some(iclp_geom::Region::from_rects(rects));
+            }
+            let region = kept.as_ref().unwrap_or(region);
             for r in region.rects() {
                 let r = self.screen_rect(rect, &r);
                 if r.intersects(rect) {
@@ -663,15 +696,18 @@ impl Canvas {
         painter: &egui::Painter,
         rect: Rect,
         view: probe::View<'_>,
-        tech: &Technology,
+        session: &EditSession,
+        marks: &Marks<'_>,
         hidden: &BTreeSet<String>,
     ) {
+        let tech = marks.tech;
+        let boxed = |layer, r: &_| self.is_hidden(session, marks, tech.layer_name(layer), r);
         painter.rect_filled(rect, 0.0, BACKGROUND.gamma_multiply(0.85));
         let shown = |layer| !hidden.contains(tech.layer_name(layer));
         let mut fill = egui::Mesh::default();
-        for (level, layer, r) in view.rects() {
-            let r = self.screen_rect(rect, r);
-            if !shown(layer) || !r.intersects(rect) {
+        for (level, layer, area) in view.rects() {
+            let r = self.screen_rect(rect, area);
+            if !shown(layer) || !r.intersects(rect) || boxed(layer, area) {
                 continue;
             }
             match level {
@@ -694,16 +730,21 @@ impl Canvas {
                 continue;
             }
             let line = Stroke::new(1.5, probe::color(level));
-            for (a, b) in outline {
-                let a = self.to_screen(rect, [a.x as f64, a.y as f64]);
-                let b = self.to_screen(rect, [b.x as f64, b.y as f64]);
-                if Rect::from_two_pos(a, b).intersects(rect) {
+            for (from, to) in outline {
+                let a = self.to_screen(rect, [from.x as f64, from.y as f64]);
+                let b = self.to_screen(rect, [to.x as f64, to.y as f64]);
+                if Rect::from_two_pos(a, b).intersects(rect)
+                    && !boxed(layer, &iclp_geom::Rect::from_points(*from, *to))
+                {
                     painter.line_segment([a, b], line);
                 }
             }
         }
-        for (level, r) in view.tags() {
-            let r = self.screen_rect(rect, r);
+        for (level, area) in view.tags() {
+            let r = self.screen_rect(rect, area);
+            if self.boxes.covers(area) {
+                continue;
+            }
             if r.width().min(r.height()) >= 14.0 && r.intersects(rect) {
                 let font = egui::FontId::proportional(12.0);
                 let color = probe::color(level);
@@ -773,7 +814,9 @@ impl Canvas {
         let good = circuit.transistors.iter().map(|t| (&t.channel, Some(t)));
         let bad = circuit.bad_gates.iter().map(|b| (&b.channel, None));
         for (i, (channel, t)) in good.chain(bad).enumerate() {
-            let Some(r) = channel.bbox().map(|b| self.screen_rect(rect, &b)) else {
+            // Inside a black box, transistors are of no concern.
+            let area = channel.bbox().filter(|b| !self.boxes.covers(b));
+            let Some(r) = area.map(|b| self.screen_rect(rect, &b)) else {
                 continue;
             };
             if !r.intersects(rect) {
@@ -934,6 +977,89 @@ impl Canvas {
             for (width, color) in [(7.0, Color32::WHITE), (3.0, PROBLEM)] {
                 painter.add(egui::Shape::line(points.clone(), Stroke::new(width, color)));
             }
+        }
+    }
+
+    /// Whether a piece of a wire is out of sight inside a black box.
+    fn is_hidden(
+        &self,
+        session: &EditSession,
+        marks: &Marks<'_>,
+        layer: &str,
+        r: &iclp_geom::Rect,
+    ) -> bool {
+        let lib = session.library();
+        let layer = lib.find_layer(layer);
+        layer.is_some_and(|l| self.boxes.hides(lib, session.cell(), marks.boxes, l, r))
+    }
+
+    /// The black boxes themselves, under everything.
+    fn draw_boxes(&self, painter: &egui::Painter, rect: Rect) {
+        let mut fill = egui::Mesh::default();
+        for (area, _) in self.boxes.seen(self.viewport.visible()) {
+            fill.add_colored_rect(self.screen_rect(rect, &area), BOX);
+        }
+        painter.add(fill);
+    }
+
+    /// The edges of the black boxes, their names, and the names of their pins.
+    fn draw_box_names(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        session: &EditSession,
+        marks: &Marks<'_>,
+        palette: &Palette,
+        hidden: &BTreeSet<String>,
+    ) {
+        let seen = self.viewport.visible();
+        let mut left = MOST_LABELS;
+        for (area, name) in self.boxes.seen(seen) {
+            let r = self.screen_rect(rect, &area);
+            // Too small to make out.
+            if r.width().max(r.height()) < 4.0 {
+                continue;
+            }
+            painter.rect_stroke(r, 0.0, Stroke::new(1.5, BOX_EDGE), StrokeKind::Inside);
+            if r.width() < 30.0 || r.height() < 14.0 || left == 0 {
+                continue;
+            }
+            left -= 1;
+            let size = (r.height() / 6.0).clamp(11.0, 18.0);
+            let font = egui::FontId::proportional(size);
+            let text = painter.layout_no_wrap(name.to_owned(), font, BOX_EDGE);
+            // In the middle of what can be seen of it.
+            let place = r.intersect(rect);
+            if text.size().x + 4.0 < place.width() {
+                let back = Rect::from_center_size(place.center(), text.size());
+                painter.rect_filled(back.expand(2.0), 2.0, BOX);
+                painter.galley(back.min, text, BOX_EDGE);
+            }
+        }
+        let lib = session.library();
+        for (area, pin, at) in self.boxes.pins(seen) {
+            // Pins need room, or they'd cover the box.
+            let r = self.screen_rect(rect, &area);
+            let layer = lib.layer_name(pin.layer).unwrap_or("");
+            if r.width().min(r.height()) < 70.0 || hidden.contains(layer) {
+                continue;
+            }
+            if left == 0 {
+                break;
+            }
+            left -= 1;
+            let level = marks.probe.zip(marks.circuit).and_then(|(view, circuit)| {
+                let net = circuit.nets.at_on(marks.tech.layer(layer)?, at)?;
+                Some(view.level(net))
+            });
+            let label = iclp_db::Label {
+                layer: pin.layer,
+                text: pin.name.clone(),
+                at,
+                pin: true,
+            };
+            let at = self.to_screen(rect, [at.x as f64, at.y as f64]);
+            draw_label(painter, at, &label, &palette.style(layer).1, false, level);
         }
     }
 
@@ -1218,6 +1344,7 @@ mod tests {
                     picked: None,
                     cut: None,
                     probe: None,
+                    boxes: &boxes::Choice::default(),
                 };
                 self.canvas
                     .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
@@ -1344,6 +1471,7 @@ mod tests {
             selected: Some(0),
             outdated: false,
             tech: &h.tech,
+            boxes: &boxes::Choice::default(),
             ghost: &[],
             derived: &BTreeSet::new(),
             net: None,

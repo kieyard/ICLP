@@ -1,8 +1,76 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{CellId, InstanceId, Label, LabelId, LayerId, Shape, ShapeId};
-use iclp_geom::{Rect, Transform};
+use iclp_geom::{Coord, Point, Rect, Transform};
 use rstar::{AABB, RTree, RTreeObject};
 use std::collections::BTreeMap;
+
+/// Copies of a placed cell in columns and rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Array {
+    /// How many there are next to each other.
+    pub columns: u32,
+    /// How many there are above each other.
+    pub rows: u32,
+    /// From one column to the next, and from one row to the next.
+    pub pitch: Point,
+}
+
+impl Array {
+    /// The most copies one array can have.
+    pub const MOST: u64 = 1_000_000;
+
+    /// `None` if that would be a single copy, none at all or more than
+    /// [`MOST`](Self::MOST).
+    pub fn new(columns: u32, rows: u32, pitch: Point) -> Option<Self> {
+        let n = u64::from(columns) * u64::from(rows);
+        (2..=Self::MOST).contains(&n).then_some(Array {
+            columns,
+            rows,
+            pitch,
+        })
+    }
+
+    /// How many copies there are.
+    pub fn len(&self) -> usize {
+        self.columns as usize * self.rows as usize
+    }
+
+    /// Never true.
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    /// From the first copy to another one. They are counted along the rows.
+    fn offset(&self, index: usize) -> Point {
+        let columns = self.columns as usize;
+        let (c, r) = ((index % columns) as Coord, (index / columns) as Coord);
+        Point::new(c * self.pitch.x, r * self.pitch.y)
+    }
+}
+
+/// The copies, of `n` that are `pitch` apart, for which `from..=to` reaches
+/// `low..=high`. The first copy of it is given.
+fn within(
+    n: u32,
+    pitch: Coord,
+    (from, to): (Coord, Coord),
+    (low, high): (Coord, Coord),
+) -> std::ops::Range<u32> {
+    if pitch == 0 {
+        return if to >= low && from <= high {
+            0..n
+        } else {
+            0..0
+        };
+    }
+    // Rounded outwards, so nothing is missed.
+    let (a, b) = (
+        (low - to).div_euclid(pitch),
+        (high - from).div_euclid(pitch),
+    );
+    let clamp = |v: Coord| v.clamp(0, Coord::from(n)) as u32;
+    clamp(a.min(b) - 1)..clamp(a.max(b) + 2)
+}
 
 /// A placement of one cell inside another.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -13,6 +81,8 @@ pub struct Instance {
     pub transform: Transform,
     /// Optional instance name, e.g. `"U1"`.
     pub name: Option<String>,
+    /// Copies of it in columns and rows. `transform` is where the first one is.
+    pub array: Option<Array>,
 }
 
 impl Instance {
@@ -22,7 +92,85 @@ impl Instance {
             cell,
             transform,
             name: None,
+            array: None,
         }
+    }
+
+    /// How many times the cell is placed: more than once for an array.
+    pub fn count(&self) -> usize {
+        self.array.map_or(1, |a| a.len())
+    }
+
+    /// Where one of the copies is placed. The first is 0.
+    pub fn place(&self, index: usize) -> Transform {
+        let mut t = self.transform;
+        if let Some(a) = self.array {
+            t.offset = t.offset + a.offset(index);
+        }
+        t
+    }
+
+    /// Where every copy is placed.
+    pub fn places(&self) -> impl Iterator<Item = Transform> + '_ {
+        (0..self.count()).map(|i| self.place(i))
+    }
+
+    /// The area it takes up, given that of the cell.
+    pub fn area(&self, cell: &Rect) -> Rect {
+        let first = self.transform.apply_rect(cell);
+        let last = self.place(self.count() - 1).apply_rect(cell);
+        first.union_bbox(&last)
+    }
+
+    /// The copies that touch `area`, given the area of the cell: their numbers
+    /// and where they are placed.
+    pub fn touching(&self, cell: &Rect, area: &Rect) -> Vec<(usize, Transform)> {
+        let one = self.transform.apply_rect(cell);
+        let Some(a) = self.array else {
+            let there = one.touches(area).then_some((0, self.transform));
+            return there.into_iter().collect();
+        };
+        let columns = within(a.columns, a.pitch.x, (one.x0, one.x1), (area.x0, area.x1));
+        let rows = within(a.rows, a.pitch.y, (one.y0, one.y1), (area.y0, area.y1));
+        rows.flat_map(|r| columns.clone().map(move |c| (r as usize, c as usize)))
+            .map(|(r, c)| r * a.columns as usize + c)
+            .map(|i| (i, self.place(i)))
+            .filter(|(_, t)| t.apply_rect(cell).touches(area))
+            .collect()
+    }
+
+    /// The instance after moving, turning or mirroring everything around it.
+    pub fn transformed(&self, t: &Transform) -> Instance {
+        let mut out = self.clone();
+        out.transform = t.compose(&self.transform);
+        if let Some(a) = self.array {
+            let across = t.orient.apply(Point::new(a.pitch.x, 0));
+            let up = t.orient.apply(Point::new(0, a.pitch.y));
+            // A quarter turn makes rows of the columns.
+            let sideways = t.orient.apply(Point::new(1, 0)).x == 0;
+            let mut a = match sideways {
+                false => Array {
+                    pitch: across + up,
+                    ..a
+                },
+                true => Array {
+                    columns: a.rows,
+                    rows: a.columns,
+                    pitch: across + up,
+                },
+            };
+            // Counted from the bottom left, whichever way round it was.
+            if a.pitch.x < 0 {
+                out.transform.offset.x += Coord::from(a.columns - 1) * a.pitch.x;
+                a.pitch.x = -a.pitch.x;
+            }
+            if a.pitch.y < 0 {
+                out.transform.offset.y += Coord::from(a.rows - 1) * a.pitch.y;
+                a.pitch.y = -a.pitch.y;
+            }
+            out.array = Some(a);
+        }
+        out
     }
 }
 

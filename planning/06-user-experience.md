@@ -82,6 +82,12 @@ A single setting (changeable at any time) that tunes the UI:
   saved, copied and shared like any other. A design holds its own copies, so it never changes
   behind your back: if a kept cell is different, an **Update** button brings the design's copies up
   to date. A cell whose name is taken by a different one gets a number.
+- ✅ **Black boxes** (M4): K shows every placed cell as a box with its name and pins. A button
+  does it for one kind of cell. Wires over a box, logic levels at its pins and rule violations
+  still show. Generated parts are never boxes.
+- ✅ **Arrays** (M4): select a placed cell or part and set its columns and rows. The copies touch
+  at first, and the distance can be changed. An array can be edited as one thing, or split into
+  single cells.
 - ✅ **Seen from the side** (M3): drag a line with the Slice tool, or click to cut right
   across what is on screen. The slice appears in a panel under the canvas. Clicking a wire,
   a well or a channel in either view lights it up in both, and the pointer's place along the

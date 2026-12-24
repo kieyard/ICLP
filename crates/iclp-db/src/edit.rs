@@ -537,6 +537,26 @@ impl Editor<'_> {
         Ok(())
     }
 
+    /// Changes how an instance is placed, keeping its id: what `change` gives
+    /// for it. The cell it shows can't be changed like this.
+    pub fn change_instance(
+        &mut self,
+        cell: CellId,
+        id: InstanceId,
+        change: impl FnOnce(&Instance) -> Instance,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let old = self.doc.lib.cell(cell).expect("checked").instance(id);
+        let old = old.ok_or(EditError::NoSuchInstance { cell, instance: id })?;
+        let inst = Instance {
+            cell: old.cell,
+            ..change(old)
+        };
+        self.remove_instance(cell, id)?;
+        self.record(Change::InsertInstance { cell, id, inst });
+        Ok(())
+    }
+
     /// Changes where an instance is placed, keeping its id.
     pub fn set_instance_transform(
         &mut self,
@@ -544,19 +564,10 @@ impl Editor<'_> {
         id: InstanceId,
         transform: Transform,
     ) -> Result<(), EditError> {
-        self.check_cell(cell)?;
-        let mut inst = self
-            .doc
-            .lib
-            .cell(cell)
-            .expect("checked")
-            .instance(id)
-            .cloned()
-            .ok_or(EditError::NoSuchInstance { cell, instance: id })?;
-        self.remove_instance(cell, id)?;
-        inst.transform = transform;
-        self.record(Change::InsertInstance { cell, id, inst });
-        Ok(())
+        self.change_instance(cell, id, |i| Instance {
+            transform,
+            ..i.clone()
+        })
     }
 
     /// Makes an instance show another cell in the same place, keeping its id.

@@ -594,3 +594,32 @@ fn how_a_cell_was_generated_survives_and_needs_version_3() {
         native::to_string(&sample())
     );
 }
+
+#[test]
+fn arrays_survive_in_every_format_and_need_version_4() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/arrays.iclp");
+    let lib = native::load(path.as_ref()).unwrap().library;
+    let text = native::to_string(&lib);
+    assert!(text.contains("format_version: 4,"));
+    let back = native::from_str(&text).unwrap().library;
+    assert_eq!(native::to_string(&back), text);
+    let bad = text.replacen("columns: 2, rows: 1", "columns: 0, rows: 1", 1);
+    assert_ne!(bad, text);
+    let bad = native::from_str(&bad).unwrap_err().to_string();
+    assert!(bad.contains("copies"), "{bad}");
+
+    let map = LayerMap::from_technology(&tech());
+    let bytes = gds::write(&lib, &map, &fixed_time()).unwrap();
+    let gds = gds::read(&bytes, &map).unwrap();
+    assert!(gds.warnings.is_empty(), "{:?}", gds.warnings);
+    let top = |l: &Library| l.top_cells()[0];
+    let arrays = |l: &Library| {
+        let cell = l.cell(top(l)).unwrap();
+        cell.instances().filter(|(_, i)| i.array.is_some()).count()
+    };
+    assert_eq!(arrays(&gds.library), 8);
+    for name in ["poly", "metal1"] {
+        let of = |l: &Library| l.region(top(l), l.find_layer(name).unwrap()).unwrap();
+        assert_eq!(of(&gds.library), of(&lib), "{name}");
+    }
+}

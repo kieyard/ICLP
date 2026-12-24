@@ -3,7 +3,7 @@
 //! stores) into a [`Library`].
 
 use crate::Error;
-use iclp_db::{CellId, Document, Generated, Instance, Label, Library, Shape};
+use iclp_db::{Array, CellId, Document, Generated, Instance, Label, Library, Shape};
 use iclp_geom::{Point, Transform};
 use std::collections::HashMap;
 
@@ -31,6 +31,7 @@ pub(crate) struct RawInstance {
     pub cell: String,
     pub transform: Transform,
     pub name: Option<String>,
+    pub array: Option<Array>,
 }
 
 /// Library-wide settings read from a file.
@@ -97,6 +98,7 @@ pub(crate) fn build(raw: RawLibrary) -> Result<Library, Error> {
             };
             let mut i = Instance::new(master, inst.transform);
             i.name = inst.name;
+            i.array = inst.array;
             ed.add_instance(id, i).map_err(|e| match e {
                 iclp_db::EditError::RecursiveInstance { .. } => Error::Design(format!(
                     "cell {:?} would end up containing itself through {:?}",

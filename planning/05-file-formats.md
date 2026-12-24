@@ -21,7 +21,8 @@ the first milestone.
   name, technology, units, layer names, and every cell's rectangles, polygons,
   paths and named instances. Version 2 (M3) adds labels, each marked as a pin or
   not; a design without labels is still saved as version 1. Version 3 (M3) adds how
-  generated cells were made, and is only used for designs that have one. Metadata, waivers and
+  generated cells were made, and is only used for designs that have one. Version 4 (M4)
+  adds arrays: a placed cell can say how many columns and rows of it there are. Metadata, waivers and
   the rest arrive with the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
 - ✅ **Generated cells** (M3, ADR-019) are saved as the generator's name, version and
@@ -49,8 +50,8 @@ the first milestone.
 ## GDSII support in detail
 
 Read and written: boundaries, boxes, paths with flush or square ends, cell
-references in all eight Manhattan orientations, and arrays (expanded into
-single instances on reading, with a warning), and text, which becomes labels. A
+references in all eight Manhattan orientations, arrays (one whose columns or rows
+are slanted is read as single instances, with a warning), and text, which becomes labels. A
 GDSII file can't say which labels are pins, so they are all read as pins. A label
 whose text type isn't in the technology goes on the drawn layer with the same layer
 number, if there is only one. Nodes are skipped with a warning. Anything ICLP cannot represent exactly (magnified

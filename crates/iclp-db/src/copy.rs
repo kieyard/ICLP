@@ -2,7 +2,7 @@
 //! Copying cells from one design into another, with everything placed in them.
 
 use crate::{
-    Cell, CellId, Document, EditError, Editor, Generated, Instance, Label, Library, Shape,
+    Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, Label, Library, Shape,
 };
 use iclp_geom::{Point, Transform};
 use std::collections::HashMap;
@@ -39,12 +39,12 @@ fn labels<'a>(lib: &'a Library, c: &'a Cell) -> Counts<(&'a str, &'a str, Point,
     }))
 }
 
-type Place<'a> = (Transform, Option<&'a str>);
+type Place<'a> = (Transform, Option<Array>, Option<&'a str>);
 
 fn places(c: &Cell) -> HashMap<Place<'_>, Vec<CellId>> {
     let mut out: HashMap<_, Vec<CellId>> = HashMap::new();
     for (_, i) in c.instances() {
-        let place = (i.transform, i.name.as_deref());
+        let place = (i.transform, i.array, i.name.as_deref());
         out.entry(place).or_default().push(i.cell);
     }
     out

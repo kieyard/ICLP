@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 
-use iclp_db::{CellId, Document, Generated, Instance, Library, Shape};
+use iclp_db::{Array, CellId, Document, Generated, Instance, Library, Shape};
 use iclp_edit::{
     Copied, CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Turn, Viewport,
 };
@@ -1106,4 +1106,52 @@ fn a_different_cell_with_the_same_name_is_numbered_until_it_is_updated() {
     s.update_cell(inv, &new, cell).unwrap();
     assert_eq!(s.cell(), inv);
     assert_eq!(parts(&s), ["top", "dot_2"]);
+}
+
+#[test]
+fn arrays_grow_turn_open_and_split() {
+    let mut s = new_session();
+    let (from, cell) = other_design(300);
+    s.set_tool(Tool::Place);
+    s.set_cell_stamp(Copied {
+        from: Some(from),
+        cell,
+    });
+    click(&mut s, at(0.0, 0.0), Modifiers::NONE);
+    s.set_tool(Tool::Select);
+    let (id, _) = s.selected_instance().unwrap();
+    assert_eq!(s.snug_pitch(id), Point::new(300, 100));
+    let array = |c, r| Array::new(c, r, Point::new(500, 200));
+    // Trying a few numbers is one step to undo.
+    s.set_array(id, array(2, 1), false).unwrap();
+    s.set_array(id, array(3, 1), true).unwrap();
+    s.set_array(id, array(3, 2), true).unwrap();
+    assert_eq!(s.selection_bbox(), Some(Rect::new(0, 0, 1300, 300)));
+    s.undo();
+    assert_eq!(s.selection_bbox(), Some(Rect::new(0, 0, 300, 100)));
+    s.redo();
+
+    s.turn(Turn::Left);
+    let b = s.selection_bbox().unwrap();
+    assert_eq!((b.width(), b.height()), (300, 1300));
+    s.turn(Turn::Left);
+    s.turn(Turn::Left);
+    s.turn(Turn::Left);
+    assert_eq!(s.selection_bbox(), Some(Rect::new(0, 0, 1300, 300)));
+
+    // The copy that was clicked is the one that opens. The others are around it.
+    s.cancel();
+    click(&mut s, at(11.0, 2.5), Modifiers::NONE);
+    assert!(s.enter(s.selected_cell().unwrap()));
+    let change = s.take_view_change().unwrap();
+    assert_eq!(change.apply(Point::new(1000, 200)), Point::new(1000, 2000));
+    assert_eq!(s.times_placed(), 6);
+    let poly = s.library().find_layer("poly").unwrap();
+    let all = Rect::new(-9000, -9000, 9000, 9000);
+    assert_eq!(s.surroundings(poly, all).len(), 5 * 2);
+    s.leave();
+
+    s.split_array(id).unwrap();
+    assert_eq!(s.selection().len(), 6);
+    assert_eq!(s.selection_bbox(), Some(Rect::new(0, 0, 1300, 300)));
 }

@@ -381,7 +381,8 @@ impl Check {
             }),
             Check::Placed { cell, count } => d.lib.cell(d.cell).is_some_and(|c| {
                 let is = |id| d.lib.cell(id).is_some_and(|c| c.name() == cell);
-                c.instances().filter(|(_, i)| is(i.cell)).count() == *count
+                let placed = c.instances().filter(|(_, i)| is(i.cell));
+                placed.map(|(_, i)| i.count()).sum::<usize>() == *count
             }),
             Check::Fits { w, h } => d
                 .lib

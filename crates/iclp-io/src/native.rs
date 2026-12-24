@@ -49,11 +49,14 @@
 //! )),
 //! ```
 //!
+//! Version 4 added arrays: an instance with `array: Some((columns: 8, rows: 2,
+//! pitch: (2200, 5000)))`.
+//!
 //! A design is saved as the oldest version that can hold it.
 
 use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Generated, Library, Shape};
+use iclp_db::{Array, Generated, Library, Shape};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -63,7 +66,7 @@ pub const FORMAT_NAME: &str = "iclp-layout";
 
 /// The newest `format_version` this build reads. It writes the oldest one that
 /// can hold the design.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -148,6 +151,16 @@ struct FileInstance {
     #[serde(default)]
     orient: FileOrient,
     at: Xy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    array: Option<FileArray>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileArray {
+    columns: u32,
+    rows: u32,
+    pitch: Xy,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -254,6 +267,11 @@ pub fn to_string(lib: &Library) -> String {
                     name: i.name.clone(),
                     orient: i.transform.orient.into(),
                     at: xy(i.transform.offset),
+                    array: i.array.map(|a| FileArray {
+                        columns: a.columns,
+                        rows: a.rows,
+                        pitch: xy(a.pitch),
+                    }),
                 })
                 .collect(),
             labels: cell
@@ -269,7 +287,13 @@ pub fn to_string(lib: &Library) -> String {
         .collect();
     let file = NativeFile {
         format: FORMAT_NAME.to_owned(),
-        format_version: if cells.iter().any(|c| c.generated.is_some()) {
+        format_version: if cells
+            .iter()
+            .flat_map(|c| &c.instances)
+            .any(|i| i.array.is_some())
+        {
+            4
+        } else if cells.iter().any(|c| c.generated.is_some()) {
             3
         } else if cells.iter().any(|c| !c.labels.is_empty()) {
             2
@@ -347,15 +371,22 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
                 }
             });
         }
-        let instances = c
-            .instances
-            .into_iter()
-            .map(|i| RawInstance {
+        let mut instances = Vec::with_capacity(c.instances.len());
+        for i in c.instances {
+            let array = match i.array {
+                None => None,
+                Some(a) => Some(
+                    Array::new(a.columns, a.rows, pt(a.pitch))
+                        .ok_or_else(|| bad("an array needs from 2 to a million copies"))?,
+                ),
+            };
+            instances.push(RawInstance {
                 cell: i.cell,
                 transform: Transform::new(i.orient.into(), pt(i.at)),
                 name: i.name,
-            })
-            .collect();
+                array,
+            });
+        }
         let labels = c
             .labels
             .into_iter()
