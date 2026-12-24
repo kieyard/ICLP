@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.4"
+title = "Sizing an inverter"
+module = "CMOS logic gates"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+The slowest path through your CPU sets its clock speed. Choosing the right widths along that path is one of the main ways to make it faster.
+"""
+
+[[step]]
+kind = "read"
+title = "Slow holes"
+text = """
+In A02.5 you learned that a PMOS conducts with holes, and that they're two to three times slower than electrons. So at the same size, a PMOS
+is much weaker than an NMOS.
+
+What does that do to an inverter? The PMOS makes the output **rise**, and the NMOS makes it **fall**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Make a guess"
+text = "Both transistors have the same width. What will you see?"
+
+[[step.choice]]
+text = "The output rises more slowly than it falls"
+right = true
+reply = "Let's see if you're right."
+
+[[step.choice]]
+text = "The output falls more slowly than it rises"
+reply = "The NMOS makes it fall, and it's the stronger one."
+
+[[step.choice]]
+text = "Both take the same time"
+reply = "They would if holes were as quick as electrons."
+
+[[step]]
+kind = "experiment"
+title = "Even it out"
+text = """
+The orange line shows the output rising, the blue line shows it falling. The dots mark half way.
+
+Make the PMOS wider until both take the same time.
+"""
+sim = "sizing"
+controls = ["pmos"]
+hint = "Holes are 2.5 times slower here, so the PMOS has to be 2.5 times as wide as the NMOS."
+[step.solution]
+pmos = 10
+[[step.aim]]
+text = "Rise ÷ fall between 0.95 and 1.05"
+reading = "ratio"
+min = 0.95
+max = 1.05
+
+[[step]]
+kind = "read"
+title = "The tipping point"
+text = """
+Look at the last reading: the input voltage at which the output tips over. When the two are equally strong, it's **half of VDD**: 0.9 V.
+
+That's the safest place for it. A bit of noise on a 0 or on a 1 is then equally unlikely to be misread.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Make it fast"
+text = "Now you can change both. Make each edge get half way in **25 ps** or less, and keep them within 5% of each other."
+sim = "sizing"
+hint = "Keep the PMOS 2.5 times as wide as the NMOS, and make both wider."
+[step.solution]
+pmos = 20
+nmos = 8
+[[step.aim]]
+text = "Rises half way in 25 ps or less"
+reading = "rise"
+max = 25
+[[step.aim]]
+text = "Falls half way in 25 ps or less"
+reading = "fall"
+max = 25
+[[step.aim]]
+text = "Rise ÷ fall between 0.95 and 1.05"
+reading = "ratio"
+min = 0.95
+max = 1.05
+
+[[step]]
+kind = "quiz"
+title = "Why not always wide?"
+text = "If wider is faster, why not make every transistor as wide as you can?"
+
+[[step.choice]]
+text = "A wide gate is harder work for whatever drives it"
+right = true
+reply = "Yes. Its gate is a bigger bucket to fill, so the stage *before* it slows down. It also takes more room and more power."
+
+[[step.choice]]
+text = "The factory doesn't allow it"
+reply = "There's hardly an upper limit in the rules."
+
+[[step.choice]]
+text = "Wide transistors wear out sooner"
+reply = "That isn't the problem. Think about the wire that leads *to* this inverter."
+
+[[step]]
+kind = "read"
+title = "What about yours?"
+text = """
+In your inverter the PMOS is 8λ wide and the NMOS 6λ. That's less than 2.5 times, so its output rises more slowly than it falls. It's a
+compromise: it works just as well, and it's smaller. Real cell libraries do the same.
+
+> The full story: this simulation treats each transistor as a simple resistor. Exact timing needs a SPICE simulation of your own layout,
+> and that's coming in a later version of ICLP.
+"""

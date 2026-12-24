@@ -13,7 +13,7 @@ use crate::probe::Probe;
 use crate::slice::{Clicked, Look, Slice};
 use crate::{Args, bar, files, palette, problems, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
-use iclp_academy::{Design, Layout, Player, Update};
+use iclp_academy::{Design, Layout, Player, StepKind, Update};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Tool, Turn};
 use iclp_io::picture::Picture;
@@ -644,9 +644,8 @@ impl IclpApp {
                     .viewport
                     .zoom_at([size[0] / 2.0, size[1] / 2.0], factor);
             }
-            // Its panel is where the Academy is, and in a lesson you draw things
-            // yourself.
-            Command::Tool(Tool::Place) if self.academy.open => {}
+            // At first, you draw everything yourself.
+            Command::Tool(Tool::Place) if !self.can_generate() => {}
             Command::Tool(tool) => self.session.set_tool(tool),
             Command::CheckNow => self.check_now(ctx),
             Command::ToggleAcademy => self.academy.open = !self.academy.open,
@@ -825,6 +824,7 @@ impl IclpApp {
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
         self.academy.enter_lesson(index, Player::new(lesson, step));
+        self.tidy_tools();
         self.fit_view();
     }
 
@@ -835,7 +835,7 @@ impl IclpApp {
             .academy
             .player
             .as_ref()
-            .and_then(|p| p.lesson().extent());
+            .and_then(|p| p.lesson().extent(p.step()));
         let Some(area) = lesson else {
             self.canvas.fit_next_frame();
             return;
@@ -863,7 +863,8 @@ impl IclpApp {
             .to_string();
         let (tool, grid) = (self.session.tool(), *self.session.grid());
         let mut draft = EditSession::open(new_library(&self.tech), &layer);
-        draft.replace_all("Lesson", layout);
+        let (library, cell) = layout.to_library(&self.tech);
+        draft.replace_with("Lesson", &library, cell);
         let mut session = EditSession::open(draft.library().clone(), &layer);
         session.set_tool(tool);
         *session.grid_mut() = grid;
@@ -877,6 +878,11 @@ impl IclpApp {
 
     /// Marks the learner's work once the latest change has been checked.
     fn mark_lesson(&mut self) {
+        // What is inside a placed cell isn't the learner's whole drawing.
+        if self.session.open_cells().len() > 1 {
+            return;
+        }
+        self.mark_tools();
         let key = self.check_key();
         let (Some(player), Some(report)) = (&mut self.academy.player, self.checker.report()) else {
             return;
@@ -884,18 +890,104 @@ impl IclpApp {
         if !self.checker.is_current(key) || self.academy.marked == Some(key) {
             return;
         }
-        let update = player.update(&Design {
-            lib: self.session.library(),
-            cell: key.cell,
-            tech: &self.tech,
-            report,
-        });
+        let lib = self.session.library();
+        let update = player.update(&Design::new(lib, key.cell, &self.tech, report));
         self.academy.marked = Some(key);
         self.academy.note_rule_met(&self.tech);
-        if let Update::MistakeMade(i) = update {
+        if let Update::MistakeMade(Some(i)) = update {
             // Point at it straight away: this is what the step is about.
             self.checker.select(i);
         }
+    }
+
+    /// Marks what the learner does with the probe and the slice tool.
+    fn mark_tools(&mut self) {
+        let Some(player) = &mut self.academy.player else {
+            return;
+        };
+        if player.done() {
+            return;
+        }
+        if self.probe.is_on()
+            && let Some(circuit) = self.nets.circuit()
+        {
+            let inputs = self.probe.inputs(circuit);
+            player.probed(&inputs, self.probe.explained(circuit));
+        }
+        if self.slice.is_on() {
+            player.sliced(&self.slice.layers(&self.tech));
+        }
+    }
+
+    /// Puts tools away that would be in the way of the step that begins.
+    fn tidy_tools(&mut self) {
+        let Some(player) = &self.academy.player else {
+            return;
+        };
+        let kind = &player.lesson().steps[player.step()].kind;
+        if matches!(kind, StepKind::Draw { .. } | StepKind::Mistake { .. }) {
+            self.probe.stop();
+            self.slice.close();
+            if matches!(self.session.tool(), Tool::Probe | Tool::Slice) {
+                self.session.set_tool(Tool::Select);
+            }
+        }
+    }
+
+    /// Whether the generator can be used now.
+    fn can_generate(&self) -> bool {
+        !self.academy.open || self.academy.can_generate()
+    }
+
+    /// Does the step for the learner, or as much of it as one click should.
+    fn show_me(&mut self) {
+        let Some(player) = &mut self.academy.player else {
+            return;
+        };
+        if player.solve_sim() {
+            return;
+        }
+        while self.session.leave() {}
+        if let Some(layout) = player.solution() {
+            let (library, cell) = layout.to_library(&self.tech);
+            self.session.replace_with("Show me", &library, cell);
+        } else if let Some(line) = player.line() {
+            let extent = self
+                .session
+                .extent()
+                .unwrap_or(iclp_geom::Rect::new(0, 0, 1, 1));
+            self.slice.set(line, false, extent);
+            self.session.set_tool(Tool::Slice);
+            self.canvas.uncover_next_frame(line.0);
+        } else if player.next_row().is_some() && !self.show_row() {
+            // Something the step needs is gone, so start from what it should be.
+            let Some(player) = &self.academy.player else {
+                return;
+            };
+            let layout = player.lesson().layout_at(player.step());
+            let (library, cell) = layout.to_library(&self.tech);
+            self.session.replace_with("Show me", &library, cell);
+            self.show_row();
+        }
+    }
+
+    /// Sets the probe to the next levels that a step asks for.
+    fn show_row(&mut self) -> bool {
+        if !self.probe.is_on() {
+            self.nets.clear();
+            self.probe.start();
+        }
+        self.session.set_tool(Tool::Probe);
+        let key = self.check_key();
+        self.nets.refresh(key, self.session.library(), &self.tech);
+        let player = self.academy.player.as_ref();
+        let (Some(circuit), Some((levels, wire))) =
+            (self.nets.circuit(), player.and_then(|p| p.next_row()))
+        else {
+            return false;
+        };
+        self.probe.refresh(key, circuit, &self.tech);
+        self.probe.try_levels(levels, wire, circuit, &self.tech)
     }
 
     /// Whether a simulation is on show in place of the canvas.
@@ -913,6 +1005,32 @@ impl IclpApp {
             .checker
             .report()
             .is_some_and(|r| !r.violations.is_empty());
+        let simulating = self.simulating();
+        let generating = self.session.tool() == Tool::Place
+            || (self.can_generate() && self.session.selected_part().is_some());
+        let tools = !simulating && (self.probe.is_on() || self.nets.transistors || generating);
+        if tools || (!simulating && self.nets.has_problems()) {
+            // What is said about a circuit takes more room.
+            let (id, size) = match tools {
+                true => ("lesson tools", 300.0),
+                false => ("lesson wires", 130.0),
+            };
+            egui::Panel::bottom(id)
+                .resizable(true)
+                .default_size(size)
+                .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    let too_big = self.shape_count() > LIVE_LIMIT;
+                    if generating {
+                        self.generate_panel(ui);
+                    }
+                    self.probe_panel(ui, too_big);
+                    egui::ScrollArea::vertical()
+                        .id_salt("lesson wire names")
+                        .auto_shrink(false)
+                        .show(ui, |ui| self.wires_panel(ui, too_big));
+                });
+        }
         if self.academy.player.is_some() && broken {
             let actions = egui::Panel::bottom("lesson problems")
                 .resizable(true)
@@ -943,26 +1061,23 @@ impl IclpApp {
             Action::Next => {
                 if let Some(layout) = self.academy.next_step() {
                     self.put_on_canvas(&layout);
+                    self.fit_view();
                 }
+                self.tidy_tools();
             }
             Action::Back => {
                 if let Some(layout) = self.academy.previous_step() {
                     self.put_on_canvas(&layout);
+                    self.fit_view();
                 }
+                self.tidy_tools();
             }
             Action::Answer(i) => {
                 if let Some(p) = &mut self.academy.player {
                     p.choose(i);
                 }
             }
-            Action::ShowMe => {
-                if self.academy.player.as_mut().is_some_and(|p| p.solve_sim()) {
-                    return;
-                }
-                if let Some(layout) = self.academy.player.as_ref().and_then(|p| p.solution()) {
-                    self.session.replace_all("Show me", layout);
-                }
-            }
+            Action::ShowMe => self.show_me(),
         }
         if let Err(e) = self.academy.save_progress() {
             self.error("Could not save your Academy progress".into(), e);
@@ -973,13 +1088,8 @@ impl IclpApp {
         let shapes = self.shape_count();
         let now = self.check_key();
         let too_big = shapes > LIVE_LIMIT;
-        self.generate
-            .panel(ui, &mut self.session, &self.tech, self.design);
-        self.probe
-            .panel(ui, self.nets.circuit(), &self.tech, too_big);
-        if let Some(svg) = self.probe.take_picture() {
-            self.save_diagram(&svg);
-        }
+        self.generate_panel(ui);
+        self.probe_panel(ui, too_big);
         let circuit = self.nets.circuit();
         let compared = self.compare.panel(ui, circuit, &self.tech, too_big);
         if compared.open {
@@ -989,12 +1099,30 @@ impl IclpApp {
             self.nets.clear();
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
         }
+        self.wires_panel(ui, too_big);
+        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
+        self.problem_actions(ui.ctx(), &actions);
+    }
+
+    fn generate_panel(&mut self, ui: &mut egui::Ui) {
+        self.generate
+            .panel(ui, &mut self.session, &self.tech, self.design);
+    }
+
+    fn probe_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
+        self.probe
+            .panel(ui, self.nets.circuit(), &self.tech, too_big);
+        if let Some(svg) = self.probe.take_picture() {
+            self.save_diagram(&svg);
+        }
+    }
+
+    /// The transistors, if they are wanted, and what is odd about the names.
+    fn wires_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
         let transistor = self.nets.transistor_panel(ui, &self.tech, too_big);
         if let Some(area) = self.nets.panel(ui, &self.tech).or(transistor) {
             self.canvas.reveal(area, self.tech.lambda.unwrap_or(1));
         }
-        let actions = problems::show(ui, &mut self.checker, &self.tech, now, too_big, shapes == 0);
-        self.problem_actions(ui.ctx(), &actions);
     }
 
     fn problem_actions(&mut self, ctx: &egui::Context, actions: &problems::Actions) {
@@ -1340,12 +1468,15 @@ impl IclpApp {
             let placing = self.session.tool() == Tool::Place;
             let button = egui::Button::selectable(placing, "Generate");
             if ui
-                .add_enabled(!self.academy.open, button)
+                .add_enabled(self.can_generate(), button)
                 .on_hover_text(
                     "G: place a transistor, contacts or a tap by typing its size. Click one \
                      with Select to change it",
                 )
-                .on_disabled_hover_text("Close the Academy to use this")
+                .on_disabled_hover_text(
+                    "You get this in lesson C05.5, once you've drawn transistors yourself. Close \
+                     the Academy to use it now",
+                )
                 .clicked()
             {
                 commands.push(Command::Tool(Tool::Place));
@@ -1736,7 +1867,7 @@ impl eframe::App for IclpApp {
         self.follow_slice();
         self.follow_nets();
         self.mark_lesson();
-        if self.academy.open && self.session.tool() == Tool::Place {
+        if !self.can_generate() && self.session.tool() == Tool::Place {
             self.session.set_tool(Tool::Select);
         }
         if self.academy.open {
@@ -1852,6 +1983,7 @@ fn default_layer(tech: &Technology) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iclp_academy::Fault;
     use iclp_geom::Rect;
 
     fn app() -> IclpApp {
@@ -2010,6 +2142,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_micros(200));
             app.live_check(&ctx);
         }
+        app.follow_slice();
+        app.follow_nets();
         app.mark_lesson();
     }
 
@@ -2026,7 +2160,7 @@ mod tests {
                 let player = app.academy.player.as_ref().unwrap();
                 let at = format!("{id} step {}", player.step() + 1);
                 let kind = player.lesson().steps[player.step()].kind.clone();
-                if let iclp_academy::StepKind::Number { answer, base, .. } = kind {
+                if let StepKind::Number { answer, base, .. } = kind {
                     let text = match base {
                         2 => format!("{:b}", answer as u32),
                         16 => format!("{:x}", answer as u32),
@@ -2034,7 +2168,7 @@ mod tests {
                     };
                     let player = app.academy.player.as_mut().unwrap();
                     assert_eq!(player.enter_number(&text), Some(true));
-                } else if let iclp_academy::StepKind::Quiz { choices } = kind {
+                } else if let StepKind::Quiz { choices } = kind {
                     let right = choices.iter().position(|c| c.right).unwrap();
                     app.academy_action(Action::Answer(right));
                 } else if !player.done() {
@@ -2042,10 +2176,18 @@ mod tests {
                     app.academy_action(Action::ShowMe);
                     settle(&mut app);
                     let player = app.academy.player.as_ref().unwrap();
-                    if player.mistake_made() {
-                        assert!(app.checker.selected().is_some(), "{at}: not explained");
+                    if let StepKind::Mistake { fault, .. } = &kind {
+                        assert!(player.mistake_made(), "{at}: nothing went wrong");
+                        let explained = app.checker.selected().is_some();
+                        assert_eq!(explained, matches!(fault, Fault::Rule(_)), "{at}");
                         app.academy_action(Action::ShowMe);
                         settle(&mut app);
+                    } else if let StepKind::Probe { rows, .. } = &kind {
+                        // One click for each row.
+                        for _ in 1..rows.len() {
+                            app.academy_action(Action::ShowMe);
+                            settle(&mut app);
+                        }
                     }
                 }
                 let player = app.academy.player.as_ref().unwrap();
@@ -2060,6 +2202,51 @@ mod tests {
             }
         }
         assert!(app.academy.progress().rules_met.len() >= 10);
+    }
+
+    #[test]
+    fn the_generator_waits_for_its_lesson() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let place = |app: &mut IclpApp| {
+            app.session.set_tool(Tool::Select);
+            app.run(Command::Tool(Tool::Place), &ctx);
+            app.session.tool() == Tool::Place
+        };
+        assert!(place(&mut app), "the Academy is closed");
+        let lesson = app.academy.find("C05.5").unwrap();
+        let last = app.academy.lessons[lesson].steps.len() - 1;
+        app.start_lesson(lesson, last - 1);
+        assert!(!place(&mut app));
+        app.start_lesson(lesson, last);
+        assert!(place(&mut app));
+        // It has to be finished, not only visited.
+        app.start_lesson(0, 0);
+        assert!(!place(&mut app));
+        app.academy.finish("C05.5");
+        assert!(place(&mut app));
+    }
+
+    #[test]
+    fn work_inside_a_placed_cell_is_not_marked() {
+        let mut app = app();
+        let lesson = app.academy.find("C06.7").unwrap();
+        app.start_lesson(lesson, 2);
+        settle(&mut app);
+        let goals = |app: &IclpApp| app.academy.player.as_ref().unwrap().goals().to_vec();
+        let before = goals(&app);
+        assert!(!before.is_empty());
+        app.session.select_all();
+        let lib = app.session.library().cell(app.session.cell()).unwrap();
+        let (first, _) = lib.instances().next().unwrap();
+        assert!(app.session.enter(first));
+        settle(&mut app);
+        assert_eq!(goals(&app), before);
+        // "Do it for me" works from in there too.
+        app.academy_action(Action::ShowMe);
+        settle(&mut app);
+        assert_eq!(app.session.open_cells().len(), 1);
+        assert!(app.academy.player.as_ref().unwrap().done());
     }
 
     #[test]

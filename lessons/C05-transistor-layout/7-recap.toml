@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C05.7"
+title = "Recap"
+module = "Your first transistors"
+minutes = 5
+technology = "iclp-edu"
+cpu = """
+You have both kinds of switch and the wires to join them. The next module turns them into logic.
+"""
+
+[[step]]
+kind = "number"
+title = "Count them"
+text = "How many transistors are in this layout? Work it out before you click **Transistors** in the toolbar to check."
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+]
+answer = 4
+reply = "Yes, four: two strips of poly, each crossing two boxes of diffusion."
+hint = "There's one wherever poly crosses diffusion. The well has no say in it."
+
+[[step]]
+kind = "quiz"
+title = "Spot the problem"
+text = "A layout breaks no design rules. What can you be sure of?"
+
+[[step.choice]]
+text = "That the factory can make it"
+right = true
+reply = "Yes, and nothing more than that. It may still be the wrong circuit."
+
+[[step.choice]]
+text = "That it works"
+reply = "Remember the short circuit in C05.6: no rules broken, and it didn't work."
+
+[[step.choice]]
+text = "That it's as small as it can be"
+reply = "The rules say how close things may be, not how close they are."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- match a layout with what it looks like from the side
+- draw an NMOS and a PMOS, with contacts, a well and a tap
+- measure W and L, and say how they change the current
+- split a wide transistor into fingers, or have ICLP draw it
+- take one wire over another with metal2 and vias
+- find a short circuit that the design check can't see
+
+Next: put an NMOS and a PMOS together, and make your first logic gate.
+"""

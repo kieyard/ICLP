@@ -97,6 +97,8 @@ can only ship once the features they need exist.
   top–bottom, as one undoable step. Works on shapes, labels and placed cells, and on a
   generated part before it is placed. Lesson D08 needs it.
 - **Lessons shippable:** C05–C07 (transistor layout, CMOS gates, verification).
+  - ✅ C05 (your first transistors) and C06 (CMOS logic gates).
+  - C07 (verification) is next.
 
 ## M4: Hierarchy at scale + SKY130
 - Hierarchical DRC; arrays; abstract views; personal component library.

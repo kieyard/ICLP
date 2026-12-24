@@ -1,22 +1,69 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Design, Layout, Lesson, Player, StepKind, Update};
-use iclp_db::{CellId, Document, Library, Shape};
-use iclp_drc::Report;
+use crate::{Design, Fault, Layout, Lesson, Player, StepKind, Update};
+use iclp_extract::{Cut, Material, Section};
+use iclp_sim::{Pins, Simulator};
 use iclp_tech::Technology;
 
-fn build(layout: &Layout, tech: &Technology) -> (Library, CellId, Report) {
-    let mut doc = Document::new(Library::new("lesson", tech.dbu_per_micron));
-    let mut ed = doc.edit("lesson");
-    let cell = ed.create_cell("lesson").expect("the library is empty");
-    for (layer, rect) in layout {
-        let layer = ed.layer(layer);
-        ed.add_shape(cell, layer, Shape::Rect(*rect))
-            .expect("lesson shapes are never empty");
+/// The names of the layers in a picture of a cut.
+pub fn cut_layers(section: &Section, tech: &Technology) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for b in &section.blocks {
+        if let Material::Layer(l) = b.material {
+            out.push(tech.layer_name(l).to_owned());
+        }
     }
-    ed.commit();
-    let lib = doc.into_library();
-    let report = iclp_drc::check(&lib, cell, tech).expect("the units match");
-    (lib, cell, report)
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Tries every row of a probe step on the canvas. Returns what doesn't work.
+fn try_rows(player: &mut Player, canvas: &Layout, tech: &Technology) -> Vec<String> {
+    let mut problems = Vec::new();
+    let StepKind::Probe {
+        rows, wire, gives, ..
+    } = player.lesson().steps[player.step()].kind.clone()
+    else {
+        return problems;
+    };
+    let (lib, cell) = canvas.to_library(tech);
+    let circuit = iclp_extract::circuit(&lib, cell, tech);
+    let mut sim = Simulator::new(&circuit, tech);
+    let inputs = Pins::new(&circuit, &sim).inputs;
+    let mut asked = None;
+    if let Some(w) = &wire {
+        let mut nets = circuit.nets.iter();
+        asked = nets.position(|n| n.names.contains(w));
+        if asked.is_none_or(|net| sim.is_input(net)) {
+            problems.push(format!("{w} isn't a wire whose level can be explained"));
+        }
+    }
+    for (i, row) in rows.iter().enumerate() {
+        if row.len() != inputs.len() || !inputs.iter().all(|p| row.iter().any(|r| r.0 == p.name)) {
+            let names: Vec<&str> = inputs.iter().map(|p| p.name.as_str()).collect();
+            problems.push(format!(
+                "row {} should have a level for every input: {}",
+                i + 1,
+                names.join(", ")
+            ));
+            continue;
+        }
+        for (name, level) in row {
+            for pin in inputs.iter().filter(|p| p.name == *name) {
+                pin.nets.iter().for_each(|n| sim.set(*n, Some(*level)));
+            }
+        }
+        sim.settle();
+        let level = asked.map(|net| sim.level(net).symbol());
+        if let (Some(level), Some(want), Some(w)) = (level, gives.get(i), &wire)
+            && level != want
+        {
+            problems.push(format!("{w} is {level} in row {}, not {want}", i + 1));
+        }
+        let names = asked.and_then(|net| circuit.nets.net(net));
+        player.probed(row, names.map(|n| &n.names[..]).zip(level));
+    }
+    problems
 }
 
 /// Plays a lesson from start to finish with its own model answers. Returns
@@ -29,18 +76,14 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
         let at = format!("{} step {}", lesson.id, player.step() + 1);
         let mut problem = |text: String| problems.push(format!("{at}: {text}"));
         let show = |player: &mut Player, layout: &Layout| {
-            let (lib, cell, report) = build(layout, tech);
+            let (lib, cell) = layout.to_library(tech);
+            let report = iclp_drc::check(&lib, cell, tech).expect("the units match");
             let broken: Vec<String> = report
                 .violations
                 .iter()
                 .map(|v| tech.rules[v.rule].id.clone())
                 .collect();
-            let update = player.update(&Design {
-                lib: &lib,
-                cell,
-                tech,
-                report: &report,
-            });
+            let update = player.update(&Design::new(&lib, cell, tech, &report));
             (update, broken)
         };
         match &lesson.steps[player.step()].kind {
@@ -77,6 +120,21 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     problem("doesn't accept its own answer".into());
                 }
             }
+            StepKind::Probe { .. } => {
+                for p in try_rows(&mut player, &canvas, tech) {
+                    problem(p);
+                }
+            }
+            StepKind::Slice { line, .. } => {
+                let layers = Cut::between(line.0, line.1).map(|cut| {
+                    let (lib, cell) = canvas.to_library(tech);
+                    cut_layers(&iclp_extract::section(&lib, cell, tech, cut), tech)
+                });
+                player.sliced(&layers.unwrap_or_default());
+                if !player.done() {
+                    problem("the cut doesn't go through all of its layers".into());
+                }
+            }
             StepKind::Draw { solution, .. } => {
                 show(&mut player, &canvas);
                 if player.done() {
@@ -89,27 +147,40 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                 canvas.clone_from(solution);
             }
             StepKind::Mistake {
-                rule,
+                fault,
                 broken,
                 fixed,
                 ..
             } => {
-                let id = &tech.rules[*rule].id;
+                // What a design rule is called, or what else is wrong.
+                let (id, what) = match fault {
+                    Fault::Rule(rule) => {
+                        let id = &tech.rules[*rule].id;
+                        (Some(id), format!("break {id}"))
+                    }
+                    Fault::Check(c) => (None, format!("lead to {:?}", c.goal(tech))),
+                };
                 show(&mut player, &canvas);
                 if player.mistake_made() {
-                    problem(format!("{id} is already broken when the step begins"));
+                    problem("the mistake is already there when the step begins".into());
                 }
                 let (update, others) = show(&mut player, broken);
                 if !matches!(update, Update::MistakeMade(_)) && !player.mistake_made() {
-                    problem(format!("the mistake doesn't break {id}"));
+                    problem(format!("the mistake doesn't {what}"));
                 }
-                let others: Vec<&String> = others.iter().filter(|o| *o != id).collect();
+                let others: Vec<&String> = others.iter().filter(|o| Some(*o) != id).collect();
                 if !others.is_empty() {
                     problem(format!("the mistake also breaks {others:?}"));
                 }
+                if player.done() {
+                    problem("the mistake counts as its own fix".into());
+                }
                 let (_, left) = show(&mut player, fixed);
-                if !player.done() {
+                if !left.is_empty() {
                     problem(format!("the fix still breaks {left:?}"));
+                }
+                for g in player.goals().iter().filter(|g| !g.met) {
+                    problem(format!("the fix doesn't meet the goal {:?}", g.text));
                 }
                 canvas.clone_from(fixed);
             }

@@ -1433,7 +1433,9 @@ version = "0.1.0"
 dependencies = [
  "iclp-db",
  "iclp-drc",
+ "iclp-extract",
  "iclp-geom",
+ "iclp-sim",
  "iclp-tech",
  "serde",
  "thiserror 2.0.21",

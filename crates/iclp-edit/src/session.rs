@@ -603,31 +603,29 @@ impl EditSession {
     /// Replaces everything in the cell with rectangles, given by layer name,
     /// as one undoable step. The Academy uses it to show a model answer.
     pub fn replace_all(&mut self, label: &str, shapes: &[(String, Rect)]) {
-        let cell = self.cell;
-        let (old, placed, labels): (Vec<_>, Vec<_>, Vec<_>) = match self.library().cell(cell) {
-            Some(c) => (
-                c.shapes().map(|(id, _, _)| id).collect(),
-                c.instances().map(|(id, _)| id).collect(),
-                c.labels().map(|(id, _)| id).collect(),
-            ),
-            None => return,
+        let mut doc = Document::new(Library::new("new", self.library().dbu_per_micron()));
+        let mut ed = doc.edit("draw");
+        let Ok(cell) = ed.create_cell("new") else {
+            return;
         };
-        let made = self.generated_cells();
-        let mut ed = self.doc.edit(label);
-        // These ids were just listed, and empty rectangles are left out.
-        for id in old {
-            let _ = ed.remove_shape(cell, id);
-        }
-        for id in placed {
-            let _ = ed.remove_instance(cell, id);
-        }
-        for id in labels {
-            let _ = ed.remove_label(cell, id);
-        }
         for (layer, rect) in shapes {
             let layer = ed.layer(layer);
+            // Empty rectangles are left out.
             let _ = ed.add_shape(cell, layer, Shape::Rect(*rect));
         }
+        ed.commit();
+        self.replace_with(label, doc.library(), cell);
+    }
+
+    /// Replaces everything in the cell with what is in a cell of another
+    /// design, as one undoable step. Cells placed in it are brought along,
+    /// and take the place of cells that already have their names.
+    pub fn replace_with(&mut self, label: &str, from: &Library, source: CellId) {
+        let cell = self.cell;
+        let made = self.generated_cells();
+        let mut ed = self.doc.edit(label);
+        clear(&mut ed, cell);
+        copy_into(&mut ed, cell, from, source);
         tidy(&mut ed, &made);
         ed.commit();
         self.selection.clear();
@@ -1589,6 +1587,61 @@ fn tidy(ed: &mut Editor<'_>, made: &[CellId]) {
     for &id in made {
         // Refused, as it should be, if it is still used.
         let _ = ed.delete_cell(id);
+    }
+}
+
+/// Takes everything out of a cell.
+fn clear(ed: &mut Editor<'_>, cell: CellId) {
+    let Some(c) = ed.library().cell(cell) else {
+        return;
+    };
+    let shapes: Vec<_> = c.shapes().map(|(id, _, _)| id).collect();
+    let placed: Vec<_> = c.instances().map(|(id, _)| id).collect();
+    let labels: Vec<_> = c.labels().map(|(id, _)| id).collect();
+    // These ids were just listed.
+    for id in shapes {
+        let _ = ed.remove_shape(cell, id);
+    }
+    for id in placed {
+        let _ = ed.remove_instance(cell, id);
+    }
+    for id in labels {
+        let _ = ed.remove_label(cell, id);
+    }
+}
+
+/// Copies what is in a cell of another design, with the cells placed in it.
+fn copy_into(ed: &mut Editor<'_>, cell: CellId, from: &Library, source: CellId) {
+    let Some(c) = from.cell(source) else { return };
+    // What was right in one design is right in another, unless a cell would
+    // end up inside itself, and then it is left out.
+    for (_, layer, shape) in c.shapes() {
+        let layer = ed.layer(from.layer_name(layer).unwrap_or_default());
+        let _ = ed.add_shape(cell, layer, shape.clone());
+    }
+    for (_, l) in c.labels() {
+        let layer = ed.layer(from.layer_name(l.layer).unwrap_or_default());
+        let _ = ed.add_label(cell, Label { layer, ..l.clone() });
+    }
+    let mut done: Vec<CellId> = Vec::new();
+    for (_, i) in c.instances() {
+        let Some(inside) = from.cell(i.cell) else {
+            continue;
+        };
+        let known = ed.library().find_cell(inside.name());
+        let Some(copy) = known.or_else(|| ed.create_cell(inside.name()).ok()) else {
+            continue;
+        };
+        if !done.contains(&copy) && copy != cell {
+            done.push(copy);
+            clear(ed, copy);
+            copy_into(ed, copy, from, i.cell);
+        }
+        let there = Instance {
+            cell: copy,
+            ..i.clone()
+        };
+        let _ = ed.add_instance(cell, there);
     }
 }
 

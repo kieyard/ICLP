@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C05.4"
+title = "Draw a PMOS"
+module = "Your first transistors"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+This is the pull-up half of every gate in your CPU: the part that makes a 1.
+"""
+
+[[step]]
+kind = "mistake"
+title = "Just swap the layer?"
+text = """
+A PMOS is an NMOS with everything swapped: `pdiff` in place of `ndiff`. So is that all there is to it?
+
+Trace the outline with `pdiff` and see what the design check says.
+"""
+start = []
+ghost = [["pdiff", 5, 7, 17, 13]]
+breaks = "nwell.enclosure.pdiff"
+broken = [["pdiff", 5, 7, 17, 13]]
+after = """
+**It needs a well.** You met this in B04.8. The wafer itself is p-type, so a p-type island in it isn't separate from
+anything.
+
+A PMOS lives in a pool of n-type silicon: the `nwell`. Draw one around it, with at least **5λ** to spare on all sides.
+"""
+fixed = [["pdiff", 5, 7, 17, 13], ["nwell", 0, 2, 22, 18]]
+hint = "Draw a box of `nwell` from 5λ below and left of the pdiff to 5λ above and right of it."
+
+[[step]]
+kind = "draw"
+title = "Gate, contacts, metal"
+text = "The rest is just like the NMOS. Draw the `poly` with its pad, the three contacts, and `metal1` over each."
+ghost = [
+    ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11],
+    ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12], ["metal1", 13, 8, 17, 12],
+    ["metal1", 9, 16, 13, 20],
+]
+check = ["transistors(device='pmos', count=1)", "wired(device='pmos')", "no_violations()"]
+hint = "Same order as before: the poly strip, its pad, the contacts, then the metal squares."
+solution = [
+    ["pdiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20], ["nwell", 0, 2, 22, 18],
+]
+
+[[step]]
+kind = "read"
+title = "The well needs a voltage too"
+text = """
+The islands and the well make a junction. It must never let current through, so the
+well has to be at the highest voltage there is: **VDD**.
+
+That's what a **tap** is for. It's a spot of silicon doped the same way as the well, so that metal can connect to it.
+
+The wafer under your NMOS needs the same, but joined to GND.
+"""
+
+[[step]]
+kind = "draw"
+title = "Add a well tap"
+text = """
+A PMOS usually has its source on VDD as well, so one piece of metal can do both jobs.
+
+1. Make the `nwell` wider on the right.
+2. Draw a square of `tap` in it.
+3. Put a `contact` on the tap.
+4. Join it to the source with `metal1`.
+"""
+ghost = [
+    ["nwell", 0, 2, 27, 18], ["tap", 20, 8, 24, 12], ["contact", 21, 9, 23, 11], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20], ["metal1", 13, 8, 24, 12],
+]
+check = ["exists(layer='tap')", "crosses(a='tap', b='nwell')", "transistors(device='pmos', count=1)", "wired(device='pmos')", "pieces(layer='metal1', count=3)", "no_violations()"]
+hint = "The tap is 4λ by 4λ, 3λ to the right of the pdiff. You can draw another box of nwell over the edge of the first: they merge."
+solution = [
+    ["pdiff", 5, 7, 17, 13], ["poly", 10, 5, 12, 20], ["poly", 9, 16, 13, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 10, 17, 12, 19], ["metal1", 5, 8, 9, 12],
+    ["metal1", 13, 8, 17, 12], ["metal1", 9, 16, 13, 20], ["nwell", 0, 2, 27, 18], ["tap", 20, 8, 24, 12],
+    ["contact", 21, 9, 23, 11], ["metal1", 13, 8, 24, 12],
+]
+
+[[step]]
+kind = "quiz"
+title = "Which is which?"
+text = "Someone hands you a layout with the colours removed. How can you tell which transistor is the PMOS?"
+
+[[step.choice]]
+text = "It's the one in a well"
+right = true
+reply = "Yes. In a real chip that's how you'd find it too."
+
+[[step.choice]]
+text = "It's the one with the longer gate"
+reply = "Both can have any size. PMOS transistors are often *wider*, but that's a choice, not a rule."
+
+[[step.choice]]
+text = "It's the one with more contacts"
+reply = "The number of contacts depends on the size, not on the kind."

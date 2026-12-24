@@ -946,3 +946,54 @@ fn generated_parts_are_not_opened() {
     assert!(!s.enter(id));
     assert_eq!(s.open_cells().len(), 1);
 }
+
+#[test]
+fn replace_with_brings_placed_cells_along() {
+    use iclp_db::Label;
+    // Another design, in which a cell called `inside` is placed twice.
+    let mut doc = Document::new(Library::new("other", 1000));
+    let mut ed = doc.edit("draw");
+    let inside = ed.create_cell("inside").unwrap();
+    // Its layers are numbered differently.
+    ed.layer("zinc");
+    let poly = ed.layer("poly");
+    ed.add_shape(inside, poly, Shape::Rect(Rect::new(0, 0, 200, 900)))
+        .unwrap();
+    let top = ed.create_cell("other_top").unwrap();
+    for x in [0, 1000] {
+        let there = Transform::new(iclp_geom::Orientation::R0, Point::new(x, 0));
+        ed.add_instance(top, Instance::new(inside, there)).unwrap();
+    }
+    let label = Label {
+        layer: poly,
+        text: "A".into(),
+        at: Point::new(100, 100),
+        pin: true,
+    };
+    ed.add_label(top, label).unwrap();
+    ed.commit();
+
+    let mut s = EditSession::open(Library::new("t", 1000), "metal1");
+    s.replace_all("draw", &[("metal1".into(), Rect::new(0, 0, 400, 400))]);
+    for _ in 0..2 {
+        // The second time, the cells are already there and are used again.
+        s.replace_with("Show me", doc.library(), top);
+        let lib = s.library();
+        let c = lib.cell(s.cell()).unwrap();
+        assert_eq!(
+            (
+                c.shapes().count(),
+                c.instances().count(),
+                c.labels().count()
+            ),
+            (0, 2, 1)
+        );
+        assert_eq!(lib.cells().count(), 2);
+        let poly = lib.find_layer("poly").unwrap();
+        assert_eq!(lib.region(s.cell(), poly).unwrap().area(), 2 * 200 * 900);
+        assert_eq!(c.labels().next().unwrap().1.layer, poly);
+    }
+    s.undo();
+    s.undo();
+    assert_eq!(s.library().cell(s.cell()).unwrap().shapes().count(), 1);
+}

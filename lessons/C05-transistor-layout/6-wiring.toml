@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C05.6"
+title = "Wiring, and a short circuit you can't see"
+module = "Your first transistors"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+Your CPU will have thousands of wires. A single one that touches the wrong neighbour can stop it from working, so finding shorts is a skill you'll use every day.
+"""
+
+[[step]]
+kind = "draw"
+title = "Join two drains"
+text = """
+Here are an NMOS and a PMOS, one above the other. Both drains are called **D**, and the list below says that D is in
+two separate parts.
+
+Join them with a strip of `metal1`. Then they're one wire.
+"""
+start = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 12], ["metal1", 13, 38, 17, 42], { label = "D", on = "metal1", at = [15, 10] },
+    { label = "D", on = "metal1", at = [15, 40] },
+]
+check = ["whole(name='D')", "no_violations()"]
+hint = "Draw a box of metal1, 4λ wide, from the lower drain's metal up to the upper one's. It passes over the poly on the left without touching it."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 12], ["metal1", 13, 38, 17, 42], ["metal1", 13, 8, 17, 42],
+    { label = "D", on = "metal1", at = [15, 10] }, { label = "D", on = "metal1", at = [15, 40] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Why metal?"
+text = "Poly and diffusion conduct too. Why not use them for long wires?"
+
+[[step.choice]]
+text = "Their resistance is much higher"
+right = true
+reply = "Yes. In A01.2 a wire of poly had about a hundred times the resistance of the same wire in metal1. Short hops only!"
+
+[[step.choice]]
+text = "They're the wrong colour"
+reply = "The colours are only in ICLP. On the chip, what counts is resistance."
+
+[[step.choice]]
+text = "They can't be connected to metal"
+reply = "They can: that's what contacts are for."
+
+[[step]]
+kind = "draw"
+title = "Give the wires names"
+text = """
+Next puzzle: two wires have to cross. One runs from left to right. The other is still in two pieces, above and below it.
+
+Give them names. Pick the **Label** tool (press L) and click each piece:
+
+- the long wire: **A**
+- both short pieces: **B**
+
+Names cost nothing, as the factory never sees them. But they let ICLP tell you when something is wrong.
+"""
+start = [["metal1", 0, 10, 30, 14], ["metal1", 13, 0, 17, 4], ["metal1", 13, 20, 17, 24]]
+check = ["label(name='A')", "label(name='B', count=2)", "apart(a='A', b='B')"]
+hint = "With the Label tool, click on the metal, type the name and press Enter."
+solution = [
+    ["metal1", 0, 10, 30, 14], ["metal1", 13, 0, 17, 4], ["metal1", 13, 20, 17, 24],
+    { label = "A", on = "metal1", at = [3, 12] }, { label = "B", on = "metal1", at = [15, 2] },
+    { label = "B", on = "metal1", at = [15, 22] },
+]
+
+[[step]]
+kind = "mistake"
+title = "Straight across"
+text = "Now join the two pieces of B in the most obvious way: a strip of `metal1`, straight through."
+ghost = [["metal1", 13, 0, 17, 24]]
+makes = "joined(a='A', b='B')"
+broken = [
+    ["metal1", 0, 10, 30, 14], ["metal1", 13, 0, 17, 4], ["metal1", 13, 20, 17, 24],
+    { label = "A", on = "metal1", at = [3, 12] }, { label = "B", on = "metal1", at = [15, 2] },
+    { label = "B", on = "metal1", at = [15, 22] }, ["metal1", 13, 0, 17, 24],
+]
+after = """
+Look at the design check: **no rules are broken**. The factory can make this perfectly well. It can't know that you wanted *two* wires!
+
+But A and B are now one wire: a **short circuit**. ICLP only noticed because you gave them names:
+
+1. Click *A and B are joined together* in the list below. A line shows the way from one label to the other.
+2. Pick the **Net** tool and click A. B lights up too.
+
+Now fix it. Delete the strip. Join the two pieces of B with `metal2`, which passes *over* metal1, and put a `via1` at each end to connect them.
+"""
+check = ["whole(name='B')", "apart(a='A', b='B')"]
+fixed = [
+    ["metal1", 0, 10, 30, 14], ["metal1", 13, 0, 17, 4], ["metal1", 13, 20, 17, 24],
+    { label = "A", on = "metal1", at = [3, 12] }, { label = "B", on = "metal1", at = [15, 2] },
+    { label = "B", on = "metal1", at = [15, 22] }, ["via1", 14, 1, 16, 3], ["via1", 14, 21, 16, 23],
+    ["metal2", 13, 0, 17, 24],
+]
+hint = "A via is 2λ by 2λ, like a contact. Put one in the middle of each piece of B, then draw a strip of metal2, 4λ wide, over both."
+
+[[step]]
+kind = "quiz"
+title = "What have you learned?"
+text = "Why did the design check miss the short circuit?"
+
+[[step.choice]]
+text = "It only knows what can be made, not what you meant"
+right = true
+reply = "Right. To find such mistakes, something has to know what you wanted: names, a simulation, or a circuit to compare with. You'll meet all three."
+
+[[step.choice]]
+text = "Short circuits are allowed"
+reply = "The *factory* allows them, as joining wires is what metal is for. Your circuit doesn't!"
+
+[[step.choice]]
+text = "The strip was too wide"
+reply = "Its width was fine. It would have been a short at any width."
+
+[[step]]
+kind = "probe"
+title = "What a short does"
+text = """
+Here are two small circuits, each made of one NMOS and one PMOS. You'll draw one yourself in the next module. A sets the output Y1, and B sets Y2.
+But a stray piece of metal joins Y1 to Y2.
+
+Click **Simulate** in the toolbar. Click the inputs A and B to switch them between 0 and 1, and click **Y1** to see
+why it has its level. Try all four combinations.
+"""
+start = [
+    { cell = "inv", at = [0, 0] }, { cell = "inv", at = [22, 0] }, ["metal1", 13, 24, 39, 28],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y1", on = "metal1", at = [15, 33] }, { label = "Y2", on = "metal1", at = [37, 33] },
+    { label = "VDD", on = "metal1", at = [22, 47] }, { label = "GND", on = "metal1", at = [22, 2] },
+]
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y1"
+gives = ["1", "X", "X", "0"]
+hint = "Click the small squares marked A and B to switch them. Orange is 1, blue is 0. Once you've clicked Y1, it stays chosen while you switch the inputs."
+
+[[step]]
+kind = "read"
+title = "Only half broken"
+text = """
+When A and B were the same, everything looked fine. When they differed, one side pulled the wire up to VDD while the
+other pulled it down to GND.
+
+That's an **X**: a fight. The voltage ends up somewhere in between, a lot of current flows, and the chip gets hot.
+
+This is what makes shorts nasty: the circuit works *some* of the time. So:
+
+- **Label your wires early.** ICLP can only point out joined names if there are names.
+- **Try every combination**, not only the first one that works.
+"""

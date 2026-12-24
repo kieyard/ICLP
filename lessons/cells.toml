@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+#
+# The gates that the learner draws in module C06, for the lessons that use them
+# as ready-made cells. A test checks that each one is still the same as the
+# finished drawing in its own lesson.
+
+inv = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+
+nand2 = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 21, 38, 25, 49], ["metal1", 5, 8, 17, 12], ["metal1", 13, 8, 17, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+nor2 = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 13, 8, 17, 27], ["metal1", 13, 23, 25, 27], ["metal1", 21, 23, 25, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]

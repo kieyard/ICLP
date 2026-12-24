@@ -91,6 +91,12 @@ impl Slice {
         self.light = None;
     }
 
+    /// The names of the layers that the cut goes through.
+    pub fn layers(&self, tech: &Technology) -> Vec<String> {
+        let section = self.section.as_ref();
+        section.map_or(Vec::new(), |s| iclp_academy::cut_layers(&s.2, tech))
+    }
+
     /// Cuts again if the design has changed.
     pub fn refresh(&mut self, now: Key, lib: &Library, tech: &Technology) {
         let Some(cut) = self.cut else {

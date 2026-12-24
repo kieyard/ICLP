@@ -2,8 +2,8 @@
 #![allow(missing_docs)]
 
 use iclp_academy::{
-    Check, Design, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Update, bundled,
-    markdown, rehearse,
+    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Update,
+    bundled, markdown, rehearse,
 };
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
@@ -26,12 +26,7 @@ fn with<T>(shapes: &[(&str, [i64; 4])], tech: &Technology, f: impl FnOnce(&Desig
     }
     ed.commit();
     let report = iclp_drc::check(doc.library(), cell, tech).unwrap();
-    f(&Design {
-        lib: doc.library(),
-        cell,
-        tech,
-        report: &report,
-    })
+    f(&Design::new(doc.library(), cell, tech, &report))
 }
 
 #[test]
@@ -72,8 +67,10 @@ fn the_design_rules_module_breaks_every_kind_of_rule() {
     let mut kinds = BTreeSet::new();
     for l in bundled(&tech) {
         for s in &l.steps {
-            if let StepKind::Mistake { rule, .. } = s.kind {
-                kinds.insert(tech.rules[rule].check.kind());
+            if let StepKind::Mistake { fault, .. } = &s.kind
+                && let Fault::Rule(rule) = fault
+            {
+                kinds.insert(tech.rules[*rule].check.kind());
             }
         }
     }
@@ -93,6 +90,7 @@ fn the_find_the_bugs_lesson_has_as_many_bugs_as_it_says() {
         .start
         .as_ref()
         .unwrap()
+        .shapes
         .iter()
         .map(|(n, r)| (n.as_str(), [r.x0, r.y0, r.x1, r.y1].map(|v| v / 100)))
         .collect();
@@ -111,7 +109,9 @@ fn lesson_text_has_no_stray_markup() {
         for s in &l.steps {
             match &s.kind {
                 StepKind::Mistake { after, hint, .. } => texts.extend([after.as_str(), hint]),
-                StepKind::Draw { hint, .. } => texts.push(hint),
+                StepKind::Draw { hint, .. }
+                | StepKind::Probe { hint, .. }
+                | StepKind::Slice { hint, .. } => texts.push(hint),
                 StepKind::Quiz { choices } => {
                     texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
                 }
@@ -145,7 +145,7 @@ fn checks_answer_questions_about_the_design() {
         ("metal1", [30, 0, 34, 4]),
         ("poly", [2, -5, 4, 20]),
     ];
-    let ghost: Layout = vec![("poly".into(), Rect::new(200, -500, 400, 2000))];
+    let ghost = vec![("poly".into(), Rect::new(200, -500, 400, 2000))];
     let ask = |text: &str| {
         let c = Check::parse(text, &tech).unwrap();
         with(&shapes, &tech, |d| c.passes(d, &ghost))
@@ -173,7 +173,7 @@ fn checks_answer_questions_about_the_design() {
 #[test]
 fn ghosts_allow_one_lambda_of_slack_and_no_more() {
     let tech = edu();
-    let ghost: Layout = vec![("metal1".into(), Rect::new(0, 0, 2000, 400))];
+    let ghost = vec![("metal1".into(), Rect::new(0, 0, 2000, 400))];
     let ok = |r: [i64; 4]| {
         with(&[("metal1", r)], &tech, |d| {
             Check::MatchesGhost.passes(d, &ghost)
@@ -239,7 +239,7 @@ fn a_mistake_must_be_made_and_then_really_fixed() {
     assert!(!p.done());
     assert_eq!(
         draw(&mut p, &[("poly", [0, 0, 1, 10])]),
-        Update::MistakeMade(0)
+        Update::MistakeMade(Some(0))
     );
     assert!(p.mistake_made() && !p.done());
     assert_eq!(p.hint(), Some("Wider."));
@@ -258,7 +258,7 @@ fn a_mistake_must_be_made_and_then_really_fixed() {
     assert!(!p.choose(0) && !p.done());
     assert!(p.choose(1) && p.done() && p.is_last());
     // Going back restores the design from there.
-    assert_eq!(p.previous_step(), Some(vec![]));
+    assert_eq!(p.previous_step(), Some(Layout::default()));
     assert!(!p.mistake_made());
 }
 
@@ -416,25 +416,290 @@ fn every_mistake_shows_what_happens() {
     let tech = edu();
     for lesson in bundled(&tech) {
         for s in &lesson.steps {
-            let StepKind::Mistake { rule, broken, .. } = &s.kind else {
+            let StepKind::Mistake { fault, broken, .. } = &s.kind else {
                 continue;
             };
-
-            let mut doc = Document::new(Library::new("t", tech.dbu_per_micron));
-            let mut ed = doc.edit("draw");
-            let cell = ed.create_cell("top").unwrap();
-            for (layer, r) in broken {
-                let l = ed.layer(layer);
-                ed.add_shape(cell, l, Shape::Rect(*r)).unwrap();
-            }
-            ed.commit();
-            let report = iclp_drc::check(doc.library(), cell, &tech).unwrap();
+            // Other mistakes aren't about what the factory can make.
+            let Fault::Rule(rule) = fault else {
+                continue;
+            };
+            let (lib, cell) = broken.to_library(&tech);
+            let report = iclp_drc::check(&lib, cell, &tech).unwrap();
             for v in report.violations.iter().filter(|v| v.rule == *rule) {
-                let w = iclp_drc::what_happens(v, doc.library(), cell, &tech).unwrap();
+                let w = iclp_drc::what_happens(v, &lib, cell, &tech).unwrap();
                 // Corners 2.8λ apart where 3λ is needed just survive the blur.
                 let close = s.title == "Corner to corner";
                 assert!(w.fails || close, "{} {}: {}", lesson.id, s.title, w.result);
             }
         }
     }
+}
+
+/// The gates that lessons place are the ones that the learner drew.
+#[test]
+fn placed_cells_are_the_gates_from_their_lessons() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let sorted = |l: &Layout| {
+        // As areas, as a shape may be drawn in several boxes.
+        let mut layers: Vec<&str> = l.shapes.iter().map(|s| s.0.as_str()).collect();
+        layers.sort_unstable();
+        layers.dedup();
+        let area = |layer: &&str| {
+            let rects = l.shapes.iter().filter(|s| s.0 == *layer).map(|s| s.1);
+            iclp_geom::Region::from_rects(rects)
+        };
+        let areas: Vec<_> = layers.iter().map(|l| (l.to_string(), area(l))).collect();
+        let mut names: Vec<_> = l.labels.iter().map(|n| format!("{n:?}")).collect();
+        names.sort();
+        (areas, names)
+    };
+    let mut used = BTreeSet::new();
+    for placed in lessons.iter().flat_map(|l| &l.steps).filter_map(|s| {
+        let start = s.start.as_ref()?;
+        Some(&start.placed)
+    }) {
+        for p in placed {
+            // The first step that starts with the finished gate or probes it.
+            let id = match p.cell.as_str() {
+                "inv" => "C06.3",
+                "nand2" => "C06.5",
+                "nor2" => "C06.6",
+                other => panic!("which lesson is {other} from?"),
+            };
+            let lesson = lessons.iter().find(|l| l.id == id).unwrap();
+            let probed = |s: &iclp_academy::Step| matches!(s.kind, StepKind::Probe { .. });
+            let step = lesson.steps.iter().position(probed).unwrap();
+            assert_eq!(sorted(&p.inside), sorted(&lesson.layout_at(step)), "{id}");
+            used.insert(p.cell.clone());
+        }
+    }
+    assert_eq!(used.len(), 3);
+}
+
+const CIRCUIT: &str = r#"
+[lesson]
+id = "T3"
+title = "Test"
+module = "Tests"
+minutes = 1
+technology = "iclp-edu"
+
+[[step]]
+kind = "mistake"
+title = "Cross"
+text = "Join them."
+start = [["metal1", 0, 0, 20, 4], ["metal1", 0, 10, 20, 14], { label = "A", on = "metal1", at = [1, 1] }, { label = "B", on = "metal1", at = [1, 11] }]
+makes = "joined(a='A', b='B')"
+broken = [["metal1", 0, 0, 20, 14], { label = "A", on = "metal1", at = [1, 1] }, { label = "B", on = "metal1", at = [1, 11] }]
+after = "A short."
+check = ["apart(a='A', b='B')"]
+fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 10, 20, 14], { label = "A", on = "metal1", at = [1, 1] }, { label = "B", on = "metal1", at = [1, 11] }]
+hint = "Undo."
+
+[[step]]
+kind = "probe"
+title = "Try it"
+text = "Switch A."
+start = [{ cell = "inv", at = [30, 0] }, { label = "A", on = "metal1", at = [34, 18] }, { label = "Y", on = "metal1", at = [45, 30] }, { label = "VDD", on = "metal1", at = [41, 47] }, { label = "GND", on = "metal1", at = [41, 2] }]
+rows = ["A=0", "A=1"]
+wire = "Y"
+gives = ["1", "0"]
+hint = "Click A."
+
+[[step]]
+kind = "slice"
+title = "Cut it"
+text = "Cut."
+through = ["ndiff", "poly"]
+line = [30, 10, 52, 10]
+hint = "Across."
+"#;
+
+#[test]
+fn a_mistake_can_be_one_that_breaks_no_rule() {
+    let tech = edu();
+    let lesson = Lesson::from_toml(CIRCUIT, &tech).unwrap();
+    let mut p = Player::new(lesson.clone(), 0);
+    let show = |p: &mut Player, layout: &Layout| {
+        let (lib, cell) = layout.to_library(&tech);
+        let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+        p.update(&Design::new(&lib, cell, &tech, &report))
+    };
+    let StepKind::Mistake { broken, fixed, .. } = &lesson.steps[0].kind else {
+        panic!("it is a mistake");
+    };
+    // The fix is where the step starts, but the mistake has to be made first.
+    assert_eq!(show(&mut p, fixed), Update::None);
+    assert!(p.goals().iter().all(|g| !g.met));
+    assert_eq!(show(&mut p, broken), Update::MistakeMade(None));
+    assert!(p.mistake_made() && !p.done());
+    show(&mut p, fixed);
+    assert!(p.done());
+}
+
+#[test]
+fn a_probe_step_wants_every_row_and_the_wire() {
+    let tech = edu();
+    let mut p = Player::new(Lesson::from_toml(CIRCUIT, &tech).unwrap(), 1);
+    let (a, y) = (|on| [("A".to_owned(), on)], ["Y".to_owned()]);
+    p.probed(&a(false), None);
+    p.probed(&a(false), Some((&["A".to_owned()], "0")));
+    assert!(p.goals().iter().all(|g| !g.met), "Y wasn't clicked");
+    assert_eq!(p.next_row().unwrap().0, a(false));
+    p.probed(&a(false), Some((&y, "1")));
+    assert_eq!(p.goals()[0].text, "A = 0: Y is 1");
+    assert!(!p.done());
+    assert_eq!(p.next_row().unwrap().0, a(true));
+    p.probed(&a(true), Some((&y, "0")));
+    assert!(p.done() && p.next_row().is_none());
+
+    p.next_step();
+    p.sliced(&["ndiff".into()]);
+    assert!(!p.done());
+    p.sliced(&["metal1".into(), "ndiff".into(), "poly".into()]);
+    assert!(p.done());
+}
+
+#[test]
+fn circuit_steps_that_cannot_be_finished_are_caught() {
+    let tech = edu();
+    let rehearsed = |from: &str, to: &str| {
+        assert!(CIRCUIT.contains(from), "{from}");
+        let lesson = Lesson::from_toml(&CIRCUIT.replacen(from, to, 1), &tech).unwrap();
+        rehearse(&lesson, &tech).join("\n")
+    };
+    assert_eq!(rehearsed("T3", "T4"), "");
+    for (from, to, expected) in [
+        ("0, 0, 20, 14]", "0, 0, 20, 4]", "doesn't lead to"),
+        ("[\"1\", \"0\"]", "[\"1\", \"1\"]", "Y is 0 in row 2, not 1"),
+        ("wire = \"Y\"", "wire = \"A\"", "can't be explained"),
+        ("[\"A=0\"", "[\"A=0, B=1\"", "every input: A"),
+        ("30, 10, 52, 10", "30, 24, 52, 24", "doesn't go through"),
+    ] {
+        let e = rehearsed(from, to);
+        let e = e.replace("isn't a wire whose level can", "can't");
+        assert!(e.contains(expected), "{e}");
+    }
+    for (from, to, expected) in [
+        (
+            "cell = \"inv\"",
+            "cell = \"nand9\"",
+            "use one of inv, nand2",
+        ),
+        ("label = \"A\"", "label = \"A B\"", "can't be a label"),
+        ("\"A=1\"]", "\"A=2\"]", "should look like A=1"),
+        ("[\"1\", \"0\"]", "[\"1\"]", "one level for each row"),
+        ("makes", "breaks", "unknown rule"),
+        (
+            "through = [\"ndiff\"",
+            "through = [\"zinc\"",
+            "unknown layer",
+        ),
+        ("at = [30, 0]", "to = [30, 0]", "each thing on the canvas"),
+    ] {
+        let src = CIRCUIT.replacen(from, to, 1);
+        assert_ne!(src, CIRCUIT);
+        let e = Lesson::from_toml(&src, &tech).unwrap_err().to_string();
+        assert!(e.contains(expected), "{e}");
+    }
+}
+
+#[test]
+fn checks_answer_questions_about_the_circuit() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let find = |id: &str| lessons.iter().find(|l| l.id == id).unwrap();
+    let ask = |layout: &Layout, text: &str| {
+        let (lib, cell) = layout.to_library(&tech);
+        let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+        let c = Check::parse(text, &tech).unwrap();
+        c.passes(&Design::new(&lib, cell, &tech, &report), &[])
+    };
+    let inverter = find("C06.3").layout_at(8);
+    for (text, expected) in [
+        ("transistors(device='nmos', count=1)", true),
+        ("transistors(device='pmos', count=2)", false),
+        (
+            "transistors(device='pmos', count=1, w='8 lambda', l='2 lambda')",
+            true,
+        ),
+        ("transistors(device='pmos', count=1, w='6 lambda')", false),
+        ("transistors(device='pmos', count=0, w='6 lambda')", true),
+        ("wired(device='nmos')", true),
+        ("side_by_side(device='nmos', count=2)", false),
+        ("label(name='A')", true),
+        ("label(name='A', count=2)", false),
+        ("label(name='Q')", false),
+        ("joined(a='A', b='Y')", false),
+        ("joined(a='Y', b='Y')", true),
+        ("apart(a='A', b='Y')", true),
+        ("apart(a='A', b='Q')", false),
+        ("whole(name='VDD')", true),
+        ("whole(name='Q')", false),
+        ("truth(wire='Y', is='not A')", true),
+        ("truth(wire='Y', is='A')", false),
+        ("truth(wire='A', is='A')", false),
+        ("truth(wire='Y', is='not B')", false),
+        ("fits(w='22 lambda', h='49 lambda')", true),
+        ("fits(w='21 lambda', h='49 lambda')", false),
+        ("placed(cell='inv', count=0)", true),
+    ] {
+        assert_eq!(ask(&inverter, text), expected, "{text}");
+    }
+    let two_apart = find("C05.6").layout_at(3);
+    assert!(!ask(&two_apart, "whole(name='B')"));
+    let and = find("C06.7").layout_at(5);
+    assert!(ask(&and, "placed(cell='nand2', count=1)"));
+    assert!(ask(&and, "transistors(device='nmos', count=3)"));
+    let empty = Layout::default();
+    assert!(!ask(&empty, "wired(device='nmos')"));
+    assert!(!ask(&empty, "truth(wire='Y', is='not A')"));
+    for (text, message) in [
+        ("transistors(device='jfet', count=1)", "unknown device"),
+        ("transistors(device='nmos')", "needs `count`"),
+        ("truth(wire='Y', is='A and B or C')", "bracket"),
+        ("joined(a='A')", "needs `b`"),
+    ] {
+        let e = Check::parse(text, &tech).unwrap_err();
+        assert!(e.contains(message), "{text}: {e}");
+    }
+}
+
+#[test]
+fn outlines_go_away_as_they_are_traced() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let lesson = lessons.iter().find(|l| l.id == "C05.2").unwrap();
+    let mut p = Player::new(lesson.clone(), 3);
+    let mut layout = lesson.layout_at(3);
+    let square = Rect::new(500, 800, 900, 1200);
+    let mut left = |p: &mut Player, add: Option<Rect>| {
+        layout.shapes.extend(add.map(|r| ("metal1".to_owned(), r)));
+        let (lib, cell) = layout.to_library(&tech);
+        let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+        p.update(&Design::new(&lib, cell, &tech, &report));
+        p.ghost().to_vec()
+    };
+    let before = left(&mut p, None);
+    // Only the three metal squares are new in this step.
+    assert_eq!(before.len(), 3);
+    assert!(before.iter().any(|g| g.1 == square));
+    let after = left(&mut p, Some(square));
+    assert_eq!(after.len(), 2);
+    assert!(after.iter().all(|g| g.1 != square));
+}
+
+#[test]
+fn the_view_fits_what_is_on_the_canvas_in_that_step() {
+    let tech = edu();
+    let lessons = bundled(&tech);
+    let lesson = lessons.iter().find(|l| l.id == "C05.6").unwrap();
+    // Two transistors, then two wires that cross, then two inverters.
+    let tall = lesson.extent(0).unwrap();
+    let wires = lesson.extent(2).unwrap();
+    assert_eq!(lesson.extent(3), Some(wires));
+    assert!(tall.contains_rect(&Rect::new(500, 700, 1700, 4400)));
+    assert_eq!(wires, Rect::new(0, 0, 3000, 2400));
+    assert_eq!(lesson.extent(5).unwrap(), Rect::new(0, 0, 4400, 4900));
 }

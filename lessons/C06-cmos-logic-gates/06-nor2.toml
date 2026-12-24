@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.6"
+title = "NOR"
+module = "CMOS logic gates"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+NOR gives 1 only when everything is 0. Your CPU will use that to ask "is this result zero?", which decides whether it takes a branch.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Turn it around"
+text = "NOR gives 1 only when A and B are both 0. How are its transistors arranged?"
+
+[[step.choice]]
+text = "PMOS in series, NMOS in parallel"
+right = true
+reply = "Yes: exactly the other way round from NAND. Y may only reach VDD if both are 0."
+
+[[step.choice]]
+text = "NMOS in series, PMOS in parallel"
+reply = "That's the NAND you've just drawn."
+
+[[step.choice]]
+text = "All four in series"
+reply = "Then Y couldn't be on both sides."
+
+[[step]]
+kind = "draw"
+title = "Inputs and supplies"
+text = """
+The transistors are the same as in the NAND. Only the metal is different!
+
+- **GND** goes to *both* ends of the NMOS pair, as they're in parallel.
+- **VDD** goes to the left end of the PMOS pair.
+"""
+start = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20],
+]
+ghost = [
+    ["metal1", 0, 0, 30, 4], ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19],
+    ["contact", 25, 17, 27, 19], ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20],
+    ["contact", 6, 9, 8, 11], ["contact", 22, 9, 24, 11], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12],
+    ["contact", 6, 39, 8, 41], ["metal1", 5, 38, 9, 49],
+]
+check = ["matches_ghost()", "no_violations()"]
+hint = "There are three new contacts: two at the bottom, and one at the top left."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 22, 9, 24, 11], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12], ["contact", 6, 39, 8, 41],
+    ["metal1", 5, 38, 9, 49],
+]
+
+[[step]]
+kind = "draw"
+title = "The output"
+text = """
+Y needs the *middle* of the NMOS pair and the *right* end of the PMOS pair. The metal has to take a bend on its way up.
+
+Don't touch B on the way.
+"""
+ghost = [
+    ["metal1", 0, 0, 30, 4], ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19],
+    ["contact", 25, 17, 27, 19], ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20],
+    ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 22, 9, 24, 11],
+    ["contact", 6, 39, 8, 41], ["contact", 22, 39, 24, 41], ["metal1", 5, 0, 9, 12],
+    ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49], ["metal1", 13, 8, 17, 27],
+    ["metal1", 13, 23, 25, 27], ["metal1", 21, 23, 25, 42],
+]
+check = ["wired(device='nmos')", "no_violations()", "pieces(layer='contact', count=7)", "pieces(layer='metal1', count=5)"]
+hint = "Three boxes: up from the bottom contact, across to the right above B, then up to the top right contact."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 13, 8, 17, 27], ["metal1", 13, 23, 25, 27], ["metal1", 21, 23, 25, 42],
+]
+
+[[step]]
+kind = "draw"
+title = "Name the wires"
+text = "Label **A**, **B**, **Y**, **VDD** and **GND**, as before."
+check = ["label(name='VDD')", "label(name='GND')", "truth(wire='Y', is='not (A or B)')"]
+hint = "Use the Label tool (L)."
+solution = [
+    ["nwell", 0, 31, 30, 49], ["ndiff", 5, 7, 25, 13], ["pdiff", 5, 36, 25, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 18, 5, 20, 46], ["poly", 2, 16, 12, 20], ["poly", 18, 16, 28, 20], ["metal1", 0, 0, 30, 4],
+    ["metal1", 0, 45, 30, 49], ["contact", 3, 17, 5, 19], ["contact", 25, 17, 27, 19],
+    ["metal1", 2, 16, 6, 20], ["metal1", 24, 16, 28, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 22, 9, 24, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 22, 39, 24, 41], ["metal1", 5, 0, 9, 12], ["metal1", 21, 0, 25, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 13, 8, 17, 27], ["metal1", 13, 23, 25, 27], ["metal1", 21, 23, 25, 42],
+    { label = "A", on = "metal1", at = [4, 18] }, { label = "B", on = "metal1", at = [26, 18] },
+    { label = "Y", on = "metal1", at = [15, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] },
+]
+
+[[step]]
+kind = "probe"
+title = "All four rows"
+text = """
+Simulate your NOR, click **Y** and try all four rows.
+
+Compare it with the NAND. There, both *NMOS* had to work together. Here it's both *PMOS*.
+"""
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "Y"
+gives = ["1", "0", "0", "0"]
+hint = "Click A and B on the canvas to switch them."
+
+[[step]]
+kind = "quiz"
+title = "Which one is slower?"
+text = "A NAND and a NOR have transistors of the same size. Which one has the slowest edge?"
+
+[[step.choice]]
+text = "NOR, when its output rises"
+right = true
+reply = "Right. The current has to pass two PMOS in a row, and holes are slow as it is. That's why designers prefer NAND."
+
+[[step.choice]]
+text = "NAND, when its output falls"
+reply = "It passes two NMOS in a row, but those are the quick ones."
+
+[[step.choice]]
+text = "NAND, when its output rises"
+reply = "A single PMOS pulls it up. In a NOR, there are two in a row."

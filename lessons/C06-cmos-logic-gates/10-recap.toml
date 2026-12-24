@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.10"
+title = "Recap"
+module = "CMOS logic gates"
+minutes = 5
+technology = "iclp-edu"
+cpu = """
+You have everything it takes to make any logic at all. From here on, it's a matter of putting pieces together.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Read a pull-down"
+text = "A gate has three NMOS in series between Y and GND. What is it?"
+
+[[step.choice]]
+text = "A NAND with three inputs"
+right = true
+reply = "Yes. All three must be 1 to pull Y down, so its PMOS are three in parallel."
+
+[[step.choice]]
+text = "A NOR with three inputs"
+reply = "Then any one of them should be enough. That's parallel."
+
+[[step.choice]]
+text = "An AND with three inputs"
+reply = "A single CMOS gate always inverts."
+
+[[step]]
+kind = "quiz"
+title = "A strange level"
+text = "A simulation shows **Z** on your output for one row of the table. What's wrong?"
+
+[[step.choice]]
+text = "Neither team pulls on it: a connection is missing"
+right = true
+reply = "Right. Look for the open, starting from the supply that should have made the level."
+
+[[step.choice]]
+text = "Both teams pull on it"
+reply = "That's a fight, and it shows as X."
+
+[[step.choice]]
+text = "The gate is too slow"
+reply = "This simulation doesn't look at speed."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- write the truth table of any gate, and use De Morgan's laws
+- design a pull-up and a pull-down that never fight
+- lay out an inverter, a NAND and a NOR
+- check them with names, a truth table and a simulation
+- recognise a short (X or a stuck output) and an open (Z)
+- build AND, OR, XOR and a multiplexer from smaller pieces
+
+You've finished every lesson there is for now. Next come ways to be *sure* that a layout is the circuit you meant.
+"""

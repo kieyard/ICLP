@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Check, rule_index};
+use crate::layout::{Layout, Name, Placed};
 use crate::sim::{Sim, SimKind};
-use iclp_geom::Rect;
+use iclp_db::Label;
+use iclp_geom::{Point, Rect};
 use iclp_tech::Technology;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-
-/// Shapes by layer name, in database units.
-pub type Layout = Vec<(String, Rect)>;
 
 /// A lesson, loaded and checked.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,17 +56,21 @@ pub enum StepKind {
         solution: Layout,
         /// Shown when the learner asks for help.
         hint: String,
+        /// From here on, transistors can also be made with the generator.
+        generator: bool,
     },
-    /// Break a design rule on purpose, then fix it.
+    /// Do something wrong on purpose, then fix it.
     Mistake {
         /// Outlines to trace to make the mistake.
         ghost: Layout,
-        /// The rule to break: an index into the technology's rules.
-        rule: usize,
-        /// A design that breaks it.
+        /// What goes wrong.
+        fault: Fault,
+        /// A design in which it does.
         broken: Layout,
-        /// The text shown once it is broken.
+        /// The text shown once it has.
         after: String,
+        /// What else must be true once it is fixed.
+        checks: Vec<Check>,
         /// A design that fixes it.
         fixed: Layout,
         /// Shown when the learner asks for help fixing it.
@@ -91,6 +94,26 @@ pub enum StepKind {
         /// Shown when the learner asks for help.
         hint: String,
     },
+    /// Switch the inputs of the circuit on the canvas with the probe.
+    Probe {
+        /// Levels for the inputs. All must be tried, in any order.
+        rows: Vec<Vec<(String, bool)>>,
+        /// The wire to look at, if there is one.
+        wire: Option<String>,
+        /// Its level in each row, as the text says it is: 0, 1, X or Z.
+        gives: Vec<String>,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Cut the layout and look at it from the side.
+    Slice {
+        /// The layers that the cut must go through.
+        through: Vec<String>,
+        /// A cut that does.
+        line: (Point, Point),
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
     /// Work out a number.
     Number {
         /// The answer.
@@ -106,6 +129,15 @@ pub enum StepKind {
         /// Shown when the learner asks for help.
         hint: String,
     },
+}
+
+/// What goes wrong in a [`StepKind::Mistake`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fault {
+    /// A design rule is broken: an index into the technology's rules.
+    Rule(usize),
+    /// The factory could make it, but it isn't what anyone would want.
+    Check(Check),
 }
 
 /// A value to reach in a simulation.
@@ -152,8 +184,36 @@ pub enum LessonError {
     Invalid(Vec<String>),
 }
 
-/// `["metal1", x0, y0, x1, y1]`, in lambda.
-type RawShape = (String, f64, f64, f64, f64);
+/// One thing on the canvas, in lambda.
+#[derive(Deserialize, Clone)]
+#[serde(
+    untagged,
+    expecting = "each thing on the canvas should be [layer, left, bottom, right, top], \
+                 { label = name, on = layer, at = [x, y] } or { cell = name, at = [x, y] }"
+)]
+enum RawItem {
+    Shape(String, f64, f64, f64, f64),
+    Label(RawLabel),
+    Cell(RawPlaced),
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawLabel {
+    label: String,
+    on: String,
+    at: (f64, f64),
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawPlaced {
+    cell: String,
+    at: (f64, f64),
+}
+
+/// The cells that lessons can place, by name.
+const CELLS: &str = include_str!("../../../lessons/cells.toml");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -173,7 +233,7 @@ struct RawLesson {
     #[serde(default)]
     cpu: String,
     #[serde(default)]
-    start: Vec<RawShape>,
+    start: Vec<RawItem>,
 }
 
 #[derive(Deserialize)]
@@ -182,34 +242,39 @@ enum RawStep {
     Read {
         title: String,
         text: String,
-        start: Option<Vec<RawShape>>,
+        start: Option<Vec<RawItem>>,
     },
     Draw {
         title: String,
         text: String,
-        start: Option<Vec<RawShape>>,
+        start: Option<Vec<RawItem>>,
         #[serde(default)]
-        ghost: Vec<RawShape>,
+        ghost: Vec<RawItem>,
         check: Vec<String>,
-        solution: Vec<RawShape>,
+        solution: Vec<RawItem>,
         hint: String,
+        #[serde(default)]
+        generator: bool,
     },
     Mistake {
         title: String,
         text: String,
-        start: Option<Vec<RawShape>>,
+        start: Option<Vec<RawItem>>,
         #[serde(default)]
-        ghost: Vec<RawShape>,
-        breaks: String,
-        broken: Vec<RawShape>,
+        ghost: Vec<RawItem>,
+        breaks: Option<String>,
+        makes: Option<String>,
+        broken: Vec<RawItem>,
         after: String,
-        fixed: Vec<RawShape>,
+        #[serde(default)]
+        check: Vec<String>,
+        fixed: Vec<RawItem>,
         hint: String,
     },
     Quiz {
         title: String,
         text: String,
-        start: Option<Vec<RawShape>>,
+        start: Option<Vec<RawItem>>,
         choice: Vec<RawChoice>,
     },
     Experiment {
@@ -223,9 +288,28 @@ enum RawStep {
         solution: BTreeMap<String, f64>,
         hint: String,
     },
+    Probe {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        rows: Vec<String>,
+        wire: Option<String>,
+        #[serde(default)]
+        gives: Vec<String>,
+        hint: String,
+    },
+    Slice {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        through: Vec<String>,
+        line: [f64; 4],
+        hint: String,
+    },
     Number {
         title: String,
         text: String,
+        start: Option<Vec<RawItem>>,
         answer: f64,
         #[serde(default)]
         tolerance: f64,
@@ -263,6 +347,7 @@ struct RawChoice {
 /// Collects problems, each with where it was found.
 struct Loader<'a> {
     tech: &'a Technology,
+    cells: BTreeMap<String, Vec<RawItem>>,
     at: String,
     problems: Vec<String>,
 }
@@ -272,23 +357,113 @@ impl Loader<'_> {
         self.problems.push(format!("{}: {message}", self.at));
     }
 
-    fn layout(&mut self, shapes: Vec<RawShape>) -> Layout {
+    fn place(&mut self, x: f64, y: f64) -> Point {
         let lambda = self.tech.lambda.unwrap_or(1) as f64;
-        let mut out = Layout::new();
-        for (layer, x0, y0, x1, y1) in shapes {
-            if self.tech.layer(&layer).is_none() {
-                self.problem(format!("unknown layer {layer:?}"));
+        let v = [x, y].map(|v| (v * lambda).round());
+        if v.iter().any(|v| v.abs() > 1e9) {
+            self.problem(format!("[{x}, {y}] is too far away"));
+            return Point::ORIGIN;
+        }
+        Point::new(v[0] as i64, v[1] as i64)
+    }
+
+    fn known(&mut self, layer: &str) {
+        if self.tech.layer(layer).is_none() {
+            self.problem(format!("unknown layer {layer:?}"));
+        }
+    }
+
+    fn layout(&mut self, items: Vec<RawItem>) -> Layout {
+        let mut out = Layout::default();
+        for item in items {
+            match item {
+                RawItem::Shape(layer, x0, y0, x1, y1) => {
+                    self.known(&layer);
+                    let (a, b) = (self.place(x0, y0), self.place(x1, y1));
+                    if a.x >= b.x || a.y >= b.y {
+                        self.problem(format!(
+                            "[{layer:?}, {x0}, {y0}, {x1}, {y1}] should be a layer, then left, \
+                             bottom, right and top in lambda"
+                        ));
+                        continue;
+                    }
+                    out.shapes.push((layer, Rect::from_points(a, b)));
+                }
+                RawItem::Label(l) => {
+                    self.known(&l.on);
+                    if !Label::is_valid(&l.label) {
+                        self.problem(format!("{:?} can't be a label", l.label));
+                    }
+                    out.labels.push(Name {
+                        text: l.label,
+                        layer: l.on,
+                        at: self.place(l.at.0, l.at.1),
+                    });
+                }
+                RawItem::Cell(c) => {
+                    let Some(inside) = self.cells.get(&c.cell).cloned() else {
+                        let names: Vec<&str> = self.cells.keys().map(String::as_str).collect();
+                        let names = names.join(", ");
+                        self.problem(format!("unknown cell {:?}; use one of {names}", c.cell));
+                        continue;
+                    };
+                    out.placed.push(Placed {
+                        inside: self.layout(inside),
+                        cell: c.cell,
+                        at: self.place(c.at.0, c.at.1),
+                    });
+                }
             }
-            let v = [x0, y0, x1, y1].map(|v| (v * lambda).round());
-            if v.iter().any(|v| v.abs() > 1e9) || x0 >= x1 || y0 >= y1 {
-                self.problem(format!(
-                    "[{layer:?}, {x0}, {y0}, {x1}, {y1}] should be a layer, then left, bottom, \
-                     right and top in lambda"
-                ));
-                continue;
+        }
+        out
+    }
+
+    /// Outlines to trace, which are shapes and nothing else.
+    fn ghost(&mut self, items: Vec<RawItem>) -> Layout {
+        let out = self.layout(items);
+        if !out.labels.is_empty() || !out.placed.is_empty() {
+            self.problem("a `ghost` can only have shapes");
+        }
+        out
+    }
+
+    fn checks(&mut self, texts: &[String], ghost: &Layout) -> Vec<Check> {
+        let mut out = Vec::new();
+        for c in texts {
+            match Check::parse(c, self.tech) {
+                Ok(Check::MatchesGhost) if ghost.shapes.is_empty() => {
+                    self.problem("matches_ghost() needs a `ghost`");
+                }
+                Ok(c) => out.push(c),
+                Err(e) => self.problem(format!("check {c:?}: {e}")),
             }
-            let [a, b, c, d] = v.map(|v| v as i64);
-            out.push((layer, Rect::new(a, b, c, d)));
+        }
+        out
+    }
+
+    fn fault(&mut self, breaks: Option<String>, makes: Option<String>) -> Fault {
+        let result = match (breaks, makes) {
+            (Some(rule), None) => rule_index(&rule, self.tech).map(Fault::Rule),
+            (None, Some(check)) => Check::parse(&check, self.tech)
+                .map(Fault::Check)
+                .map_err(|e| format!("makes {check:?}: {e}")),
+            _ => Err("needs either `breaks` or `makes`".into()),
+        };
+        result.unwrap_or_else(|e| {
+            self.problem(e);
+            Fault::Rule(0)
+        })
+    }
+
+    /// Reads levels such as `A=1, B=0`.
+    fn row(&mut self, text: &str) -> Vec<(String, bool)> {
+        let mut out = Vec::new();
+        for part in text.split(',') {
+            match part.split_once('=').map(|(n, l)| (n.trim(), l.trim())) {
+                Some((name, "0")) => out.push((name.to_owned(), false)),
+                Some((name, "1")) => out.push((name.to_owned(), true)),
+                _ => self.problem(format!("{:?} should look like A=1", part.trim())),
+            }
         }
         out
     }
@@ -386,18 +561,10 @@ impl Loader<'_> {
                 check,
                 solution,
                 hint,
+                generator,
             } => {
-                let ghost = self.layout(ghost);
-                let mut checks = Vec::new();
-                for c in &check {
-                    match Check::parse(c, self.tech) {
-                        Ok(Check::MatchesGhost) if ghost.is_empty() => {
-                            self.problem("matches_ghost() needs a `ghost`");
-                        }
-                        Ok(c) => checks.push(c),
-                        Err(e) => self.problem(format!("check {c:?}: {e}")),
-                    }
-                }
+                let ghost = self.ghost(ghost);
+                let checks = self.checks(&check, &ghost);
                 if check.is_empty() {
                     self.problem("needs at least one check");
                 }
@@ -406,6 +573,7 @@ impl Loader<'_> {
                     checks,
                     solution: self.layout(solution),
                     hint,
+                    generator,
                 };
                 (title, text, start, kind)
             }
@@ -415,18 +583,18 @@ impl Loader<'_> {
                 start,
                 ghost,
                 breaks,
+                makes,
                 broken,
                 after,
+                check,
                 fixed,
                 hint,
             } => {
-                let rule = rule_index(&breaks, self.tech).unwrap_or_else(|e| {
-                    self.problem(e);
-                    0
-                });
+                let ghost = self.ghost(ghost);
                 let kind = StepKind::Mistake {
-                    ghost: self.layout(ghost),
-                    rule,
+                    fault: self.fault(breaks, makes),
+                    checks: self.checks(&check, &ghost),
+                    ghost,
                     broken: self.layout(broken),
                     after,
                     fixed: self.layout(fixed),
@@ -466,9 +634,49 @@ impl Loader<'_> {
                 let kind = self.experiment(&sim, set, controls, aim, solution, hint);
                 (title, text, None, kind)
             }
+            RawStep::Probe {
+                title,
+                text,
+                start,
+                rows,
+                wire,
+                gives,
+                hint,
+            } => {
+                if rows.is_empty() {
+                    self.problem("needs at least one row");
+                }
+                if !gives.is_empty() && (wire.is_none() || gives.len() != rows.len()) {
+                    self.problem("`gives` needs a `wire`, and one level for each row");
+                }
+                let kind = StepKind::Probe {
+                    rows: rows.iter().map(|r| self.row(r)).collect(),
+                    wire,
+                    gives,
+                    hint,
+                };
+                (title, text, start, kind)
+            }
+            RawStep::Slice {
+                title,
+                text,
+                start,
+                through,
+                line: [x0, y0, x1, y1],
+                hint,
+            } => {
+                through.iter().for_each(|l| self.known(l));
+                let kind = StepKind::Slice {
+                    through,
+                    line: (self.place(x0, y0), self.place(x1, y1)),
+                    hint,
+                };
+                (title, text, start, kind)
+            }
             RawStep::Number {
                 title,
                 text,
+                start,
                 answer,
                 tolerance,
                 base,
@@ -490,7 +698,7 @@ impl Loader<'_> {
                     reply,
                     hint,
                 };
-                (title, text, None, kind)
+                (title, text, start, kind)
             }
         };
         Step {
@@ -508,6 +716,7 @@ impl Lesson {
         let raw: RawFile = toml::from_str(src).map_err(|e| LessonError::Syntax(e.to_string()))?;
         let mut load = Loader {
             tech,
+            cells: toml::from_str(CELLS).map_err(|e| LessonError::Syntax(e.to_string()))?,
             at: "lesson".into(),
             problems: Vec::new(),
         };
@@ -562,11 +771,18 @@ impl Lesson {
         now.clone()
     }
 
-    /// The box around everything the lesson draws, to choose a view that
-    /// suits every step.
-    pub fn extent(&self) -> Option<Rect> {
-        let mut all: Vec<&Layout> = vec![&self.start];
-        for s in &self.steps {
+    /// The box around everything that is drawn on the same canvas as in `step`,
+    /// to choose a view that suits every step until it is cleared.
+    pub fn extent(&self, step: usize) -> Option<Rect> {
+        let clears = |i: &usize| self.steps[*i].start.is_some();
+        let last = self.steps.len();
+        let first = (0..=step.min(last - 1)).rev().find(clears);
+        let end = (step + 1..last).find(clears).unwrap_or(last);
+        let mut all: Vec<&Layout> = Vec::new();
+        if first.is_none() {
+            all.push(&self.start);
+        }
+        for s in &self.steps[first.unwrap_or(0)..end] {
             all.extend(&s.start);
             match &s.kind {
                 StepKind::Draw {
@@ -582,8 +798,16 @@ impl Lesson {
             }
         }
         all.into_iter()
-            .flatten()
-            .map(|(_, r)| *r)
+            .filter_map(Layout::bbox)
             .reduce(|a, b| a.union_bbox(&b))
+    }
+
+    /// Whether the generator can be used in a step: from the first step that
+    /// asks for it.
+    pub fn has_generator(&self, step: usize) -> bool {
+        self.steps
+            .iter()
+            .take(step + 1)
+            .any(|s| matches!(s.kind, StepKind::Draw { generator, .. } if generator))
     }
 }

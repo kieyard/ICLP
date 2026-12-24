@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.3"
+title = "Draw an inverter"
+module = "CMOS logic gates"
+minutes = 30
+technology = "iclp-edu"
+cpu = """
+Inverters are everywhere in a CPU. They strengthen signals that have far to go, and two in a ring are how a flip-flop remembers a bit.
+"""
+
+[[step]]
+kind = "read"
+title = "A plan that fits every gate"
+text = """
+Real chips have thousands of gates in neat rows. To make that work, they all follow the same plan:
+
+- a strip of metal along the top for **VDD**, and one along the bottom for **GND**. They're called **rails**.
+- the PMOS near the top, in a well.
+- the NMOS near the bottom.
+- the gates run up and down, through both.
+
+If all the cells are equally tall, their rails join up when you put them side by side. You'll use the same plan for every
+gate in this module.
+"""
+
+[[step]]
+kind = "draw"
+title = "Rails and well"
+text = "Draw the two rails in `metal1`, and the `nwell` for the PMOS."
+start = []
+ghost = [["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49]]
+check = ["matches_ghost()", "no_violations()"]
+hint = "The well reaches from 31λ up to the top of the upper rail."
+solution = [["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49]]
+
+[[step]]
+kind = "draw"
+title = "Two transistors' worth of silicon"
+text = """
+Now the `ndiff` for the NMOS at the bottom, and the `pdiff` for the PMOS inside the well.
+
+The PMOS is a little wider, as holes are slower than electrons.
+"""
+ghost = [["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44]]
+check = ["matches_ghost()", "no_violations()"]
+hint = "Pick the layer first, then trace its outline."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44],
+]
+
+[[step]]
+kind = "draw"
+title = "One gate for both"
+text = """
+Both transistors listen to the same input, so give them the same gate: one long strip of `poly`, from below the ndiff to above the pdiff.
+
+Add a short arm to the left. That's where the input will come in.
+"""
+ghost = [["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20]]
+check = ["matches_ghost()", "transistors(device='nmos', count=1)", "transistors(device='pmos', count=1)", "no_violations()"]
+hint = "The strip is 2λ wide and 41λ tall. The arm is 4λ tall, so that a contact fits in it."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20],
+]
+
+[[step]]
+kind = "draw"
+title = "Connect the supplies"
+text = """
+Now the wiring. Each transistor has its **source** on the left:
+
+- the NMOS source goes down to GND
+- the PMOS source goes up to VDD
+
+Put a contact at each end of both transistors and one on the input arm. Then draw `metal1` from the sources to the rails, and a
+square on the input.
+"""
+ghost = [
+    ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11],
+    ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19],
+    ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+]
+check = ["matches_ghost()"]
+hint = "There are five contacts. The two on the right don't get their metal until the next step, so the design check still complains about those."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 3, 17, 5, 19], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+]
+
+[[step]]
+kind = "draw"
+title = "The output"
+text = """
+The two **drains** are on the right. Join them with one tall strip of `metal1`: that's the output.
+
+Now both teams can pull on it.
+"""
+ghost = [
+    ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49],
+    ["metal1", 2, 16, 6, 20], ["metal1", 13, 8, 17, 42],
+]
+check = ["wired(device='nmos')", "wired(device='pmos')", "no_violations()"]
+hint = "The strip covers both contacts on the right, but stops short of the rails."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 3, 17, 5, 19], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42],
+]
+
+[[step]]
+kind = "draw"
+title = "Names"
+text = """
+ICLP can only simulate your gate if it knows which wire is which. Pick the **Label** tool (press L) and name four wires:
+
+- **VDD**: the top rail
+- **GND**: the bottom rail
+- **A**: the input, on the left
+- **Y**: the output, on the right
+"""
+check = ["label(name='VDD')", "label(name='GND')", "label(name='A')", "label(name='Y')", "truth(wire='Y', is='not A')"]
+hint = "Click on the metal, type the name and press Enter. If you click the wrong place, click the label again to change or remove it."
+solution = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 3, 17, 5, 19], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+
+[[step]]
+kind = "mistake"
+title = "A little too far"
+text = """
+It works! The last goal said so: Y is *not A*.
+
+Now see how easy it is to spoil it. Make the output strip a bit too long, so that it touches the VDD rail.
+"""
+ghost = [["metal1", 13, 8, 17, 49]]
+makes = "joined(a='Y', b='VDD')"
+broken = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 3, 17, 5, 19], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], ["metal1", 13, 42, 17, 45], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+after = """
+**Still no rules broken**, but look below: *VDD and Y are joined together*.
+
+Click **Simulate** and switch A to 1. The output is part of VDD now, so it stays at 1 whatever you do. Worse, the NMOS is on, and makes a path straight
+from VDD to GND. A lot of current would flow, and this corner of the chip would get very hot.
+
+Take the extra metal away again.
+"""
+check = ["truth(wire='Y', is='not A')"]
+fixed = [
+    ["nwell", 0, 31, 22, 49], ["metal1", 0, 0, 22, 4], ["metal1", 0, 45, 22, 49], ["ndiff", 5, 7, 17, 13],
+    ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46], ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11],
+    ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41], ["contact", 14, 39, 16, 41],
+    ["contact", 3, 17, 5, 19], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+hint = "Press Ctrl+Z, or select the extra piece and press Delete."
+
+[[step]]
+kind = "probe"
+title = "Bring it to life"
+text = """
+This is *your* inverter. Click **Simulate**, then **Y**, and switch **A** between 0 and 1.
+
+Compare it with the pictures in the last lesson: one team pulls, the other rests.
+"""
+rows = ["A=0", "A=1"]
+wire = "Y"
+gives = ["1", "0"]
+hint = "While it's simulating, click the metal you named A to switch it."
+
+[[step]]
+kind = "quiz"
+title = "Check yourself"
+text = "A = 1. What is the PMOS doing?"
+
+[[step.choice]]
+text = "It's off, so Y isn't joined to VDD"
+right = true
+reply = "Right, and the NMOS is on, so Y is joined to GND."
+
+[[step.choice]]
+text = "It's on, and pulls Y up"
+reply = "A PMOS is on when its gate is 0."
+
+[[step.choice]]
+text = "It's on, but weaker than the NMOS"
+reply = "If both were on, they'd fight. In CMOS, exactly one team pulls."

@@ -296,6 +296,11 @@ pub fn describe(t: &Transistor, nets: &Nets, tech: &Technology) -> String {
 }
 
 impl NetView {
+    /// Whether anything is odd about the names of the wires.
+    pub fn has_problems(&self) -> bool {
+        self.found.as_ref().is_some_and(|f| !f.2.is_empty())
+    }
+
     /// The circuit, if it has been worked out.
     pub fn circuit(&self) -> Option<&Circuit> {
         self.found.as_ref().map(|f| &f.1)

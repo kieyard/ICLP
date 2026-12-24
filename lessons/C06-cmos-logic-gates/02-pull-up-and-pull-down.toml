@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "C06.2"
+title = "Pull-up and pull-down"
+module = "CMOS logic gates"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+Your CPU will hardly use any power while its clock stands still. The idea in this lesson is the reason.
+"""
+
+[[step]]
+kind = "read"
+title = "Two teams"
+text = """
+You know two kinds of switch:
+
+- An **NMOS** is on when its gate is 1, and is good at passing a 0.
+- A **PMOS** is on when its gate is 0, and is good at passing a 1.
+
+So give each the job it's good at. The PMOS team joins the output to **VDD** to make a 1: the **pull-up**. The NMOS team
+joins it to **GND** to make a 0: the **pull-down**.
+
+The trick is that both teams listen to the same inputs, so exactly one of them pulls at any time. This is **CMOS**, and
+the C stands for *complementary*.
+"""
+
+[[step]]
+kind = "experiment"
+title = "The inverter"
+text = """
+The simplest gate has one transistor in each team. Its input is A and its output is Y.
+
+Switch A until **Y is 0**, and watch which transistor is on.
+"""
+sim = "cmos"
+controls = ["a"]
+hint = "Y is 0 when the NMOS is on, and that needs a 1 on its gate."
+[step.solution]
+a = 1
+[[step.aim]]
+text = "Y is 0"
+reading = "out"
+max = 0
+
+[[step]]
+kind = "quiz"
+title = "What gate is it?"
+text = "A = 0 gives Y = 1, and A = 1 gives Y = 0. Which gate from the last lesson is that?"
+
+[[step.choice]]
+text = "NOT"
+right = true
+reply = "Yes. On a chip, a NOT gate is usually called an **inverter**."
+
+[[step.choice]]
+text = "AND"
+reply = "AND has two inputs."
+
+[[step.choice]]
+text = "None of them"
+reply = "Have another look at the table of NOT."
+
+[[step]]
+kind = "experiment"
+title = "Two inputs"
+text = """
+Now each team has two transistors. The NMOS are **in series**, one after the other, so both must be on. The PMOS are **in
+parallel**, side by side, so one is enough.
+
+Find the only combination that makes **Y = 0**.
+"""
+sim = "cmos"
+controls = ["a", "b"]
+hint = "The way to GND goes through both NMOS transistors."
+[step.set]
+gate = 1
+[step.solution]
+a = 1
+b = 1
+[[step.aim]]
+text = "Y is 0"
+reading = "out"
+max = 0
+
+[[step]]
+kind = "quiz"
+title = "Name that gate"
+text = "Y is 0 only when A and B are both 1. Which gate is it?"
+
+[[step.choice]]
+text = "NAND"
+right = true
+reply = "Right: it's the opposite of AND."
+
+[[step.choice]]
+text = "AND"
+reply = "That would give 1 when both are 1."
+
+[[step.choice]]
+text = "NOR"
+reply = "NOR gives 0 as soon as *one* of them is 1."
+
+[[step]]
+kind = "experiment"
+title = "Swap the teams around"
+text = """
+Here the PMOS are in series and the NMOS in parallel. This is a **NOR**.
+
+Find the only combination that makes **Y = 1**.
+"""
+sim = "cmos"
+controls = ["a", "b"]
+hint = "The way to VDD goes through both PMOS transistors, and a PMOS is on when its gate is 0."
+[step.set]
+gate = 2
+a = 1
+[step.solution]
+a = 0
+b = 0
+[[step.aim]]
+text = "Y is 1"
+reading = "out"
+min = 1
+
+[[step]]
+kind = "read"
+title = "Series here, parallel there"
+text = """
+Did you notice? Whatever is in series in one team is in parallel in the other. That isn't a coincidence: it's De Morgan's law, made of
+silicon. It makes sure that one team is off whenever the other is on.
+
+So there's never a path from VDD straight to GND, and a gate that isn't switching uses next to no power.
+
+> The full story: a little current does leak through transistors that are off. You saw how much in A02.7.
+"""
+
+[[step]]
+kind = "probe"
+title = "See it on a layout"
+text = """
+This is a real inverter: PMOS at the top, NMOS at the bottom. In the next lesson, you'll draw it.
+
+Click **Simulate** in the toolbar, or press P. Click **Y** to see where its level comes from. Then click the input **A** to switch it. Try both.
+
+Orange is 1 and blue is 0. The arrows show the way from the supply to the output.
+"""
+start = [
+    ["nwell", 0, 31, 22, 49], ["ndiff", 5, 7, 17, 13], ["pdiff", 5, 36, 17, 44], ["poly", 10, 5, 12, 46],
+    ["poly", 2, 16, 12, 20], ["contact", 6, 9, 8, 11], ["contact", 14, 9, 16, 11], ["contact", 6, 39, 8, 41],
+    ["contact", 14, 39, 16, 41], ["contact", 3, 17, 5, 19], ["metal1", 0, 0, 22, 4],
+    ["metal1", 0, 45, 22, 49], ["metal1", 5, 0, 9, 12], ["metal1", 5, 38, 9, 49], ["metal1", 2, 16, 6, 20],
+    ["metal1", 13, 8, 17, 42], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "Y", on = "metal1", at = [15, 30] }, { label = "VDD", on = "metal1", at = [11, 47] },
+    { label = "GND", on = "metal1", at = [11, 2] },
+]
+rows = ["A=0", "A=1"]
+wire = "Y"
+gives = ["1", "0"]
+hint = "A is the small square on the left. Y is the tall strip of metal on the right."
+
+[[step]]
+kind = "quiz"
+title = "Where does the power go?"
+text = "A CMOS gate uses most of its power when…"
+
+[[step.choice]]
+text = "its output switches"
+right = true
+reply = "Yes. Every change fills or empties the wires it drives, as you saw in A01.4."
+
+[[step.choice]]
+text = "its output is 1"
+reply = "While the output stays at 1, the pull-down is off, so no current flows."
+
+[[step.choice]]
+text = "its output is 0"
+reply = "While the output stays at 0, the pull-up is off, so no current flows."
