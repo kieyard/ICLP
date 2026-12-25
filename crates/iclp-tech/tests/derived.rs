@@ -316,3 +316,20 @@ fn a_layer_can_move_from_the_silicon_to_the_top() {
         Some(iclp_tech::Stack::Implant { depth: 400 })
     );
 }
+
+#[test]
+fn layers_that_hold_all_of_a_derived_one_are_known() {
+    let tech = iclp_tech::bundled("sky130").unwrap();
+    let inside = |name: &str| -> Vec<&str> {
+        let mut layers = (0..tech.layers.len() + tech.derived.len()).map(iclp_tech::LayerIndex);
+        let layer = layers.find(|l| tech.layer_name(*l) == name).unwrap();
+        let all = tech.inside_all(layer);
+        all.into_iter().map(|l| tech.layer_name(l)).collect()
+    };
+    assert_eq!(inside("poly"), ["poly"]);
+    assert_eq!(inside("pfet_hvt_area"), ["psdm", "nwell", "hvtp"]);
+    assert_eq!(inside("pfet_area"), ["psdm", "nwell"]);
+    // It is on one of the two, but needn't be on either.
+    assert_eq!(inside("active"), [""; 0]);
+    assert_eq!(inside("licon_active"), ["licon1"]);
+}

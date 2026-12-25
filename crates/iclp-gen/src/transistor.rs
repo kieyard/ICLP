@@ -10,7 +10,7 @@
 //!                              and drains along the top
 //! ```
 
-use crate::rules::{Rules, expand};
+use crate::rules::{Rules, expand, implants};
 use crate::{MOST_SHAPES, Shapes, count, microns};
 use iclp_geom::{Coord, Rect};
 use iclp_tech::{Device, Technology};
@@ -24,7 +24,9 @@ pub fn device<'a>(tech: &'a Technology, name: &str) -> Result<&'a Device, String
 /// The smallest width and length that can be drawn.
 pub fn smallest(tech: &Technology, d: &Device) -> (Coord, Coord) {
     let rules = Rules(tech);
-    let mut width = rules.width(d.diffusion);
+    let mut width = rules
+        .width(d.diffusion)
+        .max(rules.channel(d.gate, d.diffusion));
     if let Some(c) = tech
         .connections
         .iter()
@@ -48,9 +50,11 @@ pub fn draw(
     let (least_w, least_l) = smallest(tech, d);
     if width < least_w {
         let least = microns(tech, least_w);
-        return Err(format!(
-            "The width must be at least {least}, to leave room for a contact."
-        ));
+        let why = match least_w > Rules(tech).channel(d.gate, d.diffusion) {
+            true => ", to leave room for a contact",
+            false => "",
+        };
+        return Err(format!("The width must be at least {least}{why}."));
     }
     if length < least_l {
         let (least, gate) = (microns(tech, least_l), tech.layer_name(d.gate));
@@ -63,6 +67,13 @@ pub fn draw(
         let most = microns(tech, most);
         return Err(format!("The width and length can't be more than {most}."));
     }
+    let rules = Rules(tech);
+    if width != rules.up(width) || length != rules.up(length) {
+        let step = microns(tech, rules.grid());
+        return Err(format!(
+            "The width and length have to be a whole number of steps of {step}."
+        ));
+    }
     let contact = tech
         .connections
         .iter()
@@ -72,9 +83,10 @@ pub fn draw(
         .filter(|m| *m != d.diffusion && *m != d.gate)
         .ok_or("This technology has no metal for its contacts to reach.")?;
 
-    let rules = Rules(tech);
     let size = rules.hole(contact.via);
+    // Above and below the contacts, and beside the last of them.
     let margin = rules.around(contact.via, d.diffusion);
+    let side = rules.along(contact.via, d.diffusion);
     let step = size + rules.gap(contact.via, contact.via);
     let holes = (width - 2 * margin - size) / step + 1;
     if holes * (n + 1) > MOST_SHAPES {
@@ -83,24 +95,26 @@ pub fn draw(
 
     // Metal on one source or drain: as tall as the diffusion, or as tall as
     // the contacts need.
-    let bottom = (width - (holes - 1) * step - size) / 2;
+    let bottom = rules.half(width - (holes - 1) * step - size);
     let column = Rect::new(0, bottom, size, bottom + (holes - 1) * step + size);
     let strip = expand(column, rules.around(contact.via, metal));
-    let strip = Rect::new(strip.x0, strip.y0.min(0), strip.x1, strip.y1.max(width));
+    let past = rules.along(contact.via, metal);
+    let (low, high) = (column.y0 - past, column.y1 + past);
+    let strip = Rect::new(strip.x0, low.min(0), strip.x1, high.max(width));
     let strip = rules.enough(metal, strip);
 
     // From the edge of a gate to the contacts beside it. The contacts and metal
     // on both sides of a gate need room too, and so do the gates on both sides
     // of a contact.
     let metal_gap = rules.gap(metal, metal);
-    let half = |v: Coord| (v + 1).div_euclid(2);
+    let half = |v: Coord| -rules.half(-v);
     let beside = rules
         .gap(d.gate, contact.via)
         .max(half(step - size - length))
         .max(half(metal_gap + strip.width() - length - size))
         .max(half(rules.gap(d.gate, d.gate) - size))
         .max(half(rules.past(d.diffusion, d.gate) - size));
-    let end = margin.max(rules.past(d.diffusion, d.gate) - beside - size);
+    let end = side.max(rules.past(d.diffusion, d.gate) - beside - size);
     let pitch = length + 2 * beside + size;
 
     let mut out = Shapes::new();
@@ -108,6 +122,9 @@ pub fn draw(
     let diffusion = Rect::new(-end, 0, n * pitch + size + end, width);
     if let Some(w) = d.well {
         add(w, rules.well(w, d.diffusion, diffusion));
+    }
+    for l in implants(tech, d) {
+        add(l, rules.well(l, d.diffusion, diffusion));
     }
     add(d.diffusion, diffusion);
 

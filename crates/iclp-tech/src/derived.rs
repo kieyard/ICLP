@@ -45,6 +45,25 @@ impl Expr {
         })
     }
 
+    /// The layers that all of it is inside: `a`, `b` and `c` in
+    /// `(a and b) and (c not d)`.
+    pub fn inside_all(&self) -> Vec<LayerIndex> {
+        match self {
+            Expr::Layer(l) => vec![*l],
+            Expr::And(a, b) => {
+                let mut all = a.inside_all();
+                all.extend(b.inside_all());
+                all
+            }
+            Expr::Or(a, b) => {
+                let (mut all, other) = (a.inside_all(), b.inside_all());
+                all.retain(|l| other.contains(l));
+                all
+            }
+            Expr::Not(a, _) => a.inside_all(),
+        }
+    }
+
     /// The layers it mentions.
     pub fn layers(&self) -> Vec<LayerIndex> {
         match self {

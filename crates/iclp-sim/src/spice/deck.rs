@@ -204,9 +204,12 @@ impl Bench {
                 // The part of a gate over its channel is in the transistor's model.
                 let area = region.area() - gates.get(&(i, layer)).copied().unwrap_or(0);
                 let total = area as f64 * um * um * c.area + edge as f64 * um * c.edge;
-                let in_well =
-                    |d: &iclp_tech::Device| d.diffusion == layer && d.channel == Channel::P;
-                match tech.devices.iter().any(in_well) {
+                // Diffusion that both kinds of transistor share could be in either.
+                // Which one hardly matters, as both supplies stay where they are.
+                let mut diffusion = tech.devices.iter().filter(|d| d.diffusion == layer);
+                let first = diffusion.next();
+                let in_well = |d: &iclp_tech::Device| d.channel == Channel::P;
+                match first.is_some_and(in_well) && diffusion.all(in_well) {
                     true => high += total,
                     false => low += total,
                 }
