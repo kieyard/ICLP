@@ -5,6 +5,7 @@
 mod devices;
 mod factory;
 mod logic;
+mod rules;
 
 pub use factory::{GLASS, WAFER};
 
@@ -113,6 +114,8 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Delay => logic::delay(&sheet, &sim),
         SimKind::Adders => logic::adders(&sheet, &sim),
         SimKind::Supply => logic::supply(&sheet, &sim),
+        SimKind::Lambda => rules::lambda(&sheet, &sim),
+        SimKind::Combs => rules::combs(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();
             for i in 0..8 {

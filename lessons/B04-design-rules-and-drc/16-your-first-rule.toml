@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.16"
+title = "Your first rule"
+module = "Write your own rules"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+Teams add rules of their own for things the factory doesn't mind but they do, such as "supply rails are at least this wide". You can do that for your CPU too.
+"""
+
+[[step]]
+kind = "read"
+title = "House rules"
+text = """
+The factory's rules say what can be **made**. They don't say what's a good idea.
+
+Suppose your chip uses `metal2` for its power rails. The factory is happy with 3λ, but you want at least **4λ**, to carry the current with room to spare. If you write that down as a rule, nobody
+can forget it. Not even you.
+"""
+
+[[step]]
+kind = "write_rule"
+title = "At least 4λ wide"
+text = """
+Write a rule that `metal2` must be **at least 4λ wide**. Three things to do:
+
+1. Fill in the form.
+2. Say **why it matters**, in your own words.
+3. Draw a wire on `metal2` that is wide enough, and press **Add as fine**. Then draw one that is too narrow, and press **Add as a mistake**.
+
+If something is selected, only that is added. Then test your rule.
+"""
+start = []
+rule = "metal2.wide"
+why = true
+examples = true
+hint = "It checks that shapes are wide enough, the layer is `metal2` and the number is 4λ. For the examples, draw a wire that is 4 squares wide, add it, delete it, and draw one that is 3 wide."
+
+[step.solution]
+kind = "width"
+layer = "metal2"
+amount = "4 lambda"
+why = "Our power rails are on metal2. A narrow one has more resistance, and its current wears it out sooner."
+fine = [[["metal2", 0, 0, 20, 4]]]
+wrong = [[["metal2", 0, 0, 20, 3]]]
+
+[[step.fine]]
+about = "This wire is exactly 4λ wide. “At least 4λ” means that 4λ is fine."
+shapes = [["metal2", 0, 0, 24, 4]]
+
+[[step.fine]]
+about = "This wire goes up instead of across, and is 5λ wide."
+shapes = [["metal2", 0, 0, 5, 24]]
+
+[[step.fine]]
+about = "This wire is 3λ wide, but it's on `metal1`. The rule is only about `metal2`."
+shapes = [["metal1", 0, 0, 24, 3]]
+
+[[step.wrong]]
+about = "This wire is 3λ wide."
+shapes = [["metal2", 0, 0, 24, 3]]
+
+[[step.wrong]]
+about = "The ends are wide, but there's a 3λ neck in the middle."
+shapes = [["metal2", 0, 0, 8, 8], ["metal2", 8, 2, 16, 5], ["metal2", 16, 0, 24, 8]]
+
+[[step]]
+kind = "quiz"
+title = "Right on the edge"
+text = """
+One of the hidden layouts was a wire **exactly** 4λ wide, and another one 3λ. None was 10λ or 1λ wide.
+
+Why test so close to the limit?
+"""
+
+[[step.choice]]
+text = "Because 10λ wires are never used"
+reply = "They are, for large currents. The rule should let them through too."
+
+[[step.choice]]
+text = "Because very wide wires take longer to check"
+reply = "One wire is one wire. Its size makes no difference to the check."
+
+[[step.choice]]
+text = "Because that's where a wrong number shows"
+right = true
+reply = "Yes. If you'd typed 2λ or 5λ by accident, a wire of 10λ and one of 1λ would never have told you. Programmers test their code in the same way."
+
+[[step]]
+kind = "read"
+title = "Keep your own rules"
+text = """
+The rule you wrote belongs to this lesson. To have rules that check your own designs, open **Check > My Rules** when you're not in a lesson:
+
+- make a technology that builds on `iclp-edu` or `sky130`, with all of its rules
+- add rules to it, or change the numbers of those that it has
+- give each one a few examples, as you did here
+
+Examples stay with the rule. If you change it next year, ICLP tries them all again, and tells you if one doesn't turn out as it should.
+"""

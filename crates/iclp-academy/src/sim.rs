@@ -6,6 +6,7 @@
 pub mod devices;
 pub mod factory;
 pub mod logic;
+pub mod rules;
 
 use std::f64::consts::LN_2;
 
@@ -62,6 +63,10 @@ pub enum SimKind {
     Adders,
     /// The current that an inverter draws as it switches and as it rests.
     Supply,
+    /// The same rules in lambda and as SKY130 has them.
+    Lambda,
+    /// Test structures with different gaps, and how many of them fail.
+    Combs,
 }
 
 /// What kind of knob a control is.
@@ -165,7 +170,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 25] = [
+    pub const ALL: [(&'static str, SimKind); 27] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -191,6 +196,8 @@ impl SimKind {
         ("delay", SimKind::Delay),
         ("adders", SimKind::Adders),
         ("supply", SimKind::Supply),
+        ("lambda", SimKind::Lambda),
+        ("combs", SimKind::Combs),
     ];
 
     /// What the learner can change.
@@ -452,6 +459,15 @@ impl SimKind {
                     ]
                 }
             }
+            SimKind::Lambda => const { &[slider("lambda", "λ", "nm", (40.0, 240.0, 5.0), 75.0)] },
+            SimKind::Combs => {
+                const {
+                    &[
+                        choice("wafers", "Wafers", &["10", "100", "1,000"]),
+                        slider("gap", "Gap to look at", "λ", (1.0, 6.0, 1.0), 1.0),
+                    ]
+                }
+            }
             SimKind::Sizing => {
                 const {
                     &[
@@ -668,6 +684,27 @@ impl SimKind {
                     reading("share", "Wasted by leaking", share, "%"),
                 ]
             }
+            SimKind::Lambda => {
+                let kept = rules::SHARED
+                    .iter()
+                    .filter(|r| r.lambdas * v[0] >= r.sky130);
+                let wire = 6.0 * v[0];
+                vec![
+                    counted("kept", "Rules kept", kept.count() as f64),
+                    reading("wire", "Metal1, wire and gap", wire, "nm"),
+                    reading("room", "Times what SKY130 needs", wire / 280.0, ""),
+                ]
+            }
+            SimKind::Combs => {
+                let batch = rules::Batch::new(v[1], rules::WAFERS[(v[0] as usize).min(2)]);
+                let yielded = 100.0 * batch.yielded();
+                vec![
+                    counted("tested", "Combs tested", batch.tested),
+                    counted("shorts", "Shorted", batch.shorts),
+                    reading("yield", "Chips that would work", yielded, "%"),
+                    counted("good", "Good chips on a wafer", batch.good_chips()),
+                ]
+            }
             SimKind::Sizing => {
                 let (rise, fall) = logic::half_times(v[0], v[1]);
                 let tip = logic::tipping_point(v[0], v[1]);
@@ -689,6 +726,29 @@ fn on_off(name: &'static str, label: &'static str, on: bool) -> Reading {
         value: f64::from(on),
         text: if on { "on" } else { "off" }.into(),
     }
+}
+
+/// A whole number, with commas.
+fn counted(name: &'static str, label: &'static str, value: f64) -> Reading {
+    Reading {
+        name,
+        label,
+        value,
+        text: with_commas(value as u64),
+    }
+}
+
+/// `1234567` as `1,234,567`.
+pub fn with_commas(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Three significant figures, without trailing zeros.
@@ -868,6 +928,18 @@ mod tests {
         );
         for bad in [-1.0, 13.0, 0.3] {
             assert!(s.set_named("voltage", bad).is_err());
+        }
+    }
+
+    #[test]
+    fn big_numbers_have_commas() {
+        for (n, text) in [
+            (0, "0"),
+            (999, "999"),
+            (1000, "1,000"),
+            (1234567, "1,234,567"),
+        ] {
+            assert_eq!(with_commas(n), text);
         }
     }
 

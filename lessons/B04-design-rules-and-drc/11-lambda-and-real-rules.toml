@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.11"
+title = "Lambda and real rules"
+module = "Write your own rules"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+You can draw your CPU in λ to learn how it works. To have it made, it has to follow the rules of a real process, in micrometres.
+"""
+
+[[step]]
+kind = "read"
+title = "One number to scale them all"
+text = """
+Every rule of `iclp-edu` is a number of **λ** (lambda): gates are 2λ long, `metal1` is 3λ wide, and so on. In this process λ is 0.1 µm, which is 100 nm.
+
+Carver Mead and Lynn Conway made this idea popular in 1980. Back then, a new process was much like the old one, only smaller. So you'd change one number, λ, and your whole design would shrink
+to fit.
+
+It's a lovely idea. Let's see whether it still works.
+"""
+
+[[step]]
+kind = "number"
+title = "Shrink it"
+text = """
+A gate in `iclp-edu` is **2λ** long. Suppose you make λ **75 nm** instead of 100 nm.
+
+How long is the gate now?
+"""
+answer = 150
+unit = "nm"
+reply = "Right, and that's exactly the shortest gate that SKY130 allows. So far, so good!"
+hint = "Two times λ."
+
+[[step]]
+kind = "experiment"
+title = "Will it fit SKY130?"
+text = """
+With λ at 75 nm the gates are just right. But look at the others: a **red** bar is smaller than SKY130 allows.
+
+Make λ bigger until **all seven** rules are kept, but no bigger than you have to.
+"""
+sim = "lambda"
+set = { lambda = 75 }
+solution = { lambda = 215 }
+hint = "The gap between n-wells is the last one to fit. It needs λ at a bit more than 210 nm."
+
+[[step.aim]]
+text = "All seven rules are kept"
+reading = "kept"
+min = 7
+
+[[step.aim]]
+text = "λ is no bigger than it has to be"
+reading = "lambda"
+max = 215
+
+[[step]]
+kind = "quiz"
+title = "What did that cost?"
+text = """
+Now everything fits, but only because of **one** rule: the gap between n-wells. Look at what happened to the others. A `metal1` wire with its gap takes more than four times the room it needs.
+
+Why doesn't one λ suit a modern process?
+"""
+
+[[step.choice]]
+text = "Because λ can't be smaller than 100 nm"
+reply = "It can be any size you like. That isn't what went wrong here."
+
+[[step.choice]]
+text = "Because not everything shrinks by the same amount"
+right = true
+reply = "Yes. Better light made wires much thinner, but dopants still spread as far as they did. The strictest rule sets λ, and all the others waste room."
+
+[[step.choice]]
+text = "Because SKY130 has more layers"
+reply = "It does, but these seven rules are ones that both have, and they already disagree."
+
+[[step]]
+kind = "read"
+title = "So who still uses λ?"
+text = """
+Real processes give every rule its own number, in µm or nm. That's why SKY130 has values such as 0.14 and 1.27, with no pattern to them.
+
+λ is still the best way to **learn**: small round numbers that you can remember, and squares on the grid that you can count.
+
+You've already used both. An inverter in λ took you a few minutes, and the one for SKY130 needed more care. But the *kinds* of rule were the same, and so were the reasons for them.
+"""

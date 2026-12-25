@@ -123,12 +123,16 @@ watch the DRC fire → "Show me what happens" → read why → fix it.**
 
 ## Section 3: Rules in the real world
 
-### B04.11: Lambda rules vs absolute rules
+Sections 3 and 4 are for anyone who has finished B04.10. In ICLP they come after the adders of
+D09, as a module called **Write your own rules**, so that beginners get to their first transistor
+sooner and have met SKY130 by then.
+
+### B04.11: Lambda rules vs absolute rules ✅
 - **Duration:** ~15 min
 - **Learning objectives:** Explain Mead–Conway λ (scalable) rules and why real
   processes switched to absolute (µm/nm) rules as scaling stopped being uniform.
-- **Hands-on:** Open the `iclp-edu` tech file and find λ; switch an inverter between
-  two λ values and see it scale. Then try the same in `sky130` and see that it doesn't scale cleanly.
+- **Hands-on:** Change λ in a simulation that sets seven rules of `iclp-edu` beside those of
+  SKY130. One λ that keeps them all wastes a lot of room.
 - **Check:** quiz
 
 ### B04.12: Reading a real rule deck: SKY130
@@ -142,53 +146,54 @@ that it needs.
   (thicker oxides for higher voltages) change the rules.
 - **Check:** table-filling exercise
 
-### B04.14: Advanced rules (preview)
+### B04.14: Advanced rules (preview) ✅
 - **Duration:** ~15 min
 - **Concepts introduced (practised in G17):** antenna rules (plasma etching
   charges long metal connected to a gate and can rupture the thin oxide), density rules
   (chemical-mechanical polishing dishes over sparse or dense areas, so fill is needed),
   electromigration and power-rail width.
-- **Check:** quiz
+- **Check:** two quizzes, and a density to work out
 
 ---
 
 ## Section 4: Write your own rules
 
-### B04.15: Anatomy of a rule
+### B04.15: Anatomy of a rule ✅
 - **Duration:** ~15 min
 - **Learning objectives:** Identify a rule's parts in an ICLP tech file: id,
   kind, layers, value, severity, summary, why, fix, test cases.
-- **Hands-on:** Open `iclp-edu.toml`, find and read three rules.
-- **Check:** quiz
+- **Hands-on:** Read a rule, then mend two that don't work.
+- **Check:** quizzes and two `write_rule` steps
 
-### B04.16: Your first rule
+### B04.16: Your first rule ✅
 - **Duration:** ~20 min
-- **Hands-on:** In the Rule Editor, create a custom tech that `extends = "iclp-edu"` and add
-  a rule: "metal2 must be at least 4λ wide". Write the `why` in your own words.
-  Draw one passing and one failing test layout.
+- **Hands-on:** Write a rule: "metal2 must be at least 4λ wide". Write the `why` in your own words.
+  Draw one passing and one failing test layout. At the end, learn how to keep rules of your own
+  with **Check > My Rules**.
 - **Check:** `write_rule` step: rule passes hidden test cases
 - **Where this goes in the CPU:** custom rules let you enforce your own design
   conventions, e.g. "power rails at least X wide" for your CPU.
 
-### B04.17: Derived-layer rules
+### B04.17: Derived-layer rules ✅
 - **Duration:** ~20 min
-- **Hands-on:** Write a rule using a derived layer: `gate = poly & diff`;
-  "gate length ≥ 2λ"; "no contact on gate".
+- **Hands-on:** Write a rule on the derived layer `gate`: "gate length ≥ 3λ", for a chip that has
+  to leak less. Then work out a layer yourself, for "no contact on gate".
 - **Check:** hidden test cases
 
-### B04.18: Lab: derive a rule like a foundry
+### B04.18: Lab: derive a rule like a foundry ✅
 - **Duration:** ~40 min
 - **Learning objectives:** Experience setting a rule from (simulated) measurements.
 - **Hands-on:** The "virtual fab" lab:
-  1. Draw a comb test structure with metal spacings from 1λ to 6λ.
-  2. "Fabricate" 1,000 virtual wafers (ICLP applies a statistical lithography/defect model).
-  3. Plot shorts per million vs spacing.
+  1. Draw a comb test structure.
+  2. "Fabricate" it with gaps from 1λ to 6λ (ICLP applies a statistical lithography/defect model),
+     on 10 virtual wafers and then on 1,000: rare faults don't show in a small sample.
+  3. Plot shorts per million and good chips per wafer vs spacing.
   4. Choose your process's minimum spacing for a target yield, then encode it as a rule.
   5. Reflect: what does a tighter rule buy (density, smaller CPU) and cost (yield)?
-- **Check:** rule written; justification answered (free text, self-assessed against a model answer)
+- **Check:** rule written, with its reason (free text, self-assessed against a model answer)
 - **Where this goes in the CPU:** this density-vs-yield trade-off is why chips cost what they do.
 
-### B04.19: Recap & mistake journal review
+### B04.19: Recap & mistake journal review ✅
 - **Duration:** ~10 min
 - **You can now:** explain where design rules come from, recognise and fix every
   basic rule violation, explain each one's physical cause, read a real PDK rule deck,

@@ -4,9 +4,11 @@
 
 use crate::app::TEACHING;
 use crate::checker::Key;
+use crate::rules::TaskForm;
 use eframe::egui::{self, Color32, RichText, TextFormat, text::LayoutJob};
 use iclp_academy::markdown::{self, Block, Span, Style};
 use iclp_academy::{Fault, Layout, Lesson, Player, Progress, StepKind};
+use iclp_edit::EditSession;
 use iclp_tech::Technology;
 use std::path::PathBuf;
 
@@ -29,6 +31,8 @@ pub struct Academy {
     /// What is typed in a number step, and whether it can be read.
     typed: String,
     unreadable: bool,
+    /// The form in a step with a rule to write.
+    form: Option<TaskForm>,
     /// Whether the learner's cell is in My Library, in a step that is about
     /// keeping it.
     pub kept: Option<bool>,
@@ -91,6 +95,7 @@ impl Academy {
             hint: false,
             typed: String::new(),
             unreadable: false,
+            form: None,
             kept: None,
             progress: Progress::default(),
             file: None,
@@ -172,6 +177,21 @@ impl Academy {
         self.hint = false;
         self.typed.clear();
         self.unreadable = false;
+        self.form = None;
+    }
+
+    /// Fills in a rule that the step asks for, and tests it. Returns false if
+    /// the step has none.
+    pub fn solve_rule(&mut self, tech: &Technology) -> bool {
+        let Some(player) = &mut self.player else {
+            return false;
+        };
+        let Some(task) = player.task().cloned() else {
+            return false;
+        };
+        let form = self.form.get_or_insert_with(|| TaskForm::new(&task, tech));
+        player.test_rule(form.solve(&task), tech);
+        true
     }
 
     /// Goes on. Returns the layout the step starts with, if it has one.
@@ -224,9 +244,14 @@ fn unreadable(path: &std::path::Path, why: &str) -> String {
 }
 
 /// Shows the panel: the lesson if one is under way, otherwise the list.
-pub fn show(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
+pub fn show(
+    ui: &mut egui::Ui,
+    academy: &mut Academy,
+    tech: &Technology,
+    session: &EditSession,
+) -> Option<Action> {
     if academy.player.is_some() {
-        lesson(ui, academy)
+        lesson(ui, academy, tech, session)
     } else {
         list(ui, academy)
     }
@@ -326,9 +351,19 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     action
 }
 
-fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
+fn lesson(
+    ui: &mut egui::Ui,
+    academy: &mut Academy,
+    tech: &Technology,
+    session: &EditSession,
+) -> Option<Action> {
     let mut action = None;
+    let mut form = academy.form.take();
+    let mut test = false;
     let player = academy.player.as_ref()?;
+    if form.is_none() {
+        form = player.task().map(|task| TaskForm::new(task, tech));
+    }
     let lesson = player.lesson();
     let step = &lesson.steps[player.step()];
 
@@ -444,6 +479,9 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
                     ui.strong("Not quite. Have another go.");
                 }
             }
+            if let Some(form) = &mut form {
+                test = form.show(ui, player, tech, session);
+            }
             if !player.goals().is_empty() {
                 ui.add_space(8.0);
                 for g in player.goals() {
@@ -505,6 +543,10 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
     let id = lesson.id.clone();
     academy.hint = hint;
     academy.typed = typed;
+    if test && let (Some(p), Some(form)) = (&mut academy.player, &form) {
+        p.test_rule(&form.written, tech);
+    }
+    academy.form = form;
     if entered && let Some(p) = &mut academy.player {
         academy.unreadable = p.enter_number(&academy.typed).is_none();
     }
@@ -522,7 +564,7 @@ fn lesson(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
 }
 
 /// Shows lesson text.
-fn text(ui: &mut egui::Ui, source: &str) {
+pub fn text(ui: &mut egui::Ui, source: &str) {
     for block in markdown::parse(source) {
         ui.add_space(4.0);
         match block {
@@ -611,10 +653,13 @@ mod tests {
     fn the_panel_shows_the_list_and_every_step() {
         let ctx = egui::Context::default();
         let mut a = Academy::new();
+        let session = EditSession::open(iclp_db::Library::new("t", 1000), "metal1");
         let draw = |a: &mut Academy| {
             let mut action = None;
+            let name = a.player.as_ref().map(|p| p.lesson().technology.clone());
+            let tech = iclp_tech::bundled(name.as_deref().unwrap_or(TEACHING)).unwrap();
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                action = show(ui, a);
+                action = show(ui, a, &tech, &session);
             });
             output.textures_delta.clear();
             action

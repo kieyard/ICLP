@@ -4,6 +4,7 @@
 
 use crate::techs::{self, Techs};
 use eframe::egui::{self, Color32, RichText};
+use iclp_academy::{Player, RuleTask, Trial, Written};
 use iclp_edit::{EditSession, Item};
 use iclp_geom::{Rect, Region};
 use iclp_tech::own::{ExampleText, LayerText, OwnTech, RULE_KINDS, RuleText, pretty, rule_texts};
@@ -12,6 +13,9 @@ use std::path::{Path, PathBuf};
 
 /// An example with more rectangles than this isn't a small one.
 const MOST_SHAPES: usize = 200;
+
+/// How tall a menu can be: room for every layer of a small process.
+const MENU: f32 = 400.0;
 
 /// The colour of a new layer.
 const NEW_COLOR: [u8; 3] = [0, 160, 160];
@@ -596,6 +600,7 @@ fn choose_layer(ui: &mut egui::Ui, tech: &Technology, id: &str, value: &mut Stri
         name => name,
     };
     egui::ComboBox::from_id_salt(id)
+        .height(MENU)
         .selected_text(shown)
         .show_ui(ui, |ui| {
             if none {
@@ -659,24 +664,40 @@ fn words(kind: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-fn rule_fields(ui: &mut egui::Ui, tech: &Technology, rule: &mut RuleText, from: &From) {
-    let fixed = matches!(from, From::Base(_));
-    let title = |kind: &str| {
-        let known = RULE_KINDS.iter().find(|k| k.0 == kind);
-        known.map_or(kind.to_owned(), |k| k.1.to_owned())
+/// How much of a rule can be changed.
+#[derive(Clone, Copy, PartialEq)]
+enum Free {
+    /// Everything.
+    All,
+    /// Everything but its name, which is part of the task.
+    ButName,
+    /// Only the amount: the rest belongs to the technology underneath.
+    Amount,
+}
+
+/// What a rule checks, and on which layers.
+fn settings(ui: &mut egui::Ui, tech: &Technology, rule: &mut RuleText, open: Free) {
+    let fixed = open == Free::Amount;
+    let title = |kind: &str| match RULE_KINDS.iter().find(|k| k.0 == kind) {
+        Some(k) => k.1.to_owned(),
+        None if kind.is_empty() => "Choose…".to_owned(),
+        None => kind.to_owned(),
     };
-    if fixed {
+    if open != Free::All {
         ui.strong(&rule.id);
     }
     egui::Grid::new("rule fields")
         .num_columns(2)
         .show(ui, |ui| {
-            if !fixed {
+            if open == Free::All {
                 ui.label("Name");
                 ui.add(egui::TextEdit::singleline(&mut rule.id).desired_width(170.0));
                 ui.end_row();
+            }
+            if !fixed {
                 ui.label("Checks that");
                 egui::ComboBox::from_id_salt("kind of rule")
+                    .height(MENU)
                     .selected_text(title(&rule.kind))
                     .width(170.0)
                     .show_ui(ui, |ui| {
@@ -732,6 +753,14 @@ fn rule_fields(ui: &mut egui::Ui, tech: &Technology, rule: &mut RuleText, from: 
     } else if !fixed {
         rule.where_overlapping = false;
     }
+}
+
+fn rule_fields(ui: &mut egui::Ui, tech: &Technology, rule: &mut RuleText, from: &From) {
+    let open = match from {
+        From::Base(_) => Free::Amount,
+        _ => Free::All,
+    };
+    settings(ui, tech, rule, open);
     for (label, hint, text) in [
         ("The rule in one line", "", &mut rule.summary),
         (
@@ -748,6 +777,133 @@ fn rule_fields(ui: &mut egui::Ui, tech: &Technology, rule: &mut RuleText, from: 
             .hint_text(hint)
             .desired_width(f32::INFINITY);
         ui.add(edit);
+    }
+}
+
+/// The form for a rule that a lesson asks for.
+pub struct TaskForm {
+    /// What is in the form.
+    pub written: Written,
+    /// The lesson's technology with the layer of the task, to choose layers
+    /// from and draw pictures with.
+    tech: Technology,
+    /// What was last tried out on the learner's own examples.
+    tried: Option<(Written, Tried)>,
+    /// What was last tried out on the hidden ones.
+    tested: Option<Written>,
+    problem: Option<String>,
+}
+
+impl TaskForm {
+    pub fn new(task: &RuleTask, tech: &Technology) -> Self {
+        TaskForm {
+            written: task.given.clone(),
+            // Lessons are only loaded if this can be done.
+            tech: task.solution.technology(tech).unwrap_or(tech.clone()),
+            tried: None,
+            tested: None,
+            problem: None,
+        }
+    }
+
+    /// Fills in the model answer, to be tested straight away.
+    pub fn solve(&mut self, task: &RuleTask) -> &Written {
+        self.problem = None;
+        self.written = task.solution.clone();
+        self.tested = Some(self.written.clone());
+        &self.written
+    }
+
+    /// Shows the form. Returns true when the learner wants it tested.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        player: &Player,
+        tech: &Technology,
+        session: &EditSession,
+    ) -> bool {
+        let Some(task) = player.task() else {
+            return false;
+        };
+        ui.add_space(6.0);
+        if let Some(layer) = &mut self.written.layer {
+            ui.horizontal(|ui| {
+                ui.strong(&layer.name);
+                ui.label("is a layer of its own, where:");
+            });
+            let edit = egui::TextEdit::singleline(&mut layer.formula)
+                .hint_text("poly and ndiff")
+                .desired_width(f32::INFINITY);
+            ui.add(edit);
+            ui.add_space(6.0);
+        }
+        let rule = &mut self.written.rule;
+        settings(ui, &self.tech, rule, Free::ButName);
+        rule.summary = rule.plain_summary();
+        if self.written.missing().is_none() {
+            ui.label(RichText::new(&self.written.rule.summary).weak());
+        }
+        if task.why {
+            ui.add_space(4.0);
+            ui.label("Why it matters");
+            let edit = egui::TextEdit::multiline(&mut self.written.rule.why)
+                .desired_rows(3)
+                .hint_text("What goes wrong on the chip if someone breaks it?")
+                .desired_width(f32::INFINITY);
+            ui.add(edit);
+        }
+        if task.examples {
+            if self.tried.as_ref().is_none_or(|t| t.0 != self.written) {
+                let own = self.written.rule.examples.iter();
+                let tried = self.written.judge(own, tech);
+                self.tried = Some((self.written.clone(), tried));
+            }
+            let tried = self.tried.as_ref().map(|t| &t.1);
+            let rule = &mut self.written.rule;
+            if let Err(e) = examples(ui, &self.tech, session, rule, tried) {
+                self.problem = Some(e);
+            }
+        }
+        ui.add_space(8.0);
+        let test = ui.button("Test my rule").clicked();
+        if test {
+            self.tested = Some(self.written.clone());
+            self.problem = None;
+        }
+        if let Some(problem) = &self.problem {
+            ui.colored_label(ui.visuals().error_fg_color, problem);
+        }
+        // What was wrong with a rule says nothing about the next one.
+        if test || self.tested.as_ref() != Some(&self.written) {
+            return test;
+        }
+        match player.tested() {
+            Some(Err(e)) => {
+                ui.colored_label(ui.visuals().error_fg_color, plain(e));
+            }
+            Some(Ok(tested)) => {
+                let all = task.trials.iter().zip(&tested.trials);
+                // One thing to think about at a time.
+                if let Some((trial, _)) = all.into_iter().find(|t| !t.1) {
+                    ui.add_space(4.0);
+                    self.surprise(ui, trial);
+                }
+            }
+            None => {}
+        }
+        false
+    }
+
+    /// Shows a hidden layout that the rule is wrong about.
+    fn surprise(&self, ui: &mut egui::Ui, trial: &Trial) {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.strong(match trial.example.keeps {
+                true => "This is fine, but your rule finds a problem:",
+                false => "This is a mistake, but your rule finds nothing:",
+            });
+            picture(ui, &self.tech, &trial.example);
+            crate::academy::text(ui, &trial.about);
+        });
     }
 }
 

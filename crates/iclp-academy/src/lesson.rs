@@ -2,10 +2,12 @@
 use crate::check::{Check, known, rule_index};
 use crate::layout::{Layout, Name, Placed, Sign};
 use crate::sim::{Sim, SimKind};
+use crate::task::{RuleTask, Trial, Written};
 use iclp_db::{Array, Label, SchematicPart, Segment, Symbol};
 use iclp_extract::Known;
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
+use iclp_tech::own::{ExampleText, LayerText, RuleText};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -178,6 +180,13 @@ pub enum StepKind {
         circuit: &'static Known,
         /// Whether they are the same, as the text says.
         same: bool,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Write a design rule.
+    WriteRule {
+        /// What it has to do.
+        task: Box<RuleTask>,
         /// Shown when the learner asks for help.
         hint: String,
     },
@@ -484,6 +493,23 @@ enum RawStep {
         line: [f64; 4],
         hint: String,
     },
+    WriteRule {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        rule: String,
+        #[serde(default)]
+        given: Box<RawRule>,
+        #[serde(default)]
+        why: bool,
+        #[serde(default)]
+        examples: bool,
+        layer: Option<RawLayer>,
+        solution: Box<RawRule>,
+        fine: Vec<RawTrial>,
+        wrong: Vec<RawTrial>,
+        hint: String,
+    },
     Number {
         title: String,
         text: String,
@@ -500,6 +526,72 @@ enum RawStep {
         reply: String,
         hint: String,
     },
+}
+
+/// A rule as a learner would write it.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, default)]
+struct RawRule {
+    kind: String,
+    layer: String,
+    other: String,
+    on: Vec<String>,
+    amount: String,
+    where_overlapping: bool,
+    why: String,
+    fine: Vec<Vec<RawShape>>,
+    wrong: Vec<Vec<RawShape>>,
+}
+
+/// A layer that the learner has to work out.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLayer {
+    name: String,
+    description: String,
+    color: String,
+    formula: String,
+}
+
+/// A hidden layout.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTrial {
+    about: String,
+    shapes: Vec<RawShape>,
+}
+
+/// A layer, and the left, bottom, right and top edges.
+type RawShape = (String, f64, f64, f64, f64);
+
+fn example(keeps: bool, shapes: Vec<RawShape>) -> ExampleText {
+    let shape = |(layer, x0, y0, x1, y1)| (layer, [x0, y0, x1, y1]);
+    ExampleText {
+        keeps,
+        shapes: shapes.into_iter().map(shape).collect(),
+    }
+}
+
+impl RawRule {
+    fn text(self, id: &str) -> RuleText {
+        let all = |keeps, list: Vec<Vec<RawShape>>| {
+            list.into_iter().map(move |shapes| example(keeps, shapes))
+        };
+        let mut rule = RuleText {
+            id: id.to_owned(),
+            kind: self.kind,
+            layer: self.layer,
+            other: self.other,
+            on: self.on,
+            amount: self.amount,
+            where_overlapping: self.where_overlapping,
+            why: self.why,
+            examples: all(true, self.fine).chain(all(false, self.wrong)).collect(),
+            ..RuleText::default()
+        };
+        rule.summary = rule.plain_summary();
+        rule
+    }
 }
 
 fn ten() -> u32 {
@@ -1002,6 +1094,60 @@ impl Loader<'_> {
                     hint,
                 };
                 (title, text, start, kind)
+            }
+            RawStep::WriteRule {
+                title,
+                text,
+                start,
+                rule,
+                given,
+                why,
+                examples,
+                layer,
+                solution,
+                fine,
+                wrong,
+                hint,
+            } => {
+                let layer = layer.map(|l| LayerText {
+                    name: l.name,
+                    formula: l.formula,
+                    description: l.description,
+                    color: l.color,
+                });
+                let blank = |l: &LayerText| LayerText {
+                    formula: String::new(),
+                    ..l.clone()
+                };
+                let trials = |keeps, all: Vec<RawTrial>| {
+                    all.into_iter().map(move |t| Trial {
+                        about: t.about,
+                        example: example(keeps, t.shapes),
+                    })
+                };
+                for (what, all) in [("fine", &fine), ("wrong", &wrong)] {
+                    if all.is_empty() {
+                        self.problem(format!("needs at least one layout that is {what}"));
+                    }
+                }
+                let task = RuleTask {
+                    given: Written {
+                        rule: given.text(&rule),
+                        layer: layer.as_ref().map(blank),
+                    },
+                    solution: Written {
+                        rule: solution.text(&rule),
+                        layer,
+                    },
+                    why,
+                    examples,
+                    trials: trials(true, fine).chain(trials(false, wrong)).collect(),
+                };
+                if let Err(e) = task.test(&task.solution, self.tech) {
+                    self.problem(format!("the solution can't be used: {e}"));
+                }
+                let task = Box::new(task);
+                (title, text, start, StepKind::WriteRule { task, hint })
             }
             RawStep::Number {
                 title,

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Tracing, untraced};
 use crate::sim::Sim;
-use crate::{Design, Fault, Layout, Lesson, Setup, StepKind, Voltages};
+use crate::{Design, Fault, Layout, Lesson, RuleTask, Setup, StepKind, Tested, Voltages, Written};
 use iclp_geom::Rect;
+use iclp_tech::Technology;
 
 /// The levels to put on the inputs, and the wire to click, if there is one.
 pub type RowToTry<'a> = (&'a [(String, bool)], Option<&'a str>);
@@ -45,6 +46,8 @@ pub struct Player {
     sim: Option<Sim>,
     /// In a number step: the last answer checked was wrong.
     wrong: bool,
+    /// In a step with a rule to write: how it did when it was last tried out.
+    tested: Option<Result<Tested, String>>,
 }
 
 impl Player {
@@ -62,6 +65,7 @@ impl Player {
             before: Vec::new(),
             sim: None,
             wrong: false,
+            tested: None,
         };
         p.sim = p.last_experiment(step);
         p.enter(step);
@@ -80,6 +84,7 @@ impl Player {
         self.before = self.lesson.layout_at(step).flat_shapes();
         self.done = matches!(self.kind(), StepKind::Read);
         self.wrong = false;
+        self.tested = None;
         match self.kind() {
             StepKind::Experiment { sim, .. } => {
                 self.sim = Some(sim.clone());
@@ -126,6 +131,14 @@ impl Player {
                 }];
                 self.sim = None;
             }
+            StepKind::WriteRule { task, .. } => {
+                let (goals, examples) = (as_goals(task.goals(None)), task.examples);
+                self.goals = goals;
+                // Examples come from the canvas, so it has to be there.
+                if examples {
+                    self.sim = None;
+                }
+            }
             StepKind::Compare { circuit, .. } => {
                 self.goals = vec![Goal {
                     text: format!("Compare it with {}", circuit.title),
@@ -150,6 +163,7 @@ impl Player {
                 | StepKind::Spice { .. }
                 | StepKind::Compare { .. }
                 | StepKind::Slice { .. } => return None,
+                StepKind::WriteRule { task, .. } if task.examples => return None,
                 _ => {}
             }
         }
@@ -284,6 +298,7 @@ impl Player {
             | StepKind::Spice { hint, .. }
             | StepKind::Compare { hint, .. }
             | StepKind::Slice { hint, .. }
+            | StepKind::WriteRule { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
             StepKind::Mistake { hint, .. } if self.broken => Some(hint),
             _ => None,
@@ -350,6 +365,31 @@ impl Player {
         }
     }
 
+    /// The rule to write in this step.
+    pub fn task(&self) -> Option<&RuleTask> {
+        match self.kind() {
+            StepKind::WriteRule { task, .. } => Some(task),
+            _ => None,
+        }
+    }
+
+    /// Tries out the rule that the learner wrote, and marks it.
+    pub fn test_rule(&mut self, written: &Written, tech: &Technology) {
+        let Some(task) = self.task() else {
+            return;
+        };
+        let result = task.test(written, tech);
+        let goals = as_goals(task.goals(result.as_ref().ok().map(|t| (written, t))));
+        self.goals = goals;
+        self.done = self.goals.iter().all(|g| g.met);
+        self.tested = Some(result);
+    }
+
+    /// How the rule did when it was last tried out, or why it couldn't be.
+    pub fn tested(&self) -> Option<&Result<Tested, String>> {
+        self.tested.as_ref()
+    }
+
     /// Marks a simulation of the real voltages.
     pub fn simulated(&mut self, shown: &Setup) {
         if let StepKind::Spice { setup, .. } = self.kind()
@@ -391,6 +431,7 @@ impl Player {
             | StepKind::Spice { .. }
             | StepKind::Compare { .. }
             | StepKind::Slice { .. }
+            | StepKind::WriteRule { .. }
             | StepKind::Number { .. } => return result,
             StepKind::Draw { checks, ghost, .. } => {
                 let tracing = Tracing {
@@ -479,6 +520,11 @@ impl Player {
         self.enter(step);
         Some(self.lesson.layout_at(step))
     }
+}
+
+fn as_goals(goals: Vec<(String, bool)>) -> Vec<Goal> {
+    let goal = |(text, met)| Goal { text, met };
+    goals.into_iter().map(goal).collect()
 }
 
 /// "A = 1, B = 0"

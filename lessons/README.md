@@ -175,11 +175,38 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
+| `write_rule` | writes a design rule, which is tried out on hidden layouts | `rule` (its name), `solution`, `hint`, one or more `[[step.fine]]` and `[[step.wrong]]`; see below |
 | `experiment` | reaches a goal in a simulation | `sim`, `solution`, `hint`, one or more `[[step.aim]]`; can have `set` and `controls` |
 
 `solution`, `broken` and `fixed` are the *whole* drawing at that point, not only what
 was added. ICLP uses them for "Do it for me", to pick a lesson up in the middle, and to
 test the lesson.
+
+A `write_rule` step looks like this:
+
+```toml
+[[step]]
+kind = "write_rule"
+title = "At least 4λ wide"
+text = "Write a rule that `metal2` must be at least 4λ wide."
+rule = "metal2.wide"                         # what the rule is called
+given = { kind = "width" }                   # what the form says at first, if anything
+solution = { kind = "width", layer = "metal2", amount = "4 lambda" }
+hint = "The layer is `metal2` and the number is 4λ."
+
+[[step.fine]]                                # layouts that the rule has to leave alone
+about = "This wire is exactly 4λ wide."      # shown if the learner's rule is wrong about it
+shapes = [["metal2", 0, 0, 24, 4]]
+
+[[step.wrong]]                               # and layouts that it has to catch
+about = "This wire is 3λ wide."
+shapes = [["metal2", 0, 0, 24, 3]]
+```
+
+A rule has a `kind`, a `layer` and, depending on the kind, `other`, `on`, `amount` and
+`where_overlapping`. For an enclosure, `layer` is the one inside. `why = true` asks for the reason too, and `examples = true` for a layout of
+each sort that the learner draws. The solution then needs `why`, and `fine` and `wrong` with a layout each.
+`[step.layer]`, with a `name`, `description`, `color` and `formula`, asks the learner to work out the formula of a new layer.
 
 A `draw` step with `generator = true` lets the learner use the generator. After that lesson,
 it's unlocked everywhere.
@@ -258,6 +285,8 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `delay` | `load`, `size` | `first`, `second`, `total` |
 | `adders` | `kind` (0 ripple, 1 carry-select), `bits`, `block` (0 for 4 bits, 1 for 8, 2 for 16) | `delay`, `transistors`, `cost` |
 | `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
+| `lambda` | `lambda` | `kept` (of 7 rules), `wire`, `room` |
+| `combs` | `wafers` (0 for 10, 1 for 100, 2 for 1,000), `gap` | `tested`, `shorts`, `yield`, `good` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
 `>` for asides.
