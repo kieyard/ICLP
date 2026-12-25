@@ -874,12 +874,12 @@ impl Canvas {
                             // The number that explanations use.
                             match s < 45.0 {
                                 true => state.to_owned(),
-                                false => format!("M{}\n{state}", i + 1),
+                                false => format!("M{}\n{state}", t.number),
                             }
                         }
-                        _ if marks.numbers => format!("M{}", i + 1),
+                        _ if marks.numbers => format!("M{}", t.number),
                         s if s < 45.0 => name.chars().take(1).collect(),
-                        _ => format!("M{} {name}\n{} / {}", i + 1, um(t.width), um(t.length)),
+                        _ => format!("M{} {name}\n{} / {}", t.number, um(t.width), um(t.length)),
                     }
                 }
             };

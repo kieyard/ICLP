@@ -104,7 +104,7 @@ impl NetView {
         if old == Some(now) {
             return;
         }
-        let circuit = iclp_extract::circuit(lib, now.cell, tech);
+        let circuit = iclp_schematic::laid_out(lib, now.cell, tech);
         let problems = circuit.nets.problems();
         self.found = Some((now, circuit, problems));
         self.picked = None;
@@ -369,11 +369,11 @@ impl NetView {
                         ui.label(b.explain());
                     }
                 }
-                for (i, t) in circuit.transistors.iter().take(MOST_SHOWN).enumerate() {
+                for (i, t) in circuit.in_order().into_iter().take(MOST_SHOWN) {
                     let chosen = self.picked == Some(i);
                     let text = format!(
                         "M{} {}, W {} L {} µm",
-                        i + 1,
+                        t.number,
                         tech.devices[t.device].name.to_uppercase(),
                         microns(t.width, tech),
                         microns(t.length, tech)

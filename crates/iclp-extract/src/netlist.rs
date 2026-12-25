@@ -85,9 +85,9 @@ impl Netlist {
                 out.pins.push(at);
             }
         }
-        for (i, t) in circuit.transistors.iter().enumerate() {
+        for t in &circuit.transistors {
             out.parts.push(Part {
-                name: format!("M{}", i + 1),
+                name: format!("M{}", t.number),
                 line: 0,
                 device: t.device,
                 gate: place[t.gate],

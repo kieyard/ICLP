@@ -14,7 +14,7 @@ mod start;
 mod symbol;
 mod wiring;
 
-pub use circuit::{Drawn, circuit, is_supply, outdated, symbol_of};
+pub use circuit::{Drawn, circuit, is_supply, laid_out, outdated, symbol_of};
 pub use editor::{Edit, Editor, Item, Tool};
 pub use start::{Piece, starting_layout};
 pub use symbol::{Stroke, area, is_high, name_at, pin_names, pins, strokes};

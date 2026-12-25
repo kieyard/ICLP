@@ -384,6 +384,7 @@ impl Plan {
         let mut out = circuit(doc.library(), cell, &tech());
         let net = |n: usize| out.nets.at(Point::new(-300, 1000 * n as i64 + 100))[0];
         let fets = self.fets.iter().map(|(device, g, a, b)| Transistor {
+            number: 0,
             device: *device,
             channel: Region::new(),
             gate: net(*g),

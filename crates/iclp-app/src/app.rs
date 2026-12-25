@@ -503,7 +503,7 @@ impl IclpApp {
             return;
         }
         let (lib, cell) = (self.session.library(), self.session.cell());
-        let circuit = iclp_extract::circuit(lib, cell, &self.tech);
+        let circuit = iclp_schematic::laid_out(lib, cell, &self.tech);
         if circuit.transistors.is_empty() {
             self.error(
                 "Nothing to export".into(),

@@ -622,7 +622,7 @@ fn nets(args: &Args) -> Result<(), String> {
     let mut cells = Vec::new();
     for id in lib.top_cells() {
         let name = lib.cell(id).map_or("", |c| c.name());
-        cells.push((name, iclp_extract::circuit(lib, id, &tech)));
+        cells.push((name, iclp_schematic::laid_out(lib, id, &tech)));
     }
     if args.json {
         let cells: Vec<String> = cells
@@ -724,7 +724,7 @@ fn netlist(args: &Args) -> Result<(), String> {
     }
     let lib = &loaded.library;
     let cell = one_cell(args, lib)?;
-    let circuit = iclp_extract::circuit(lib, cell, &tech);
+    let circuit = iclp_schematic::laid_out(lib, cell, &tech);
     let text = iclp_extract::spice(&circuit, lib, cell, &tech);
     // Warnings are in the file too, but nobody would see them there.
     for line in text.lines().filter_map(|l| l.strip_prefix("* WARNING: ")) {
@@ -770,7 +770,7 @@ fn lvs(args: &Args) -> Result<bool, String> {
         }
     };
     let other = if wanted.drawn { "schematic" } else { "netlist" };
-    let circuit = iclp_extract::circuit(lib, id, &tech);
+    let circuit = iclp_schematic::laid_out(lib, id, &tech);
     let result = iclp_extract::compare(&circuit, &wanted, &tech);
     for (kind, mine, theirs) in &result.counts {
         println!("{kind}: {mine} in the layout, {theirs} in the {other}");
@@ -780,7 +780,8 @@ fn lvs(args: &Args) -> Result<bool, String> {
         for t in &d.transistors {
             if let Some(b) = circuit.transistors[*t].channel.bbox() {
                 let um = |v: i64| v as f64 / f64::from(tech.dbu_per_micron);
-                println!("    M{} is at x {} y {} \u{b5}m", t + 1, um(b.x0), um(b.y0));
+                let number = circuit.transistors[*t].number;
+                println!("    M{number} is at x {} y {} \u{b5}m", um(b.x0), um(b.y0));
             }
         }
     }
@@ -804,7 +805,7 @@ fn truth(args: &Args) -> Result<bool, String> {
     };
     let (loaded, tech) = read(file, args.tech.as_deref())?;
     let lib = &loaded.library;
-    let circuit = iclp_extract::circuit(lib, one_cell(args, lib)?, &tech);
+    let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
     let table = iclp_sim::TruthTable::new(&circuit, &tech)?;
     let outputs = &table.pins.outputs;
     let mut wanted = vec![None; outputs.len()];
@@ -865,7 +866,7 @@ fn flow(args: &Args) -> Result<(), String> {
     let (loaded, tech) = read(input, args.tech.as_deref())?;
     let lib = &loaded.library;
     let id = one_cell(args, lib)?;
-    let circuit = iclp_extract::circuit(lib, id, &tech);
+    let circuit = iclp_schematic::laid_out(lib, id, &tech);
     let name = lib.cell(id).map_or("", |c| c.name());
     let svg = iclp_sim::flow_diagram(
         name,
@@ -892,7 +893,7 @@ fn spice(args: &Args) -> Result<(), String> {
     }
     let (loaded, tech) = read(input, args.tech.as_deref())?;
     let lib = &loaded.library;
-    let circuit = iclp_extract::circuit(lib, one_cell(args, lib)?, &tech);
+    let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
     let pins = iclp_sim::Pins::new(&circuit, &iclp_sim::Simulator::new(&circuit, &tech));
     let outputs: Vec<usize> = pins.outputs.iter().flat_map(|p| p.nets.clone()).collect();
     let (drives, kind) = match &args.sweep {

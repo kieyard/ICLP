@@ -76,13 +76,13 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
         let _ = write!(out, " {}", names[i]);
     }
     out.push('\n');
-    for (i, t) in circuit.transistors.iter().enumerate() {
+    for (_, t) in circuit.in_order() {
         let d = &tech.devices[t.device];
         let body = names.iter().find(|n| d.is_body(n)).unwrap_or(&d.body);
         let _ = writeln!(
             out,
             "M{} {} {} {} {} {} W={} L={}",
-            i + 1,
+            t.number,
             names[t.drain],
             names[t.gate],
             names[t.source],
