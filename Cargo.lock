@@ -1573,8 +1573,10 @@ name = "iclp-schematic"
 version = "0.1.0"
 dependencies = [
  "iclp-db",
+ "iclp-drc",
  "iclp-edit",
  "iclp-extract",
+ "iclp-gen",
  "iclp-geom",
  "iclp-io",
  "iclp-tech",

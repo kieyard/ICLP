@@ -5,10 +5,9 @@
 use crate::checker::Key;
 use crate::nets::Highlight;
 use eframe::egui::{self, Color32, RichText};
-use iclp_db::Schematic;
-use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Netlist};
+use iclp_db::{CellId, Library};
+use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Netlist, Wanted as About};
 use iclp_geom::{Rect, Region};
-use iclp_schematic::Wiring;
 use iclp_tech::Technology;
 use std::collections::BTreeMap;
 
@@ -110,16 +109,22 @@ impl Compare {
         self.highlight = None;
     }
 
+    /// What the chosen difference is about in the schematic of the cell.
+    pub fn in_schematic(&self) -> Option<&About> {
+        let own = self.on && self.wanted.as_ref()?.own;
+        own.then(|| Some(&self.picked()?.wanted))?
+    }
+
     pub fn highlight(&self) -> Option<&Highlight> {
         self.highlight.as_ref().filter(|_| self.on)
     }
 
     /// Compares the circuit as it is now, unless that is already done. `cell`
-    /// is the open cell's name and its schematic.
+    /// is the open cell.
     pub fn refresh(
         &mut self,
         now: Key,
-        (cell, drawn): (&str, Option<&Schematic>),
+        (lib, cell): (&Library, CellId),
         circuit: &Circuit,
         tech: &Technology,
     ) {
@@ -128,11 +133,13 @@ impl Compare {
             return;
         }
         let title = self.picked().map(|d| d.title.clone());
-        let subcircuit = wanted.subcircuit.as_deref().unwrap_or(cell);
-        let read = match (wanted.own, drawn) {
-            (false, _) => Netlist::from_spice(&wanted.text, Some(subcircuit), tech),
-            (true, Some(s)) => Wiring::new(s, tech).netlist(s, cell, tech),
-            (true, None) => Err("this cell doesn't have one yet".into()),
+        let subcircuit = wanted
+            .subcircuit
+            .as_deref()
+            .unwrap_or_else(|| lib.cell(cell).map_or("", |c| c.name()));
+        let read = match wanted.own {
+            false => Netlist::from_spice(&wanted.text, Some(subcircuit), tech),
+            true => iclp_schematic::circuit(lib, cell, tech).map(|d| d.netlist),
         };
         let result = read.map(|n| {
             self.with.clone_from(&n.name);
@@ -349,12 +356,12 @@ mod tests {
             on: true,
             ..Compare::default()
         };
-        p.refresh(key(0), ("nand2", None), &c, &tech);
+        p.refresh(key(0), (&lib, cell), &c, &tech);
         assert!(p.result.is_none(), "nothing to compare with yet");
         for k in KNOWN {
             p.set_known(k);
             assert_eq!(p.found(key(0)), None);
-            p.refresh(key(0), ("nand2", None), &c, &tech);
+            p.refresh(key(0), (&lib, cell), &c, &tech);
             assert_eq!(count(&p) == 0, k.name == "nand2", "{}", k.name);
             assert_eq!(p.found(key(0)), Some((k.name, count(&p))));
         }
@@ -365,21 +372,21 @@ mod tests {
             None,
             &nand.text.replace("MP2 Y   B VDD VDD pmos\n", ""),
         );
-        p.refresh(key(0), ("nand2", None), &c, &tech);
+        p.refresh(key(0), (&lib, cell), &c, &tech);
         assert_eq!((count(&p), p.highlight()), (1, None));
         p.pick(Some(0), &c, &tech);
         assert_eq!(p.highlight().unwrap().layers[0].0, "poly");
         assert!(area(p.highlight().unwrap()).is_some());
-        p.refresh(key(1), ("nand2", None), &c, &tech);
+        p.refresh(key(1), (&lib, cell), &c, &tech);
         assert!(p.highlight().is_some());
 
         p.set("mine", None, "nonsense");
-        p.refresh(key(1), ("nand2", None), &c, &tech);
+        p.refresh(key(1), (&lib, cell), &c, &tech);
         assert!(matches!(p.result, Some((_, Err(_)))) && p.highlight().is_none());
 
         p.set_own();
-        p.refresh(key(1), ("nand2", None), &c, &tech);
-        assert!(matches!(p.result, Some((_, Err(_)))));
+        p.refresh(key(1), (&lib, cell), &c, &tech);
+        assert_eq!(count(&p), 0);
         // Two transistors that have nothing to do with it.
         let lone = |device: &str, x| iclp_db::SchematicPart {
             symbol: iclp_db::Symbol::Transistor {
@@ -389,11 +396,15 @@ mod tests {
             },
             place: iclp_geom::Transform::translate(x, 0),
         };
-        let s = Schematic {
+        let s = iclp_db::Schematic {
             parts: vec![lone("nmos", 0), lone("pmos", 9)],
             wires: Vec::new(),
         };
-        p.refresh(key(2), ("nand2", Some(&s)), &c, &tech);
+        let mut doc = iclp_db::Document::new(lib.clone());
+        let mut ed = doc.edit("draw");
+        ed.set_schematic(cell, Some(s)).unwrap();
+        ed.commit();
+        p.refresh(key(2), (doc.library(), cell), &c, &tech);
         assert!(count(&p) > 0);
     }
 }

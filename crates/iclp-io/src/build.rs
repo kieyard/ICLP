@@ -3,7 +3,10 @@
 //! stores) into a [`Library`].
 
 use crate::Error;
-use iclp_db::{Array, CellId, Document, Generated, Instance, Label, Library, Schematic, Shape};
+use iclp_db::{
+    Array, CellId, Document, Generated, Instance, Label, Library, Schematic, SchematicPart,
+    Segment, Shape, Symbol,
+};
 use iclp_geom::{Point, Transform};
 use std::collections::HashMap;
 
@@ -16,7 +19,19 @@ pub(crate) struct RawCell {
     pub instances: Vec<RawInstance>,
     pub labels: Vec<RawLabel>,
     pub generated: Option<Generated>,
-    pub schematic: Option<Schematic>,
+    pub symbols: Vec<(RawSymbol, Transform)>,
+    pub wires: Vec<Segment>,
+}
+
+/// A symbol of a schematic.
+#[derive(Debug)]
+pub(crate) enum RawSymbol {
+    Cell {
+        cell: String,
+        left: Vec<String>,
+        right: Vec<String>,
+    },
+    Other(Symbol),
 }
 
 #[derive(Debug)]
@@ -77,7 +92,37 @@ pub(crate) fn build(raw: RawLibrary) -> Result<Library, Error> {
     for c in raw.cells {
         let id = ids[&c.name];
         ed.set_generated(id, c.generated).map_err(design)?;
-        ed.set_schematic(id, c.schematic).map_err(design)?;
+        let inside = |e: iclp_db::EditError, inner: &str| match e {
+            iclp_db::EditError::RecursiveInstance { .. } => Error::Design(format!(
+                "cell {:?} would end up containing itself through {inner:?}",
+                c.name
+            )),
+            other => design(other),
+        };
+        let missing = |inner: &str| {
+            Error::Design(format!(
+                "cell {:?} places cell {inner:?}, which is not in the file",
+                c.name
+            ))
+        };
+        let mut parts = Vec::new();
+        for (symbol, place) in c.symbols {
+            let symbol = match symbol {
+                RawSymbol::Other(s) => s,
+                RawSymbol::Cell { cell, left, right } => Symbol::Cell {
+                    cell: *ids.get(&cell).ok_or_else(|| missing(&cell))?,
+                    left,
+                    right,
+                },
+            };
+            parts.push(SchematicPart { symbol, place });
+        }
+        let drawn = Schematic {
+            parts,
+            wires: c.wires,
+        };
+        ed.set_schematic(id, Some(drawn))
+            .map_err(|e| inside(e, "its schematic"))?;
         for (layer, shape) in c.shapes {
             let l = ed.layer(&layer);
             ed.add_shape(id, l, shape).map_err(design)?;
@@ -93,21 +138,12 @@ pub(crate) fn build(raw: RawLibrary) -> Result<Library, Error> {
         }
         for inst in c.instances {
             let Some(&master) = ids.get(&inst.cell) else {
-                return Err(Error::Design(format!(
-                    "cell {:?} places cell {:?}, which is not in the file",
-                    c.name, inst.cell
-                )));
+                return Err(missing(&inst.cell));
             };
             let mut i = Instance::new(master, inst.transform);
             i.name = inst.name;
             i.array = inst.array;
-            ed.add_instance(id, i).map_err(|e| match e {
-                iclp_db::EditError::RecursiveInstance { .. } => Error::Design(format!(
-                    "cell {:?} would end up containing itself through {:?}",
-                    c.name, inst.cell
-                )),
-                other => design(other),
-            })?;
+            ed.add_instance(id, i).map_err(|e| inside(e, &inst.cell))?;
         }
     }
     ed.commit();

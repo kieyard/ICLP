@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+use crate::Circuit;
 use iclp_tech::{Channel, Technology};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// The most transistors to read from one netlist.
 const MOST: usize = 100_000;
@@ -58,6 +59,57 @@ struct Subcircuit {
 }
 
 impl Netlist {
+    /// The circuit of a layout. Wires with the same name count as one, as they
+    /// do for whoever uses the cell.
+    pub fn from_circuit(circuit: &Circuit, name: &str, tech: &Technology) -> Netlist {
+        let nets = &circuit.nets;
+        let mut out = Netlist {
+            name: name.to_owned(),
+            ..Netlist::default()
+        };
+        let mut known: HashMap<String, usize> = HashMap::new();
+        let mut place = Vec::new();
+        for (i, net) in nets.iter().enumerate() {
+            let next = out.nets.len();
+            let at = match net.names.first() {
+                Some(n) => *known.entry(n.to_ascii_lowercase()).or_insert(next),
+                None => next,
+            };
+            place.push(at);
+            if at == next {
+                let name = net.names.first().cloned();
+                out.nets.push(name.unwrap_or_else(|| format!("net{i}")));
+            }
+            let is_pin = |l: &iclp_db::LabelId| nets.label(*l).is_some_and(|l| l.pin);
+            if net.labels.iter().any(is_pin) && !out.pins.contains(&at) {
+                out.pins.push(at);
+            }
+        }
+        for (i, t) in circuit.transistors.iter().enumerate() {
+            out.parts.push(Part {
+                name: format!("M{}", i + 1),
+                line: 0,
+                device: t.device,
+                gate: place[t.gate],
+                ends: [place[t.source], place[t.drain]],
+                width: Some(t.width),
+                length: Some(t.length),
+            });
+        }
+        out.find_bodies(tech);
+        out
+    }
+
+    /// Notes which wires are the ones that the transistors' bodies are on.
+    pub fn find_bodies(&mut self, tech: &Technology) {
+        let used: BTreeSet<usize> = self.parts.iter().map(|p| p.device).collect();
+        let is_body = |n: &usize| {
+            used.iter()
+                .any(|d| tech.devices[*d].is_body(&self.nets[*n]))
+        };
+        self.bodies = (0..self.nets.len()).filter(is_body).collect();
+    }
+
     /// Reads a SPICE netlist. If it has several subcircuits, `cell` says which
     /// to take. Without that, or if there is none of that name, it is the one
     /// that no other uses.

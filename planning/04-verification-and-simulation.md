@@ -64,9 +64,7 @@ Until M4, references come from:
 - A simple text "netlist builder" in the Academy for early lessons
   (e.g. `nmos(g=A, d=Y, s=VSS)`)
 
-**Schematic editor (M4, ADR-019).** The first part is ✅ implemented, in `iclp-schematic`:
-transistors, supplies, pins, wires, names, the netlist and LVS. Symbols for cells,
-cross-probing and starting layouts come next. Draw the circuit first, then lay it out and
+**Schematic editor (M4, ADR-019).** ✅ Implemented, in `iclp-schematic`. Draw the circuit first, then lay it out and
 let LVS check the layout against the drawing, which is how professional flows work.
 - Symbols for nmos/pmos (with W and L), supplies, ports, and every cell in My
   Library (a cell's symbol is generated from its ports).
@@ -74,9 +72,11 @@ let LVS check the layout against the drawing, which is how professional flows wo
   and ngspice.
 - **Cross-probing:** select a net or device in the schematic and it is highlighted in
   the layout, and the other way round. LVS mismatches are shown in both views.
-- A cell can have a schematic, a layout, or both. "Generate layout from
-  schematic" places device generators (M3) for each transistor, unwired, as a
+- A cell can have a schematic, a layout, or both. **Start the layout**
+  places a generated transistor (M3) or a cell for each symbol, unwired, as a
   starting point.
+- The circuit of a cell's symbol comes from that cell's schematic, or from its layout if it
+  has none. Supplies are joined by name, so symbols leave them out.
 - The Academy uses it from D08 onward: learners draw the adder's schematic before
   laying it out.
 

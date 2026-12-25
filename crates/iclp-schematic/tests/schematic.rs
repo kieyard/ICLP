@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Drawing circuits, and what they turn out to be.
 
-use iclp_db::{Schematic, SchematicPart, Segment, Symbol};
+use iclp_db::{Document, Library, Schematic, SchematicPart, Segment, Symbol};
 use iclp_edit::{Pointer, Turn};
 use iclp_extract::Netlist;
 use iclp_geom::{Orientation, Point, Transform};
-use iclp_schematic::{Editor, Item, Tool, Wiring, pins};
+use iclp_schematic::{Editor, Item, Tool, Wiring, circuit, pins};
 use iclp_tech::Technology;
 use proptest::prelude::*;
 
@@ -69,6 +69,15 @@ impl Pad {
         Wiring::new(&self.now, &self.tech)
     }
 
+    fn netlist(&self, name: &str) -> Result<Netlist, String> {
+        let mut doc = Document::new(Library::new("t", 1000));
+        let mut ed = doc.edit("draw");
+        let cell = ed.create_cell(name).unwrap();
+        ed.set_schematic(cell, Some(self.now.clone())).unwrap();
+        ed.commit();
+        circuit(doc.library(), cell, &self.tech).map(|d| d.netlist)
+    }
+
     fn inverter() -> Pad {
         let mut p = Pad::new();
         p.place(transistor("pmos"), 0, 4);
@@ -92,7 +101,7 @@ fn an_inverter_drawn_by_hand_is_an_inverter() {
     let w = p.wiring();
     assert_eq!(w.problems, []);
     assert_eq!(w.dots, [Point::new(-4, 0), Point::new(0, 0)]);
-    let n = w.netlist(&p.now, "inv", &p.tech).unwrap();
+    let n = p.netlist("inv").unwrap();
     let text = n.to_spice(&p.tech);
     assert!(text.contains(".subckt inv A Y GND VDD\n"), "{text}");
     assert!(
@@ -168,21 +177,16 @@ fn names_join_wires_and_two_names_on_one_wire_are_pointed_out() {
         "{texts:?}"
     );
     p.place(transistor("finfet"), 30, 0);
-    let w = p.wiring();
-    assert!(
-        w.netlist(&p.now, "x", &p.tech)
-            .unwrap_err()
-            .contains("finfet")
-    );
+    assert!(p.netlist("x").unwrap_err().contains("finfet"));
 }
 
 #[test]
 fn wires_follow_a_part_that_is_moved_turned_and_put_back() {
     let mut p = Pad::inverter();
-    let before = p.wiring().netlist(&p.now, "inv", &p.tech).unwrap();
+    let before = p.netlist("inv").unwrap();
     let drawn = p.now.clone();
     let same = |p: &Pad| {
-        let now = p.wiring().netlist(&p.now, "inv", &p.tech).unwrap();
+        let now = p.netlist("inv").unwrap();
         let joins = |n: &Netlist| {
             let name = |i: usize| n.nets[i].clone();
             let parts = n.parts.iter();

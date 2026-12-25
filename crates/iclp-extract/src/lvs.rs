@@ -6,7 +6,7 @@
 use crate::{Circuit, Netlist};
 use iclp_db::LabelId;
 use iclp_tech::Technology;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// How far a size may be off, as a fraction.
@@ -25,6 +25,28 @@ pub struct Comparison {
     pub counts: Vec<(String, usize, usize)>,
     /// Anything else worth knowing, in sentences.
     pub notes: Vec<String>,
+    /// What belongs together, as far as that is known.
+    pub pairs: Pairs,
+}
+
+/// Which wires and transistors of a layout are which of the netlist.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pairs {
+    /// Wires: the one in the layout, and the one in the netlist. If wires are
+    /// joined that shouldn't be, or apart, then one can come up more than once.
+    pub nets: Vec<(usize, usize)>,
+    /// Transistors: those in the layout, and those in the netlist. There are
+    /// several if they work as one.
+    pub transistors: Vec<(Vec<usize>, Vec<usize>)>,
+}
+
+/// The wires and parts of a netlist that a [`Difference`] is about.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wanted {
+    /// The wires.
+    pub nets: Vec<usize>,
+    /// The transistors.
+    pub parts: Vec<usize>,
 }
 
 /// One thing that differs, with where to look in the layout.
@@ -42,6 +64,8 @@ pub struct Difference {
     pub transistors: Vec<usize>,
     /// Two names on a wire that shouldn't be joined.
     pub labels: Option<(LabelId, LabelId)>,
+    /// What it is about in the netlist.
+    pub wanted: Wanted,
 }
 
 /// A kind of [`Difference`].
@@ -646,6 +670,23 @@ impl Search {
         }
     }
 
+    /// What belongs together, as far as it was found.
+    fn found(&self) -> Pairs {
+        let mut out = Pairs::default();
+        for g in &self.groups {
+            for m in &g.mine {
+                out.nets.extend(g.theirs.iter().map(|t| (*m, *t)));
+            }
+        }
+        let known = |s: usize, n: usize| self.sides[s].known[n];
+        for (a, b) in &self.pairs {
+            out.links(a, b, &|m, t| {
+                known(0, m).is_some() && known(0, m) == known(1, t)
+            });
+        }
+        out
+    }
+
     fn run(&mut self, whole: [&Side; 2]) {
         while self.pair_by_look(true) || self.pair_nets() || self.pair_by_look(false) {}
         self.take_apart(whole);
@@ -704,6 +745,10 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
                 nets: Vec::new(),
                 transistors: Vec::new(),
                 labels: None,
+                wanted: Wanted {
+                    nets: vec![t],
+                    parts: Vec::new(),
+                },
             });
             continue;
         }
@@ -740,6 +785,7 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
                     nets: vec![m],
                     transistors: Vec::new(),
                     labels: None,
+                    wanted: Wanted::default(),
                 });
             }
         }
@@ -780,6 +826,7 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
         .any(|g| g.mine.len() != 1 || g.theirs.len() != 1);
     let mut unsure = false;
     let mut found = None;
+    let mut pairs = Pairs::default();
     if !split {
         let ([a, b], used) = &without_loose_wires(&reduced);
         for sizes in [true, false] {
@@ -787,6 +834,7 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
                 Ok(Some(pairing)) => {
                     let chains = pairing.chains.iter().enumerate();
                     let chains = chains.map(|(i, j)| (a.chains[i].clone(), b.chains[*j].clone()));
+                    pairs = pairs_of(&pairing, [a, b], used);
                     // Say which wires seem to be the pins without a name.
                     for (m, t) in pairing.nets.iter().enumerate() {
                         let (m, t) = (used[0][m], used[1][*t]);
@@ -823,6 +871,7 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
                 wrong: Vec::new(),
             };
             search.run([&whole[0], &whole[1]]);
+            pairs = search.found();
             texts.differences(&search, &mut out);
             if out.is_empty() {
                 let title = match unsure {
@@ -838,6 +887,7 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
                     nets: Vec::new(),
                     transistors: Vec::new(),
                     labels: None,
+                    wanted: Wanted::default(),
                 });
             }
         }
@@ -882,7 +932,9 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
         let (mine, theirs) = count(i);
         (tech.devices[i].name.to_uppercase(), mine, theirs)
     });
+    pairs.look_between(circuit, netlist);
     let mut out = Comparison {
+        pairs,
         differences: out,
         counts: counts.collect(),
         notes,
@@ -902,6 +954,60 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
         out.notes.iter_mut().for_each(say);
     }
     out
+}
+
+/// What belongs together if every wire has a partner.
+fn pairs_of(pairing: &Pairing, [a, b]: [&Side; 2], used: &[Vec<usize>; 2]) -> Pairs {
+    let nets = pairing.nets.iter().enumerate();
+    let mut out = Pairs {
+        nets: nets.map(|(m, t)| (used[0][m], used[1][*t])).collect(),
+        transistors: Vec::new(),
+    };
+    for (i, j) in pairing.chains.iter().enumerate() {
+        out.links(&a.chains[i], &b.chains[*j], &|m, t| pairing.nets[m] == t);
+    }
+    out
+}
+
+impl Pairs {
+    /// Adds the transistors of two chains. `same` says whether two gates are on
+    /// the same wire.
+    fn links(&mut self, a: &Chain, b: &Chain, same: &dyn Fn(usize, usize) -> bool) {
+        let mut left: Vec<&Link> = b.links.iter().collect();
+        for x in &a.links {
+            if left.is_empty() {
+                return;
+            }
+            let fits = left.iter().position(|y| same(x.gate, y.gate));
+            let y = left.swap_remove(fits.unwrap_or(0));
+            self.transistors.push((x.parts.clone(), y.parts.clone()));
+        }
+    }
+
+    /// Finds the wires inside chains, which were left out of the comparison:
+    /// the ones between the same transistors.
+    fn look_between(&mut self, circuit: &Circuit, netlist: &Netlist) {
+        let mine: BTreeSet<usize> = self.nets.iter().map(|n| n.0).collect();
+        let theirs: BTreeSet<usize> = self.nets.iter().map(|n| n.1).collect();
+        let mut between: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        for (a, b) in &self.transistors {
+            let on = a.iter().map(|t| &circuit.transistors[*t]);
+            let ends: BTreeSet<usize> = on
+                .flat_map(|t| [t.source, t.drain])
+                .filter(|n| !mine.contains(n))
+                .collect();
+            let their_ends = b.iter().flat_map(|p| netlist.parts[*p].ends);
+            for t in their_ends.collect::<BTreeSet<_>>() {
+                if !theirs.contains(&t) {
+                    let known = between.entry(t).or_insert_with(|| ends.clone());
+                    known.retain(|n| ends.contains(n));
+                }
+            }
+        }
+        for (t, on) in between {
+            self.nets.extend(on.into_iter().map(|m| (m, t)));
+        }
+    }
 }
 
 /// Leaves out wires that no transistor is on, which can't make a difference.
@@ -1046,6 +1152,10 @@ impl Texts<'_> {
                 nets: Vec::new(),
                 transistors: x.parts.clone(),
                 labels: None,
+                wanted: Wanted {
+                    nets: Vec::new(),
+                    parts: y.parts.clone(),
+                },
             });
         }
     }
@@ -1090,6 +1200,10 @@ impl Texts<'_> {
                     nets: g.mine.clone(),
                     transistors: Vec::new(),
                     labels,
+                    wanted: Wanted {
+                        nets: g.theirs.clone(),
+                        parts: Vec::new(),
+                    },
                 });
             }
             if g.mine.len() > 1 && !bridges(0, i) {
@@ -1111,6 +1225,10 @@ impl Texts<'_> {
                     nets: g.mine.clone(),
                     transistors: Vec::new(),
                     labels: None,
+                    wanted: Wanted {
+                        nets: g.theirs.clone(),
+                        parts: Vec::new(),
+                    },
                 });
             }
         }
@@ -1131,6 +1249,10 @@ impl Texts<'_> {
                 nets: lit,
                 transistors: parts.clone(),
                 labels: None,
+                wanted: Wanted {
+                    nets: search.groups[*g].theirs.clone(),
+                    parts: Vec::new(),
+                },
             });
         }
         // Without a single known wire on it, there is nothing useful to say
@@ -1157,6 +1279,7 @@ impl Texts<'_> {
                 nets: Vec::new(),
                 transistors: Vec::new(),
                 labels: None,
+                wanted: Wanted::default(),
             });
         }
         for c in left(0).filter(|c| !vague(0, c)) {
@@ -1176,6 +1299,7 @@ impl Texts<'_> {
                 nets: Vec::new(),
                 transistors: parts.clone(),
                 labels: None,
+                wanted: Wanted::default(),
             });
         }
         for c in left(1).filter(|c| !vague(1, c)) {
@@ -1214,6 +1338,10 @@ impl Texts<'_> {
                 nets: lit,
                 transistors: Vec::new(),
                 labels: None,
+                wanted: Wanted {
+                    nets: Vec::new(),
+                    parts: c.links[0].parts.clone(),
+                },
             });
         }
         for (a, b) in &search.pairs {

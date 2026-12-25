@@ -3,15 +3,19 @@
 //! are edited. The drawing itself is an [`iclp_db::Schematic`], which belongs
 //! to a cell like its layout does.
 //!
-//! [`Wiring`] works out the circuit, which [`Wiring::netlist`] turns into
-//! something that a layout can be compared with. [`Editor`] does the editing,
+//! [`Wiring`] works out what is joined, and [`circuit()`] the whole circuit with
+//! the cells in it, which a layout can be compared with. [`Editor`] does the editing,
 //! without any windows or pictures.
 
+mod circuit;
 mod editor;
 mod moving;
+mod start;
 mod symbol;
 mod wiring;
 
+pub use circuit::{Drawn, circuit, is_supply, outdated, symbol_of};
 pub use editor::{Edit, Editor, Item, Tool};
-pub use symbol::{Stroke, area, is_high, name_at, pins, strokes};
+pub use start::{Piece, starting_layout};
+pub use symbol::{Stroke, area, is_high, name_at, pin_names, pins, strokes};
 pub use wiring::{Net, Problem, Wiring};

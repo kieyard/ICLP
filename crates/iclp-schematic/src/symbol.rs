@@ -18,14 +18,66 @@ pub fn is_high(name: &str, tech: &Technology) -> bool {
     devices.any(|d| d.channel == Channel::P && d.is_body(name))
 }
 
-/// Where wires join a part: for a transistor the gate, then its two ends.
+/// Half the width and height of the box that stands for a cell.
+fn half(left: &[String], right: &[String]) -> (i64, i64) {
+    let longest = |names: &[String]| names.iter().map(|n| n.chars().count()).max().unwrap_or(0);
+    // Room for the names of the pins, at about this much for each letter.
+    let across = 0.45 * (longest(left) + longest(right)) as f64 + 1.5;
+    let rows = left.len().max(right.len()).max(1);
+    (((across / 2.0).ceil() as i64).max(2), rows as i64)
+}
+
+/// The pins without the part being moved or turned.
+fn own_pins(symbol: &Symbol) -> Vec<Point> {
+    match symbol {
+        Symbol::Transistor { .. } => vec![Point::new(-2, 0), Point::new(0, 2), Point::new(0, -2)],
+        Symbol::Cell { left, right, .. } => {
+            let x = half(left, right).0 + 1;
+            let side = |names: &[String], x: i64| {
+                let top = names.len() as i64 - 1;
+                let rows = (0..=top).map(move |i| Point::new(x, top - 2 * i));
+                rows.collect::<Vec<_>>()
+            };
+            [side(left, -x), side(right, x)].concat()
+        }
+        _ => vec![Point::ORIGIN],
+    }
+}
+
+/// Where wires join a part: for a transistor the gate, then its two ends; for a
+/// cell the pins on the left, then those on the right.
 pub fn pins(part: &SchematicPart) -> Vec<Point> {
-    let own: &[(i64, i64)] = match part.symbol {
-        Symbol::Transistor { .. } => &[(-2, 0), (0, 2), (0, -2)],
-        _ => &[(0, 0)],
+    let own = own_pins(&part.symbol).into_iter();
+    own.map(|p| part.place.apply(p)).collect()
+}
+
+/// Whether a wire on pin `i` of a part goes on level, rather than up or down.
+/// `None` if it can go either way.
+pub(crate) fn is_level(part: &SchematicPart, i: usize) -> Option<bool> {
+    let level = match part.symbol {
+        Symbol::Transistor { .. } => i == 0,
+        Symbol::Cell { .. } => true,
+        _ => return None,
     };
-    let there = |(x, y): &(i64, i64)| part.place.apply(Point::new(*x, *y));
-    own.iter().map(there).collect()
+    let along = part.place.orient.apply(Point::new(1, 0));
+    Some((along.y == 0) == level)
+}
+
+/// The names of the pins of a cell's symbol: where each is written, and which
+/// way it goes on from there, as in [`name_at`].
+pub fn pin_names(part: &SchematicPart) -> Vec<(String, [f32; 2], [i8; 2])> {
+    let Symbol::Cell { left, right, .. } = &part.symbol else {
+        return Vec::new();
+    };
+    let names = left.iter().chain(right).zip(own_pins(&part.symbol));
+    let at = names.enumerate().map(|(i, (name, p))| {
+        // Written inside the box, beside the line.
+        let way = if i < left.len() { 1 } else { -1 };
+        let inside = [p.x as f32 + 1.3 * way as f32, p.y as f32];
+        let to = part.place.orient.apply(Point::new(way, 0));
+        (name.clone(), put(part, inside), [to.x as i8, to.y as i8])
+    });
+    at.collect()
 }
 
 /// A point of the symbol, on the drawing.
@@ -57,6 +109,16 @@ pub fn strokes(part: &SchematicPart, tech: &Technology) -> Vec<Stroke> {
                 out.push(line(&[[-2.0, 0.0], [-1.5, 0.0]]));
             } else {
                 out.push(line(&[[-2.0, 0.0], [-1.0, 0.0]]));
+            }
+            out
+        }
+        Symbol::Cell { left, right, .. } => {
+            let (w, h) = half(left, right);
+            let (w, h) = (w as f32, h as f32);
+            let mut out = vec![line(&[[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]])];
+            for p in own_pins(&part.symbol) {
+                let (x, y) = (p.x as f32, p.y as f32);
+                out.push(line(&[[x, y], [x - x.signum(), y]]));
             }
             out
         }
@@ -92,6 +154,7 @@ pub fn strokes(part: &SchematicPart, tech: &Technology) -> Vec<Stroke> {
 pub fn name_at(part: &SchematicPart, tech: &Technology) -> ([f32; 2], [i8; 2]) {
     let [x, y]: [f32; 2] = match &part.symbol {
         Symbol::Transistor { .. } => [0.5, 0.0],
+        Symbol::Cell { left, right, .. } => [0.0, half(left, right).1 as f32 + 0.2],
         Symbol::Supply(n) if is_high(n, tech) => [0.0, 1.2],
         Symbol::Supply(_) => [0.0, -1.9],
         Symbol::Pin(_) => [-1.4, 0.0],
@@ -99,6 +162,7 @@ pub fn name_at(part: &SchematicPart, tech: &Technology) -> ([f32; 2], [i8; 2]) {
     };
     let way = match part.symbol {
         Symbol::Transistor { .. } => Point::new(1, 0),
+        Symbol::Cell { .. } => Point::new(0, 1),
         Symbol::Supply(_) => Point::new(0, y.signum() as i64),
         Symbol::Pin(_) => Point::new(-1, 0),
         Symbol::Name(_) => Point::new(1, 1),

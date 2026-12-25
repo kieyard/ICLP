@@ -3,7 +3,7 @@ use crate::pick::{item_bbox, shape_hits};
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
 use iclp_db::{
     Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label,
-    LabelId, LayerId, Library, Schematic, Shape,
+    LabelId, LayerId, Library, Schematic, Shape, Symbol,
 };
 use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use std::collections::BTreeSet;
@@ -696,6 +696,48 @@ impl EditSession {
         Ok(())
     }
 
+    /// Gives the cell a schematic whose last symbol is a cell that has just been
+    /// placed. If that is of another design, it is copied into this one.
+    pub fn place_symbol(
+        &mut self,
+        label: &str,
+        mut to: Schematic,
+        placed: &Copied,
+    ) -> Result<(), EditError> {
+        let mut ed = self.doc.edit(label);
+        if let (Some(from), Some(part)) = (&placed.from, to.parts.last_mut())
+            && let Symbol::Cell { cell, .. } = &mut part.symbol
+        {
+            *cell = ed.import(from, placed.cell)?;
+        }
+        ed.set_schematic(self.cell, Some(to))?;
+        ed.commit();
+        self.changed(label.to_owned());
+        Ok(())
+    }
+
+    /// Places many parts and cells at once, as one undoable step.
+    pub fn place_all(
+        &mut self,
+        label: &str,
+        parts: &[(Stamp, Point)],
+        cells: &[(CellId, Point)],
+    ) -> Result<(), EditError> {
+        let mut ed = self.doc.edit(label);
+        let mut all = cells.to_vec();
+        for (stamp, at) in parts {
+            all.push((master(&mut ed, stamp)?, *at));
+        }
+        for (cell, at) in all {
+            let there = Transform::new(Orientation::R0, at);
+            ed.add_instance(self.cell, Instance::new(cell, there))?;
+        }
+        ed.commit();
+        self.selection.clear();
+        self.changed(label.to_owned());
+        Ok(())
+    }
+
     /// Deletes the selected items as one undoable step.
     pub fn delete_selection(&mut self) {
         if self.selection.is_empty() {
@@ -855,8 +897,7 @@ impl EditSession {
         let mut parts = BTreeSet::new();
         let mut look = vec![cell];
         while let Some(c) = look.pop().and_then(|id| self.library().cell(id)) {
-            let inside = c.instances().map(|(_, i)| i.cell);
-            look.extend(inside.filter(|id| parts.insert(*id)));
+            look.extend(c.uses().filter(|id| parts.insert(*id)));
         }
         let parts: Vec<CellId> = parts.into_iter().collect();
         let mut ed = self.doc.edit(label);

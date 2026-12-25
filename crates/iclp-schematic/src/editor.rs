@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::moving::{corner, moved, tidy};
-use crate::symbol::{area, pins};
+use crate::symbol::{area, is_level, pins};
 use iclp_db::{Schematic, SchematicPart, Segment, Symbol};
 use iclp_edit::{Pointer, Turn};
 use iclp_geom::{Orientation, Point, Transform};
@@ -240,7 +240,7 @@ impl Editor {
     fn place(&mut self, s: &Schematic, symbol: Symbol, at: Point) -> Edit {
         let label = match &symbol {
             Symbol::Transistor { device, .. } => format!("Place {device}"),
-            other => format!("Place {}", other.name().unwrap_or("part")),
+            other => format!("Place {}", other.name().unwrap_or("a cell")),
         };
         let mut to = s.clone();
         to.parts.push(SchematicPart {
@@ -451,8 +451,7 @@ fn route(s: &Schematic, points: &[Point]) -> Vec<Segment> {
         s.parts.iter().find_map(|part| {
             let at = pins(part);
             let i = at.iter().position(|q| *q == p)?;
-            // Only transistors have a middle that the pins point away from.
-            (at.len() > 1).then(|| at[i].y == part.place.offset.y)
+            is_level(part, i)
         })
     };
     let mut out: Vec<Segment> = Vec::new();

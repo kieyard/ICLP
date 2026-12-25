@@ -423,6 +423,15 @@ impl Editor<'_> {
         let to = schematic.filter(|s| !s.is_empty());
         if let Some(s) = &to {
             s.check()?;
+            for used in s.cells() {
+                self.check_cell(used)?;
+                if self.doc.lib.contains_cell(used, cell) {
+                    return Err(EditError::RecursiveInstance {
+                        parent: cell,
+                        child: used,
+                    });
+                }
+            }
         }
         let current = self.doc.lib.cell(cell).expect("checked").schematic();
         let from = current.cloned();
