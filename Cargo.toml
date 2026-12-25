@@ -30,6 +30,8 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
 toml_edit = "0.25"
+pyo3-build-config = "0.30"
+pyo3 = { version = "0.30", default-features = false, features = ["abi3-py310", "extension-module", "macros"] }
 ron = "0.12"
 proptest = "1"
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }

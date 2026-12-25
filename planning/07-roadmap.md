@@ -146,10 +146,11 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
      layouts to try them on.
    - ✅ `write_rule` lesson steps, the "derive this rule" fab-yield lab, and lessons B04.11 and
      B04.14–B04.19. B04.13 compares with GF180MCU, so it waits for M5.
-10. **Python API** (ADR-019): an `iclp` Python package (PyO3) over the headless
-    crates: open, edit, check and save designs, run DRC/extraction/LVS and the
-    simulators, and write custom checks. The app gets a scripting console and a
-    "Run script" command. Macro recording outputs Python.
+10. **Python API** (ADR-019):
+    - ✅ An `iclp` Python package (PyO3) over the headless crates: open, edit, check and save
+      designs, run DRC/extraction/LVS and the simulators, and write custom checks.
+    - The app gets a scripting console and a "Run script" command. Macro recording outputs
+      Python.
 11. **User-defined parameterised cells** written in Python, on the same mechanism as
     the M3 device generators (e.g. a ring oscillator with N stages or a guard ring
     around any shape).

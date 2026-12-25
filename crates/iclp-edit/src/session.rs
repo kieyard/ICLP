@@ -89,6 +89,30 @@ pub struct Stamp {
     pub shapes: Vec<(String, Rect)>,
 }
 
+impl Stamp {
+    /// The cell that holds the part: one that was made the same way, or a new
+    /// one.
+    pub fn cell(&self, ed: &mut Editor<'_>) -> Result<CellId, EditError> {
+        let lib = ed.library();
+        let same = |c: &Cell| c.generated() == Some(&self.generated);
+        if let Some((id, _)) = lib.cells().find(|(_, c)| same(c)) {
+            return Ok(id);
+        }
+        let numbered = (2..).map(|n| format!("{}_{n}", self.name));
+        let name = std::iter::once(self.name.clone())
+            .chain(numbered)
+            .find(|n| lib.find_cell(n).is_none())
+            .expect("there is always another number");
+        let id = ed.create_cell(&name)?;
+        ed.set_generated(id, Some(self.generated.clone()))?;
+        for (layer, rect) in &self.shapes {
+            let layer = ed.layer(layer);
+            ed.add_shape(id, layer, Shape::Rect(*rect))?;
+        }
+        Ok(id)
+    }
+}
+
 /// A cell to place, from this design or another one.
 #[derive(Debug, Clone)]
 pub struct Copied {
@@ -743,7 +767,7 @@ impl EditSession {
         let mut ed = self.doc.edit(label);
         let mut all = cells.to_vec();
         for (stamp, at) in parts {
-            all.push((master(&mut ed, stamp)?, *at));
+            all.push((stamp.cell(&mut ed)?, *at));
         }
         for (cell, at) in all {
             let there = Transform::new(Orientation::R0, at);
@@ -860,7 +884,7 @@ impl EditSession {
         let cell = self.cell;
         let mut ed = self.doc.edit(format!("Place {wanted}"));
         let master = match &stamp {
-            Placing::Part(s) => master(&mut ed, s),
+            Placing::Part(s) => s.cell(&mut ed),
             Placing::Cell(Copied { from: None, cell }, _) => Ok(*cell),
             Placing::Cell(
                 Copied {
@@ -1030,7 +1054,7 @@ impl EditSession {
         let made = self.generated_cells();
         let label = format!("Change to {}", stamp.name);
         let mut ed = self.doc.edit(label);
-        let master = master(&mut ed, stamp)?;
+        let master = stamp.cell(&mut ed)?;
         ed.set_instance_cell(self.cell, id, master)?;
         tidy(&mut ed, &made);
         ed.commit();
@@ -1899,27 +1923,6 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 fn describe(verb: &str, n: usize) -> String {
     format!("{verb} {}", plural(n, "item", "items"))
-}
-
-/// The cell that holds a part: one that was made the same way, or a new one.
-fn master(ed: &mut Editor<'_>, stamp: &Stamp) -> Result<CellId, EditError> {
-    let lib = ed.library();
-    let same = |c: &Cell| c.generated() == Some(&stamp.generated);
-    if let Some((id, _)) = lib.cells().find(|(_, c)| same(c)) {
-        return Ok(id);
-    }
-    let numbered = (2..).map(|n| format!("{}_{n}", stamp.name));
-    let name = std::iter::once(stamp.name.clone())
-        .chain(numbered)
-        .find(|n| lib.find_cell(n).is_none())
-        .expect("there is always another number");
-    let id = ed.create_cell(&name)?;
-    ed.set_generated(id, Some(stamp.generated.clone()))?;
-    for (layer, rect) in &stamp.shapes {
-        let layer = ed.layer(layer);
-        ed.add_shape(id, layer, Shape::Rect(*rect))?;
-    }
-    Ok(id)
 }
 
 /// Deletes generated cells that this edit left with no use. Left in the file,

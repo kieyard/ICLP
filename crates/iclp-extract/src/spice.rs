@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Circuit, Netlist};
+use crate::{Circuit, Netlist, Nets};
 use iclp_db::{CellId, Library};
 use iclp_tech::Technology;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
-/// The circuit as a SPICE netlist, the text format that circuit simulators
-/// read. The cell becomes a subcircuit with its pins as connections, and
-/// everything placed in it is written out in full.
-pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) -> String {
-    let nets = &circuit.nets;
-    let title = lib.cell(cell).map_or("design", |c| c.name());
+/// A different name for every net, as they are in a SPICE netlist: its label, or
+/// a number such as `n1` if it has none.
+pub fn net_names(nets: &Nets) -> Vec<String> {
     let mut taken = HashSet::new();
     // Pins and names first, so that they are the ones that stay as they are.
     let mut names = vec![String::new(); nets.len()];
@@ -24,6 +21,16 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
         number += 1;
         *name = unique(&format!("n{number}"), &mut taken);
     }
+    names
+}
+
+/// The circuit as a SPICE netlist, the text format that circuit simulators
+/// read. The cell becomes a subcircuit with its pins as connections, and
+/// everything placed in it is written out in full.
+pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) -> String {
+    let nets = &circuit.nets;
+    let title = lib.cell(cell).map_or("design", |c| c.name());
+    let names = net_names(nets);
 
     // The supplies last, as is usual.
     let is_supply = |i: usize| tech.devices.iter().any(|d| d.is_body(&names[i]));

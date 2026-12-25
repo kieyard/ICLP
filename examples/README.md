@@ -36,3 +36,11 @@ layout, or **Shift+D** to see both: click a wire in one and it lights up in the 
 
 [`netlists/`](netlists) has the circuit of each gate and adder as a SPICE netlist, written by
 hand. ICLP's **Compare** button checks a layout against them.
+
+[`python/`](python) has scripts that use [`iclp` from Python](../crates/iclp-python/README.md):
+
+| File | What it does |
+|------|--------------|
+| [`inverter.py`](python/inverter.py) | Draws a NOT gate, checks it in every way and saves it |
+| [`own_check.py`](python/own_check.py) | Two checks that a design rule can't do |
+| [`report.py`](python/report.py) | The size of each design, and whether it keeps the rules |

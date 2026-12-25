@@ -30,7 +30,10 @@ confidence-threshold = 0.9
 # Allow-listed licences that no current dependency uses are fine.
 unused-allowed-license = "allow"
 # Font licences, for the fonts egui bundles and for nothing else (ADR-018).
+# The LLVM exception only adds permissions to Apache-2.0. PyO3 uses that crate
+# while it is being built.
 exceptions = [
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
     { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
 ]
 

@@ -36,10 +36,17 @@ impl Path {
             .all(|w| w[0].x == w[1].x || w[0].y == w[1].y)
     }
 
-    /// Bounding box of the drawn wire, including width and end extensions.
+    /// Bounding box of the drawn wire, including width and end extensions. With
+    /// diagonal segments, it can be a little too big.
     pub fn bbox(&self) -> Rect {
-        let c = Rect::bounding(self.points.iter().copied()).expect("path has points");
-        c.expanded(self.width / 2).expect("non-negative expansion")
+        let exact = || self.rects().reduce(|a, b| a.union_bbox(&b));
+        self.is_manhattan()
+            .then(exact)
+            .flatten()
+            .unwrap_or_else(|| {
+                let c = Rect::bounding(self.points.iter().copied()).expect("path has points");
+                c.expanded(self.width / 2).expect("non-negative expansion")
+            })
     }
 
     /// Applies a transform to the centre line.
@@ -55,38 +62,43 @@ impl Path {
     /// each segment half a width past its joints. Returns `None` for paths with
     /// diagonal segments, which are not yet supported.
     pub fn to_region(&self) -> Option<Region> {
-        if !self.is_manhattan() {
-            return None;
-        }
+        self.is_manhattan()
+            .then(|| Region::from_rects(self.rects()))
+    }
+
+    /// A rectangle for each segment of a Manhattan path.
+    fn rects(&self) -> impl Iterator<Item = Rect> + '_ {
         let h = self.width / 2;
         let end_ext = match self.end {
             PathEnd::Flush => 0,
             PathEnd::Square => h,
         };
         let n = self.points.len() - 1;
-        let rects = self.points.windows(2).enumerate().filter_map(|(i, w)| {
-            let (a, b) = (w[0], w[1]);
-            if a == b {
-                return None;
-            }
-            let ext_a = if i == 0 { end_ext } else { h };
-            let ext_b = if i == n - 1 { end_ext } else { h };
-            Some(if a.y == b.y {
-                let (lo, hi, ext_lo, ext_hi) = if a.x < b.x {
-                    (a.x, b.x, ext_a, ext_b)
+        self.points
+            .windows(2)
+            .enumerate()
+            .filter_map(move |(i, w)| {
+                let (a, b) = (w[0], w[1]);
+                if a == b {
+                    return None;
+                }
+                let ext_a = if i == 0 { end_ext } else { h };
+                let ext_b = if i == n - 1 { end_ext } else { h };
+                Some(if a.y == b.y {
+                    let (lo, hi, ext_lo, ext_hi) = if a.x < b.x {
+                        (a.x, b.x, ext_a, ext_b)
+                    } else {
+                        (b.x, a.x, ext_b, ext_a)
+                    };
+                    Rect::new(lo - ext_lo, a.y - h, hi + ext_hi, a.y + h)
                 } else {
-                    (b.x, a.x, ext_b, ext_a)
-                };
-                Rect::new(lo - ext_lo, a.y - h, hi + ext_hi, a.y + h)
-            } else {
-                let (lo, hi, ext_lo, ext_hi) = if a.y < b.y {
-                    (a.y, b.y, ext_a, ext_b)
-                } else {
-                    (b.y, a.y, ext_b, ext_a)
-                };
-                Rect::new(a.x - h, lo - ext_lo, a.x + h, hi + ext_hi)
+                    let (lo, hi, ext_lo, ext_hi) = if a.y < b.y {
+                        (a.y, b.y, ext_a, ext_b)
+                    } else {
+                        (b.y, a.y, ext_b, ext_a)
+                    };
+                    Rect::new(a.x - h, lo - ext_lo, a.x + h, hi + ext_hi)
+                })
             })
-        });
-        Some(Region::from_rects(rects))
     }
 }

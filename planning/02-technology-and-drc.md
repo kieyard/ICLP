@@ -347,7 +347,9 @@ There are three levels of rule authoring:
        why    = "Channel shorter than 0.15 µm: short-channel effects cause leakage."
    }
    ```
-3. **Scripted (later):** full scripting via `iclp-script` for exotic checks.
+3. **Scripted:** ✅ checks written in Python, for what a rule can't say, such as one that goes by the
+   names of wires. See [`iclp-python`](../crates/iclp-python/README.md). Running them from the app comes
+   with the console.
 
 ### Rule-authoring workflow in the UI
 

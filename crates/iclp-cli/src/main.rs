@@ -13,9 +13,9 @@
 
 use iclp_db::Library;
 use iclp_drc::Measured;
+use iclp_io::Loaded;
 use iclp_io::gds::LayerMap;
-use iclp_io::picture::{Picture, PictureFormat};
-use iclp_io::{Error, Format, Loaded};
+use iclp_io::picture::PictureFormat;
 use iclp_tech::{Severity, Technology};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -189,75 +189,13 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-fn load_technology(spec: &str) -> Result<Technology, String> {
-    if let Some(t) = iclp_tech::bundled(spec) {
-        return Ok(t);
-    }
-    let text = std::fs::read_to_string(spec).map_err(|e| {
-        format!(
-            "{spec:?} is neither a bundled technology ({}) nor a readable file: {e}",
-            iclp_tech::BUNDLED.join(", ")
-        )
-    })?;
-    // `extends` can name a bundled technology or a file next to this one.
-    let folder = Path::new(spec).parent().unwrap_or(Path::new(""));
-    let source = |name: &str| {
-        iclp_tech::own::find_source(name, &[folder])
-            .or_else(|| std::fs::read_to_string(folder.join(name)).ok())
-    };
-    Technology::from_toml_with(&text, &source).map_err(|e| format!("{spec}: {e}"))
-}
-
-/// Reads any supported file. For native files without `--tech`, the
-/// technology the design names is used if it is bundled or beside the design.
+/// Reads any supported file, and says what had to be skipped or changed.
 fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String> {
-    let fail = |e: Error| format!("{}: {e}", path.display());
-    let format = Format::from_path(path).map_err(fail)?;
-    let default = || load_technology(tech.unwrap_or("iclp-edu"));
-    match format {
-        Format::Native => {
-            let loaded = iclp_io::native::load(path).map_err(fail)?;
-            let t = match (tech, loaded.library.technology()) {
-                (None, Some(named)) if iclp_tech::bundled(named).is_some() => {
-                    load_technology(named)?
-                }
-                (None, Some(named)) => {
-                    let folder = path.parent().unwrap_or(Path::new(""));
-                    match iclp_tech::own::find_file(named, &[folder]) {
-                        Some(file) => load_technology(&file.to_string_lossy())?,
-                        None => {
-                            eprintln!(
-                                "warning: this design was made for the technology {named:?}, \
-                                 which isn't beside it; using iclp-edu instead"
-                            );
-                            default()?
-                        }
-                    }
-                }
-                _ => default()?,
-            };
-            Ok((loaded, t))
-        }
-        Format::Gds if tech.is_none() => {
-            iclp_io::gds::load_matching(path, &default()?).map_err(fail)
-        }
-        Format::Gds => {
-            let t = default()?;
-            let loaded = iclp_io::gds::load(path, &LayerMap::from_technology(&t)).map_err(fail)?;
-            Ok((loaded, t))
-        }
-        Format::Cif => {
-            let t = default()?;
-            let map = iclp_io::cif::LayerMap::from_technology(&t);
-            let loaded = iclp_io::cif::load(path, &map).map_err(fail)?;
-            Ok((loaded, t))
-        }
-        Format::Legacy => {
-            let t = default()?;
-            let loaded = iclp_io::legacy::load(path, &t).map_err(fail)?;
-            Ok((loaded, t))
-        }
+    let (loaded, tech) = iclp_io::open(path, tech)?;
+    for w in &loaded.warnings {
+        eprintln!("warning: {w}");
     }
+    Ok((loaded, tech))
 }
 
 /// The cell chosen with `--cell`, or the only top cell.
@@ -284,37 +222,15 @@ fn convert(args: &Args) -> Result<(), String> {
         return Err("convert needs an input and an output file".into());
     };
     let (loaded, tech) = read(input, args.tech.as_deref())?;
-    for w in &loaded.warnings {
-        eprintln!("warning: {w}");
-    }
-    let fail = |e: Error| format!("{}: {e}", output.display());
-    if PictureFormat::from_path(output).is_some() {
-        let lib = &loaded.library;
-        let cell = one_cell(args, lib)?;
-        Picture::new(lib, cell, &tech, &|_| true, &|_| false)
-            .ok_or("the cell is empty, so there is nothing to draw")?
-            .save(output)
-            .map_err(fail)?;
-        eprintln!("wrote {}", output.display());
-        return Ok(());
-    }
-    if args.cell.is_some() {
-        return Err("--cell only works when converting to a picture (.svg or .png)".into());
-    }
-    match Format::from_path(output).map_err(fail)? {
-        Format::Native => iclp_io::native::save(&loaded.library, output).map_err(fail)?,
-        Format::Gds => {
-            iclp_io::gds::save(&loaded.library, &LayerMap::from_technology(&tech), output)
-                .map_err(fail)?
+    let lib = &loaded.library;
+    let cell = match PictureFormat::from_path(output) {
+        Some(_) => Some(one_cell(args, lib)?),
+        None if args.cell.is_some() => {
+            return Err("--cell only works when converting to a picture (.svg or .png)".into());
         }
-        Format::Cif => {
-            let map = iclp_io::cif::LayerMap::from_technology(&tech);
-            iclp_io::cif::save(&loaded.library, &map, output).map_err(fail)?;
-        }
-        Format::Legacy => {
-            return Err("ICLP can read old .txt files but does not write them".into());
-        }
-    }
+        None => None,
+    };
+    iclp_io::save(lib, cell, &tech, output)?;
     eprintln!("wrote {}", output.display());
     Ok(())
 }
@@ -486,9 +402,6 @@ fn info(args: &Args) -> Result<(), String> {
         lib.technology().unwrap_or("(not recorded)")
     );
     println!("units        {} per µm", lib.dbu_per_micron());
-    for w in &loaded.warnings {
-        println!("warning      {w}");
-    }
     for c in &cells {
         println!();
         let size = c.bbox.map_or(String::from("empty"), |b| {
@@ -568,7 +481,7 @@ fn rules(args: &Args) -> Result<bool, String> {
     }
     let mut good = true;
     for file in &args.files {
-        let tech = load_technology(&file.to_string_lossy())?;
+        let tech = iclp_io::technology(&file.to_string_lossy())?;
         for w in &tech.warnings {
             eprintln!("warning: {w}");
         }
@@ -612,9 +525,6 @@ fn drc(args: &Args) -> Result<bool, String> {
         return Ok(clean);
     }
 
-    for w in &loaded.warnings {
-        println!("warning: {w}");
-    }
     if reports.is_empty() {
         println!("The design has no cells, so there is nothing to check.");
     }
@@ -700,9 +610,6 @@ fn nets(args: &Args) -> Result<(), String> {
         return Ok(());
     }
 
-    for w in &loaded.warnings {
-        println!("warning: {w}");
-    }
     for (name, circuit) in &cells {
         let nets = &circuit.nets;
         for l in &nets.unchecked {
@@ -770,9 +677,6 @@ fn netlist(args: &Args) -> Result<(), String> {
         _ => return Err("netlist needs an input file, and can have an output file".into()),
     };
     let (loaded, tech) = read(input, args.tech.as_deref())?;
-    for w in &loaded.warnings {
-        eprintln!("warning: {w}");
-    }
     let lib = &loaded.library;
     let cell = one_cell(args, lib)?;
     let circuit = iclp_schematic::laid_out(lib, cell, &tech);
