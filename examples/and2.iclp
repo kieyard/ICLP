@@ -1,6 +1,6 @@
 (
     format: "iclp-layout",
-    format_version: 2,
+    format_version: 5,
     name: "and2",
     technology: Some("iclp-edu"),
     dbu_per_micron: 1000,
@@ -93,6 +93,19 @@
                 (text: "Y", layer: "metal1", at: (4500, 3000), pin: true),
                 (text: "VDD", layer: "metal1", at: (2600, 4700), pin: true),
                 (text: "GND", layer: "metal1", at: (2600, 200), pin: true),
+            ],
+            symbols: [
+                (symbol: Cell(cell: "nand2", left: ["A", "B"], right: ["Y"]), orient: R0, at: (0, 0)),
+                (symbol: Cell(cell: "inverter", left: ["A"], right: ["Y"]), orient: R0, at: (10, 0)),
+                (symbol: Pin("A"), orient: R0, at: (-7, 1)),
+                (symbol: Pin("B"), orient: R0, at: (-7, -1)),
+                (symbol: Pin("Y"), orient: MY, at: (17, 0)),
+            ],
+            wires: [
+                ((-7, 1), (-3, 1)),
+                ((-7, -1), (-3, -1)),
+                ((3, 0), (7, 0)),
+                ((13, 0), (17, 0)),
             ],
         ),
     ],

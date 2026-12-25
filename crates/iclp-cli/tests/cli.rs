@@ -246,8 +246,8 @@ fn a_layout_can_be_compared_with_a_netlist() {
         let text = [out.stdout, out.stderr].concat();
         (out.status.code(), String::from_utf8(text).unwrap())
     };
-    for file in ["examples/nand2.iclp", "examples/inverter.iclp"] {
-        let (code, text) = own(file);
+    for file in ["nand2", "inverter", "and2", "full_adder"].map(|n| format!("examples/{n}.iclp")) {
+        let (code, text) = own(&file);
         assert_eq!(code, Some(0), "{text}");
         assert!(text.contains("in the schematic"), "{text}");
     }

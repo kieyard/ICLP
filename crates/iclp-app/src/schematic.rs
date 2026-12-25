@@ -2,12 +2,13 @@
 //! The schematic view: the symbols to choose from, and the drawing.
 
 use crate::checker::Key;
+use crate::cross::{Lit, Picked};
 use crate::generate;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Shape, Stroke, Vec2};
 use iclp_db::{Label, Schematic, Symbol};
-use iclp_edit::{EditSession, Pointer, Turn};
+use iclp_edit::{Copied, EditSession, Pointer, Turn};
 use iclp_gen::Part;
-use iclp_schematic::{Edit, Editor, Item, Stroke as Line, Tool, Wiring};
+use iclp_schematic::{Edit, Editor, Item, Piece, Stroke as Line, Tool, Wiring};
 use iclp_tech::Technology;
 
 /// The fewest and most pixels that a step of the grid can take.
@@ -42,6 +43,8 @@ pub struct View {
     transistors: (String, Vec<(String, Symbol)>),
     pin: String,
     name: String,
+    /// The cell that is being placed, and its name.
+    cell: Option<(String, Copied)>,
     wiring: Wiring,
     /// The wire under the pointer.
     pointed: Option<usize>,
@@ -61,6 +64,7 @@ impl Default for View {
             transistors: Default::default(),
             pin: "A".into(),
             name: "n1".into(),
+            cell: None,
             wiring: Wiring::default(),
             pointed: None,
         }
@@ -127,6 +131,7 @@ fn fields(ui: &mut egui::Ui, tech: &Technology, symbol: &mut Symbol) {
     egui::Grid::new("symbol fields")
         .num_columns(2)
         .show(ui, |ui| match symbol {
+            Symbol::Cell { .. } => {}
             Symbol::Transistor {
                 width, length: l, ..
             } => {
@@ -149,6 +154,7 @@ fn usable(symbol: &Symbol) -> Option<Symbol> {
         Symbol::Transistor { width, length, .. } => {
             (*width > 0 && *length > 0).then(|| symbol.clone())
         }
+        Symbol::Cell { .. } => Some(symbol.clone()),
         Symbol::Supply(n) => Label::clean(n).map(Symbol::Supply),
         Symbol::Pin(n) => Label::clean(n).map(Symbol::Pin),
         Symbol::Name(n) => Label::clean(n).map(Symbol::Name),
@@ -235,11 +241,17 @@ impl View {
     /// The transistors in the drawing, for the status bar, and the name of the
     /// wire that is pointed at.
     pub fn status(&self) -> String {
-        let n = self.wiring.numbers.iter().filter(|n| **n > 0).count();
-        let mut text = match n {
-            1 => "1 transistor".into(),
-            n => format!("{n} transistors"),
+        let count = |letter: char, one: &str| {
+            let names = self.wiring.names.iter();
+            match names.filter(|n| n.starts_with(letter)).count() {
+                1 => format!("1 {one}"),
+                n => format!("{n} {one}s"),
+            }
         };
+        let mut text = count('M', "transistor");
+        if self.wiring.names.iter().any(|n| n.starts_with('X')) {
+            text = format!("{text}, {}", count('X', "cell"));
+        }
         if let Some(net) = self.pointed.and_then(|n| self.wiring.nets.get(n)) {
             text = format!("Wire {}   {text}", net.name);
         }
@@ -289,20 +301,65 @@ impl View {
         }
     }
 
-    /// The panel beside the drawing: the symbols, and the selected one.
+    /// The one thing that is selected, and what it is called.
+    pub fn picked(&self, session: &EditSession) -> Option<(Picked, String)> {
+        let chosen = self.editor.selection();
+        let item = chosen.first().filter(|_| chosen.len() == 1)?;
+        let net = match item {
+            Item::Wire(i) => *self.wiring.wires.get(*i)?,
+            Item::Part(i) => {
+                let title = self.wiring.names.get(*i)?;
+                if !title.is_empty() {
+                    let cell = session.library().cell(session.cell())?;
+                    let part = cell.schematic()?.parts.get(*i)?;
+                    let title = match &part.symbol {
+                        Symbol::Cell { .. } => format!("Transistors of {title}"),
+                        _ => format!("{title} of the schematic"),
+                    };
+                    return Some((Picked::Part(*i), title));
+                }
+                *self.wiring.parts.get(*i)?.first()?
+            }
+        };
+        let name = &self.wiring.nets.get(net)?.name;
+        Some((Picked::Net(net), format!("Wire {name}")))
+    }
+
+    /// Works out what is joined, and looks for symbols that need an update.
+    fn look(&mut self, s: &Schematic, session: &EditSession, tech: &Technology) {
+        self.wiring = Wiring::new(s, tech);
+        let lib = session.library();
+        for (i, p) in s.parts.iter().enumerate() {
+            if let Symbol::Cell { cell, .. } = &p.symbol
+                && iclp_schematic::outdated(lib, &p.symbol, tech)
+            {
+                let name = lib.cell(*cell).map_or("?", |c| c.name());
+                let title = &self.wiring.names[i];
+                self.wiring.problems.push(iclp_schematic::Problem {
+                    text: format!("{name} has other pins now than its symbol {title}."),
+                    at: vec![p.place.offset],
+                });
+            }
+        }
+    }
+
+    /// The panel beside the drawing: the symbols, and the selected one. `cells`
+    /// are the ones to choose from. Returns true if a layout was started.
     pub fn panel(
         &mut self,
         ui: &mut egui::Ui,
         session: &mut EditSession,
         tech: &Technology,
         now: Key,
-    ) {
+        cells: &[(String, Copied)],
+    ) -> bool {
         self.follow(now);
         if self.transistors.0 != tech.name {
             self.transistors = (tech.name.clone(), transistors(tech));
         }
         let s = drawing(session);
-        self.wiring = Wiring::new(&s, tech);
+        self.look(&s, session, tech);
+        let mut started = false;
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -311,10 +368,90 @@ impl View {
                 let hint = "Choose one, then click on the drawing.";
                 ui.label(RichText::new(hint).small().weak());
                 self.symbols(ui, tech, &s);
+                self.cells(ui, session, tech, cells);
                 ui.separator();
                 self.selected(ui, session, tech, &s);
                 self.problems(ui, &s);
+                started = self.start_button(ui, session, tech, &s);
             });
+        started
+    }
+
+    fn cells(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &mut EditSession,
+        tech: &Technology,
+        cells: &[(String, Copied)],
+    ) {
+        if cells.is_empty() {
+            return;
+        }
+        ui.add_space(4.0);
+        ui.strong("Cells");
+        let placing = matches!(self.tool(), Tool::Place(Symbol::Cell { .. }));
+        for (name, copied) in cells {
+            let same = placing && self.cell.as_ref().is_some_and(|c| c.0 == *name);
+            let button = egui::Button::selectable(same, name)
+                .min_size(egui::vec2(ui.available_width(), 0.0));
+            let tip = match copied.from {
+                Some(_) => "From My Library",
+                None => "From this design",
+            };
+            if !ui.add(button).on_hover_text(tip).clicked() {
+                continue;
+            }
+            if same {
+                self.set_tool(Tool::Select);
+                continue;
+            }
+            let from = copied.from.as_deref().unwrap_or(session.library());
+            match iclp_schematic::symbol_of(from, copied.cell, tech) {
+                Ok(symbol) => {
+                    self.cell = Some((name.clone(), copied.clone()));
+                    self.set_tool(Tool::Place(symbol));
+                }
+                Err(e) => session.say(&format!("{name} can't be placed: {e}")),
+            }
+        }
+    }
+
+    /// Offers to place every part in an empty layout.
+    fn start_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &mut EditSession,
+        tech: &Technology,
+        s: &Schematic,
+    ) -> bool {
+        let cell = session.library().cell(session.cell());
+        let blank = cell.is_some_and(|c| c.shape_count() == 0 && c.instances().next().is_none());
+        if !blank || self.wiring.names.iter().all(String::is_empty) {
+            return false;
+        }
+        ui.separator();
+        let tip = "Places every transistor and cell of the schematic in the layout. Joining them \
+                   up is left to you";
+        if !ui.button("Start the layout").on_hover_text(tip).clicked() {
+            return false;
+        }
+        let made = iclp_schematic::starting_layout(s, session.library(), tech);
+        let placed = made.and_then(|pieces| {
+            let (mut parts, mut cells) = (Vec::new(), Vec::new());
+            for (piece, at) in pieces {
+                match piece {
+                    Piece::Transistor(p) => parts.push((generate::stamp(&p, tech)?, at)),
+                    Piece::Cell(c) => cells.push((c, at)),
+                }
+            }
+            let label = "Start the layout";
+            let done = session.place_all(label, &parts, &cells);
+            done.map_err(|e| e.to_string())
+        });
+        if let Err(e) = &placed {
+            session.say(&format!("Could not start the layout: {e}"));
+        }
+        placed.is_ok()
     }
 
     fn symbols(&mut self, ui: &mut egui::Ui, tech: &Technology, s: &Schematic) {
@@ -362,7 +499,7 @@ impl View {
             return;
         };
         let mut symbol = symbol.clone();
-        if matches!(symbol, Symbol::Supply(_)) {
+        if matches!(symbol, Symbol::Supply(_) | Symbol::Cell { .. }) {
             return;
         }
         ui.add_space(4.0);
@@ -382,7 +519,7 @@ impl View {
             }
             Symbol::Pin(n) => self.pin.clone_from(n),
             Symbol::Name(n) => self.name.clone_from(n),
-            Symbol::Supply(_) => {}
+            Symbol::Supply(_) | Symbol::Cell { .. } => {}
         }
         self.set_tool(Tool::Place(symbol));
     }
@@ -416,7 +553,11 @@ impl View {
         if still {
             let title = match &form.symbol {
                 Symbol::Transistor { device, .. } => {
-                    format!("M{}, {device}", self.wiring.numbers[form.of.1])
+                    format!("{}, {device}", self.wiring.names[form.of.1])
+                }
+                Symbol::Cell { cell, .. } => {
+                    let name = session.library().cell(*cell).map_or("?", |c| c.name());
+                    format!("{}, {name}", self.wiring.names[form.of.1])
                 }
                 Symbol::Supply(_) => "Supply".into(),
                 Symbol::Pin(_) => "Pin".into(),
@@ -424,6 +565,17 @@ impl View {
             };
             ui.strong(title);
             fields(ui, tech, &mut form.symbol);
+            if let Symbol::Cell { cell, .. } = form.symbol
+                && iclp_schematic::outdated(session.library(), &form.symbol, tech)
+            {
+                let tip = "Gives the symbol the pins that the cell has now";
+                if ui.button("Update the symbol").on_hover_text(tip).clicked() {
+                    match iclp_schematic::symbol_of(session.library(), cell, tech) {
+                        Ok(now) => form.symbol = now,
+                        Err(e) => session.say(&format!("Could not update it: {e}")),
+                    }
+                }
+            }
             ui.separator();
             busy = ui.ctx().egui_wants_keyboard_input() || ui.input(|i| i.pointer.any_down());
         }
@@ -434,8 +586,8 @@ impl View {
             let to = usable(&form.symbol).filter(|to| *to != part.symbol);
             if let Some(to) = to {
                 let label = match &to {
-                    Symbol::Transistor { .. } => {
-                        format!("Change M{}", self.wiring.numbers[form.of.1])
+                    Symbol::Transistor { .. } | Symbol::Cell { .. } => {
+                        format!("Change {}", self.wiring.names[form.of.1])
                     }
                     other => format!("Rename to {}", other.name().unwrap_or_default()),
                 };
@@ -519,8 +671,16 @@ impl View {
         self.zoom = across.min(up).clamp(ZOOM.0, 40.0);
     }
 
-    /// The drawing itself.
-    pub fn show(&mut self, ui: &mut egui::Ui, session: &mut EditSession, tech: &Technology) {
+    /// The drawing itself, with some of it lit up.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        session: &mut EditSession,
+        tech: &Technology,
+        now: Key,
+        lit: &Lit,
+    ) {
+        self.follow(now);
         let rect = ui.max_rect();
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         if self.fit {
@@ -531,7 +691,7 @@ impl View {
         let s = drawing(session);
         let moving = self.editor.preview(&s, tech);
         let shown = moving.as_ref().unwrap_or(&s);
-        self.wiring = Wiring::new(shown, tech);
+        self.look(shown, session, tech);
         // The list of wires is another one while things are moving.
         let selected = |i: Item| match i {
             Item::Wire(_) if moving.is_some() => false,
@@ -561,7 +721,8 @@ impl View {
             painter.line_segment(ends, Stroke::new(width, color));
         };
         for (i, w) in shown.wires.iter().enumerate() {
-            let lit = pointed == Some(self.wiring.wires[i]);
+            let net = self.wiring.wires[i];
+            let lit = pointed == Some(net) || lit.nets.contains(&net);
             match (selected(Item::Wire(i)), lit) {
                 (true, _) => seg(w, colors.chosen, thick * 1.6),
                 (_, true) => seg(w, colors.pointed, thick * 1.8),
@@ -573,15 +734,17 @@ impl View {
             painter.circle_filled(at, thick * 2.2, colors.wire);
         }
         for (i, part) in shown.parts.iter().enumerate() {
-            let on = |n: &usize| Some(*n) == pointed;
-            let lit = part.symbol.name().is_some() && self.wiring.parts[i].iter().any(on);
+            let on = |n: &usize| Some(*n) == pointed || lit.nets.contains(n);
+            let lit = lit.parts.contains(&i)
+                || (part.symbol.name().is_some() && self.wiring.parts[i].iter().any(on));
             let color = match (selected(Item::Part(i)), lit) {
                 (true, _) => colors.chosen,
                 (_, true) => colors.pointed,
                 _ => colors.symbol,
             };
             self.symbol(&painter, rect, tech, part, (color, thick));
-            self.text(&painter, rect, tech, part, (color, self.wiring.numbers[i]));
+            let title = self.title(session, i, part);
+            self.text(&painter, rect, tech, part, (color, &title));
         }
         for p in self.wiring.problems.iter().flat_map(|p| &p.at) {
             let at = self.to_screen(rect, [p.x as f64, p.y as f64]);
@@ -597,7 +760,11 @@ impl View {
             if let Some(part) = self.editor.stamp().filter(|p| !taken(p)) {
                 let color = colors.chosen;
                 self.symbol(&painter, rect, tech, &part, (color, thick));
-                self.text(&painter, rect, tech, &part, (color, 0));
+                let title = match (&part.symbol, &self.cell) {
+                    (Symbol::Cell { .. }, Some((name, _))) => name.as_str(),
+                    _ => "",
+                };
+                self.text(&painter, rect, tech, &part, (color, title));
             } else if *self.tool() == Tool::Wire
                 && let Some(p) = self.editor.at()
             {
@@ -666,7 +833,18 @@ impl View {
             let how = (shift, 5.0 / self.zoom);
             let edit = self.editor.pointer(&s, tech, kind, at, how);
             let made = edit.is_some();
-            self.apply(session, edit);
+            match (self.tool(), &self.cell, edit) {
+                (Tool::Place(Symbol::Cell { .. }), Some((name, copied)), Some(edit)) => {
+                    let label = format!("Place {name}");
+                    if let Err(e) = session.place_symbol(&label, edit.to, copied) {
+                        session.say(&format!("{name} can't be placed: {e}"));
+                    }
+                    if let Some(seen) = &mut self.seen {
+                        seen.revision = session.revision();
+                    }
+                }
+                (_, _, edit) => self.apply(session, edit),
+            }
             // The next pin needs another name.
             if made && let Tool::Place(Symbol::Pin(n)) = self.tool() {
                 self.pin = next_name(n, &drawing(session));
@@ -726,13 +904,25 @@ impl View {
         }
     }
 
+    /// What a transistor or cell is called.
+    fn title(&self, session: &EditSession, i: usize, part: &iclp_db::SchematicPart) -> String {
+        let title = &self.wiring.names[i];
+        match part.symbol {
+            Symbol::Cell { cell, .. } => {
+                let name = session.library().cell(cell).map_or("?", |c| c.name());
+                format!("{title} {name}")
+            }
+            _ => title.clone(),
+        }
+    }
+
     fn text(
         &self,
         painter: &egui::Painter,
         rect: Rect,
         tech: &Technology,
         part: &iclp_db::SchematicPart,
-        (color, number): (Color32, usize),
+        (color, title): (Color32, &str),
     ) {
         if self.zoom < READABLE {
             return;
@@ -740,26 +930,30 @@ impl View {
         let text = match &part.symbol {
             Symbol::Transistor { width, length, .. } => {
                 let size = format!("{}/{}", tech.to_microns(*width), tech.to_microns(*length));
-                match number {
-                    0 => size,
-                    n => format!("M{n}\n{size}"),
+                match title {
+                    "" => size,
+                    title => format!("{title}\n{size}"),
                 }
             }
+            Symbol::Cell { .. } => title.to_owned(),
             other => other.name().unwrap_or_default().to_owned(),
         };
-        let ([x, y], way) = iclp_schematic::name_at(part, tech);
-        let align = |way: i8, before, after| match way {
-            0 => egui::Align::Center,
-            1 => before,
-            _ => after,
-        };
-        let anchor = Align2([
-            align(way[0], egui::Align::Min, egui::Align::Max),
-            align(way[1], egui::Align::Max, egui::Align::Min),
-        ]);
         let size = (self.zoom as f32 * 0.6).clamp(9.0, 18.0);
-        let at = self.to_screen(rect, [f64::from(x), f64::from(y)]);
-        painter.text(at, anchor, text, FontId::proportional(size), color);
+        let (at, way) = iclp_schematic::name_at(part, tech);
+        let pins = iclp_schematic::pin_names(part).into_iter();
+        for (text, [x, y], way) in std::iter::once((text, at, way)).chain(pins) {
+            let align = |way: i8, before, after| match way {
+                0 => egui::Align::Center,
+                1 => before,
+                _ => after,
+            };
+            let anchor = Align2([
+                align(way[0], egui::Align::Min, egui::Align::Max),
+                align(way[1], egui::Align::Max, egui::Align::Min),
+            ]);
+            let at = self.to_screen(rect, [f64::from(x), f64::from(y)]);
+            painter.text(at, anchor, text, FontId::proportional(size), color);
+        }
     }
 }
 

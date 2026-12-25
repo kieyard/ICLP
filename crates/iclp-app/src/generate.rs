@@ -124,7 +124,7 @@ fn hint(part: &Part, tech: &Technology) -> String {
 }
 
 /// A part ready to be placed, or why it can't be made.
-fn stamp(part: &Part, tech: &Technology) -> Result<Stamp, String> {
+pub fn stamp(part: &Part, tech: &Technology) -> Result<Stamp, String> {
     Ok(Stamp {
         name: part.cell_name(),
         generated: part.record(),

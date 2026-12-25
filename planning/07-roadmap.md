@@ -123,13 +123,14 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
      rules. Lessons can now use SKY130, and the Box tool sticks to the outlines there.
    - ✅ D08.6 to D08.9: the learner's own library, a row of cells, how fast they are and what they
      leak, and a recap. Voltages can also show the circuit at rest.
-7. **Schematic editor v1** (ADR-019). It comes before D09, where learners draw the adder's circuit
+7. ✅ **Schematic editor v1** (ADR-019). It comes before D09, where learners draw the adder's circuit
    before its layout. In two parts:
    - ✅ Draw a circuit with symbols for transistors, supplies and pins, and wires that stay joined
      when something is moved (**D** or **Schematic**). **Compare** checks the layout against it,
      and it can be exported as a SPICE netlist.
-   - Symbols for the cells in My Library. Clicking a wire or transistor in one view highlights
-     it in the other. A starting layout made from the schematic.
+   - ✅ Symbols for the cells of the design and of My Library. The layout and the schematic side
+     by side (**Shift+D** or **Both**), where what is picked in one lights up in the other, and
+     so does what **Compare** finds. **Start the layout** places every part of the schematic.
 8. **Lessons D09** (adders), with random tests for blocks too big for a full truth table.
 
 **M4b: making ICLP your own**

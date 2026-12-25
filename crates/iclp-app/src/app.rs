@@ -6,9 +6,10 @@ use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT};
 use crate::compare::Compare;
+use crate::cross::{Cross, Lit};
 use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
-use crate::nets::NetView;
+use crate::nets::{Highlight, NetView};
 use crate::probe::Probe;
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
@@ -17,7 +18,7 @@ use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_ha
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, StepKind, Update};
 use iclp_db::Library;
-use iclp_edit::{EditSession, Tool, Turn};
+use iclp_edit::{EditSession, Item, Tool, Turn};
 use iclp_io::picture::Picture;
 use iclp_render::Palette;
 use iclp_tech::Technology;
@@ -94,7 +95,10 @@ enum Command {
     ToggleBoxes,
     ToggleProbe,
     ToggleCompare,
+    /// Go from the layout to the schematic, or back.
     ToggleSchematic,
+    /// Show the two side by side, or only the one in use.
+    ToggleBoth,
     About,
 }
 
@@ -157,7 +161,11 @@ pub struct IclpApp {
     /// The voltages were on show in the last frame.
     volts_open: bool,
     compare: Compare,
+    /// The schematic. It is `on` if it is what keys and tools are for.
     schematic: schematic::View,
+    /// The layout and the schematic are both on show.
+    both: bool,
+    cross: Cross,
     generate: Generate,
     /// My Library.
     shelf: Shelf,
@@ -244,6 +252,8 @@ impl IclpApp {
             volts_open: false,
             compare: Compare::default(),
             schematic: schematic::View::default(),
+            both: false,
+            cross: Cross::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
             placing_cells: false,
@@ -321,6 +331,7 @@ impl IclpApp {
         self.saved_revision = session.revision();
         self.session = session;
         self.schematic.open(&self.session);
+        self.both = false;
         self.path = path;
         self.name = name;
         self.hidden.clear();
@@ -485,16 +496,8 @@ impl IclpApp {
     fn export_netlist(&mut self) {
         if self.in_schematic() {
             let lib = self.session.library();
-            let Some(cell) = lib.cell(self.session.cell()) else {
-                return;
-            };
-            let drawn = cell.schematic().ok_or_else(|| "this cell has none".into());
-            let made = drawn.and_then(|s| {
-                let wiring = iclp_schematic::Wiring::new(s, &self.tech);
-                wiring.netlist(s, cell.name(), &self.tech)
-            });
-            match made {
-                Ok(netlist) => self.save_netlist(&netlist.to_spice(&self.tech)),
+            match iclp_schematic::circuit(lib, self.session.cell(), &self.tech) {
+                Ok(drawn) => self.save_netlist(&drawn.netlist.to_spice(&self.tech)),
                 Err(e) => self.error("Could not export the schematic".into(), format!("{e}.")),
             }
             return;
@@ -726,11 +729,16 @@ impl IclpApp {
                 self.session.cancel();
                 self.schematic.on = !self.schematic.on;
             }
+            Command::ToggleBoth => {
+                self.both = !self.both;
+                self.canvas.fit_next_frame();
+                self.schematic.fit();
+            }
             Command::About => self.about = true,
         }
     }
 
-    /// Whether the schematic is on show in place of the layout.
+    /// Whether tools and keys are for the schematic, rather than for the layout.
     fn in_schematic(&self) -> bool {
         self.schematic.on && !self.simulating()
     }
@@ -763,6 +771,86 @@ impl IclpApp {
             _ => return false,
         }
         true
+    }
+
+    /// What is picked in the drawing in use, to light up in the other one.
+    fn cross_light(&self) -> (Option<Highlight>, Lit) {
+        let nothing = (None, Lit::default());
+        let (true, Some(circuit)) = (self.both, self.nets.circuit()) else {
+            return nothing;
+        };
+        if let Some(wanted) = self.compare.in_schematic() {
+            return (None, self.cross.wanted(wanted));
+        }
+        if self.schematic.on {
+            let picked = self.schematic.picked(&self.session);
+            let light = picked.and_then(|(what, title)| {
+                let (cross, tech) = (&self.cross, &self.tech);
+                cross.in_layout(what, title, circuit, tech)
+            });
+            return (light, Lit::default());
+        }
+        // The selected shape will do as well as a wire that is lit up.
+        let selected = || {
+            let chosen = self.session.selection();
+            let Some(Item::Shape(id)) = chosen.iter().next().filter(|_| chosen.len() == 1) else {
+                return None;
+            };
+            let lib = self.session.library();
+            let (layer, shape) = lib.cell(self.session.cell())?.shape(id)?;
+            let layer = self.tech.layer(lib.layer_name(layer)?)?;
+            let r = shape.to_region()?.rects().next()?;
+            let inside = iclp_geom::Point::new((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+            circuit.nets.at_on(layer, inside)
+        };
+        let net = self.nets.lit_wire().or_else(selected);
+        let mut transistors: Vec<usize> = self.nets.picked().into_iter().collect();
+        if let Some((_, placed)) = self.session.selected_instance()
+            && net.is_none()
+            && let Some(area) = self.session.library().bbox(placed.cell)
+        {
+            // Those in a placed cell stand for its symbol.
+            let area = placed.transform.apply_rect(&area);
+            let inside = |t: &iclp_extract::Transistor| {
+                t.channel.bbox().is_some_and(|b| area.contains_rect(&b))
+            };
+            let all = circuit.transistors.iter().enumerate();
+            transistors.extend(all.filter(|(_, t)| inside(t)).map(|(i, _)| i));
+        }
+        let lit = self.cross.in_schematic(net, &transistors);
+        (None, lit)
+    }
+
+    /// Shows the schematic: all of it, or on the left with the layout beside it.
+    fn show_schematic(&mut self, ui: &mut egui::Ui, lit: &Lit) {
+        let key = self.check_key();
+        if !self.both {
+            let session = &mut self.session;
+            self.schematic.show(ui, session, &self.tech, key, lit);
+            return;
+        }
+        let half = ui.available_width() / 2.0;
+        egui::Panel::left("schematic beside the layout")
+            .frame(egui::Frame::NONE)
+            .resizable(true)
+            .default_size(half)
+            .show(ui, |ui| {
+                self.take_focus(ui, true);
+                let session = &mut self.session;
+                self.schematic.show(ui, session, &self.tech, key, lit);
+                if self.schematic.on {
+                    mark_focus(ui);
+                }
+            });
+    }
+
+    /// Clicking one of the two drawings makes it the one that tools are for.
+    fn take_focus(&mut self, ui: &egui::Ui, schematic: bool) {
+        let pressed = ui.input(|i| i.pointer.any_pressed());
+        if pressed && ui.rect_contains_pointer(ui.max_rect()) && self.schematic.on != schematic {
+            self.session.cancel();
+            self.schematic.on = schematic;
+        }
     }
 
     // ------------------------------------------------------- design rules
@@ -836,6 +924,7 @@ impl IclpApp {
             || self.nets.transistors
             || self.probe.is_on()
             || self.compare.on
+            || self.both
             || self.slice.is_on();
         let keep_up = (labelled || watching) && self.shape_count() <= FOLLOW_LIMIT;
         if clicked.is_some() || keep_up {
@@ -850,9 +939,10 @@ impl IclpApp {
         }
         if let Some(c) = self.nets.circuit() {
             let lib = self.session.library();
-            let cell = lib.cell(key.cell);
-            let cell = cell.map_or(("", None), |c| (c.name(), c.schematic()));
-            self.compare.refresh(key, cell, c, &self.tech);
+            self.compare.refresh(key, (lib, key.cell), c, &self.tech);
+            if self.both {
+                self.cross.refresh(key, lib, c, &self.tech);
+            }
         }
         if let Some(p) = clicked {
             let hidden = |name: &str| self.hidden.contains(name);
@@ -1312,8 +1402,10 @@ impl IclpApp {
         }
         if let Some(area) = compared.reveal {
             self.nets.clear();
-            // What differs is shown in the layout.
-            self.schematic.on = false;
+            // What differs is shown in both.
+            if self.schematic.on && !self.both {
+                self.run(Command::ToggleBoth, ui.ctx());
+            }
             self.canvas.reveal(area, self.tech.unit());
         }
     }
@@ -1511,6 +1603,9 @@ impl IclpApp {
                     out.push(Command::Finish);
                 }
                 // Before the keys without Shift, which it would match as well.
+                if i.consume_key(Mods::SHIFT, Key::D) {
+                    out.push(Command::ToggleBoth);
+                }
                 if i.consume_key(Mods::SHIFT, Key::E) {
                     out.push(Command::LeaveCell);
                 }
@@ -1676,6 +1771,14 @@ impl IclpApp {
                 {
                     commands.push(Command::ToggleSchematic);
                 }
+                let mut on = self.both;
+                if ui
+                    .checkbox(&mut on, "Layout and Schematic (Shift+D)")
+                    .on_hover_text("Side by side. What you pick in one lights up in the other")
+                    .clicked()
+                {
+                    commands.push(Command::ToggleBoth);
+                }
                 ui.separator();
                 if ui
                     .add(egui::Button::new("Zoom to Fit").shortcut_text("F"))
@@ -1752,11 +1855,22 @@ impl IclpApp {
             (false, "Layout", "D: the shapes that the chip is made of"),
             (true, "Schematic", "D: the circuit as symbols and wires"),
         ] {
-            let on = self.schematic.on == schematic;
+            let same = self.schematic.on == schematic;
+            let on = same && !self.both;
             let button = ui.selectable_label(on, label).on_hover_text(tip);
-            if button.clicked() && !on {
-                commands.push(Command::ToggleSchematic);
+            if button.clicked() {
+                if !same {
+                    commands.push(Command::ToggleSchematic);
+                }
+                if self.both {
+                    commands.push(Command::ToggleBoth);
+                }
             }
+        }
+        let tip = "Shift+D: the two side by side. What you pick in one lights up in the other";
+        let button = ui.selectable_label(self.both, "Both").on_hover_text(tip);
+        if button.clicked() {
+            commands.push(Command::ToggleBoth);
         }
         ui.separator();
     }
@@ -2261,8 +2375,13 @@ impl eframe::App for IclpApp {
                 .show(ui, |ui| match self.in_schematic() {
                     true => {
                         let key = self.check_key();
+                        let cells = self.shelf.choices(&self.session);
                         let session = &mut self.session;
-                        self.schematic.panel(ui, session, &self.tech, key);
+                        let started = self.schematic.panel(ui, session, &self.tech, key, &cells);
+                        if started {
+                            self.both = false;
+                            commands.push(Command::ToggleBoth);
+                        }
                     }
                     false => self.palette_panel(ui),
                 });
@@ -2287,7 +2406,7 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(350.0)
                 .show(ui, |ui| self.academy_panel(ui));
-        } else if self.in_schematic() {
+        } else if self.in_schematic() && !self.both {
             if self.compare.on {
                 egui::Panel::right("problems")
                     .resizable(true)
@@ -2303,7 +2422,8 @@ impl eframe::App for IclpApp {
                 .default_size(280.0)
                 .show(ui, |ui| self.problems_panel(ui));
         }
-        let layout = !simulating && !self.in_schematic();
+        // With both on show, nothing should come and go with the one in use.
+        let layout = !simulating && (self.both || !self.in_schematic());
         if layout
             && self.probe.shows_waves()
             && let Some(circuit) = self.nets.circuit()
@@ -2338,10 +2458,24 @@ impl eframe::App for IclpApp {
                     sims::show(ui, player);
                     return;
                 }
-                if self.in_schematic() {
-                    self.schematic.show(ui, &mut self.session, &self.tech);
+                let (light, lit) = self.cross_light();
+                if self.both || self.schematic.on {
+                    self.show_schematic(ui, &lit);
+                }
+                if self.schematic.on && !self.both {
                     return;
                 }
+                let mut beside;
+                let ui = match self.both {
+                    true => {
+                        let area = ui.available_rect_before_wrap();
+                        beside = ui.new_child(egui::UiBuilder::new().max_rect(area));
+                        beside.set_clip_rect(area);
+                        self.take_focus(&beside, false);
+                        &mut beside
+                    }
+                    false => ui,
+                };
                 let key = self.check_key();
                 // What differs is told by the transistors' numbers.
                 let comparing = self.compare.highlight().is_some();
@@ -2355,6 +2489,7 @@ impl eframe::App for IclpApp {
                     net: self
                         .compare
                         .highlight()
+                        .or(light.as_ref())
                         .or(self.nets.highlight())
                         .or(self.slice.highlight()),
                     circuit: self
@@ -2371,6 +2506,9 @@ impl eframe::App for IclpApp {
                     self.canvas
                         .show(ui, &mut self.session, &self.palette, &self.hidden, &marks);
                 self.slice.pointer = status.cursor;
+                if self.both && !self.schematic.on {
+                    mark_focus(ui);
+                }
                 let area = ui.max_rect();
                 let widths = &mut self.widths;
                 let action = bar::show(
@@ -2423,6 +2561,13 @@ impl eframe::App for IclpApp {
     }
 }
 
+/// Marks the drawing that tools and keys are for.
+fn mark_focus(ui: &egui::Ui) {
+    let line = egui::Stroke::new(3.0, ui.visuals().selection.bg_fill);
+    let r = ui.max_rect();
+    ui.painter().hline(r.x_range(), r.top() + 1.5, line);
+}
+
 fn new_library(tech: &Technology) -> Library {
     Library::new("untitled", tech.dbu_per_micron).with_technology(tech.name.clone())
 }
@@ -2441,6 +2586,7 @@ fn default_layer(tech: &Technology) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cross::Picked;
     use iclp_academy::Fault;
     use iclp_geom::Rect;
 
@@ -2782,6 +2928,52 @@ mod tests {
         let session = &app.session;
         app.schematic.open(session);
         assert!(app.in_schematic());
+    }
+
+    #[test]
+    fn what_is_picked_in_one_drawing_lights_up_in_the_other() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/and2.iclp");
+        app.proceed(Pending::Open(Some(file.into())), None);
+        app.run(Command::ToggleBoth, &ctx);
+        app.follow_nets();
+        assert_eq!(app.cross_light(), (None, Lit::default()));
+
+        // A placed cell is a symbol: first the NAND, then the inverter.
+        let click = |app: &mut IclpApp, p: [f64; 2]| {
+            let none = iclp_edit::Modifiers::NONE;
+            app.session.pointer(iclp_edit::Pointer::Down, p, none);
+            app.session.pointer(iclp_edit::Pointer::Up, p, none);
+            app.follow_nets();
+            app.cross_light().1
+        };
+        assert!(click(&mut app, [600.0, 4500.0]).parts.contains(&0));
+        let lit = click(&mut app, [5000.0, 4500.0]);
+        assert!(lit.parts.contains(&1) && !lit.parts.contains(&0), "{lit:?}");
+
+        // Everything in the schematic is something in the layout.
+        let key = app.check_key();
+        let circuit = app.nets.circuit().unwrap();
+        app.cross
+            .refresh(key, app.session.library(), circuit, &app.tech);
+        let there = |p| app.cross.in_layout(p, String::new(), circuit, &app.tech);
+        for i in 0..2 {
+            let light = there(Picked::Part(i)).unwrap();
+            assert_eq!(light.layers.len(), 1, "their gates");
+        }
+        for i in 0..4 {
+            assert!(there(Picked::Net(i)).is_some(), "wire {i}");
+        }
+
+        // Without a schematic there is nothing to light up.
+        app.compare.set_own();
+        app.compare.on = true;
+        app.session
+            .set_schematic("none", iclp_db::Schematic::default())
+            .unwrap();
+        app.follow_nets();
+        assert_eq!(app.cross_light(), (None, Lit::default()));
     }
 
     #[test]

@@ -59,6 +59,7 @@
 //! symbols: [
 //!     (symbol: Transistor(device: "nmos", width: 800, length: 200), at: (0, 0)),
 //!     (symbol: Pin("A"), orient: R0, at: (-4, 0)),
+//!     (symbol: Cell(cell: "nand2", left: ["A", "B"], right: ["Y"]), at: (9, 0)),
 //! ],
 //! wires: [
 //!     ((-4, 0), (-2, 0)),
@@ -67,9 +68,9 @@
 //!
 //! A design is saved as the oldest version that can hold it.
 
-use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
+use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, RawSymbol, build};
 use crate::{Error, Loaded};
-use iclp_db::{Array, Generated, Library, Schematic, SchematicPart, Segment, Shape, Symbol};
+use iclp_db::{Array, Generated, Library, SchematicPart, Segment, Shape, Symbol};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -138,6 +139,11 @@ enum FileSymbol {
         device: String,
         width: i64,
         length: i64,
+    },
+    Cell {
+        cell: String,
+        left: Vec<String>,
+        right: Vec<String>,
     },
     Supply(String),
     Pin(String),
@@ -262,7 +268,7 @@ fn pt((x, y): Xy) -> Point {
     Point::new(x, y)
 }
 
-fn write_symbol(p: &SchematicPart) -> FilePart {
+fn write_symbol(lib: &Library, p: &SchematicPart) -> FilePart {
     FilePart {
         symbol: match p.symbol.clone() {
             Symbol::Transistor {
@@ -274,6 +280,11 @@ fn write_symbol(p: &SchematicPart) -> FilePart {
                 width,
                 length,
             },
+            Symbol::Cell { cell, left, right } => FileSymbol::Cell {
+                cell: lib.cell(cell).map_or("", |c| c.name()).to_owned(),
+                left,
+                right,
+            },
             Symbol::Supply(n) => FileSymbol::Supply(n),
             Symbol::Pin(n) => FileSymbol::Pin(n),
             Symbol::Name(n) => FileSymbol::Name(n),
@@ -283,30 +294,23 @@ fn write_symbol(p: &SchematicPart) -> FilePart {
     }
 }
 
-/// `None` if a wire is slanted or has no length.
-fn read_schematic(parts: Vec<FilePart>, wires: Vec<(Xy, Xy)>) -> Option<Schematic> {
-    let part = |p: FilePart| SchematicPart {
-        symbol: match p.symbol {
-            FileSymbol::Transistor {
-                device,
-                width,
-                length,
-            } => Symbol::Transistor {
-                device,
-                width,
-                length,
-            },
-            FileSymbol::Supply(n) => Symbol::Supply(n),
-            FileSymbol::Pin(n) => Symbol::Pin(n),
-            FileSymbol::Name(n) => Symbol::Name(n),
-        },
-        place: Transform::new(p.orient.into(), pt(p.at)),
+fn read_symbol(p: FilePart) -> (RawSymbol, Transform) {
+    let symbol = match p.symbol {
+        FileSymbol::Transistor {
+            device,
+            width,
+            length,
+        } => RawSymbol::Other(Symbol::Transistor {
+            device,
+            width,
+            length,
+        }),
+        FileSymbol::Cell { cell, left, right } => RawSymbol::Cell { cell, left, right },
+        FileSymbol::Supply(n) => RawSymbol::Other(Symbol::Supply(n)),
+        FileSymbol::Pin(n) => RawSymbol::Other(Symbol::Pin(n)),
+        FileSymbol::Name(n) => RawSymbol::Other(Symbol::Name(n)),
     };
-    let wires = wires.into_iter().map(|(a, b)| Segment::new(pt(a), pt(b)));
-    Some(Schematic {
-        parts: parts.into_iter().map(part).collect(),
-        wires: wires.collect::<Option<_>>()?,
-    })
+    (symbol, Transform::new(p.orient.into(), pt(p.at)))
 }
 
 /// Writes a library as `.iclp` text.
@@ -369,9 +373,10 @@ pub fn to_string(lib: &Library) -> String {
                     pin: l.pin,
                 })
                 .collect(),
-            symbols: cell
-                .schematic()
-                .map_or_else(Vec::new, |s| s.parts.iter().map(write_symbol).collect()),
+            symbols: cell.schematic().map_or_else(Vec::new, |s| {
+                let symbols = s.parts.iter();
+                symbols.map(|p| write_symbol(lib, p)).collect()
+            }),
             wires: cell.schematic().map_or_else(Vec::new, |s| {
                 let ends = s.wires.iter().map(Segment::ends);
                 ends.map(|[a, b]| (xy(a), xy(b))).collect()
@@ -495,10 +500,12 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
                 pin: l.pin,
             })
             .collect();
-        let schematic = read_schematic(c.symbols, c.wires)
-            .ok_or_else(|| bad("a wire in its schematic must be level or upright"))?;
+        let wires = c.wires.into_iter();
+        let wires: Option<Vec<Segment>> = wires.map(|(a, b)| Segment::new(pt(a), pt(b))).collect();
+        let wires = wires.ok_or_else(|| bad("a wire in its schematic must be level or upright"))?;
         cells.push(RawCell {
-            schematic: Some(schematic),
+            symbols: c.symbols.into_iter().map(read_symbol).collect(),
+            wires,
             name: c.name,
             shapes,
             instances,

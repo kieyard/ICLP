@@ -106,7 +106,8 @@ fn plural(n: usize, one: &str) -> String {
 /// The size of a cell and how many transistors it has, in words.
 fn about(lib: &Library, cell: CellId, tech: &Technology) -> String {
     let Some(b) = lib.bbox(cell) else {
-        return "empty".into();
+        let drawn = lib.cell(cell).is_some_and(|c| c.schematic().is_some());
+        return if drawn { "schematic only" } else { "empty" }.into();
     };
     let um = |v| v as f64 / f64::from(lib.dbu_per_micron());
     let size = format!("{} × {} µm", um(b.width()), um(b.height()));
@@ -175,6 +176,23 @@ impl Shelf {
                 cell,
             });
         }
+    }
+
+    /// The cells that can go into the open one: first those of the design, then
+    /// those in My Library that it doesn't have yet.
+    pub fn choices(&self, session: &EditSession) -> Vec<(String, Copied)> {
+        let own = own_cells(session).into_iter().filter(|c| c.2);
+        let mut out: Vec<(String, Copied)> = own
+            .map(|(cell, name, _)| (name, Copied { from: None, cell }))
+            .collect();
+        let lib = session.library();
+        for k in self.kept.iter().filter(|k| fits(k, lib)) {
+            if lib.find_cell(&k.name).is_none() {
+                let from = Some(k.library.clone());
+                out.push((k.name.clone(), Copied { from, cell: k.cell }));
+            }
+        }
+        out
     }
 
     fn find(&self, name: &str) -> Option<&Kept> {
@@ -513,7 +531,13 @@ impl Window {
                     }
                 }
                 let cell = session.library().cell(session.cell());
-                if !cell.is_some_and(|c| c.labels().any(|(_, l)| l.pin)) {
+                let in_schematic = |c: &iclp_db::Cell| {
+                    let mut parts = c.schematic().into_iter().flat_map(|s| &s.parts);
+                    parts.any(|p| matches!(p.symbol, iclp_db::Symbol::Pin(_)))
+                };
+                let has_pins =
+                    |c: &iclp_db::Cell| c.labels().any(|(_, l)| l.pin) || in_schematic(c);
+                if !cell.is_some_and(has_pins) {
                     ui.small("It has no named pins, so it's hard to tell where to connect it.");
                 }
                 if let Some(p) = &self.problem {

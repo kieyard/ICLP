@@ -1179,3 +1179,40 @@ fn the_box_tool_sticks_to_the_corners_of_outlines() {
     s.grid_mut().snap = false;
     assert_eq!(drawn(&mut s), Rect::new(980, 2060, 1200, 2230));
 }
+
+#[test]
+fn a_cell_of_another_design_comes_along_with_its_symbol_and_goes_with_undo() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/nand2.iclp");
+    let lib = iclp_io::native::load(path.as_ref()).unwrap().library;
+    let cell = lib.top_cells()[0];
+    let copied = Copied {
+        from: Some(std::sync::Arc::new(lib)),
+        cell,
+    };
+    let mut s = new_session();
+    let place = |s: &mut EditSession, x: i64| {
+        let own = s.library().cell(s.cell()).unwrap();
+        let mut to = own.schematic().cloned().unwrap_or_default();
+        to.parts.push(iclp_db::SchematicPart {
+            symbol: iclp_db::Symbol::Cell {
+                cell,
+                left: vec!["A".into(), "B".into()],
+                right: vec!["Y".into()],
+            },
+            place: Transform::translate(x, 0),
+        });
+        s.place_symbol("Place nand2", to, &copied).unwrap();
+    };
+    place(&mut s, 0);
+    place(&mut s, 20);
+    let nand = s.library().find_cell("nand2").unwrap();
+    assert_eq!(s.library().cells().count(), 2, "both share one cell");
+    let drawn = s.library().cell(s.cell()).unwrap().schematic().unwrap();
+    assert_eq!(drawn.cells().collect::<Vec<_>>(), [nand, nand]);
+    s.undo();
+    assert_eq!(s.library().cells().count(), 2);
+    s.undo();
+    assert_eq!(s.library().cells().count(), 1);
+    s.redo();
+    assert!(s.library().find_cell("nand2").is_some());
+}

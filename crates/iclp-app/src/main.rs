@@ -21,6 +21,7 @@ mod boxes;
 mod canvas;
 mod checker;
 mod compare;
+mod cross;
 mod files;
 mod generate;
 mod labels;

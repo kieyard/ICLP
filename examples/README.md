@@ -29,8 +29,10 @@ The simple teaching process has no well or substrate taps yet, so these cells ha
 either; a real chip needs them. The `sky130` inverter does have them: they are the strips of
 `tap` under its rails.
 
-The inverter and the NAND gate have a schematic as well. Press **D** to switch between it and
-the layout, and **Compare** to check that they are the same circuit.
+The inverter, the NAND gate, the AND gate and the full adder have a schematic as well. The last
+two are made of symbols for other cells. Press **D** to switch between the schematic and the
+layout, or **Shift+D** to see both: click a wire in one and it lights up in the other.
+**Compare** checks that they are the same circuit.
 
 [`netlists/`](netlists) has the circuit of each gate and adder as a SPICE netlist, written by
 hand. ICLP's **Compare** button checks a layout against them.

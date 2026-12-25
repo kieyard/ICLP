@@ -2,7 +2,8 @@
 //! Copying cells from one design into another, with everything placed in them.
 
 use crate::{
-    Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, Label, Library, Shape,
+    Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, Label, Library,
+    Schematic, Shape, Symbol,
 };
 use iclp_geom::{Point, Transform};
 use std::collections::HashMap;
@@ -60,16 +61,41 @@ impl Comparison<'_> {
         same
     }
 
+    fn same_schematic(&mut self, a: &Schematic, b: &Schematic) -> bool {
+        a.wires == b.wires
+            && a.parts.len() == b.parts.len()
+            && a.parts.iter().zip(&b.parts).all(|(x, y)| {
+                let same = match (&x.symbol, &y.symbol) {
+                    (
+                        Symbol::Cell { cell, left, right },
+                        Symbol::Cell {
+                            cell: other,
+                            left: l,
+                            right: r,
+                        },
+                    ) => left == l && right == r && self.same(*cell, *other),
+                    (x, y) => x == y,
+                };
+                same && x.place == y.place
+            })
+    }
+
     fn look(&mut self, a: CellId, b: CellId) -> bool {
         let (Some(ca), Some(cb)) = (self.a.cell(a), self.b.cell(b)) else {
             return false;
         };
         if ca.shape_count() != cb.shape_count()
             || ca.generated() != cb.generated()
-            || ca.schematic() != cb.schematic()
             || labels(self.a, ca) != labels(self.b, cb)
             || shapes(self.a, ca) != shapes(self.b, cb)
         {
+            return false;
+        }
+        let same = match (ca.schematic(), cb.schematic()) {
+            (Some(x), Some(y)) => self.same_schematic(x, y),
+            (x, y) => x.is_none() && y.is_none(),
+        };
+        if !same {
             return false;
         }
         let (pa, mut pb) = (places(ca), places(cb));
@@ -177,7 +203,13 @@ impl Editor<'_> {
         let c = from.cell(source).ok_or(EditError::NoSuchCell(source))?;
         let generated: Option<Generated> = c.generated().cloned();
         self.set_generated(cell, generated)?;
-        self.set_schematic(cell, c.schematic().cloned())?;
+        let mut schematic = c.schematic().cloned();
+        for p in schematic.iter_mut().flat_map(|s| &mut s.parts) {
+            if let Symbol::Cell { cell, .. } = &mut p.symbol {
+                *cell = self.import_new(from, *cell, done)?;
+            }
+        }
+        self.set_schematic(cell, schematic)?;
         for (_, layer, shape) in c.shapes() {
             let layer = self.layer(from.layer_name(layer).unwrap_or_default());
             self.add_shape(cell, layer, shape.clone())?;

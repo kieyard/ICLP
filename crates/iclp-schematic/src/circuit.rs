@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! The circuit of a schematic, with everything that is inside its cells.
+
+use crate::wiring::Wiring;
+use iclp_db::{CellId, Library, Schematic, Symbol};
+use iclp_extract::{Netlist, Part};
+use iclp_tech::Technology;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
+
+/// The most transistors in one circuit.
+const MOST: usize = 100_000;
+
+/// The circuit of a schematic. The first wires of the netlist are those of
+/// [`Wiring::nets`], in the same order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drawn {
+    /// The circuit down to its transistors.
+    pub netlist: Netlist,
+    /// The part of the schematic that each transistor is, or is inside of.
+    pub parts: Vec<usize>,
+    /// How many of the wires are drawn in it. The rest are inside its cells.
+    pub wires: usize,
+}
+
+/// Whether a wire of this name is a supply, which symbols of cells leave out.
+pub fn is_supply(name: &str, tech: &Technology) -> bool {
+    tech.devices.iter().any(|d| d.is_body(name))
+}
+
+/// The circuits of cells that were worked out already.
+type Known = HashMap<CellId, Rc<Netlist>>;
+
+fn schematic(lib: &Library, cell: CellId) -> Option<&Schematic> {
+    lib.cell(cell)?.schematic()
+}
+
+/// The circuit of a cell: what its schematic says, or else its layout.
+fn inside(
+    lib: &Library,
+    cell: CellId,
+    tech: &Technology,
+    known: &mut Known,
+) -> Result<Rc<Netlist>, String> {
+    if let Some(n) = known.get(&cell) {
+        return Ok(n.clone());
+    }
+    let name = lib.cell(cell).map_or("?", |c| c.name());
+    let found = match schematic(lib, cell) {
+        Some(s) => {
+            let drawn = expand(lib, name, s, tech, known);
+            drawn.map_err(|e| format!("in {name}, {e}"))?.netlist
+        }
+        None => Netlist::from_circuit(&iclp_extract::circuit(lib, cell, tech), name, tech),
+    };
+    let found = Rc::new(found);
+    known.insert(cell, found.clone());
+    Ok(found)
+}
+
+fn expand(
+    lib: &Library,
+    name: &str,
+    s: &Schematic,
+    tech: &Technology,
+    known: &mut Known,
+) -> Result<Drawn, String> {
+    let wiring = Wiring::new(s, tech);
+    let nets = wiring.nets.iter();
+    let mut out = Netlist {
+        name: name.to_owned(),
+        nets: nets.clone().map(|n| n.name.clone()).collect(),
+        pins: (0..wiring.nets.len())
+            .filter(|i| wiring.nets[*i].pin)
+            .collect(),
+        drawn: true,
+        ..Netlist::default()
+    };
+    let mut parts = Vec::new();
+    for (i, part) in s.parts.iter().enumerate() {
+        let (title, joins) = (&wiring.names[i], &wiring.parts[i]);
+        match &part.symbol {
+            Symbol::Transistor {
+                device,
+                width,
+                length,
+            } => {
+                let place = tech.devices.iter().position(|d| d.name == *device);
+                let place = place
+                    .ok_or_else(|| format!("{} has no transistor called {device}", tech.name))?;
+                out.parts.push(Part {
+                    name: title.clone(),
+                    line: 0,
+                    device: place,
+                    gate: joins[0],
+                    ends: [joins[1], joins[2]],
+                    width: Some(*width as f64),
+                    length: Some(*length as f64),
+                });
+            }
+            Symbol::Cell { cell, left, right } => {
+                let sub = inside(lib, *cell, tech, known)?;
+                let pins: Vec<&String> = left.iter().chain(right).collect();
+                add(&mut out, &sub, title, (&pins, joins), tech)?;
+            }
+            _ => {}
+        }
+        if out.parts.len() > MOST {
+            return Err(format!("there are more than {MOST} transistors"));
+        }
+        parts.resize(out.parts.len(), i);
+    }
+    out.find_bodies(tech);
+    Ok(Drawn {
+        netlist: out,
+        parts,
+        wires: wiring.nets.len(),
+    })
+}
+
+/// Adds everything in a cell, with its pins on the wires of `out`.
+fn add(
+    out: &mut Netlist,
+    sub: &Netlist,
+    title: &str,
+    (pins, joins): (&[&String], &[usize]),
+    tech: &Technology,
+) -> Result<(), String> {
+    let mut place: Vec<Option<usize>> = vec![None; sub.nets.len()];
+    let find = |name: &str| {
+        let mut on = sub.pins.iter();
+        on.find(|n| sub.nets[**n].eq_ignore_ascii_case(name))
+    };
+    for (pin, wire) in pins.iter().zip(joins) {
+        let net = find(pin).ok_or_else(|| {
+            format!(
+                "{title} has a pin {pin}, but {} doesn't any more, so its symbol needs an update",
+                sub.name
+            )
+        })?;
+        place[*net] = Some(*wire);
+    }
+    // Supplies are joined by name, whether they are pins or not.
+    for (i, name) in sub.nets.iter().enumerate() {
+        if place[i].is_some() || !is_supply(name, tech) {
+            continue;
+        }
+        let same = |other: &String| {
+            let mut devices = tech.devices.iter();
+            devices.any(|d| d.is_body(name) && d.is_body(other))
+        };
+        let there = out.nets.iter().position(same).unwrap_or_else(|| {
+            out.nets.push(name.clone());
+            out.pins.push(out.nets.len() - 1);
+            out.nets.len() - 1
+        });
+        place[i] = Some(there);
+    }
+    let place: Vec<usize> = place
+        .into_iter()
+        .zip(&sub.nets)
+        .map(|(at, name)| {
+            at.unwrap_or_else(|| {
+                out.nets.push(format!("{title}.{name}"));
+                out.nets.len() - 1
+            })
+        })
+        .collect();
+    out.parts.extend(sub.parts.iter().map(|p| Part {
+        name: format!("{title}.{}", p.name),
+        gate: place[p.gate],
+        ends: p.ends.map(|e| place[e]),
+        ..p.clone()
+    }));
+    Ok(())
+}
+
+/// The circuit of a cell's schematic. Cells in it are looked into: at their
+/// schematic, or if they have none at their layout.
+pub fn circuit(lib: &Library, cell: CellId, tech: &Technology) -> Result<Drawn, String> {
+    let c = lib.cell(cell).ok_or("the cell is gone")?;
+    let s = c.schematic().ok_or("this cell doesn't have one yet")?;
+    let out = expand(lib, c.name(), s, tech, &mut Known::new())?;
+    match out.netlist.parts.is_empty() {
+        true => Err("there are no transistors in it".into()),
+        false => Ok(out),
+    }
+}
+
+/// Puts A2 before A10.
+fn in_order(name: &str) -> (String, u64, String) {
+    let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
+    let number = name[stem.len()..].parse().unwrap_or(0);
+    (stem.to_ascii_lowercase(), number, name.to_owned())
+}
+
+/// A symbol for a cell. Pins that only go to gates are inputs, on the left, and
+/// the others go on the right.
+pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbol, String> {
+    let sub = inside(lib, cell, tech, &mut Known::new())?;
+    let mut pins: Vec<usize> = sub.pins.clone();
+    pins.retain(|n| !is_supply(&sub.nets[*n], tech));
+    pins.sort_by_key(|n| in_order(&sub.nets[*n]));
+    if pins.is_empty() {
+        let what = "it has no pins to join it by. Give its inputs and outputs a name first";
+        return Err(what.into());
+    }
+    let driven: BTreeSet<usize> = sub.parts.iter().flat_map(|p| p.ends).collect();
+    let (right, left): (Vec<usize>, Vec<usize>) =
+        pins.into_iter().partition(|n| driven.contains(n));
+    let names = |nets: Vec<usize>| nets.into_iter().map(|n| sub.nets[n].clone()).collect();
+    Ok(Symbol::Cell {
+        cell,
+        left: names(left),
+        right: names(right),
+    })
+}
+
+/// Whether a cell's pins aren't the ones on its symbol any more.
+pub fn outdated(lib: &Library, symbol: &Symbol, tech: &Technology) -> bool {
+    let Symbol::Cell { cell, left, right } = symbol else {
+        return false;
+    };
+    let Some(c) = lib.cell(*cell) else {
+        return true;
+    };
+    let mut now: BTreeSet<String> = match c.schematic() {
+        Some(s) => s
+            .parts
+            .iter()
+            .filter_map(|p| match &p.symbol {
+                Symbol::Pin(n) => Some(n.to_ascii_lowercase()),
+                _ => None,
+            })
+            .collect(),
+        None => c
+            .labels()
+            .filter(|(_, l)| l.pin)
+            .map(|(_, l)| l.text.to_ascii_lowercase())
+            .collect(),
+    };
+    now.retain(|n| !is_supply(n, tech));
+    let shown = left.iter().chain(right).map(|n| n.to_ascii_lowercase());
+    now != shown.collect()
+}

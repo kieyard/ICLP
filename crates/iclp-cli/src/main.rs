@@ -757,9 +757,12 @@ fn lvs(args: &Args) -> Result<bool, String> {
             let text = String::from_utf8_lossy(&bytes);
             iclp_extract::Netlist::from_spice(&text, Some(name), &tech).map_err(at)?
         }
-        (None, Some(s)) => iclp_schematic::Wiring::new(s, &tech)
-            .netlist(s, name, &tech)
-            .map_err(|e| format!("the schematic of {name}: {e}"))?,
+        (None, Some(_)) => {
+            let drawn = iclp_schematic::circuit(lib, id, &tech);
+            drawn
+                .map_err(|e| format!("the schematic of {name}: {e}"))?
+                .netlist
+        }
         (None, None) => {
             return Err(format!(
                 "{name} has no schematic, so lvs needs --netlist with the circuit it should be"

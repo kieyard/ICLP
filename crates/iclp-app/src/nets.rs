@@ -306,6 +306,14 @@ impl NetView {
         self.found.as_ref().map(|f| &f.1)
     }
 
+    /// The number of the wire that is lit up, if it is one that was clicked.
+    pub fn lit_wire(&self) -> Option<usize> {
+        match (&self.shown, &self.found) {
+            (Some(Shown::Wire(l, p)), Some((_, c, _))) => c.nets.at_on(*l, *p),
+            _ => None,
+        }
+    }
+
     /// The transistor picked from the list.
     pub fn picked(&self) -> Option<usize> {
         self.picked

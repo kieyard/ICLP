@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::symbol::pins;
-use iclp_db::{Schematic, Symbol};
-use iclp_extract::{Netlist, Part};
+use iclp_db::{Schematic, SchematicPart, Symbol};
 use iclp_geom::Point;
 use iclp_tech::Technology;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -35,8 +34,9 @@ pub struct Wiring {
     pub wires: Vec<usize>,
     /// Points where wires that go on are joined, which get a dot.
     pub dots: Vec<Point>,
-    /// The number of each transistor, as in `M1`; 0 for other parts.
-    pub numbers: Vec<usize>,
+    /// What each transistor and cell is called, as in `M1` and `X1`. Empty for
+    /// other parts.
+    pub names: Vec<String>,
     /// What is probably a mistake.
     pub problems: Vec<Problem>,
 }
@@ -132,18 +132,19 @@ impl Wiring {
         let mut dots: Vec<Point> = lines.iter().filter(|l| *l.1 > 2).map(|l| *l.0).collect();
         dots.sort_unstable();
         out.dots = dots;
-        let mut transistors = 0;
-        out.numbers = s
-            .parts
-            .iter()
-            .map(|p| match p.symbol {
-                Symbol::Transistor { .. } => {
-                    transistors += 1;
-                    transistors
-                }
-                _ => 0,
-            })
-            .collect();
+        let (mut transistors, mut cells) = (0, 0);
+        let mut number = |p: &SchematicPart| match p.symbol {
+            Symbol::Transistor { .. } => {
+                transistors += 1;
+                format!("M{transistors}")
+            }
+            Symbol::Cell { .. } => {
+                cells += 1;
+                format!("X{cells}")
+            }
+            _ => String::new(),
+        };
+        out.names = s.parts.iter().map(&mut number).collect();
         out.name(s, count, &part_pins);
         out.look(s, tech, &part_pins);
         let on_part: HashSet<Point> = part_pins.iter().flatten().copied().collect();
@@ -207,7 +208,7 @@ impl Wiring {
             joined[*net] += 1;
         }
         for (i, part) in s.parts.iter().enumerate() {
-            let number = self.numbers[i];
+            let title = self.names[i].clone();
             match &part.symbol {
                 Symbol::Transistor { device, .. } => {
                     if !tech.devices.iter().any(|d| d.name == *device) {
@@ -218,7 +219,7 @@ impl Wiring {
                     }
                     if self.parts[i].iter().all(|net| joined[*net] < 2) {
                         self.problems.push(Problem {
-                            text: format!("M{number} isn't joined to anything."),
+                            text: format!("{title} isn't joined to anything."),
                             at: at[i].clone(),
                         });
                         continue;
@@ -233,13 +234,25 @@ impl Wiring {
                                 _ => "end",
                             };
                             let text = match which {
-                                "end" => format!("One end of M{number} isn't joined to anything."),
+                                "end" => format!("One end of {title} isn't joined to anything."),
                                 _ => {
-                                    format!("The {which} of M{number} isn't joined to anything.")
+                                    format!("The {which} of {title} isn't joined to anything.")
                                 }
                             };
                             self.problems.push(Problem {
                                 text,
+                                at: vec![at[i][k]],
+                            });
+                        }
+                    }
+                }
+                // An output can be left alone, but an input has to come from
+                // somewhere.
+                Symbol::Cell { left, .. } => {
+                    for (k, pin) in left.iter().enumerate() {
+                        if joined[self.parts[i][k]] < 2 {
+                            self.problems.push(Problem {
+                                text: format!("Pin {pin} of {title} isn't joined to anything."),
                                 at: vec![at[i][k]],
                             });
                         }
@@ -256,50 +269,5 @@ impl Wiring {
                 }
             }
         }
-    }
-
-    /// The circuit, to compare a layout with. `name` is the cell's.
-    pub fn netlist(&self, s: &Schematic, name: &str, tech: &Technology) -> Result<Netlist, String> {
-        let mut out = Netlist {
-            name: name.to_owned(),
-            nets: self.nets.iter().map(|n| n.name.clone()).collect(),
-            pins: (0..self.nets.len()).filter(|i| self.nets[*i].pin).collect(),
-            drawn: true,
-            ..Netlist::default()
-        };
-        for (i, part) in s.parts.iter().enumerate() {
-            let Symbol::Transistor {
-                device,
-                width,
-                length,
-            } = &part.symbol
-            else {
-                continue;
-            };
-            let known = tech.devices.iter().position(|d| d.name == *device);
-            let device =
-                known.ok_or_else(|| format!("{} has no transistor called {device}", tech.name))?;
-            let [gate, a, b] = self.parts[i][..] else {
-                continue;
-            };
-            out.parts.push(Part {
-                name: format!("M{}", self.numbers[i]),
-                line: 0,
-                device,
-                gate,
-                ends: [a, b],
-                width: Some(*width as f64),
-                length: Some(*length as f64),
-            });
-        }
-        if out.parts.is_empty() {
-            return Err("there are no transistors in it".into());
-        }
-        let is_body = |n: &usize| {
-            let mut devices = out.parts.iter().map(|p| &tech.devices[p.device]);
-            devices.any(|d| d.is_body(&out.nets[*n]))
-        };
-        out.bodies = (0..out.nets.len()).filter(is_body).collect();
-        Ok(out)
     }
 }

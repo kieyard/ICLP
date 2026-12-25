@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{EditError, Label};
+use crate::{CellId, EditError, Label};
 use iclp_geom::{Coord, Point, Transform};
 
 /// A drawing of a circuit with symbols and wires. Positions are in steps of its
@@ -33,6 +33,17 @@ pub enum Symbol {
         /// The channel's length, in database units.
         length: Coord,
     },
+    /// Another cell, with pins on the left and on the right, each from the top
+    /// down. The pins are written down here, so that wires stay on them when
+    /// the cell changes. Supplies are left out, as they are joined by name.
+    Cell {
+        /// The cell.
+        cell: CellId,
+        /// The names of the pins on the left, usually the inputs.
+        left: Vec<String>,
+        /// The names of the pins on the right, usually the outputs.
+        right: Vec<String>,
+    },
     /// A supply. Everything on one of the same name is joined.
     Supply(String),
     /// A pin of the cell, by its name.
@@ -45,7 +56,7 @@ impl Symbol {
     /// The name that it gives to the wire it is on.
     pub fn name(&self) -> Option<&str> {
         match self {
-            Symbol::Transistor { .. } => None,
+            Symbol::Transistor { .. } | Symbol::Cell { .. } => None,
             Symbol::Supply(n) | Symbol::Pin(n) | Symbol::Name(n) => Some(n),
         }
     }
@@ -94,6 +105,14 @@ impl Schematic {
         self.parts.is_empty() && self.wires.is_empty()
     }
 
+    /// The cells that it has symbols of. One can come up more than once.
+    pub fn cells(&self) -> impl Iterator<Item = CellId> + '_ {
+        self.parts.iter().filter_map(|p| match p.symbol {
+            Symbol::Cell { cell, .. } => Some(cell),
+            _ => None,
+        })
+    }
+
     /// Checks sizes, names and positions.
     pub(crate) fn check(&self) -> Result<(), EditError> {
         let bad = |why: &str| Err(EditError::InvalidSchematic(why.to_owned()));
@@ -101,6 +120,12 @@ impl Schematic {
             match &p.symbol {
                 Symbol::Transistor { width, length, .. } if *width <= 0 || *length <= 0 => {
                     return bad("a transistor needs a width and a length");
+                }
+                Symbol::Cell { left, right, .. } => {
+                    let bad = left.iter().chain(right).find(|n| !Label::is_valid(n));
+                    if let Some(n) = bad {
+                        return Err(EditError::InvalidLabel(n.clone()));
+                    }
                 }
                 s => {
                     if let Some(n) = s.name().filter(|n| !Label::is_valid(n)) {

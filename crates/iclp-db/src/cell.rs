@@ -252,6 +252,13 @@ impl Cell {
         self.schematic.as_ref()
     }
 
+    /// The cells that this one needs: those placed in its layout and those in
+    /// its schematic. One can come up more than once.
+    pub fn uses(&self) -> impl Iterator<Item = CellId> + '_ {
+        let drawn = self.schematic.iter().flat_map(Schematic::cells);
+        self.instances().map(|(_, i)| i.cell).chain(drawn)
+    }
+
     /// Number of shapes drawn directly in this cell (not counting instances).
     pub fn shape_count(&self) -> usize {
         self.shapes.len()

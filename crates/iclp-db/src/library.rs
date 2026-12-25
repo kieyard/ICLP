@@ -127,13 +127,11 @@ impl Library {
         self.cells.iter().map(|(id, c)| (*id, c))
     }
 
-    /// Cells that are not instanced anywhere: the roots of the hierarchy.
+    /// Cells that no other uses, in its layout or its schematic: the roots of
+    /// the hierarchy.
     pub fn top_cells(&self) -> Vec<CellId> {
-        let used: std::collections::HashSet<CellId> = self
-            .cells
-            .values()
-            .flat_map(|c| c.instances().map(|(_, i)| i.cell))
-            .collect();
+        let used: std::collections::HashSet<CellId> =
+            self.cells.values().flat_map(Cell::uses).collect();
         self.cells
             .keys()
             .filter(|id| !used.contains(id))
@@ -141,11 +139,11 @@ impl Library {
             .collect()
     }
 
-    /// Cells that directly contain an instance of `cell`.
+    /// Cells that directly use `cell`, in their layout or their schematic.
     pub fn parents_of(&self, cell: CellId) -> Vec<CellId> {
         self.cells
             .iter()
-            .filter(|(_, c)| c.instances().any(|(_, i)| i.cell == cell))
+            .filter(|(_, c)| c.uses().any(|u| u == cell))
             .map(|(id, _)| *id)
             .collect()
     }
@@ -161,11 +159,11 @@ impl Library {
             if !seen.insert(c) {
                 continue;
             }
-            for (_, inst) in self.cells.get(&c).into_iter().flat_map(|c| c.instances()) {
-                if inst.cell == cell {
+            for used in self.cells.get(&c).into_iter().flat_map(Cell::uses) {
+                if used == cell {
                     return true;
                 }
-                stack.push(inst.cell);
+                stack.push(used);
             }
         }
         false
