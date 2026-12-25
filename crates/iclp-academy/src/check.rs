@@ -5,8 +5,8 @@
 use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
 use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
-use iclp_geom::{Coord, Rect, Region};
-use iclp_sim::{Formula, TruthTable};
+use iclp_geom::{Coord, Orientation, Rect, Region};
+use iclp_sim::{Adder, Formula, Pins, Simulator, TruthTable};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
 use std::cell::OnceCell;
@@ -26,6 +26,7 @@ pub struct Design<'a> {
     circuit: OnceCell<Circuit>,
     truth: OnceCell<Option<TruthTable>>,
     schematic: OnceCell<Option<Netlist>>,
+    simulator: OnceCell<(Simulator, Pins)>,
 }
 
 impl<'a> Design<'a> {
@@ -39,6 +40,7 @@ impl<'a> Design<'a> {
             circuit: OnceCell::new(),
             truth: OnceCell::new(),
             schematic: OnceCell::new(),
+            simulator: OnceCell::new(),
         }
     }
 
@@ -52,6 +54,15 @@ impl<'a> Design<'a> {
         let read = || iclp_schematic::circuit(self.lib, self.cell, self.tech).ok();
         let read = self.schematic.get_or_init(|| read().map(|d| d.netlist));
         read.as_ref()
+    }
+
+    /// The circuit with nothing on its inputs, and its pins.
+    fn simulator(&self) -> &(Simulator, Pins) {
+        self.simulator.get_or_init(|| {
+            let start = Simulator::new(self.circuit(), self.tech);
+            let pins = Pins::new(self.circuit(), &start);
+            (start, pins)
+        })
     }
 
     fn truth(&self) -> Option<&TruthTable> {
@@ -205,12 +216,22 @@ pub enum Check {
         /// The formula.
         formula: Formula,
     },
+    /// `adds(bits=8)`: it is an adder for numbers of this many bits, going by the
+    /// names of its pins, and every sum that is tried is right.
+    Adds {
+        /// How many bits.
+        bits: usize,
+        /// `subtracts(bits=8)`: it can also subtract.
+        subtracts: bool,
+    },
     /// `placed(cell='nand2', count=2)`: this many of a cell.
     Placed {
         /// The cell's name.
         cell: String,
         /// How many.
         count: usize,
+        /// `turned='around'`: only those that are turned by half a circle.
+        around: bool,
     },
     /// `fits(w='60 lambda', h='49 lambda')`: the whole design is no bigger
     /// than this.
@@ -306,9 +327,18 @@ impl Check {
                     is,
                 }
             }
+            "adds" | "subtracts" => Check::Adds {
+                bits: args.number("bits")?.ok_or("needs `bits`")?,
+                subtracts: name == "subtracts",
+            },
             "placed" => Check::Placed {
                 cell: args.need("cell")?,
                 count: args.count()?.ok_or("needs `count`")?,
+                around: match args.take("turned").as_deref() {
+                    None => false,
+                    Some("around") => true,
+                    Some(t) => return Err(format!("turned can only be 'around', not {t:?}")),
+                },
             },
             "fits" => Check::Fits {
                 w: args.length("w")?.ok_or("needs `w`")?,
@@ -421,10 +451,25 @@ impl Check {
                 let mut rows = t.rows.iter().zip(want);
                 rows.all(|(row, want)| row.outputs[output].bit() == Some(want))
             }),
-            Check::Placed { cell, count } => d.lib.cell(d.cell).is_some_and(|c| {
+            Check::Adds { bits, subtracts } => {
+                let (start, pins) = d.simulator();
+                let adder = Adder::new(pins);
+                let adder = adder.filter(|a| a.bits() == *bits && a.subtracts() == *subtracts);
+                adder.is_some_and(|a| {
+                    let count = d.circuit().transistors.len();
+                    count > 0 && a.test(start, pins, count).wrong == 0
+                })
+            }
+            Check::Placed {
+                cell,
+                count,
+                around,
+            } => d.lib.cell(d.cell).is_some_and(|c| {
                 let is = |id| d.lib.cell(id).is_some_and(|c| c.name() == cell);
-                let placed = c.instances().filter(|(_, i)| is(i.cell));
-                placed.map(|(_, i)| i.count()).sum::<usize>() == *count
+                let turned = |t: Orientation| !around || t == Orientation::R180;
+                let all = c.instances().map(|(_, i)| i);
+                let placed = all.filter(|i| is(i.cell) && turned(i.transform.orient));
+                placed.map(|i| i.count()).sum::<usize>() == *count
             }),
             Check::Fits { w, h } => d
                 .lib
@@ -522,8 +567,25 @@ impl Check {
             Check::Whole { name } => format!("{name} all one wire"),
             Check::Split { name } => format!("{name} on wires that don't touch"),
             Check::Truth { wire, is, .. } => format!("{wire} is {is}, whatever the inputs"),
-            Check::Placed { cell, count: 1 } => format!("One {cell} cell"),
-            Check::Placed { cell, count } => format!("{count} {cell} cells"),
+            Check::Adds { bits, subtracts } => {
+                let what = if *subtracts {
+                    "Adds and subtracts"
+                } else {
+                    "Adds"
+                };
+                format!("{what} numbers of {bits} bits correctly")
+            }
+            Check::Placed {
+                cell,
+                count,
+                around,
+            } => {
+                let turned = if *around { ", turned right round" } else { "" };
+                match count {
+                    1 => format!("One {cell} cell{turned}"),
+                    n => format!("{n} {cell} cells{turned}"),
+                }
+            }
             Check::Fits { w, h } => format!(
                 "Everything within {} by {}",
                 describe_length(*w, tech),
@@ -614,11 +676,15 @@ impl Args<'_> {
     }
 
     fn count(&mut self) -> Result<Option<usize>, String> {
+        self.number("count")
+    }
+
+    fn number(&mut self, key: &str) -> Result<Option<usize>, String> {
         let read = |v: String| {
             v.parse()
-                .map_err(|_| format!("count must be a whole number, not {v:?}"))
+                .map_err(|_| format!("{key} must be a whole number, not {v:?}"))
         };
-        self.take("count").map(read).transpose()
+        self.take(key).map(read).transpose()
     }
 
     fn device(&mut self) -> Result<usize, String> {

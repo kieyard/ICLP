@@ -157,8 +157,8 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 The schematic has a grid of its own, in whole steps. A symbol with two pins on its left has them 3
 to the left of its middle, 1 above it and 1 below.
 
-A cell can also have `turn = "upside_down"` or `"left_to_right"`, which turns it around its own
-origin, `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
+A cell can also have `turn = "upside_down"`, `"left_to_right"` or `"around"` (both), which turns it
+around its own origin, `columns = 8` with `pitch = 22.08` for a row of copies, `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
 instead of the cell.
 
 Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, and may have a
@@ -169,7 +169,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `read` | reads | nothing |
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
-| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]`, and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
+| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
 | `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination; `rest = true` shows what leaks when nothing changes; `load` is what each output has to fill, in fF. The result comes with ICLP, for learners without ngspice: see below |
 | `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
@@ -209,7 +209,7 @@ on the canvas, and keeps it up to date.
 | `pieces(layer='contact', count=4)` | the layer has exactly this many separate pieces |
 | `crosses(a='poly', b='ndiff')` | the two layers overlap |
 | `fits(w='64 lambda', h='49 lambda')` | the whole drawing is at most this big |
-| `placed(cell='nand2', count=1)` | this many of the cell are placed |
+| `placed(cell='nand2', count=1)` | this many of the cell are placed; `turned='around'` counts only those turned by half a circle |
 | `transistors(device='nmos', count=2)` | there are exactly this many; add `w='8 lambda'` or `l='2 lambda'` to count only those of that size |
 | `wired(device='nmos')` | there's metal on the source, gate and drain of every one |
 | `side_by_side(device='nmos', count=4)` | this many work together as one wide transistor |
@@ -219,6 +219,8 @@ on the canvas, and keeps it up to date.
 | `whole(name='VDD')` | everything with this name is one wire |
 | `split(name='GND')` | the name is on wires that don't touch, for the `makes` of a mistake |
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
+| `adds(bits=8)` | with pins A0 to A7, B0 to B7 and S0 to S7, and CIN and COUT if it has them, it gets every sum right that ICLP tries: hundreds of them, if there are too many to try all |
+| `subtracts(bits=8)` | the same, for one with a pin SUB that also subtracts |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |
 | `agrees()` | the layout is the same circuit as its own schematic |
@@ -254,6 +256,7 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `cmos` | `gate` (0 inverter, 1 NAND, 2 NOR), `a`, `b` | `up`, `down`, `out` |
 | `sizing` | `pmos`, `nmos` | `rise`, `fall`, `ratio`, `tip` |
 | `delay` | `load`, `size` | `first`, `second`, `total` |
+| `adders` | `kind` (0 ripple, 1 carry-select), `bits`, `block` (0 for 4 bits, 1 for 8, 2 for 16) | `delay`, `transistors`, `cost` |
 | `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and

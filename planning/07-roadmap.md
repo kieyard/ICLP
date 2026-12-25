@@ -131,11 +131,13 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    - ✅ Symbols for the cells of the design and of My Library. The layout and the schematic side
      by side (**Shift+D** or **Both**), where what is picked in one lights up in the other, and
      so does what **Compare** finds. **Start the layout** places every part of the schematic.
-8. **Lessons D09** (adders), with random tests for blocks too big for a full truth table. In two
+8. ✅ **Lessons D09** (adders), with random tests for blocks too big for a full truth table. In two
    parts:
    - ✅ D09.1 to D09.4: adding in binary, the half adder, the full adder and a 2-bit adder. Lessons
      can now have a schematic, and in a simulation it shows the level of every wire.
-   - D09.5 to D09.9: 8 and 32 bits with random tests, faster adders and subtraction.
+   - ✅ D09.5 to D09.9: 8 and 32 bits, a carry-select adder and subtraction. ICLP tries hundreds of
+     sums on an adder that has too many inputs for a truth table, and takes its inputs as numbers.
+     The copies in an array touch at the outline of the cell.
 
 **M4b: making ICLP your own**
 

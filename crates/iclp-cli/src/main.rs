@@ -56,6 +56,8 @@ and exits with 1 if they differ. If the netlist has several subcircuits, the one
 with the cell's name is used.
 
 `truth` tries every combination of a cell's inputs and prints its truth table.
+If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
+tries many sums instead, and exits with 1 if one is wrong.
 With --expect it exits with 1 if an output is wrong anywhere.
 
 `flow` draws a state-flow diagram: every wire in the colour of its level, every
@@ -806,7 +808,24 @@ fn truth(args: &Args) -> Result<bool, String> {
     let (loaded, tech) = read(file, args.tech.as_deref())?;
     let lib = &loaded.library;
     let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
-    let table = iclp_sim::TruthTable::new(&circuit, &tech)?;
+    let table = match iclp_sim::TruthTable::new(&circuit, &tech) {
+        Ok(table) => table,
+        Err(problem) => {
+            let start = iclp_sim::Simulator::new(&circuit, &tech);
+            let pins = iclp_sim::Pins::new(&circuit, &start);
+            return match iclp_sim::Adder::new(&pins) {
+                Some(adder) if args.expect.is_empty() => {
+                    let tested = adder.test(&start, &pins, circuit.transistors.len());
+                    println!("{} sums tried, {} wrong", tested.tried, tested.wrong);
+                    for s in &tested.examples {
+                        println!("{}", adder.describe(s));
+                    }
+                    Ok(tested.wrong == 0)
+                }
+                _ => Err(problem),
+            };
+        }
+    };
     let outputs = &table.pins.outputs;
     let mut wanted = vec![None; outputs.len()];
     for text in &args.expect {

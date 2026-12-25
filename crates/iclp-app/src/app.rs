@@ -167,6 +167,8 @@ pub struct IclpApp {
     both: bool,
     /// With both on show, the schematic is above the layout, not beside it.
     stacked: bool,
+    /// The view is close to something small that a lesson step wants drawn.
+    close_up: bool,
     cross: Cross,
     generate: Generate,
     /// My Library.
@@ -256,6 +258,7 @@ impl IclpApp {
             schematic: schematic::View::default(),
             both: false,
             stacked: false,
+            close_up: false,
             cross: Cross::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
@@ -1068,7 +1071,7 @@ impl IclpApp {
         self.academy.enter_lesson(index, Player::new(lesson, step));
         self.compare.on = false;
         self.tidy_tools();
-        self.fit_view();
+        self.fit_step();
     }
 
     /// Chooses how to share the window between the two drawings. A long row of
@@ -1083,6 +1086,26 @@ impl IclpApp {
     /// Zooms to show the whole design and, in a lesson, everything there is
     /// to draw.
     fn fit_view(&mut self) {
+        self.fit(false);
+    }
+
+    /// Zooms to where the work of a lesson step is.
+    fn fit_step(&mut self) {
+        self.fit(true);
+    }
+
+    /// In a big design, a small thing to draw would be hard to find. This is the
+    /// area around it, if it's small next to `all`.
+    fn small_ghost(&self, all: &iclp_geom::Rect) -> Option<iclp_geom::Rect> {
+        let shapes = self.academy.player.as_ref()?.ghost().iter().map(|g| g.1);
+        let g = shapes.reduce(|a, b| a.union_bbox(&b))?;
+        let room = g.width().max(g.height());
+        let small = 10 * room < all.width().max(all.height());
+        small.then(|| iclp_geom::Rect::new(g.x0 - room, g.y0 - room, g.x1 + room, g.y1 + room))
+    }
+
+    fn fit(&mut self, closer: bool) {
+        self.close_up = false;
         let lesson = self
             .academy
             .player
@@ -1093,7 +1116,11 @@ impl IclpApp {
             return;
         };
         let drawn = self.session.extent().filter(|r| !r.is_empty());
-        let a = drawn.map_or(area, |d| area.union_bbox(&d));
+        let mut a = drawn.map_or(area, |d| area.union_bbox(&d));
+        if closer && let Some(ghost) = self.small_ghost(&a) {
+            a = ghost;
+            self.close_up = true;
+        }
         // Some room around the edge, to draw in and to miss in.
         let room = 3 * self.tech.unit();
         self.canvas.fit_area_next_frame(iclp_geom::Rect::new(
@@ -1195,7 +1222,7 @@ impl IclpApp {
         (self.schematic.on, self.both) = view;
         self.arrange();
         if (self.schematic.on, self.both, self.stacked) != before {
-            self.fit_view();
+            self.fit_step();
             self.schematic.fit();
         }
         let Some(player) = &self.academy.player else {
@@ -1397,16 +1424,24 @@ impl IclpApp {
             }
             Action::Close => self.academy.open = false,
             Action::Next => {
-                if let Some(layout) = self.academy.next_step() {
+                let layout = self.academy.next_step();
+                let changed = layout.is_some();
+                if let Some(layout) = layout {
                     self.put_on_canvas(&layout);
-                    self.fit_view();
+                }
+                if changed || self.close_up {
+                    self.fit_step();
                 }
                 self.tidy_tools();
             }
             Action::Back => {
-                if let Some(layout) = self.academy.previous_step() {
+                let layout = self.academy.previous_step();
+                let changed = layout.is_some();
+                if let Some(layout) = layout {
                     self.put_on_canvas(&layout);
-                    self.fit_view();
+                }
+                if changed || self.close_up {
+                    self.fit_step();
                 }
                 self.tidy_tools();
             }

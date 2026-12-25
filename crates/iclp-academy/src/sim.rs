@@ -58,6 +58,8 @@ pub enum SimKind {
     Sizing,
     /// A gate that drives many others, with one of any size before it.
     Delay,
+    /// How long an adder takes, bit by bit, for two ways to build it.
+    Adders,
     /// The current that an inverter draws as it switches and as it rests.
     Supply,
 }
@@ -163,7 +165,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 24] = [
+    pub const ALL: [(&'static str, SimKind); 25] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -187,6 +189,7 @@ impl SimKind {
         ("cmos", SimKind::Cmos),
         ("sizing", SimKind::Sizing),
         ("delay", SimKind::Delay),
+        ("adders", SimKind::Adders),
         ("supply", SimKind::Supply),
     ];
 
@@ -432,6 +435,15 @@ impl SimKind {
                     ]
                 }
             }
+            SimKind::Adders => {
+                const {
+                    &[
+                        choice("kind", "Adder", &["Ripple", "Carry-select"]),
+                        slider("bits", "Bits", "", (8.0, 64.0, 8.0), 8.0),
+                        choice("block", "Bits in a block", &["4", "8", "16"]),
+                    ]
+                }
+            }
             SimKind::Supply => {
                 const {
                     &[
@@ -631,6 +643,20 @@ impl SimKind {
                     reading("first", "First gate", first, "ps"),
                     reading("second", "Second gate", second, "ps"),
                     reading("total", "Together", first + second, "ps"),
+                ]
+            }
+            SimKind::Adders => {
+                let adder = logic::Adder::new(v);
+                let (delay, transistors) = (adder.delay() / 1000.0, adder.transistors());
+                vec![
+                    reading("delay", "The last carry is ready after", delay, "ns"),
+                    reading("transistors", "Transistors", transistors, ""),
+                    reading(
+                        "cost",
+                        "Time × transistors ÷ 1000",
+                        delay * transistors / 1000.0,
+                        "",
+                    ),
                 ]
             }
             SimKind::Supply => {

@@ -130,7 +130,7 @@ fn array_row(
     let mut a = now.unwrap_or_else(|| Array {
         columns: 1,
         rows: 1,
-        pitch: session.snug_pitch(id),
+        pitch: session.snug_pitch(id, tech.outline.map(|l| tech.layer_name(l))),
     });
     let before = a;
     let mut dragged = false;

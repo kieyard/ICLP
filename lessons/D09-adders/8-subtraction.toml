@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.8"
+title = "Subtraction"
+module = "Building adders"
+minutes = 25
+technology = "sky130"
+cpu = """
+RISC-V has `add` and `sub`, and this one circuit does both. It also compares numbers for branches such as `blt`, and works out the address for every load and store.
+"""
+
+[[step]]
+kind = "read"
+title = "Numbers below zero"
+text = """
+A wire is 0 or 1. There's no level for a minus sign. So how does a chip write −1?
+
+Take 8 bits, and count down from 2: `00000010`, `00000001`, `00000000`. One further, and every bit turns over: `11111111`. So that's **−1**. Add 1 to it, and you do get 0, with a carry that falls off the end.
+
+This is called **two's complement**. To turn any number into its negative, swap all its bits, and then add 1.
+
+- 5 is `00000101`
+- all bits swapped: `11111010`
+- add 1: `11111011`, and that's −5
+
+If the first bit is 1, the number is below zero.
+"""
+
+[[step]]
+kind = "number"
+title = "Your turn"
+text = """
+What is −6 in 8 bits? Type it in binary.
+"""
+base = 2
+answer = 250
+reply = "Right. 6 is 00000110, swapped it is 11111001, and one more is 11111010."
+hint = "6 is 00000110. Swap every bit, and then add 1."
+
+[[step]]
+kind = "quiz"
+title = "Subtract by adding"
+text = """
+A − B is the same as A + (−B). And −B is B with all its bits swapped, plus 1.
+
+So your adder can subtract, if B goes in with its bits swapped. Where could the extra 1 come from?
+"""
+
+[[step.choice]]
+text = "From a second adder"
+reply = "That would work, but there is a much cheaper way."
+
+[[step.choice]]
+text = "From the carry in of bit 0"
+right = true
+reply = "Right! CIN has been waiting for this since D09.4. Set it to 1, and it adds the 1 for free."
+
+[[step.choice]]
+text = "From COUT"
+reply = "That is only known at the end, and it is not always 1."
+
+[[step]]
+kind = "quiz"
+title = "A switch for swapping"
+text = """
+Now a gate that swaps B when you subtract, and leaves it alone when you add. It has two inputs: B, and **SUB**, which is 1 to subtract.
+
+Which gate is it?
+"""
+
+[[step.choice]]
+text = "AND"
+reply = "With SUB = 0 its output is always 0. B is lost."
+
+[[step.choice]]
+text = "NAND"
+reply = "With SUB = 1 it does swap B. But with SUB = 0 the output is always 1."
+
+[[step.choice]]
+text = "XOR"
+right = true
+reply = "Right. B xor 0 is B, and B xor 1 is B swapped. An XOR is an inverter that you can switch on and off."
+
+[[step]]
+kind = "draw"
+title = "A tile that does both"
+text = """
+Here's a new tile: a full adder, with an XOR on its left. The XOR has B and SUB as inputs. SUB comes over the edges on `met2`, so that all the tiles share it.
+
+Trace the wire from the output of the XOR to the full adder. It goes one layer up at each end, and along the bottom on `met2`.
+"""
+view = "layout"
+start = [
+    { cell = "xor2", at = [0, 0] }, { cell = "full_adder", at = [5.06, 0] }, ["prbndry", 0, 0, 27.14, 2.72],
+    ["via", 0.225, 1.525, 0.375, 1.675], ["met1", 0.115, 1.455, 0.46, 1.745], ["met2", 0, 1.46, 27.14, 1.74],
+    ["mcon", 5.205, 1.075, 5.375, 1.245], ["met1", 5.175, 0.435, 5.405, 1.305], ["met1", 0, 0.435, 5.175, 0.665],
+    ["met1", 23.805, 0.435, 27.14, 0.665], { label = "COUT", on = "li1", at = [5.29, 1.16] },
+    { label = "A", on = "li1", at = [12.19, 1.16] }, { label = "B", on = "li1", at = [1.61, 1.16] },
+    { label = "CIN", on = "li1", at = [20.01, 1.16] }, { label = "S", on = "li1", at = [26.91, 1.16] },
+    { label = "SUB", on = "met2", at = [1.5, 1.6] }, { label = "VDD", on = "met1", at = [8.74, 2.72] },
+    { label = "GND", on = "met1", at = [8.74, 0] },
+]
+ghost = [
+    ["mcon", 4.745, 1.075, 4.915, 1.245], ["met1", 4.67, 1.03, 4.99, 1.29], ["via", 4.755, 1.085, 4.905, 1.235],
+    ["met2", 4.67, 0.42, 4.99, 1.3], ["met2", 4.67, 0.42, 10.97, 0.68], ["via", 10.735, 0.475, 10.885, 0.625],
+    ["met1", 10.65, 0.42, 10.97, 0.68],
+]
+check = ["matches_ghost()", "no_violations()", "truth(wire='S', is='A xor (B xor SUB) xor CIN')", "truth(wire='COUT', is='(A and (B xor SUB)) or (CIN and (A xor (B xor SUB)))')"]
+hint = "Start with the small squares: mcon and via on the XOR, and one via at the other end. Then the two pieces of met1, and last the two of met2."
+solution = [
+    { cell = "xor2", at = [0, 0] }, { cell = "full_adder", at = [5.06, 0] }, ["prbndry", 0, 0, 27.14, 2.72],
+    ["via", 0.225, 1.525, 0.375, 1.675], ["met1", 0.115, 1.455, 0.46, 1.745], ["met2", 0, 1.46, 27.14, 1.74],
+    ["mcon", 5.205, 1.075, 5.375, 1.245], ["met1", 5.175, 0.435, 5.405, 1.305], ["met1", 0, 0.435, 5.175, 0.665],
+    ["met1", 23.805, 0.435, 27.14, 0.665], ["mcon", 4.745, 1.075, 4.915, 1.245], ["met1", 4.67, 1.03, 4.99, 1.29],
+    ["via", 4.755, 1.085, 4.905, 1.235], ["met2", 4.67, 0.42, 4.99, 1.3], ["met2", 4.67, 0.42, 10.97, 0.68],
+    ["via", 10.735, 0.475, 10.885, 0.625], ["met1", 10.65, 0.42, 10.97, 0.68],
+    { label = "COUT", on = "li1", at = [5.29, 1.16] }, { label = "A", on = "li1", at = [12.19, 1.16] },
+    { label = "B", on = "li1", at = [1.61, 1.16] }, { label = "CIN", on = "li1", at = [20.01, 1.16] },
+    { label = "S", on = "li1", at = [26.91, 1.16] }, { label = "SUB", on = "met2", at = [1.5, 1.6] },
+    { label = "VDD", on = "met1", at = [8.74, 2.72] }, { label = "GND", on = "met1", at = [8.74, 0] },
+]
+
+[[step]]
+kind = "draw"
+title = "32 bits, plus or minus"
+text = """
+Eight tiles in a row, four rows, folded as before. SUB goes along with the carry at each turn.
+
+One thing is missing: the extra 1. Trace the wire at the lower right, which joins **SUB** to the carry in of bit 0. When you subtract, SUB is 1, and so is the carry.
+
+ICLP tests it with sums and differences, also with answers below zero.
+"""
+view = "layout"
+start = [
+    { cell = "addsub8", at = [0, 0] }, { cell = "addsub8", at = [217.12, 5.44], turn = "around" },
+    { cell = "addsub8", at = [0, 5.44] }, { cell = "addsub8", at = [217.12, 10.88], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["met2", -1.14, 1.46, -0.86, 3.98], ["met2", -0.86, 1.46, 0, 1.74], ["met2", -0.86, 3.7, 0, 3.98],
+    ["met1", 217.455, 4.775, 217.685, 6.105], ["met1", 217.12, 4.775, 217.455, 5.005],
+    ["met1", 217.12, 5.875, 217.455, 6.105], ["met2", 217.98, 3.7, 218.26, 7.18], ["met2", 217.12, 3.7, 217.98, 3.98],
+    ["met2", 217.12, 6.9, 217.98, 7.18], ["met1", -0.565, 5.875, -0.335, 10.445], ["met1", -0.335, 5.875, 0, 6.105],
+    ["met1", -0.335, 10.215, 0, 10.445], ["met2", -1.14, 6.9, -0.86, 9.42], ["met2", -0.86, 6.9, 0, 7.18],
+    ["met2", -0.86, 9.14, 0, 9.42], { label = "A0", on = "li1", at = [202.17, 1.16] },
+    { label = "B0", on = "li1", at = [191.59, 1.16] }, { label = "S0", on = "li1", at = [216.89, 1.16] },
+    { label = "A1", on = "li1", at = [175.03, 1.16] }, { label = "B1", on = "li1", at = [164.45, 1.16] },
+    { label = "S1", on = "li1", at = [189.75, 1.16] }, { label = "A2", on = "li1", at = [147.89, 1.16] },
+    { label = "B2", on = "li1", at = [137.31, 1.16] }, { label = "S2", on = "li1", at = [162.61, 1.16] },
+    { label = "A3", on = "li1", at = [120.75, 1.16] }, { label = "B3", on = "li1", at = [110.17, 1.16] },
+    { label = "S3", on = "li1", at = [135.47, 1.16] }, { label = "A4", on = "li1", at = [93.61, 1.16] },
+    { label = "B4", on = "li1", at = [83.03, 1.16] }, { label = "S4", on = "li1", at = [108.33, 1.16] },
+    { label = "A5", on = "li1", at = [66.47, 1.16] }, { label = "B5", on = "li1", at = [55.89, 1.16] },
+    { label = "S5", on = "li1", at = [81.19, 1.16] }, { label = "A6", on = "li1", at = [39.33, 1.16] },
+    { label = "B6", on = "li1", at = [28.75, 1.16] }, { label = "S6", on = "li1", at = [54.05, 1.16] },
+    { label = "A7", on = "li1", at = [12.19, 1.16] }, { label = "B7", on = "li1", at = [1.61, 1.16] },
+    { label = "S7", on = "li1", at = [26.91, 1.16] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "A8", on = "li1", at = [14.95, 4.28] },
+    { label = "B8", on = "li1", at = [25.53, 4.28] }, { label = "S8", on = "li1", at = [0.23, 4.28] },
+    { label = "A9", on = "li1", at = [42.09, 4.28] }, { label = "B9", on = "li1", at = [52.67, 4.28] },
+    { label = "S9", on = "li1", at = [27.37, 4.28] }, { label = "A10", on = "li1", at = [69.23, 4.28] },
+    { label = "B10", on = "li1", at = [79.81, 4.28] }, { label = "S10", on = "li1", at = [54.51, 4.28] },
+    { label = "A11", on = "li1", at = [96.37, 4.28] }, { label = "B11", on = "li1", at = [106.95, 4.28] },
+    { label = "S11", on = "li1", at = [81.65, 4.28] }, { label = "A12", on = "li1", at = [123.51, 4.28] },
+    { label = "B12", on = "li1", at = [134.09, 4.28] }, { label = "S12", on = "li1", at = [108.79, 4.28] },
+    { label = "A13", on = "li1", at = [150.65, 4.28] }, { label = "B13", on = "li1", at = [161.23, 4.28] },
+    { label = "S13", on = "li1", at = [135.93, 4.28] }, { label = "A14", on = "li1", at = [177.79, 4.28] },
+    { label = "B14", on = "li1", at = [188.37, 4.28] }, { label = "S14", on = "li1", at = [163.07, 4.28] },
+    { label = "A15", on = "li1", at = [204.93, 4.28] }, { label = "B15", on = "li1", at = [215.51, 4.28] },
+    { label = "S15", on = "li1", at = [190.21, 4.28] }, { label = "GND", on = "met1", at = [213.44, 5.44] },
+    { label = "VDD", on = "met1", at = [213.44, 2.72] }, { label = "A16", on = "li1", at = [202.17, 6.6] },
+    { label = "B16", on = "li1", at = [191.59, 6.6] }, { label = "S16", on = "li1", at = [216.89, 6.6] },
+    { label = "A17", on = "li1", at = [175.03, 6.6] }, { label = "B17", on = "li1", at = [164.45, 6.6] },
+    { label = "S17", on = "li1", at = [189.75, 6.6] }, { label = "A18", on = "li1", at = [147.89, 6.6] },
+    { label = "B18", on = "li1", at = [137.31, 6.6] }, { label = "S18", on = "li1", at = [162.61, 6.6] },
+    { label = "A19", on = "li1", at = [120.75, 6.6] }, { label = "B19", on = "li1", at = [110.17, 6.6] },
+    { label = "S19", on = "li1", at = [135.47, 6.6] }, { label = "A20", on = "li1", at = [93.61, 6.6] },
+    { label = "B20", on = "li1", at = [83.03, 6.6] }, { label = "S20", on = "li1", at = [108.33, 6.6] },
+    { label = "A21", on = "li1", at = [66.47, 6.6] }, { label = "B21", on = "li1", at = [55.89, 6.6] },
+    { label = "S21", on = "li1", at = [81.19, 6.6] }, { label = "A22", on = "li1", at = [39.33, 6.6] },
+    { label = "B22", on = "li1", at = [28.75, 6.6] }, { label = "S22", on = "li1", at = [54.05, 6.6] },
+    { label = "A23", on = "li1", at = [12.19, 6.6] }, { label = "B23", on = "li1", at = [1.61, 6.6] },
+    { label = "S23", on = "li1", at = [26.91, 6.6] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "A24", on = "li1", at = [14.95, 9.72] },
+    { label = "B24", on = "li1", at = [25.53, 9.72] }, { label = "S24", on = "li1", at = [0.23, 9.72] },
+    { label = "A25", on = "li1", at = [42.09, 9.72] }, { label = "B25", on = "li1", at = [52.67, 9.72] },
+    { label = "S25", on = "li1", at = [27.37, 9.72] }, { label = "A26", on = "li1", at = [69.23, 9.72] },
+    { label = "B26", on = "li1", at = [79.81, 9.72] }, { label = "S26", on = "li1", at = [54.51, 9.72] },
+    { label = "A27", on = "li1", at = [96.37, 9.72] }, { label = "B27", on = "li1", at = [106.95, 9.72] },
+    { label = "S27", on = "li1", at = [81.65, 9.72] }, { label = "A28", on = "li1", at = [123.51, 9.72] },
+    { label = "B28", on = "li1", at = [134.09, 9.72] }, { label = "S28", on = "li1", at = [108.79, 9.72] },
+    { label = "A29", on = "li1", at = [150.65, 9.72] }, { label = "B29", on = "li1", at = [161.23, 9.72] },
+    { label = "S29", on = "li1", at = [135.93, 9.72] }, { label = "A30", on = "li1", at = [177.79, 9.72] },
+    { label = "B30", on = "li1", at = [188.37, 9.72] }, { label = "S30", on = "li1", at = [163.07, 9.72] },
+    { label = "A31", on = "li1", at = [204.93, 9.72] }, { label = "B31", on = "li1", at = [215.51, 9.72] },
+    { label = "S31", on = "li1", at = [190.21, 9.72] }, { label = "GND", on = "met1", at = [213.44, 10.88] },
+    { label = "VDD", on = "met1", at = [213.44, 8.16] }, { label = "COUT", on = "li1", at = [211.83, 9.72] },
+    { label = "SUB", on = "met2", at = [0.5, 1.6] },
+]
+ghost = [
+    ["met1", 216.89, 0.435, 217.685, 0.665], ["met1", 217.455, 0.435, 217.685, 1.715],
+    ["met1", 217.41, 1.455, 217.73, 1.745], ["via", 217.495, 1.525, 217.645, 1.675],
+    ["met2", 217.12, 1.46, 217.73, 1.74],
+]
+check = ["matches_ghost()", "no_violations()", "subtracts(bits=32)"]
+hint = "Zoom in on the lower right corner. The via joins met2, where SUB is, with met1, where the carry is."
+solution = [
+    { cell = "addsub8", at = [0, 0] }, { cell = "addsub8", at = [217.12, 5.44], turn = "around" },
+    { cell = "addsub8", at = [0, 5.44] }, { cell = "addsub8", at = [217.12, 10.88], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["met2", -1.14, 1.46, -0.86, 3.98], ["met2", -0.86, 1.46, 0, 1.74], ["met2", -0.86, 3.7, 0, 3.98],
+    ["met1", 217.455, 4.775, 217.685, 6.105], ["met1", 217.12, 4.775, 217.455, 5.005],
+    ["met1", 217.12, 5.875, 217.455, 6.105], ["met2", 217.98, 3.7, 218.26, 7.18], ["met2", 217.12, 3.7, 217.98, 3.98],
+    ["met2", 217.12, 6.9, 217.98, 7.18], ["met1", -0.565, 5.875, -0.335, 10.445], ["met1", -0.335, 5.875, 0, 6.105],
+    ["met1", -0.335, 10.215, 0, 10.445], ["met2", -1.14, 6.9, -0.86, 9.42], ["met2", -0.86, 6.9, 0, 7.18],
+    ["met2", -0.86, 9.14, 0, 9.42], ["met1", 216.89, 0.435, 217.685, 0.665], ["met1", 217.455, 0.435, 217.685, 1.715],
+    ["met1", 217.41, 1.455, 217.73, 1.745], ["via", 217.495, 1.525, 217.645, 1.675],
+    ["met2", 217.12, 1.46, 217.73, 1.74], { label = "A0", on = "li1", at = [202.17, 1.16] },
+    { label = "B0", on = "li1", at = [191.59, 1.16] }, { label = "S0", on = "li1", at = [216.89, 1.16] },
+    { label = "A1", on = "li1", at = [175.03, 1.16] }, { label = "B1", on = "li1", at = [164.45, 1.16] },
+    { label = "S1", on = "li1", at = [189.75, 1.16] }, { label = "A2", on = "li1", at = [147.89, 1.16] },
+    { label = "B2", on = "li1", at = [137.31, 1.16] }, { label = "S2", on = "li1", at = [162.61, 1.16] },
+    { label = "A3", on = "li1", at = [120.75, 1.16] }, { label = "B3", on = "li1", at = [110.17, 1.16] },
+    { label = "S3", on = "li1", at = [135.47, 1.16] }, { label = "A4", on = "li1", at = [93.61, 1.16] },
+    { label = "B4", on = "li1", at = [83.03, 1.16] }, { label = "S4", on = "li1", at = [108.33, 1.16] },
+    { label = "A5", on = "li1", at = [66.47, 1.16] }, { label = "B5", on = "li1", at = [55.89, 1.16] },
+    { label = "S5", on = "li1", at = [81.19, 1.16] }, { label = "A6", on = "li1", at = [39.33, 1.16] },
+    { label = "B6", on = "li1", at = [28.75, 1.16] }, { label = "S6", on = "li1", at = [54.05, 1.16] },
+    { label = "A7", on = "li1", at = [12.19, 1.16] }, { label = "B7", on = "li1", at = [1.61, 1.16] },
+    { label = "S7", on = "li1", at = [26.91, 1.16] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "A8", on = "li1", at = [14.95, 4.28] },
+    { label = "B8", on = "li1", at = [25.53, 4.28] }, { label = "S8", on = "li1", at = [0.23, 4.28] },
+    { label = "A9", on = "li1", at = [42.09, 4.28] }, { label = "B9", on = "li1", at = [52.67, 4.28] },
+    { label = "S9", on = "li1", at = [27.37, 4.28] }, { label = "A10", on = "li1", at = [69.23, 4.28] },
+    { label = "B10", on = "li1", at = [79.81, 4.28] }, { label = "S10", on = "li1", at = [54.51, 4.28] },
+    { label = "A11", on = "li1", at = [96.37, 4.28] }, { label = "B11", on = "li1", at = [106.95, 4.28] },
+    { label = "S11", on = "li1", at = [81.65, 4.28] }, { label = "A12", on = "li1", at = [123.51, 4.28] },
+    { label = "B12", on = "li1", at = [134.09, 4.28] }, { label = "S12", on = "li1", at = [108.79, 4.28] },
+    { label = "A13", on = "li1", at = [150.65, 4.28] }, { label = "B13", on = "li1", at = [161.23, 4.28] },
+    { label = "S13", on = "li1", at = [135.93, 4.28] }, { label = "A14", on = "li1", at = [177.79, 4.28] },
+    { label = "B14", on = "li1", at = [188.37, 4.28] }, { label = "S14", on = "li1", at = [163.07, 4.28] },
+    { label = "A15", on = "li1", at = [204.93, 4.28] }, { label = "B15", on = "li1", at = [215.51, 4.28] },
+    { label = "S15", on = "li1", at = [190.21, 4.28] }, { label = "GND", on = "met1", at = [213.44, 5.44] },
+    { label = "VDD", on = "met1", at = [213.44, 2.72] }, { label = "A16", on = "li1", at = [202.17, 6.6] },
+    { label = "B16", on = "li1", at = [191.59, 6.6] }, { label = "S16", on = "li1", at = [216.89, 6.6] },
+    { label = "A17", on = "li1", at = [175.03, 6.6] }, { label = "B17", on = "li1", at = [164.45, 6.6] },
+    { label = "S17", on = "li1", at = [189.75, 6.6] }, { label = "A18", on = "li1", at = [147.89, 6.6] },
+    { label = "B18", on = "li1", at = [137.31, 6.6] }, { label = "S18", on = "li1", at = [162.61, 6.6] },
+    { label = "A19", on = "li1", at = [120.75, 6.6] }, { label = "B19", on = "li1", at = [110.17, 6.6] },
+    { label = "S19", on = "li1", at = [135.47, 6.6] }, { label = "A20", on = "li1", at = [93.61, 6.6] },
+    { label = "B20", on = "li1", at = [83.03, 6.6] }, { label = "S20", on = "li1", at = [108.33, 6.6] },
+    { label = "A21", on = "li1", at = [66.47, 6.6] }, { label = "B21", on = "li1", at = [55.89, 6.6] },
+    { label = "S21", on = "li1", at = [81.19, 6.6] }, { label = "A22", on = "li1", at = [39.33, 6.6] },
+    { label = "B22", on = "li1", at = [28.75, 6.6] }, { label = "S22", on = "li1", at = [54.05, 6.6] },
+    { label = "A23", on = "li1", at = [12.19, 6.6] }, { label = "B23", on = "li1", at = [1.61, 6.6] },
+    { label = "S23", on = "li1", at = [26.91, 6.6] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "A24", on = "li1", at = [14.95, 9.72] },
+    { label = "B24", on = "li1", at = [25.53, 9.72] }, { label = "S24", on = "li1", at = [0.23, 9.72] },
+    { label = "A25", on = "li1", at = [42.09, 9.72] }, { label = "B25", on = "li1", at = [52.67, 9.72] },
+    { label = "S25", on = "li1", at = [27.37, 9.72] }, { label = "A26", on = "li1", at = [69.23, 9.72] },
+    { label = "B26", on = "li1", at = [79.81, 9.72] }, { label = "S26", on = "li1", at = [54.51, 9.72] },
+    { label = "A27", on = "li1", at = [96.37, 9.72] }, { label = "B27", on = "li1", at = [106.95, 9.72] },
+    { label = "S27", on = "li1", at = [81.65, 9.72] }, { label = "A28", on = "li1", at = [123.51, 9.72] },
+    { label = "B28", on = "li1", at = [134.09, 9.72] }, { label = "S28", on = "li1", at = [108.79, 9.72] },
+    { label = "A29", on = "li1", at = [150.65, 9.72] }, { label = "B29", on = "li1", at = [161.23, 9.72] },
+    { label = "S29", on = "li1", at = [135.93, 9.72] }, { label = "A30", on = "li1", at = [177.79, 9.72] },
+    { label = "B30", on = "li1", at = [188.37, 9.72] }, { label = "S30", on = "li1", at = [163.07, 9.72] },
+    { label = "A31", on = "li1", at = [204.93, 9.72] }, { label = "B31", on = "li1", at = [215.51, 9.72] },
+    { label = "S31", on = "li1", at = [190.21, 9.72] }, { label = "GND", on = "met1", at = [213.44, 10.88] },
+    { label = "VDD", on = "met1", at = [213.44, 8.16] }, { label = "COUT", on = "li1", at = [211.83, 9.72] },
+    { label = "SUB", on = "met2", at = [0.5, 1.6] },
+]
+keep = "my_addsub32"
+
+[[step]]
+kind = "probe"
+title = "Take away"
+text = """
+Click **Simulate**, then **COUT**, at the top right. Set SUB to 1, and try both:
+
+1. 100 − 58. S is 42, of course.
+2. 5 − 7. S is 4,294,967,294. Read with a sign, that's −2.
+
+And look at COUT. When you subtract, it's 1 if A is at least as big as B, and 0 if A is smaller. So subtracting is also how a CPU **compares** two numbers.
+"""
+view = "layout"
+rows = ["A[32]=100, B[32]=58, SUB=1", "A[32]=5, B[32]=7, SUB=1"]
+wire = "COUT"
+gives = ["1", "0"]
+hint = "Type the numbers in the panel on the right. COUT is at the right end of the top row."
+
+[[step]]
+kind = "quiz"
+title = "Are they the same?"
+text = """
+The RISC-V instruction `beq` jumps if two numbers are equal. How could your CPU use this circuit for that?
+"""
+
+[[step.choice]]
+text = "Subtract, and look at COUT"
+reply = "COUT is 1 if they are equal, but also if A is bigger."
+
+[[step.choice]]
+text = "Subtract, and see if all bits of S are 0"
+right = true
+reply = "Right. If nothing is left, they were the same."
+
+[[step.choice]]
+text = "Add them, and see if S is 0"
+reply = "That tells you whether one is the negative of the other."

@@ -75,5 +75,5 @@ text = """
 - measure how fast a cell is, and what it leaks
 - choose between a fast transistor and one that leaks less
 
-You've finished every lesson there is for now. Next, you'll build adders: first for one bit, and in the end for 32.
+Next, you'll build adders: first for one bit, and in the end for 32.
 """

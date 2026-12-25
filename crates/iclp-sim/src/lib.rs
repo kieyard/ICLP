@@ -12,6 +12,7 @@
 //! passes a 1 as well as a PMOS does. A wire that nothing drives is floating
 //! at once, although a real one would hold its charge for a while.
 
+mod adder;
 mod diagram;
 mod explain;
 mod flow;
@@ -20,6 +21,7 @@ mod simulator;
 pub mod spice;
 mod table;
 
+pub use adder::{Adder, Sum, Tested};
 pub use diagram::{diagram, flow_diagram};
 pub use explain::explain;
 pub use flow::{Part, Route, crosses, routes};

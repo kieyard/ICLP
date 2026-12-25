@@ -2,7 +2,7 @@
 use crate::check::{Check, known, rule_index};
 use crate::layout::{Layout, Name, Placed, Sign};
 use crate::sim::{Sim, SimKind};
-use iclp_db::{Label, SchematicPart, Segment, Symbol};
+use iclp_db::{Array, Label, SchematicPart, Segment, Symbol};
 use iclp_extract::Known;
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
@@ -325,6 +325,11 @@ struct RawPlaced {
     called: Option<String>,
     #[serde(default)]
     turn: Turn,
+    /// How many next to each other, `pitch` apart.
+    #[serde(default = "one")]
+    columns: u32,
+    #[serde(default)]
+    pitch: f64,
     /// Put what is in it on the canvas, not the cell. Only at the origin.
     #[serde(default)]
     open: bool,
@@ -340,6 +345,12 @@ enum Turn {
     UpsideDown,
     /// Left and right swapped.
     LeftToRight,
+    /// Both: turned by half a circle.
+    Around,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// The cells that lessons can place, by technology and then by name.
@@ -621,6 +632,11 @@ impl Loader<'_> {
                         out.placed.append(&mut inside.placed);
                         continue;
                     }
+                    let pitch = self.place(c.pitch, 0.0);
+                    let array = Array::new(c.columns, 1, pitch);
+                    if (c.columns != 1) != array.is_some() || (array.is_some() && pitch.x <= 0) {
+                        self.problem("an array has two or more `columns`, and a `pitch`");
+                    }
                     out.placed.push(Placed {
                         inside: self.layout(inside),
                         cell: c.called.unwrap_or(c.cell),
@@ -629,7 +645,9 @@ impl Loader<'_> {
                             Turn::None => Orientation::R0,
                             Turn::UpsideDown => Orientation::MX,
                             Turn::LeftToRight => Orientation::MY,
+                            Turn::Around => Orientation::R180,
                         },
+                        array,
                     });
                 }
             }
@@ -694,6 +712,17 @@ impl Loader<'_> {
         let mut out = Vec::new();
         for part in text.split(',') {
             match part.split_once('=').map(|(n, l)| (n.trim(), l.trim())) {
+                // A[8]=200 is short for the levels of A0 to A7.
+                Some((name, number)) if name.ends_with(']') => {
+                    let bus = name.trim_end_matches(']').split_once('[');
+                    let bus = bus.and_then(|(n, bits)| Some((n, bits.parse::<u32>().ok()?)));
+                    match (bus, number.parse::<u64>()) {
+                        (Some((name, bits @ 1..64)), Ok(n)) if n >> bits == 0 => {
+                            out.extend((0..bits).map(|i| (format!("{name}{i}"), n >> i & 1 == 1)));
+                        }
+                        _ => self.problem(format!("{:?} should look like A[8]=200", part.trim())),
+                    }
+                }
                 Some((name, "0")) => out.push((name.to_owned(), false)),
                 Some((name, "1")) => out.push((name.to_owned(), true)),
                 _ => self.problem(format!("{:?} should look like A=1", part.trim())),

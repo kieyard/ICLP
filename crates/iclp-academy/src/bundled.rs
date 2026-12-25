@@ -87,6 +87,11 @@ lessons![
     "D09-adders/2-the-half-adder.toml",
     "D09-adders/3-the-full-adder.toml",
     "D09-adders/4-a-2-bit-adder.toml",
+    "D09-adders/5-an-8-bit-adder.toml",
+    "D09-adders/6-32-bits.toml",
+    "D09-adders/7-a-faster-adder.toml",
+    "D09-adders/8-subtraction.toml",
+    "D09-adders/9-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.

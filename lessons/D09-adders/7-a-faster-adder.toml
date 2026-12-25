@@ -1,0 +1,360 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.7"
+title = "A faster adder"
+module = "Building adders"
+minutes = 45
+technology = "sky130"
+cpu = """
+A CPU like yours can use either adder. If the adder is on the critical path, this one lets the clock run about twice as fast.
+"""
+
+[[step]]
+kind = "read"
+title = "See the carry coming"
+text = """
+A ripple adder is slow because every bit waits for the one before. Can a bit know its carry sooner?
+
+You already know when a column makes a carry. It **generates** one if A and B are both 1. It **propagates** one, if just one of them is 1. Call these **G** and **P**. Every column can work them out at once, without waiting.
+
+Then bit 2 gets a carry if
+
+- bit 1 generates one: `G1`
+- or bit 0 does and bit 1 passes it on: `P1 and G0`
+- or it comes in, and both pass it on: `P1 and P0 and CIN`
+
+That's two steps, however many bits there are. It's called **carry-lookahead**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "The catch"
+text = """
+Why not do that for all 32 bits?
+"""
+
+[[step.choice]]
+text = "It would give wrong answers"
+reply = "It is exactly right for any number of bits."
+
+[[step.choice]]
+text = "The formulas get too long"
+right = true
+reply = "Right. The one for bit 32 has 33 parts, and the longest is an AND of 33 inputs. Big gates are slow and take a lot of space. So lookahead is used for groups of about 4 bits, and then again for groups of groups."
+
+[[step.choice]]
+text = "G and P are not known in time"
+reply = "They only need A and B, which are there from the beginning."
+
+[[step]]
+kind = "read"
+title = "Do both, then choose"
+text = """
+Here's another trick, and it only needs what you already have. It's called **carry-select**.
+
+You don't know if the carry will be 0 or 1. But those are the only two possibilities! So add **both ways at once**, and when the carry comes, just choose the right answer.
+
+This is one bit of it. The two rows below are two of your `adder_bit` tiles. They get the same A and B, on `met3`. The third row is a `mux2`, a chooser: S is the first answer if SEL is 0, and the second if it's 1.
+"""
+view = "layout"
+start = [
+    { cell = "select_bit", at = [0, 0] }, { label = "A", on = "li1", at = [7.13, 1.16] },
+    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "SEL", on = "met1", at = [12, 5.99] },
+    { label = "S", on = "li1", at = [14.95, 6.6] },
+]
+
+[[step]]
+kind = "probe"
+title = "The chooser"
+text = """
+Try the chooser on its own. It's one inverter and three NANDs.
+
+Click **Simulate**, then **Y**. A stays 0 and B stays 1, so you can see which one gets through.
+"""
+view = "layout"
+start = [
+    { cell = "mux2", at = [0, 0] }, { label = "SEL", on = "li1", at = [0.23, 1.16] },
+    { label = "A", on = "li1", at = [2.99, 1.16] }, { label = "B", on = "li1", at = [3.91, 1.16] },
+    { label = "Y", on = "li1", at = [7.13, 1.16] }, { label = "VDD", on = "met1", at = [4.6, 2.72] },
+    { label = "GND", on = "met1", at = [4.6, 0] },
+]
+rows = ["A=0, B=1, SEL=0", "A=0, B=1, SEL=1"]
+wire = "Y"
+gives = ["0", "1"]
+hint = "Y is near the right end. Switch SEL in the panel on the right."
+
+[[step]]
+kind = "draw"
+title = "One of each"
+text = """
+Eight of those tiles make a block. At the left end, one more chooser picks the carry that goes out.
+
+The rows still have to be told what to add. At the right end, trace the wires that hold their carries:
+
+- the lower row's is always **0**: join it to GND, right below it
+- the upper row's is always **1**: join it to VDD, between the two rows
+
+From outside, the block is an 8-bit adder like any other. Only its CIN goes to the choosers now.
+"""
+view = "layout"
+start = [
+    { cell = "select_bit", at = [0, 0], columns = 8, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
+    ["prbndry", 0, 0, 176.64, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
+    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
+    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
+    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
+    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
+    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
+    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
+    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [169.51, 6.6] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [147.43, 6.6] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [125.35, 6.6] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [103.27, 6.6] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [81.19, 6.6] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [59.11, 6.6] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [37.03, 6.6] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [14.95, 6.6] },
+    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+]
+ghost = [
+    ["met1", 176.39, 0, 176.64, 0.665], ["met1", 176.76, 2.605, 176.99, 5.005], ["met1", 176.64, 2.48, 176.99, 2.96],
+    ["met1", 176.64, 4.775, 176.76, 5.005],
+]
+check = ["matches_ghost()", "no_violations()", "adds(bits=8)"]
+hint = "Zoom in on the lower right corner. One piece is a small block of met1 between the rail and the carry wire. The other three go round the outside, from the rail up to the wire in the upper row."
+solution = [
+    { cell = "select_bit", at = [0, 0], columns = 8, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
+    ["prbndry", 0, 0, 176.64, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
+    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
+    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
+    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
+    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
+    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
+    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
+    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [169.51, 6.6] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [147.43, 6.6] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [125.35, 6.6] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [103.27, 6.6] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [81.19, 6.6] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [59.11, 6.6] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [37.03, 6.6] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [14.95, 6.6] },
+    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    ["met1", 176.39, 0, 176.64, 0.665], ["met1", 176.76, 2.605, 176.99, 5.005], ["met1", 176.64, 2.48, 176.99, 2.96],
+    ["met1", 176.64, 4.775, 176.76, 5.005],
+]
+
+[[step]]
+kind = "draw"
+title = "32 bits, twice as fast"
+text = """
+At the bottom is a plain 8-bit adder. It has no choice to make, because it gets the real carry at once. Above it are three blocks with choosers.
+
+Trace the last link: it takes the carry out of the first adder to the choosers of the next block.
+"""
+view = "layout"
+start = [
+    { cell = "adder8", at = [0, 0] }, { cell = "select8", at = [176.64, 10.88], turn = "around" },
+    { cell = "select8", at = [0, 10.88] }, { cell = "select8", at = [176.64, 27.2], turn = "around" },
+    ["mcon", 169.425, 4.195, 169.595, 4.365], ["met1", 169.35, 4.15, 169.67, 4.41],
+    ["via", 169.435, 4.205, 169.585, 4.355], ["met2", 169.35, 4.14, 169.67, 4.42],
+    ["met2", 169.44, 3.11, 169.58, 4.35], ["met2", 169.44, 3.11, 177.46, 3.25], ["met2", 177.32, 3.11, 177.46, 16.94],
+    ["met2", 176.87, 16.8, 177.46, 16.94], ["met1", 176.64, 16.755, 177.1, 16.985],
+    ["met1", 176.78, 16.74, 177.1, 17], ["via", 176.865, 16.795, 177.015, 16.945],
+    ["met2", 176.78, 16.73, 177.1, 17.01], ["mcon", 7.045, 17.395, 7.215, 17.565], ["met1", 6.97, 17.35, 7.29, 17.61],
+    ["via", 7.055, 17.405, 7.205, 17.555], ["met2", 6.97, 17.34, 7.29, 17.62], ["met2", 7.06, 17.41, 7.2, 18.65],
+    ["met2", -0.82, 18.51, 7.2, 18.65], ["met2", -0.82, 18.51, -0.68, 21.28], ["met2", -0.82, 21.14, -0.23, 21.28],
+    ["met1", -0.46, 21.095, 0, 21.325], ["met1", -0.46, 21.08, -0.14, 21.34], ["via", -0.375, 21.135, -0.225, 21.285],
+    ["met2", -0.46, 21.07, -0.14, 21.35], { label = "A0", on = "li1", at = [161.69, 1.16] },
+    { label = "B0", on = "li1", at = [160.31, 1.16] }, { label = "S0", on = "li1", at = [176.41, 1.16] },
+    { label = "A1", on = "li1", at = [139.61, 1.16] }, { label = "B1", on = "li1", at = [138.23, 1.16] },
+    { label = "S1", on = "li1", at = [154.33, 1.16] }, { label = "A2", on = "li1", at = [117.53, 1.16] },
+    { label = "B2", on = "li1", at = [116.15, 1.16] }, { label = "S2", on = "li1", at = [132.25, 1.16] },
+    { label = "A3", on = "li1", at = [95.45, 1.16] }, { label = "B3", on = "li1", at = [94.07, 1.16] },
+    { label = "S3", on = "li1", at = [110.17, 1.16] }, { label = "A4", on = "li1", at = [73.37, 1.16] },
+    { label = "B4", on = "li1", at = [71.99, 1.16] }, { label = "S4", on = "li1", at = [88.09, 1.16] },
+    { label = "A5", on = "li1", at = [51.29, 1.16] }, { label = "B5", on = "li1", at = [49.91, 1.16] },
+    { label = "S5", on = "li1", at = [66.01, 1.16] }, { label = "A6", on = "li1", at = [29.21, 1.16] },
+    { label = "B6", on = "li1", at = [27.83, 1.16] }, { label = "S6", on = "li1", at = [43.93, 1.16] },
+    { label = "A7", on = "li1", at = [7.13, 1.16] }, { label = "B7", on = "li1", at = [5.75, 1.16] },
+    { label = "S7", on = "li1", at = [21.85, 1.16] }, { label = "A8", on = "li1", at = [14.95, 9.72] },
+    { label = "A9", on = "li1", at = [37.03, 9.72] }, { label = "A10", on = "li1", at = [59.11, 9.72] },
+    { label = "A11", on = "li1", at = [81.19, 9.72] }, { label = "A12", on = "li1", at = [103.27, 9.72] },
+    { label = "A13", on = "li1", at = [125.35, 9.72] }, { label = "A14", on = "li1", at = [147.43, 9.72] },
+    { label = "A15", on = "li1", at = [169.51, 9.72] }, { label = "B8", on = "li1", at = [16.33, 9.72] },
+    { label = "B9", on = "li1", at = [38.41, 9.72] }, { label = "B10", on = "li1", at = [60.49, 9.72] },
+    { label = "B11", on = "li1", at = [82.57, 9.72] }, { label = "B12", on = "li1", at = [104.65, 9.72] },
+    { label = "B13", on = "li1", at = [126.73, 9.72] }, { label = "B14", on = "li1", at = [148.81, 9.72] },
+    { label = "B15", on = "li1", at = [170.89, 9.72] }, { label = "S8", on = "li1", at = [7.13, 4.28] },
+    { label = "S9", on = "li1", at = [29.21, 4.28] }, { label = "S10", on = "li1", at = [51.29, 4.28] },
+    { label = "S11", on = "li1", at = [73.37, 4.28] }, { label = "S12", on = "li1", at = [95.45, 4.28] },
+    { label = "S13", on = "li1", at = [117.53, 4.28] }, { label = "S14", on = "li1", at = [139.61, 4.28] },
+    { label = "S15", on = "li1", at = [161.69, 4.28] }, { label = "A16", on = "li1", at = [161.69, 12.04] },
+    { label = "A17", on = "li1", at = [139.61, 12.04] }, { label = "A18", on = "li1", at = [117.53, 12.04] },
+    { label = "A19", on = "li1", at = [95.45, 12.04] }, { label = "A20", on = "li1", at = [73.37, 12.04] },
+    { label = "A21", on = "li1", at = [51.29, 12.04] }, { label = "A22", on = "li1", at = [29.21, 12.04] },
+    { label = "A23", on = "li1", at = [7.13, 12.04] }, { label = "B16", on = "li1", at = [160.31, 12.04] },
+    { label = "B17", on = "li1", at = [138.23, 12.04] }, { label = "B18", on = "li1", at = [116.15, 12.04] },
+    { label = "B19", on = "li1", at = [94.07, 12.04] }, { label = "B20", on = "li1", at = [71.99, 12.04] },
+    { label = "B21", on = "li1", at = [49.91, 12.04] }, { label = "B22", on = "li1", at = [27.83, 12.04] },
+    { label = "B23", on = "li1", at = [5.75, 12.04] }, { label = "S16", on = "li1", at = [169.51, 17.48] },
+    { label = "S17", on = "li1", at = [147.43, 17.48] }, { label = "S18", on = "li1", at = [125.35, 17.48] },
+    { label = "S19", on = "li1", at = [103.27, 17.48] }, { label = "S20", on = "li1", at = [81.19, 17.48] },
+    { label = "S21", on = "li1", at = [59.11, 17.48] }, { label = "S22", on = "li1", at = [37.03, 17.48] },
+    { label = "S23", on = "li1", at = [14.95, 17.48] }, { label = "A24", on = "li1", at = [14.95, 26.04] },
+    { label = "A25", on = "li1", at = [37.03, 26.04] }, { label = "A26", on = "li1", at = [59.11, 26.04] },
+    { label = "A27", on = "li1", at = [81.19, 26.04] }, { label = "A28", on = "li1", at = [103.27, 26.04] },
+    { label = "A29", on = "li1", at = [125.35, 26.04] }, { label = "A30", on = "li1", at = [147.43, 26.04] },
+    { label = "A31", on = "li1", at = [169.51, 26.04] }, { label = "B24", on = "li1", at = [16.33, 26.04] },
+    { label = "B25", on = "li1", at = [38.41, 26.04] }, { label = "B26", on = "li1", at = [60.49, 26.04] },
+    { label = "B27", on = "li1", at = [82.57, 26.04] }, { label = "B28", on = "li1", at = [104.65, 26.04] },
+    { label = "B29", on = "li1", at = [126.73, 26.04] }, { label = "B30", on = "li1", at = [148.81, 26.04] },
+    { label = "B31", on = "li1", at = [170.89, 26.04] }, { label = "S24", on = "li1", at = [7.13, 20.6] },
+    { label = "S25", on = "li1", at = [29.21, 20.6] }, { label = "S26", on = "li1", at = [51.29, 20.6] },
+    { label = "S27", on = "li1", at = [73.37, 20.6] }, { label = "S28", on = "li1", at = [95.45, 20.6] },
+    { label = "S29", on = "li1", at = [117.53, 20.6] }, { label = "S30", on = "li1", at = [139.61, 20.6] },
+    { label = "S31", on = "li1", at = [161.69, 20.6] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+    { label = "COUT", on = "li1", at = [169.51, 20.6] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "GND", on = "met1", at = [3.68, 10.88] },
+    { label = "VDD", on = "met1", at = [3.68, 13.6] }, { label = "GND", on = "met1", at = [3.68, 16.32] },
+    { label = "VDD", on = "met1", at = [3.68, 19.04] }, { label = "GND", on = "met1", at = [3.68, 21.76] },
+    { label = "VDD", on = "met1", at = [3.68, 24.48] }, { label = "GND", on = "met1", at = [3.68, 27.2] },
+]
+ghost = [
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+]
+check = ["matches_ghost()", "no_violations()", "adds(bits=32)"]
+hint = "It is at the lower left, and looks just like the one in the ripple adder: three pieces of met1."
+solution = [
+    { cell = "adder8", at = [0, 0] }, { cell = "select8", at = [176.64, 10.88], turn = "around" },
+    { cell = "select8", at = [0, 10.88] }, { cell = "select8", at = [176.64, 27.2], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["mcon", 169.425, 4.195, 169.595, 4.365], ["met1", 169.35, 4.15, 169.67, 4.41],
+    ["via", 169.435, 4.205, 169.585, 4.355], ["met2", 169.35, 4.14, 169.67, 4.42],
+    ["met2", 169.44, 3.11, 169.58, 4.35], ["met2", 169.44, 3.11, 177.46, 3.25], ["met2", 177.32, 3.11, 177.46, 16.94],
+    ["met2", 176.87, 16.8, 177.46, 16.94], ["met1", 176.64, 16.755, 177.1, 16.985],
+    ["met1", 176.78, 16.74, 177.1, 17], ["via", 176.865, 16.795, 177.015, 16.945],
+    ["met2", 176.78, 16.73, 177.1, 17.01], ["mcon", 7.045, 17.395, 7.215, 17.565], ["met1", 6.97, 17.35, 7.29, 17.61],
+    ["via", 7.055, 17.405, 7.205, 17.555], ["met2", 6.97, 17.34, 7.29, 17.62], ["met2", 7.06, 17.41, 7.2, 18.65],
+    ["met2", -0.82, 18.51, 7.2, 18.65], ["met2", -0.82, 18.51, -0.68, 21.28], ["met2", -0.82, 21.14, -0.23, 21.28],
+    ["met1", -0.46, 21.095, 0, 21.325], ["met1", -0.46, 21.08, -0.14, 21.34], ["via", -0.375, 21.135, -0.225, 21.285],
+    ["met2", -0.46, 21.07, -0.14, 21.35], { label = "A0", on = "li1", at = [161.69, 1.16] },
+    { label = "B0", on = "li1", at = [160.31, 1.16] }, { label = "S0", on = "li1", at = [176.41, 1.16] },
+    { label = "A1", on = "li1", at = [139.61, 1.16] }, { label = "B1", on = "li1", at = [138.23, 1.16] },
+    { label = "S1", on = "li1", at = [154.33, 1.16] }, { label = "A2", on = "li1", at = [117.53, 1.16] },
+    { label = "B2", on = "li1", at = [116.15, 1.16] }, { label = "S2", on = "li1", at = [132.25, 1.16] },
+    { label = "A3", on = "li1", at = [95.45, 1.16] }, { label = "B3", on = "li1", at = [94.07, 1.16] },
+    { label = "S3", on = "li1", at = [110.17, 1.16] }, { label = "A4", on = "li1", at = [73.37, 1.16] },
+    { label = "B4", on = "li1", at = [71.99, 1.16] }, { label = "S4", on = "li1", at = [88.09, 1.16] },
+    { label = "A5", on = "li1", at = [51.29, 1.16] }, { label = "B5", on = "li1", at = [49.91, 1.16] },
+    { label = "S5", on = "li1", at = [66.01, 1.16] }, { label = "A6", on = "li1", at = [29.21, 1.16] },
+    { label = "B6", on = "li1", at = [27.83, 1.16] }, { label = "S6", on = "li1", at = [43.93, 1.16] },
+    { label = "A7", on = "li1", at = [7.13, 1.16] }, { label = "B7", on = "li1", at = [5.75, 1.16] },
+    { label = "S7", on = "li1", at = [21.85, 1.16] }, { label = "A8", on = "li1", at = [14.95, 9.72] },
+    { label = "A9", on = "li1", at = [37.03, 9.72] }, { label = "A10", on = "li1", at = [59.11, 9.72] },
+    { label = "A11", on = "li1", at = [81.19, 9.72] }, { label = "A12", on = "li1", at = [103.27, 9.72] },
+    { label = "A13", on = "li1", at = [125.35, 9.72] }, { label = "A14", on = "li1", at = [147.43, 9.72] },
+    { label = "A15", on = "li1", at = [169.51, 9.72] }, { label = "B8", on = "li1", at = [16.33, 9.72] },
+    { label = "B9", on = "li1", at = [38.41, 9.72] }, { label = "B10", on = "li1", at = [60.49, 9.72] },
+    { label = "B11", on = "li1", at = [82.57, 9.72] }, { label = "B12", on = "li1", at = [104.65, 9.72] },
+    { label = "B13", on = "li1", at = [126.73, 9.72] }, { label = "B14", on = "li1", at = [148.81, 9.72] },
+    { label = "B15", on = "li1", at = [170.89, 9.72] }, { label = "S8", on = "li1", at = [7.13, 4.28] },
+    { label = "S9", on = "li1", at = [29.21, 4.28] }, { label = "S10", on = "li1", at = [51.29, 4.28] },
+    { label = "S11", on = "li1", at = [73.37, 4.28] }, { label = "S12", on = "li1", at = [95.45, 4.28] },
+    { label = "S13", on = "li1", at = [117.53, 4.28] }, { label = "S14", on = "li1", at = [139.61, 4.28] },
+    { label = "S15", on = "li1", at = [161.69, 4.28] }, { label = "A16", on = "li1", at = [161.69, 12.04] },
+    { label = "A17", on = "li1", at = [139.61, 12.04] }, { label = "A18", on = "li1", at = [117.53, 12.04] },
+    { label = "A19", on = "li1", at = [95.45, 12.04] }, { label = "A20", on = "li1", at = [73.37, 12.04] },
+    { label = "A21", on = "li1", at = [51.29, 12.04] }, { label = "A22", on = "li1", at = [29.21, 12.04] },
+    { label = "A23", on = "li1", at = [7.13, 12.04] }, { label = "B16", on = "li1", at = [160.31, 12.04] },
+    { label = "B17", on = "li1", at = [138.23, 12.04] }, { label = "B18", on = "li1", at = [116.15, 12.04] },
+    { label = "B19", on = "li1", at = [94.07, 12.04] }, { label = "B20", on = "li1", at = [71.99, 12.04] },
+    { label = "B21", on = "li1", at = [49.91, 12.04] }, { label = "B22", on = "li1", at = [27.83, 12.04] },
+    { label = "B23", on = "li1", at = [5.75, 12.04] }, { label = "S16", on = "li1", at = [169.51, 17.48] },
+    { label = "S17", on = "li1", at = [147.43, 17.48] }, { label = "S18", on = "li1", at = [125.35, 17.48] },
+    { label = "S19", on = "li1", at = [103.27, 17.48] }, { label = "S20", on = "li1", at = [81.19, 17.48] },
+    { label = "S21", on = "li1", at = [59.11, 17.48] }, { label = "S22", on = "li1", at = [37.03, 17.48] },
+    { label = "S23", on = "li1", at = [14.95, 17.48] }, { label = "A24", on = "li1", at = [14.95, 26.04] },
+    { label = "A25", on = "li1", at = [37.03, 26.04] }, { label = "A26", on = "li1", at = [59.11, 26.04] },
+    { label = "A27", on = "li1", at = [81.19, 26.04] }, { label = "A28", on = "li1", at = [103.27, 26.04] },
+    { label = "A29", on = "li1", at = [125.35, 26.04] }, { label = "A30", on = "li1", at = [147.43, 26.04] },
+    { label = "A31", on = "li1", at = [169.51, 26.04] }, { label = "B24", on = "li1", at = [16.33, 26.04] },
+    { label = "B25", on = "li1", at = [38.41, 26.04] }, { label = "B26", on = "li1", at = [60.49, 26.04] },
+    { label = "B27", on = "li1", at = [82.57, 26.04] }, { label = "B28", on = "li1", at = [104.65, 26.04] },
+    { label = "B29", on = "li1", at = [126.73, 26.04] }, { label = "B30", on = "li1", at = [148.81, 26.04] },
+    { label = "B31", on = "li1", at = [170.89, 26.04] }, { label = "S24", on = "li1", at = [7.13, 20.6] },
+    { label = "S25", on = "li1", at = [29.21, 20.6] }, { label = "S26", on = "li1", at = [51.29, 20.6] },
+    { label = "S27", on = "li1", at = [73.37, 20.6] }, { label = "S28", on = "li1", at = [95.45, 20.6] },
+    { label = "S29", on = "li1", at = [117.53, 20.6] }, { label = "S30", on = "li1", at = [139.61, 20.6] },
+    { label = "S31", on = "li1", at = [161.69, 20.6] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+    { label = "COUT", on = "li1", at = [169.51, 20.6] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "GND", on = "met1", at = [3.68, 10.88] },
+    { label = "VDD", on = "met1", at = [3.68, 13.6] }, { label = "GND", on = "met1", at = [3.68, 16.32] },
+    { label = "VDD", on = "met1", at = [3.68, 19.04] }, { label = "GND", on = "met1", at = [3.68, 21.76] },
+    { label = "VDD", on = "met1", at = [3.68, 24.48] }, { label = "GND", on = "met1", at = [3.68, 27.2] },
+]
+keep = "my_fast_add32"
+
+[[step]]
+kind = "experiment"
+title = "Is it worth it?"
+text = """
+The plain ripple adder for 32 bits takes 6 ns, with 1,216 transistors. The one you've just made has 2,506.
+
+Find the adder with the lowest **cost**: its time multiplied by its number of transistors. Try both kinds, and every size of block.
+"""
+sim = "adders"
+controls = ["kind", "block"]
+hint = "Small blocks need many choosers, one after the other. In big blocks, the first carry takes long. Look in between."
+[step.set]
+bits = 32
+[step.solution]
+kind = 1
+block = 1
+[[step.aim]]
+text = "Ready in less than 3 ns"
+reading = "delay"
+max = 3
+[[step.aim]]
+text = "Costs 7.1 or less"
+reading = "cost"
+max = 7.1
+
+[[step]]
+kind = "quiz"
+title = "Still faster?"
+text = """
+There are faster adders yet. **Prefix adders**, such as the one by Kogge and Stone, combine G and P for pairs of bits, then for groups of four, of eight and so on. After five such steps, all 32 carries are known.
+
+How many steps would they need for 64 bits?
+"""
+
+[[step.choice]]
+text = "6"
+right = true
+reply = "Right: each step doubles the size of the groups. That is why big, fast processors use them, although they need a great many wires."
+
+[[step.choice]]
+text = "10"
+reply = "That would be so if the time grew with the number of bits. Here it only grows by one step each time the number of bits doubles."
+
+[[step.choice]]
+text = "5"
+reply = "After five steps the groups have 32 bits. That is not quite enough."

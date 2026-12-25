@@ -63,6 +63,9 @@ pub struct Technology {
     pub trench: Coord,
     /// The grid that the pins of standard cells are on, if there are any.
     pub pin_grid: Option<Coord>,
+    /// The layer that marks the outline of a cell, if there is one. Cells go side
+    /// by side with these touching, and other layers may stick out.
+    pub outline: Option<LayerIndex>,
     /// The voltage between the supplies, in volts, for technologies that can be
     /// simulated with SPICE.
     pub supply: Option<f64>,

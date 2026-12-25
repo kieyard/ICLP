@@ -939,11 +939,17 @@ impl EditSession {
     }
 
     /// How far apart the copies of a placed cell go so that they touch without
-    /// overlapping, on the grid.
-    pub fn snug_pitch(&self, id: InstanceId) -> Point {
+    /// overlapping, on the grid. If the cell has something on
+    /// the layer `outline`, that is what touches.
+    pub fn snug_pitch(&self, id: InstanceId, outline: Option<&str>) -> Point {
         let placed = self.library().cell(self.cell).and_then(|c| c.instance(id));
         let area = placed.and_then(|i| {
-            let one = self.library().bbox(i.cell)?;
+            let lib = self.library();
+            let outline = outline.and_then(|l| {
+                let outline = lib.region(i.cell, lib.find_layer(l)?).ok()?;
+                outline.bbox()
+            });
+            let one = outline.or_else(|| lib.bbox(i.cell))?;
             Some(i.transform.apply_rect(&one))
         });
         let area = area.unwrap_or(Rect::new(0, 0, 1, 1));
