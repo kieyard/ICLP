@@ -483,8 +483,24 @@ impl Player {
 
 /// "A = 1, B = 0"
 fn in_words(row: &[(String, bool)]) -> String {
-    let one = |(name, level): &(String, bool)| format!("{name} = {}", u8::from(*level));
-    row.iter().map(one).collect::<Vec<_>>().join(", ")
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = row;
+    while let Some((name, level)) = rest.first() {
+        // Four or more numbered pins from 0, one after the other, are a number.
+        let bus = name.strip_suffix('0').unwrap_or_default();
+        let bits = (0..rest.len()).take_while(|i| rest[*i].0 == format!("{bus}{i}"));
+        let bits = if bus.is_empty() { 0 } else { bits.count() };
+        if (4..=64).contains(&bits) {
+            let one = |(i, r): (usize, &(String, bool))| u64::from(r.1) << i;
+            let number: u64 = rest[..bits].iter().enumerate().map(one).sum();
+            out.push(format!("{bus} = {number}"));
+            rest = &rest[bits..];
+        } else {
+            out.push(format!("{name} = {}", u8::from(*level)));
+            rest = &rest[1..];
+        }
+    }
+    out.join(", ")
 }
 
 /// Reads a number as people write them: "0x2A", "0b101", "1010 0101" or

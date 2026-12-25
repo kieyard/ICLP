@@ -90,6 +90,64 @@ pub fn delay(load: f64, size: f64) -> f64 {
     BARE * (1.0 + load / size)
 }
 
+/// An adder in SKY130, built from the full adders of the lessons.
+///
+/// The times come from simulating the layouts of the lessons with ngspice: ripple
+/// adders of 8 and 32 bits, and carry-select adders with blocks of 4, 8 and 16
+/// bits. These lines go through them, within 3%.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Adder {
+    /// How many bits the numbers have.
+    pub bits: usize,
+    /// How many bits each block has. For a ripple adder, that's all of them.
+    pub block: usize,
+}
+
+/// The time from one carry to the next, in picoseconds.
+const CARRY: f64 = 189.0;
+
+impl Adder {
+    /// The adder that the controls of the simulation describe.
+    pub fn new(v: &[f64]) -> Adder {
+        let bits = v[1] as usize;
+        let block = match v[0] == 0.0 {
+            true => bits,
+            false => 4 << v[2] as usize,
+        };
+        Adder { bits, block }
+    }
+
+    /// When a block has the carry it passes on, in picoseconds. The first block
+    /// waits for its own carry to go all the way. In the others both answers are
+    /// ready by then, and a chooser picks one. It drives one more for each bit.
+    pub fn carry_after(&self, blocks: usize) -> f64 {
+        let first = CARRY * self.block.min(self.bits) as f64 - 60.0;
+        first + (blocks as f64 - 1.0) * (137.0 + 40.0 * self.block as f64)
+    }
+
+    /// When a bit of the sum is right, in picoseconds, if a carry starts at bit
+    /// 0 and goes all the way.
+    pub fn ready(&self, bit: usize) -> f64 {
+        match bit / self.block {
+            0 => CARRY * bit.max(1) as f64 + 40.0,
+            block => self.carry_after(block + 1),
+        }
+    }
+
+    /// When the last carry is there, in picoseconds.
+    pub fn delay(&self) -> f64 {
+        self.carry_after(self.bits.div_ceil(self.block))
+    }
+
+    /// How many transistors it has.
+    pub fn transistors(&self) -> f64 {
+        let first = self.block.min(self.bits);
+        let blocks = self.bits.div_ceil(self.block) - 1;
+        // 38 in a full adder, and 14 in a chooser.
+        (38 * first + 90 * (self.bits - first) + 14 * blocks) as f64
+    }
+}
+
 /// The power an inverter uses to switch and by leaking, in microwatts. `clock`
 /// is how often its output rises and falls, in megahertz, and `leak` is the
 /// current that leaks through it, in nanoamps.
@@ -118,6 +176,32 @@ mod tests {
         assert_eq!(delay(8.0, 1.0), delay(64.0, 8.0));
         for size in [1.0, 4.0, 7.0, 9.0, 16.0, 32.0] {
             assert!(total(size) > total(8.0), "{size}");
+        }
+    }
+
+    #[test]
+    fn adders_are_as_quick_as_their_layouts() {
+        // The kind, the bits and the block, and then what ngspice found.
+        for (v, delay, transistors) in [
+            ([0.0, 8.0, 0.0], 1452.0, 304.0),
+            ([0.0, 32.0, 0.0], 5983.0, 1216.0),
+            ([1.0, 32.0, 1.0], 2827.0, 2506.0),
+            ([1.0, 16.0, 0.0], 1578.0, 1274.0),
+            ([1.0, 64.0, 2.0], 5288.0, 4970.0),
+        ] {
+            let a = Adder::new(&v);
+            assert!((a.delay() / delay - 1.0).abs() < 0.03, "{a:?}");
+            assert_eq!(a.transistors(), transistors, "{a:?}");
+        }
+        let a = Adder::new(&[1.0, 32.0, 1.0]);
+        for (bit, ready) in [
+            (0, 207.0),
+            (5, 988.0),
+            (7, 1362.0),
+            (8, 1922.0),
+            (31, 2848.0),
+        ] {
+            assert!((a.ready(bit) / ready - 1.0).abs() < 0.12, "{bit}");
         }
     }
 

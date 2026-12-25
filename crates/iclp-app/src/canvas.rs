@@ -15,7 +15,7 @@ use iclp_geom::Point;
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
 use iclp_sim::{Level, Switch};
 use iclp_tech::Technology;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Light background: closer to a printed drawing, and what the lessons'
@@ -1214,7 +1214,22 @@ impl Canvas {
         };
         let seen = rect.expand(100.0);
         let mut left = MOST_LABELS;
-        for (id, label) in cell.labels() {
+        // Names that would hide each other wait until there is more room. The
+        // first to go are names in several places, such as VDD, and then those of
+        // whole numbers, such as A0 to A31.
+        let mut times: BTreeMap<&str, usize> = BTreeMap::new();
+        for (_, l) in cell.labels() {
+            *times.entry(&l.text).or_default() += 1;
+        }
+        let numbered = |l: &iclp_db::Label| l.text.ends_with(|c: char| c.is_ascii_digit());
+        let mut labels: Vec<_> = cell.labels().collect();
+        labels.sort_by_key(|(id, l)| {
+            let selected = session.selection().contains(Item::Label(*id));
+            (!selected, times[&*l.text] > 1, numbered(l))
+        });
+        let mut drawn: Vec<Rect> = Vec::new();
+        let mut shown = Vec::new();
+        for (id, label) in labels {
             let at = self.to_screen(rect, [label.at.x as f64, label.at.y as f64]);
             let layer = lib.layer_name(label.layer).unwrap_or("");
             if !seen.contains(at) || hidden.contains(layer) {
@@ -1223,9 +1238,25 @@ impl Canvas {
             if left == 0 {
                 break;
             }
-            left -= 1;
             let selected = session.selection().contains(Item::Label(id));
             let level = levels.and_then(|v| v.label(id));
+            // About as big as it will be.
+            let letters = label.text.len() + if level.is_some() { 2 } else { 0 };
+            let size = Vec2::new(8.0 + 7.0 * letters as f32, 14.0);
+            let area = Rect::from_center_size(at, size);
+            let covers = |other: &Rect| {
+                let both = area.intersect(*other);
+                both.is_positive() && both.area() > 0.3 * area.area().min(other.area())
+            };
+            if drawn.iter().any(covers) {
+                continue;
+            }
+            drawn.push(area);
+            left -= 1;
+            shown.push((at, label, layer, selected, level));
+        }
+        // The most important ones go on top.
+        for (at, label, layer, selected, level) in shown.into_iter().rev() {
             draw_label(painter, at, label, &palette.style(layer).1, selected, level);
         }
     }

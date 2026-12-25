@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use iclp_db::{
-    CellId, Document, Instance, Label, Library, Schematic, SchematicPart, Segment, Shape,
+    Array, CellId, Document, Instance, Label, Library, Schematic, SchematicPart, Segment, Shape,
 };
-use iclp_geom::{Orientation, Point, Rect, Transform};
+use iclp_geom::{Coord, Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
 
 /// What is on the canvas in a lesson, in database units.
@@ -55,6 +55,8 @@ pub struct Placed {
     pub at: Point,
     /// Which way round it is.
     pub turn: Orientation,
+    /// More copies of it, if there are.
+    pub array: Option<Array>,
 }
 
 impl Placed {
@@ -62,16 +64,30 @@ impl Placed {
     fn transform(&self) -> Transform {
         Transform::new(self.turn, self.at)
     }
+
+    /// Where the origin of every copy goes.
+    fn copies(&self) -> impl Iterator<Item = Transform> {
+        let count = self.array.map_or(1, |a| a.len());
+        let (columns, pitch) = self
+            .array
+            .map_or((1, Point::new(0, 0)), |a| (a.columns as usize, a.pitch));
+        (0..count).map(move |i| {
+            let (c, r) = ((i % columns) as Coord, (i / columns) as Coord);
+            let at = Point::new(self.at.x + c * pitch.x, self.at.y + r * pitch.y);
+            Transform::new(self.turn, at)
+        })
+    }
 }
 
 impl Layout {
     /// The box around everything.
     pub fn bbox(&self) -> Option<Rect> {
         let shapes = self.shapes.iter().map(|(_, r)| *r);
-        let placed = self
-            .placed
-            .iter()
-            .filter_map(|p| Some(p.transform().apply_rect(&p.inside.bbox()?)));
+        let placed = self.placed.iter().flat_map(|p| {
+            let inside = p.inside.bbox();
+            let copies = p.copies();
+            copies.filter_map(move |c| Some(c.apply_rect(&inside?)))
+        });
         shapes.chain(placed).reduce(|a, b| a.union_bbox(&b))
     }
 
@@ -79,9 +95,11 @@ impl Layout {
     pub fn flat_shapes(&self) -> Vec<(String, Rect)> {
         let mut out = self.shapes.clone();
         for p in &self.placed {
-            let to = p.transform();
-            let inside = p.inside.flat_shapes().into_iter();
-            out.extend(inside.map(|(layer, r)| (layer, to.apply_rect(&r))));
+            let inside = p.inside.flat_shapes();
+            for to in p.copies() {
+                let copy = inside.iter();
+                out.extend(copy.map(|(layer, r)| (layer.clone(), to.apply_rect(r))));
+            }
         }
         out
     }
@@ -138,7 +156,11 @@ impl Layout {
                 .expect("names were checked when the lesson was read");
         }
         for (p, id) in self.placed.iter().zip(inside) {
-            ed.add_instance(cell, Instance::new(id, p.transform()))
+            let placed = Instance {
+                array: p.array,
+                ..Instance::new(id, p.transform())
+            };
+            ed.add_instance(cell, placed)
                 .expect("cells never contain themselves");
         }
         ed.set_schematic(cell, Some(schematic))

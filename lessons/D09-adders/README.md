@@ -40,39 +40,45 @@
 - **Check:** all 32 combinations, in a step where the learner finds two mixed-up labels; kept as `my_add2`
 - **Reflection:** "How many transistors did you think about?" None. That's abstraction.
 
-### D09.5: An 8-bit ripple-carry adder
+### D09.5: An 8-bit adder ✅
 - **Duration:** ~25 min
-- **Hands-on:** Four 2-bit adders, or an array of 8 full adders. Use the **array instance** feature.
-- **Check:** logic sim with random test vectors; transistor counter
+- **Hands-on:** Make a tile from the full adder, whose carry goes from edge to edge. Then an
+  array of 8.
+- **Live probe:** 100 + 55 and 255 + 1, typed as numbers.
+- **Check:** hundreds of sums, corner cases and random ones; two swapped labels to find from the
+  sums that go wrong; the number of transistors; kept as `my_add8`
 - **Where this goes in the CPU:** close to what early 8-bit processors used.
 
-### D09.6: 32 bits and the carry problem
+### D09.6: 32 bits and the carry ✅
 - **Duration:** ~30 min
-- **Hands-on:** Build the 32-bit ripple adder. Simulate the worst-case input
-  (`0xFFFFFFFF + 1`) and watch the carry ripple through all 32 stages.
+- **Hands-on:** Fold the adder into four rows: turn the last one round, and trace its carry.
+- **Live probe:** the worst case, `0xFFFFFFFF + 1`.
 - **Predict step:** how long will it take compared with 8 bits?
+- **Simulation:** `adders`: when each bit is right. The times were measured with ngspice on
+  the layouts of the lessons: 1.5 ns for 8 bits, and 6.0 ns for 32.
 - **Concepts:** the critical path; delay grows linearly with width in a ripple adder.
-- **Check:** delay measured
-- **Where this goes in the CPU:** the adder is often on the critical path, so it limits your CPU's clock speed.
+- **Check:** random tests; kept as `my_add32`
 
-### D09.7: Faster adders
+### D09.7: A faster adder ✅
 - **Duration:** ~45 min
 - **Learning objectives:** Explain generate/propagate signals, carry-lookahead and
   carry-select (and mention prefix adders such as Kogge–Stone) as area-for-speed trade-offs.
-- **Hands-on:** Build a 32-bit carry-select adder from your 8-bit blocks; compare delay and area with ripple.
-- **Explore step:** best delay × area score.
-- **Check:** functionally correct, faster than ripple
+- **Hands-on:** The two carries of an 8-bit carry-select block, and then the link that completes
+  the 32-bit adder. It takes 2.8 ns.
+- **Explore step:** the lowest delay × transistors, for every size of block.
+- **Check:** random tests; kept as `my_fast_add32`
 
-### D09.8: Subtraction with two's complement
+### D09.8: Subtraction ✅
 - **Duration:** ~25 min
 - **Learning objectives:** Represent negative numbers in two's complement;
   A − B = A + ~B + 1; build an add/sub unit with XORs on B and carry-in = 1.
-- **Hands-on:** Extend your 32-bit adder into `my_addsub32`.
-- **Check:** random tests including negatives
+- **Hands-on:** A tile with an XOR on B, and then the wire that makes SUB the carry in as well.
+- **Live probe:** 100 − 58 and 5 − 7, and what the carry out says about them.
+- **Check:** random tests including negatives; kept as `my_addsub32`
 - **Where this goes in the CPU:** RISC-V `add`, `sub`, `addi`, and also branch
   comparisons (`beq`, `blt`) and address calculation for loads/stores.
 
-### D09.9: Recap
+### D09.9: Recap ✅
 - **You can now:** build arithmetic hierarchically from single gates up to 32 bits,
   find critical paths, and trade area for speed. **My Library** gains
   `my_half_adder`, `my_full_adder`, `my_add8`, `my_add32`, `my_addsub32`.

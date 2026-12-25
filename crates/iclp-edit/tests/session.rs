@@ -1010,6 +1010,9 @@ fn other_design(width: i64) -> (std::sync::Arc<Library>, CellId) {
     let dot = ed.create_cell("dot").unwrap();
     let area = Rect::new(1000, 2000, 1000 + width, 2100);
     ed.add_shape(inv, poly, Shape::Rect(area)).unwrap();
+    let edge = ed.layer("outline");
+    let area = Rect::new(1050, 2000, 1250, 2100);
+    ed.add_shape(inv, edge, Shape::Rect(area)).unwrap();
     ed.add_shape(dot, poly, Shape::Rect(Rect::new(0, 0, width / 2, 50)))
         .unwrap();
     ed.add_instance(inv, Instance::new(dot, Transform::translate(1000, 2000)))
@@ -1188,7 +1191,10 @@ fn arrays_grow_turn_open_and_split() {
     click(&mut s, at(0.0, 0.0), Modifiers::NONE);
     s.set_tool(Tool::Select);
     let (id, _) = s.selected_instance().unwrap();
-    assert_eq!(s.snug_pitch(id), Point::new(300, 100));
+    assert_eq!(s.snug_pitch(id, None), Point::new(300, 100));
+    // If the cell has an outline, its copies touch there.
+    assert_eq!(s.snug_pitch(id, Some("metal1")), Point::new(300, 100));
+    assert_eq!(s.snug_pitch(id, Some("outline")), Point::new(200, 100));
     let array = |c, r| Array::new(c, r, Point::new(500, 200));
     // Trying a few numbers is one step to undo.
     s.set_array(id, array(2, 1), false).unwrap();

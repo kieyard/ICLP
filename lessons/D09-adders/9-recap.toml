@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.9"
+title = "Recap"
+module = "Building adders"
+minutes = 5
+technology = "sky130"
+cpu = """
+The adder is the biggest piece of the part of the CPU that calculates, the ALU. Yours is ready, and it can subtract too.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What makes a carry?"
+text = """
+In one column, A is 1 and B is 0. What does it do with a carry that comes in?
+"""
+
+[[step.choice]]
+text = "It passes it on"
+right = true
+reply = "Right, it propagates. If every column does that, the carry goes all the way, and that is the slowest sum there is."
+
+[[step.choice]]
+text = "It stops it"
+reply = "That takes A and B both to be 0."
+
+[[step.choice]]
+text = "It makes a second one"
+reply = "A column never has more than one carry to give."
+
+[[step]]
+kind = "quiz"
+title = "Twice the bits"
+text = """
+You make a ripple adder twice as wide. What happens to its longest delay?
+"""
+
+[[step.choice]]
+text = "It stays the same"
+reply = "The new bits have to wait for the carry of the old ones."
+
+[[step.choice]]
+text = "It doubles"
+right = true
+reply = "Right. The carry goes through twice as many full adders."
+
+[[step.choice]]
+text = "It gets four times as long"
+reply = "The number of transistors only doubles, and so does the way through them."
+
+[[step]]
+kind = "quiz"
+title = "Time or space"
+text = """
+The carry-select adder is twice as fast as the ripple adder. What does it cost?
+"""
+
+[[step.choice]]
+text = "Nothing, it is simply better"
+reply = "Count its rows: ten, instead of four."
+
+[[step.choice]]
+text = "About twice as many transistors"
+right = true
+reply = "Right. It works out both answers and throws one away. Trading space for time like this happens all over a chip."
+
+[[step.choice]]
+text = "A few sums are wrong"
+reply = "ICLP tried hundreds, and all were right."
+
+[[step]]
+kind = "quiz"
+title = "Below zero"
+text = """
+Which of these is −1, in 8 bits?
+"""
+
+[[step.choice]]
+text = "`10000001`"
+reply = "That has a 1 for the sign, and then a 1. But add 1 to it, and you do not get 0."
+
+[[step.choice]]
+text = "`11111111`"
+right = true
+reply = "Right. Add 1, and all of it turns to 0."
+
+[[step.choice]]
+text = "`11111110`"
+reply = "That is one less: −2."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- add and subtract in binary, also with numbers below zero
+- draw a circuit first, and then a layout that agrees with it
+- build a big block from small ones: from a gate to 32 bits in five steps
+- make tiles that join when they touch, and repeat them in arrays
+- test what is too big to try completely
+- find the critical path, and trade space for time
+
+If you kept them, **My Library** now has `my_half_adder`, `my_full_adder`, `my_add8`, `my_add32` and `my_addsub32`. The last one is what your CPU will calculate with.
+
+You've finished every lesson there is for now. Until there are more, try something of your own: how small can you make a full adder?
+"""

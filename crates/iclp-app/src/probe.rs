@@ -11,7 +11,8 @@ use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
 use iclp_sim::spice::Drive;
 use iclp_sim::{
-    Formula, Level, Pins, Route, Simulator, Switch, TruthTable, diagram, explain, routes,
+    Adder, Formula, Level, Pin, Pins, Route, Simulator, Sum, Switch, Tested, TruthTable, diagram,
+    explain, routes,
 };
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
@@ -78,6 +79,33 @@ impl Step {
     }
 }
 
+/// What there is to show for a circuit's truth table.
+enum Table {
+    All(TruthTable),
+    /// Too big for a table, but it is an adder, so many sums were tried.
+    Sums(Pins, Adder, Tested),
+    /// Why there is none.
+    No(String),
+}
+
+impl Table {
+    fn new(circuit: &Circuit, tech: &Technology) -> Table {
+        let why = match TruthTable::new(circuit, tech) {
+            Ok(table) => return Table::All(table),
+            Err(why) => why,
+        };
+        let start = Simulator::new(circuit, tech);
+        let pins = Pins::new(circuit, &start);
+        match Adder::new(&pins) {
+            Some(adder) => {
+                let tested = adder.test(&start, &pins, circuit.transistors.len());
+                Table::Sums(pins, adder, tested)
+            }
+            None => Table::No(why),
+        }
+    }
+}
+
 /// Probe mode.
 #[derive(Default)]
 pub struct Probe {
@@ -102,7 +130,7 @@ pub struct Probe {
     edits: u64,
     show_table: bool,
     /// The table, and the state of the design it belongs to.
-    table: Option<(Key, Result<TruthTable, String>)>,
+    table: Option<(Key, Table)>,
     /// What each output should be, as typed.
     wanted: BTreeMap<String, String>,
     /// A diagram that the user wants to save.
@@ -370,11 +398,18 @@ impl Probe {
     fn table_panel(&mut self, ui: &mut egui::Ui, circuit: &Circuit, tech: &Technology) {
         let Some((key, sim)) = &self.sim else { return };
         if self.table.as_ref().is_none_or(|t| t.0 != *key) {
-            self.table = Some((*key, TruthTable::new(circuit, tech)));
+            self.table = Some((*key, Table::new(circuit, tech)));
         }
         let table = match &self.table {
-            Some((_, Ok(table))) => table,
-            Some((_, Err(why))) => {
+            Some((_, Table::All(table))) => table,
+            Some((_, Table::Sums(pins, adder, tested))) => {
+                if let Some(s) = sums(ui, adder, tested) {
+                    let (pins, row) = (pins.clone(), adder.inputs(&s));
+                    self.try_row(&pins, &row, circuit, tech);
+                }
+                return;
+            }
+            Some((_, Table::No(why))) => {
                 ui.label(why);
                 return;
             }
@@ -408,16 +443,7 @@ impl Probe {
         let wrong = rows
             .filter(|r| wanted.iter().any(|(i, w)| is_wrong(*r, *i, w)))
             .count();
-        let good = if ui.visuals().dark_mode {
-            Color32::from_rgb(110, 210, 130)
-        } else {
-            Color32::from_rgb(0, 110, 40)
-        };
-        let bad = if ui.visuals().dark_mode {
-            Color32::from_rgb(255, 120, 120)
-        } else {
-            Color32::from_rgb(180, 0, 30)
-        };
+        let (good, bad) = good_and_bad(ui);
         match (wanted.is_empty(), wrong) {
             (true, _) => {}
             (_, 0) => {
@@ -619,6 +645,8 @@ impl Probe {
             ));
         }
         let mut change = None;
+        let mut several = Vec::new();
+        let mut asked = None;
         let mut wants_picture = false;
         let pins = Pins::new(circuit, sim);
         let hint = match pins.inputs.is_empty() {
@@ -643,7 +671,12 @@ impl Probe {
             .id_salt("simulation")
             .max_height(ui.available_height() * if self.show_table { 0.45 } else { 0.6 })
             .show(ui, |ui| {
-                egui::Grid::new("pins").num_columns(2).show(ui, |ui| {
+                // Numbers are easier than many bits.
+                let adder = Adder::new(&pins).filter(|a| (4..=48).contains(&a.bits()));
+                if let Some(adder) = &adder {
+                    numbers(ui, sim, &pins, adder, (&mut several, &mut asked));
+                }
+                let grid = |ui: &mut egui::Ui| {
                     for pin in &pins.inputs {
                         ui.label(&pin.name);
                         ui.horizontal(|ui| level_buttons(ui, sim, pin.nets[0], &mut change));
@@ -652,11 +685,17 @@ impl Probe {
                     for pin in &pins.outputs {
                         let held = pin.nets.iter().any(|n| sim.held(*n).is_some());
                         let held = if held { " (held)" } else { "" };
-                        ui.label(&pin.name);
+                        ask(ui, pin, &mut asked);
                         ui.label(format!("{}{held}", sim.pin_level(pin).symbol()));
                         ui.end_row();
                     }
-                });
+                };
+                let grid =
+                    |ui: &mut egui::Ui| egui::Grid::new("pins").num_columns(2).show(ui, grid);
+                match adder {
+                    Some(_) => drop(ui.collapsing("Each bit", grid)),
+                    None => drop(grid(ui)),
+                }
                 let Some(net) = self.asked_net(circuit) else {
                     return;
                 };
@@ -690,12 +729,143 @@ impl Probe {
         if let Some((net, level)) = change {
             self.hold(net, level, circuit, tech);
         }
+        if let Some(net) = asked {
+            let labels = circuit.nets.net(net).map_or(&[][..], |n| &n.labels);
+            self.asked = labels.iter().find_map(|l| circuit.nets.label_place(*l));
+            self.trace(circuit, tech);
+        }
+        if !several.is_empty() {
+            let mut next = self.steps[self.at].clone();
+            next.named.extend(several);
+            self.step(next, circuit, tech);
+        }
         if self.show_table {
             ui.separator();
             self.table_panel(ui, circuit, tech);
         }
         ui.separator();
     }
+}
+
+/// The colours for what is right and what is wrong.
+fn good_and_bad(ui: &egui::Ui) -> (Color32, Color32) {
+    if ui.visuals().dark_mode {
+        let bad = Color32::from_rgb(255, 120, 120);
+        (Color32::from_rgb(110, 210, 130), bad)
+    } else {
+        let bad = Color32::from_rgb(180, 0, 30);
+        (Color32::from_rgb(0, 110, 40), bad)
+    }
+}
+
+/// How testing an adder went. Returns a wrong sum if it is clicked.
+fn sums(ui: &mut egui::Ui, adder: &Adder, tested: &Tested) -> Option<Sum> {
+    let (good, bad) = good_and_bad(ui);
+    ui.label(format!(
+        "This adder has too many inputs to try them all, so ICLP tried {} sums: the ones where \
+         adders often go wrong, and random numbers.",
+        tested.tried
+    ));
+    match tested.wrong {
+        0 => ui.colored_label(good, "Every sum is right."),
+        1 => ui.colored_label(bad, "1 sum is wrong. Click it to see why."),
+        n => ui.colored_label(bad, format!("{n} sums are wrong. Click one to see why.")),
+    };
+    let mut clicked = None;
+    egui::ScrollArea::vertical()
+        .id_salt("sums")
+        .max_height(220.0)
+        .show(ui, |ui| {
+            for s in &tested.examples {
+                if ui.selectable_label(false, adder.describe(s)).clicked() {
+                    clicked = Some(*s);
+                }
+            }
+        });
+    clicked
+}
+
+/// The name of an output, which can be clicked instead of its wire.
+fn ask(ui: &mut egui::Ui, pin: &Pin, asked: &mut Option<usize>) {
+    let name = ui.link(&pin.name);
+    if name.on_hover_text("See why it has this level").clicked() {
+        *asked = Some(pin.nets[0]);
+    }
+}
+
+/// The numbers that go into an adder and come out. What is changed goes into
+/// `change`, bit by bit.
+fn numbers(
+    ui: &mut egui::Ui,
+    sim: &Simulator,
+    pins: &Pins,
+    adder: &Adder,
+    (change, asked): (&mut Vec<(String, bool)>, &mut Option<usize>),
+) {
+    let bits = adder.bits();
+    let find = |all: &[Pin], name: &str| {
+        let pin = all.iter().find(|p| p.name.eq_ignore_ascii_case(name));
+        pin.cloned()
+    };
+    egui::Grid::new("numbers").num_columns(2).show(ui, |ui| {
+        for name in ["A", "B"] {
+            let each: Vec<Pin> = (0..bits)
+                .filter_map(|i| find(&pins.inputs, &format!("{name}{i}")))
+                .collect();
+            let held = each.iter().map(|p| sim.held(p.nets[0]));
+            let now: Option<Vec<bool>> = held.collect();
+            let now = now.map(|l| (0..).zip(l).map(|(i, l)| u64::from(l) << i).sum::<u64>());
+            let label = ui.label(name);
+            let mut next = now;
+            match &mut next {
+                Some(n) => {
+                    let field = egui::DragValue::new(n).range(0..=(1_u64 << bits) - 1);
+                    let field = ui.add(field.update_while_editing(false));
+                    field.labelled_by(label.id);
+                }
+                None => {
+                    if ui.button("Set to 0").clicked() {
+                        next = Some(0);
+                    }
+                }
+            }
+            if let Some(n) = next.filter(|_| next != now) {
+                let levels = each.iter().enumerate();
+                change.extend(levels.map(|(i, p)| (p.name.clone(), n >> i & 1 == 1)));
+            }
+            ui.end_row();
+        }
+        for name in ["CIN", "SUB"] {
+            if let Some(pin) = find(&pins.inputs, name) {
+                ui.label(name);
+                ui.horizontal(|ui| {
+                    let mut one = None;
+                    level_buttons(ui, sim, pin.nets[0], &mut one);
+                    change.extend(one.and_then(|(_, l)| Some((pin.name.clone(), l?))));
+                });
+                ui.end_row();
+            }
+        }
+        ui.label("S");
+        let each = (0..bits).filter_map(|i| find(&pins.outputs, &format!("S{i}")));
+        let sum: Option<u64> = (0..)
+            .zip(each)
+            .map(|(i, p)| Some(u64::from(sim.pin_level(&p).bit()?) << i))
+            .sum();
+        ui.label(match sum {
+            Some(s) if adder.subtracts() && s >> (bits - 1) == 1 => {
+                format!("{s}, or \u{2212}{} with a sign", (1_u64 << bits) - s)
+            }
+            Some(s) => s.to_string(),
+            None => "?".into(),
+        });
+        ui.end_row();
+        if let Some(pin) = find(&pins.outputs, "COUT") {
+            ask(ui, &pin, asked);
+            ui.label(sim.pin_level(&pin).symbol());
+            ui.end_row();
+        }
+    });
 }
 
 fn level_buttons(

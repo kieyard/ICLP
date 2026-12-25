@@ -1,0 +1,284 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.6"
+title = "32 bits and the carry"
+module = "Building adders"
+minutes = 30
+technology = "sky130"
+cpu = """
+Your CPU adds in one tick of its clock. So the clock can't tick faster than the longest carry through the adder.
+"""
+
+[[step]]
+kind = "read"
+title = "Fold it"
+text = """
+RISC-V has numbers of 32 bits. That's four of your 8-bit adders.
+
+In one row they'd be 700 µm long and not even 3 µm high. Nobody wants a chip like that, so the row is **folded**, like a snake: the first eight bits go from right to left, and the next eight back from left to right, one row up.
+
+Every other row is turned right round. That puts its GND at the top, so two rows that touch share a rail. And its carry in is right above the carry out of the row below.
+"""
+view = "layout"
+start = [
+    { cell = "adder8", at = [0, 0] }, { cell = "adder8", at = [176.64, 5.44], turn = "around" },
+    { cell = "adder8", at = [0, 5.44] }, ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665],
+    ["met1", -0.335, 4.775, 0, 5.005], ["met1", 176.975, 4.775, 177.205, 6.105],
+    ["met1", 176.64, 4.775, 176.975, 5.005], ["met1", 176.64, 5.875, 176.975, 6.105],
+]
+
+[[step]]
+kind = "draw"
+title = "Turn it round"
+text = """
+Now there are four rows, but the one on top hasn't been turned. Its GND lies on the VDD of the row below, and that's a **short circuit**. The design rules don't mind: they only look at shapes.
+
+Press **S** and click the top row. Then press **R** twice, to turn it right round.
+"""
+view = "layout"
+start = [
+    { cell = "adder8", at = [0, 0] }, { cell = "adder8", at = [176.64, 5.44], turn = "around" },
+    { cell = "adder8", at = [0, 5.44] }, { cell = "adder8", at = [0, 8.16] }, ["met1", -0.565, 0.435, -0.335, 5.005],
+    ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005], ["met1", 176.975, 4.775, 177.205, 6.105],
+    ["met1", 176.64, 4.775, 176.975, 5.005], ["met1", 176.64, 5.875, 176.975, 6.105],
+]
+check = ["placed(cell='adder8', count=2, turned='around')", "fits(w='177.8 um', h='11.36 um')", "no_violations()"]
+hint = "Every press of R is a quarter of a turn. After the first one the row stands on its end, so press it once more."
+solution = [
+    { cell = "adder8", at = [0, 0] }, { cell = "adder8", at = [176.64, 5.44], turn = "around" },
+    { cell = "adder8", at = [0, 5.44] }, { cell = "adder8", at = [176.64, 10.88], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["met1", 176.975, 4.775, 177.205, 6.105], ["met1", 176.64, 4.775, 176.975, 5.005],
+    ["met1", 176.64, 5.875, 176.975, 6.105],
+]
+
+[[step]]
+kind = "draw"
+title = "The last link"
+text = """
+The carry still has to get from the third row to the fourth: from bit 23 to bit 24. Trace the wire at the left end.
+
+All the pins have their names. As soon as the wire is right, ICLP starts to add numbers of 32 bits.
+"""
+view = "layout"
+start = [
+    { cell = "adder8", at = [0, 0] }, { cell = "adder8", at = [176.64, 5.44], turn = "around" },
+    { cell = "adder8", at = [0, 5.44] }, { cell = "adder8", at = [176.64, 10.88], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["met1", 176.975, 4.775, 177.205, 6.105], ["met1", 176.64, 4.775, 176.975, 5.005],
+    ["met1", 176.64, 5.875, 176.975, 6.105], { label = "A0", on = "li1", at = [161.69, 1.16] },
+    { label = "B0", on = "li1", at = [160.31, 1.16] }, { label = "S0", on = "li1", at = [176.41, 1.16] },
+    { label = "A1", on = "li1", at = [139.61, 1.16] }, { label = "B1", on = "li1", at = [138.23, 1.16] },
+    { label = "S1", on = "li1", at = [154.33, 1.16] }, { label = "A2", on = "li1", at = [117.53, 1.16] },
+    { label = "B2", on = "li1", at = [116.15, 1.16] }, { label = "S2", on = "li1", at = [132.25, 1.16] },
+    { label = "A3", on = "li1", at = [95.45, 1.16] }, { label = "B3", on = "li1", at = [94.07, 1.16] },
+    { label = "S3", on = "li1", at = [110.17, 1.16] }, { label = "A4", on = "li1", at = [73.37, 1.16] },
+    { label = "B4", on = "li1", at = [71.99, 1.16] }, { label = "S4", on = "li1", at = [88.09, 1.16] },
+    { label = "A5", on = "li1", at = [51.29, 1.16] }, { label = "B5", on = "li1", at = [49.91, 1.16] },
+    { label = "S5", on = "li1", at = [66.01, 1.16] }, { label = "A6", on = "li1", at = [29.21, 1.16] },
+    { label = "B6", on = "li1", at = [27.83, 1.16] }, { label = "S6", on = "li1", at = [43.93, 1.16] },
+    { label = "A7", on = "li1", at = [7.13, 1.16] }, { label = "B7", on = "li1", at = [5.75, 1.16] },
+    { label = "S7", on = "li1", at = [21.85, 1.16] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+    { label = "A8", on = "li1", at = [14.95, 4.28] }, { label = "B8", on = "li1", at = [16.33, 4.28] },
+    { label = "S8", on = "li1", at = [0.23, 4.28] }, { label = "A9", on = "li1", at = [37.03, 4.28] },
+    { label = "B9", on = "li1", at = [38.41, 4.28] }, { label = "S9", on = "li1", at = [22.31, 4.28] },
+    { label = "A10", on = "li1", at = [59.11, 4.28] }, { label = "B10", on = "li1", at = [60.49, 4.28] },
+    { label = "S10", on = "li1", at = [44.39, 4.28] }, { label = "A11", on = "li1", at = [81.19, 4.28] },
+    { label = "B11", on = "li1", at = [82.57, 4.28] }, { label = "S11", on = "li1", at = [66.47, 4.28] },
+    { label = "A12", on = "li1", at = [103.27, 4.28] }, { label = "B12", on = "li1", at = [104.65, 4.28] },
+    { label = "S12", on = "li1", at = [88.55, 4.28] }, { label = "A13", on = "li1", at = [125.35, 4.28] },
+    { label = "B13", on = "li1", at = [126.73, 4.28] }, { label = "S13", on = "li1", at = [110.63, 4.28] },
+    { label = "A14", on = "li1", at = [147.43, 4.28] }, { label = "B14", on = "li1", at = [148.81, 4.28] },
+    { label = "S14", on = "li1", at = [132.71, 4.28] }, { label = "A15", on = "li1", at = [169.51, 4.28] },
+    { label = "B15", on = "li1", at = [170.89, 4.28] }, { label = "S15", on = "li1", at = [154.79, 4.28] },
+    { label = "GND", on = "met1", at = [172.96, 5.44] }, { label = "VDD", on = "met1", at = [172.96, 2.72] },
+    { label = "A16", on = "li1", at = [161.69, 6.6] }, { label = "B16", on = "li1", at = [160.31, 6.6] },
+    { label = "S16", on = "li1", at = [176.41, 6.6] }, { label = "A17", on = "li1", at = [139.61, 6.6] },
+    { label = "B17", on = "li1", at = [138.23, 6.6] }, { label = "S17", on = "li1", at = [154.33, 6.6] },
+    { label = "A18", on = "li1", at = [117.53, 6.6] }, { label = "B18", on = "li1", at = [116.15, 6.6] },
+    { label = "S18", on = "li1", at = [132.25, 6.6] }, { label = "A19", on = "li1", at = [95.45, 6.6] },
+    { label = "B19", on = "li1", at = [94.07, 6.6] }, { label = "S19", on = "li1", at = [110.17, 6.6] },
+    { label = "A20", on = "li1", at = [73.37, 6.6] }, { label = "B20", on = "li1", at = [71.99, 6.6] },
+    { label = "S20", on = "li1", at = [88.09, 6.6] }, { label = "A21", on = "li1", at = [51.29, 6.6] },
+    { label = "B21", on = "li1", at = [49.91, 6.6] }, { label = "S21", on = "li1", at = [66.01, 6.6] },
+    { label = "A22", on = "li1", at = [29.21, 6.6] }, { label = "B22", on = "li1", at = [27.83, 6.6] },
+    { label = "S22", on = "li1", at = [43.93, 6.6] }, { label = "A23", on = "li1", at = [7.13, 6.6] },
+    { label = "B23", on = "li1", at = [5.75, 6.6] }, { label = "S23", on = "li1", at = [21.85, 6.6] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "A24", on = "li1", at = [14.95, 9.72] }, { label = "B24", on = "li1", at = [16.33, 9.72] },
+    { label = "S24", on = "li1", at = [0.23, 9.72] }, { label = "A25", on = "li1", at = [37.03, 9.72] },
+    { label = "B25", on = "li1", at = [38.41, 9.72] }, { label = "S25", on = "li1", at = [22.31, 9.72] },
+    { label = "A26", on = "li1", at = [59.11, 9.72] }, { label = "B26", on = "li1", at = [60.49, 9.72] },
+    { label = "S26", on = "li1", at = [44.39, 9.72] }, { label = "A27", on = "li1", at = [81.19, 9.72] },
+    { label = "B27", on = "li1", at = [82.57, 9.72] }, { label = "S27", on = "li1", at = [66.47, 9.72] },
+    { label = "A28", on = "li1", at = [103.27, 9.72] }, { label = "B28", on = "li1", at = [104.65, 9.72] },
+    { label = "S28", on = "li1", at = [88.55, 9.72] }, { label = "A29", on = "li1", at = [125.35, 9.72] },
+    { label = "B29", on = "li1", at = [126.73, 9.72] }, { label = "S29", on = "li1", at = [110.63, 9.72] },
+    { label = "A30", on = "li1", at = [147.43, 9.72] }, { label = "B30", on = "li1", at = [148.81, 9.72] },
+    { label = "S30", on = "li1", at = [132.71, 9.72] }, { label = "A31", on = "li1", at = [169.51, 9.72] },
+    { label = "B31", on = "li1", at = [170.89, 9.72] }, { label = "S31", on = "li1", at = [154.79, 9.72] },
+    { label = "GND", on = "met1", at = [172.96, 10.88] }, { label = "VDD", on = "met1", at = [172.96, 8.16] },
+    { label = "COUT", on = "li1", at = [176.41, 9.72] },
+]
+ghost = [
+    ["met1", -0.565, 5.875, -0.335, 10.445], ["met1", -0.335, 5.875, 0, 6.105], ["met1", -0.335, 10.215, 0, 10.445],
+]
+check = ["matches_ghost()", "no_violations()", "adds(bits=32)"]
+hint = "It is three pieces of met1: one up along the outside, and a short one at each end that reaches the edge of the row. There is one just like it at the lower left."
+solution = [
+    { cell = "adder8", at = [0, 0] }, { cell = "adder8", at = [176.64, 5.44], turn = "around" },
+    { cell = "adder8", at = [0, 5.44] }, { cell = "adder8", at = [176.64, 10.88], turn = "around" },
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    ["met1", 176.975, 4.775, 177.205, 6.105], ["met1", 176.64, 4.775, 176.975, 5.005],
+    ["met1", 176.64, 5.875, 176.975, 6.105], ["met1", -0.565, 5.875, -0.335, 10.445],
+    ["met1", -0.335, 5.875, 0, 6.105], ["met1", -0.335, 10.215, 0, 10.445],
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [176.41, 1.16] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [154.33, 1.16] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [132.25, 1.16] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [110.17, 1.16] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [88.09, 1.16] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [66.01, 1.16] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [43.93, 1.16] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [21.85, 1.16] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "CIN", on = "li1", at = [169.51, 1.16] }, { label = "A8", on = "li1", at = [14.95, 4.28] },
+    { label = "B8", on = "li1", at = [16.33, 4.28] }, { label = "S8", on = "li1", at = [0.23, 4.28] },
+    { label = "A9", on = "li1", at = [37.03, 4.28] }, { label = "B9", on = "li1", at = [38.41, 4.28] },
+    { label = "S9", on = "li1", at = [22.31, 4.28] }, { label = "A10", on = "li1", at = [59.11, 4.28] },
+    { label = "B10", on = "li1", at = [60.49, 4.28] }, { label = "S10", on = "li1", at = [44.39, 4.28] },
+    { label = "A11", on = "li1", at = [81.19, 4.28] }, { label = "B11", on = "li1", at = [82.57, 4.28] },
+    { label = "S11", on = "li1", at = [66.47, 4.28] }, { label = "A12", on = "li1", at = [103.27, 4.28] },
+    { label = "B12", on = "li1", at = [104.65, 4.28] }, { label = "S12", on = "li1", at = [88.55, 4.28] },
+    { label = "A13", on = "li1", at = [125.35, 4.28] }, { label = "B13", on = "li1", at = [126.73, 4.28] },
+    { label = "S13", on = "li1", at = [110.63, 4.28] }, { label = "A14", on = "li1", at = [147.43, 4.28] },
+    { label = "B14", on = "li1", at = [148.81, 4.28] }, { label = "S14", on = "li1", at = [132.71, 4.28] },
+    { label = "A15", on = "li1", at = [169.51, 4.28] }, { label = "B15", on = "li1", at = [170.89, 4.28] },
+    { label = "S15", on = "li1", at = [154.79, 4.28] }, { label = "GND", on = "met1", at = [172.96, 5.44] },
+    { label = "VDD", on = "met1", at = [172.96, 2.72] }, { label = "A16", on = "li1", at = [161.69, 6.6] },
+    { label = "B16", on = "li1", at = [160.31, 6.6] }, { label = "S16", on = "li1", at = [176.41, 6.6] },
+    { label = "A17", on = "li1", at = [139.61, 6.6] }, { label = "B17", on = "li1", at = [138.23, 6.6] },
+    { label = "S17", on = "li1", at = [154.33, 6.6] }, { label = "A18", on = "li1", at = [117.53, 6.6] },
+    { label = "B18", on = "li1", at = [116.15, 6.6] }, { label = "S18", on = "li1", at = [132.25, 6.6] },
+    { label = "A19", on = "li1", at = [95.45, 6.6] }, { label = "B19", on = "li1", at = [94.07, 6.6] },
+    { label = "S19", on = "li1", at = [110.17, 6.6] }, { label = "A20", on = "li1", at = [73.37, 6.6] },
+    { label = "B20", on = "li1", at = [71.99, 6.6] }, { label = "S20", on = "li1", at = [88.09, 6.6] },
+    { label = "A21", on = "li1", at = [51.29, 6.6] }, { label = "B21", on = "li1", at = [49.91, 6.6] },
+    { label = "S21", on = "li1", at = [66.01, 6.6] }, { label = "A22", on = "li1", at = [29.21, 6.6] },
+    { label = "B22", on = "li1", at = [27.83, 6.6] }, { label = "S22", on = "li1", at = [43.93, 6.6] },
+    { label = "A23", on = "li1", at = [7.13, 6.6] }, { label = "B23", on = "li1", at = [5.75, 6.6] },
+    { label = "S23", on = "li1", at = [21.85, 6.6] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "A24", on = "li1", at = [14.95, 9.72] },
+    { label = "B24", on = "li1", at = [16.33, 9.72] }, { label = "S24", on = "li1", at = [0.23, 9.72] },
+    { label = "A25", on = "li1", at = [37.03, 9.72] }, { label = "B25", on = "li1", at = [38.41, 9.72] },
+    { label = "S25", on = "li1", at = [22.31, 9.72] }, { label = "A26", on = "li1", at = [59.11, 9.72] },
+    { label = "B26", on = "li1", at = [60.49, 9.72] }, { label = "S26", on = "li1", at = [44.39, 9.72] },
+    { label = "A27", on = "li1", at = [81.19, 9.72] }, { label = "B27", on = "li1", at = [82.57, 9.72] },
+    { label = "S27", on = "li1", at = [66.47, 9.72] }, { label = "A28", on = "li1", at = [103.27, 9.72] },
+    { label = "B28", on = "li1", at = [104.65, 9.72] }, { label = "S28", on = "li1", at = [88.55, 9.72] },
+    { label = "A29", on = "li1", at = [125.35, 9.72] }, { label = "B29", on = "li1", at = [126.73, 9.72] },
+    { label = "S29", on = "li1", at = [110.63, 9.72] }, { label = "A30", on = "li1", at = [147.43, 9.72] },
+    { label = "B30", on = "li1", at = [148.81, 9.72] }, { label = "S30", on = "li1", at = [132.71, 9.72] },
+    { label = "A31", on = "li1", at = [169.51, 9.72] }, { label = "B31", on = "li1", at = [170.89, 9.72] },
+    { label = "S31", on = "li1", at = [154.79, 9.72] }, { label = "GND", on = "met1", at = [172.96, 10.88] },
+    { label = "VDD", on = "met1", at = [172.96, 8.16] }, { label = "COUT", on = "li1", at = [176.41, 9.72] },
+]
+keep = "my_add32"
+
+[[step]]
+kind = "probe"
+title = "The longest way"
+text = """
+The biggest number of 32 bits is 4,294,967,295: all ones. Click **Simulate**, then **COUT**, at the top right.
+
+1. Set A to 4294967295, and B and CIN to 0.
+2. Then make B 1. One bit changes at the lower right, and the carry goes through all 32 bits. Every sum bit changes on the way.
+"""
+view = "layout"
+rows = ["A[32]=4294967295, B[32]=0, CIN=0", "A[32]=4294967295, B[32]=1, CIN=0"]
+wire = "COUT"
+gives = ["0", "1"]
+hint = "Type the numbers in the panel on the right. COUT is at the right end of the top row."
+
+[[step]]
+kind = "quiz"
+title = "How long does it take?"
+text = """
+ngspice says that the 8-bit adder needs 1.5 ns for its longest carry. That's with the transistors and wires of your layout.
+
+What would you guess for 32 bits?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "1.5 ns: all the bits work at the same time"
+reply = "They do, but each has to wait for the right carry. Until then, its answer is wrong."
+
+[[step.choice]]
+text = "About 3 ns"
+reply = "That would be 16 bits. The carry goes through one full adder after another."
+
+[[step.choice]]
+text = "About 6 ns"
+right = true
+reply = "Right. Four times as many full adders in a row take four times as long."
+
+[[step]]
+kind = "experiment"
+title = "The staircase"
+text = """
+Each bar is one bit of the sum, and shows when it's right. The times are those of the layouts in these lessons.
+
+Make the adder **32 bits** wide, and watch the last bit.
+"""
+sim = "adders"
+controls = ["bits"]
+hint = "Move the slider to 32."
+[step.solution]
+bits = 32
+[[step.aim]]
+text = "An adder for 32 bits"
+reading = "bits"
+min = 32
+max = 32
+
+[[step]]
+kind = "number"
+title = "The clock"
+text = """
+The adder needs 6 ns, and a CPU also has to read its numbers and store the answer. But suppose it only had to add.
+
+How often could the clock tick? One tick every 6 ns is how many **MHz**? A tick every 1 ns is 1,000 MHz.
+"""
+answer = 167
+tolerance = 3
+unit = "MHz"
+reply = "Right, 1,000 ÷ 6. Chips made in SKY130 can go faster than that, if their adders are better than this one."
+hint = "Divide 1,000 by 6."
+
+[[step]]
+kind = "quiz"
+title = "The critical path"
+text = """
+The slowest way through a circuit is its **critical path**. It sets the speed of the clock. In this adder it goes from A0 or B0 through all the carries.
+
+You make the XOR for the sum in every full adder twice as fast. How much faster is the adder?
+"""
+
+[[step.choice]]
+text = "Twice as fast"
+reply = "Only if everything on the critical path were twice as fast. Most of it is carries."
+
+[[step.choice]]
+text = "A little, at the very ends"
+right = true
+reply = "Right. The carry goes through one XOR at the beginning, and the last sum bit through one at the end. In between, it is all AND and OR. What is not on the critical path does not matter."
+
+[[step.choice]]
+text = "32 times as fast"
+reply = "There are 32 of them, but they work at the same time."

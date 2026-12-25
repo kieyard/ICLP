@@ -71,6 +71,7 @@ struct RawInfo {
     grid: Option<String>,
     trench: Option<String>,
     pin_grid: Option<String>,
+    outline: Option<String>,
     supply: Option<f64>,
     extends: Option<String>,
     #[serde(default)]
@@ -922,6 +923,17 @@ pub(crate) fn load(
         }
     }
 
+    let outline = info.outline.as_ref().and_then(|name| {
+        let found = layers.iter().position(|l| l.name == *name);
+        if found.is_none() {
+            cx.err(
+                "[technology] outline",
+                format!("there is no drawn layer called {name:?}"),
+            );
+        }
+        found.map(LayerIndex)
+    });
+
     if !cx.problems.is_empty() {
         return Err(TechError::Invalid(cx.problems));
     }
@@ -933,6 +945,7 @@ pub(crate) fn load(
         grid,
         trench,
         pin_grid,
+        outline,
         supply: info.supply,
         extends: info.extends.clone(),
         layers,

@@ -119,6 +119,8 @@ high resistance, or the contact etch punches through to whatever is beneath.
   `[technology]` is the depth of the glass between transistors.
 - **Pin grid (M4). Implemented:** `pin_grid` in `[technology]` is the step that the pins and the
   widths of standard cells keep to. ICLP offers it in the Grid menu.
+- **Outline (M4). Implemented:** `outline` in `[technology]` is the layer that marks where a cell
+  ends. The copies in an array touch there, although wells and implants stick out further.
 - **Rule decks:** groups of rules (e.g. `basic`, `full`, `antenna`, `density`)
   that can be switched on progressively, which the Academy uses.
 - **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.

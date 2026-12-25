@@ -377,6 +377,56 @@ pub fn delay(s: &Sheet, sim: &Sim) {
     );
 }
 
+/// When each bit of a sum is right, from bit 0 on the right.
+pub fn adders(s: &Sheet, sim: &Sim) {
+    let adder = logic::Adder::new(sim.values());
+    let (left, right, top, bottom) = (80.0, 590.0, 60.0, 300.0);
+    middle(
+        s,
+        335.0,
+        24.0,
+        15.0,
+        "How long each bit of the sum takes, if a carry goes all the way",
+    );
+    // The scale is always that of the slowest adder with this many bits.
+    let highest = (0.19 * adder.bits as f64).ceil();
+    let y = |ns: f64| bottom - (bottom - top) * (ns / highest) as f32;
+    for i in 0..=4 {
+        let t = highest * f64::from(i) / 4.0;
+        s.line(&[(left, y(t)), (right, y(t))], 1.0, FAINT);
+        let text = format!("{t} ns");
+        s.text(left - 8.0, y(t), Align2::RIGHT_CENTER, 13.0, text);
+    }
+    let step = (right - left) / adder.bits as f32;
+    let gap = if adder.bits > 32 { 1.0 } else { 2.0 };
+    for bit in 0..adder.bits {
+        let x = right - step * (bit + 1) as f32;
+        let time = y(adder.ready(bit) / 1000.0);
+        let bar = area(x + gap, time, x + step, bottom);
+        s.painter.rect_filled(s.rect(bar), 0.0, level(false));
+    }
+    s.line(&[(left, bottom), (right, bottom)], 2.0, INK);
+    // Under them, the blocks.
+    let mut from = 0;
+    while from < adder.bits {
+        let to = (from + adder.block).min(adder.bits);
+        let (x0, x1) = (right - step * to as f32, right - step * from as f32);
+        let block = area(x0 + 2.0, bottom + 8.0, x1, bottom + 30.0);
+        s.painter.rect_filled(s.rect(block), 3.0, HERE);
+        let text = match (to - from) as f32 * step > 60.0 {
+            true => format!("bits {from} to {}", to - 1),
+            false => from.to_string(),
+        };
+        middle(s, (x0 + x1) / 2.0, bottom + 19.0, 13.0, text);
+        from = to;
+    }
+    let text = match adder.block < adder.bits {
+        true => "Each block after the first adds with both carries, and then picks one answer",
+        false => "Each bit waits for the carry of the bit on its right",
+    };
+    middle(s, 335.0, bottom + 50.0, 14.0, text);
+}
+
 /// An inverter's output over time, and the current it draws from the supply.
 pub fn supply(s: &Sheet, sim: &Sim) {
     /// How much time is shown, in nanoseconds.

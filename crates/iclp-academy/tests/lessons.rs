@@ -834,7 +834,7 @@ fn cells_worth_keeping_are_finished() {
             for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
-            let out = ["Y", "S", "S1"].iter().any(|p| pins.contains(p));
+            let out = ["Y", "S", "S0"].iter().any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
             assert!(name.starts_with("my_"), "{at}: {name}");
             names.push(name.clone());
@@ -934,6 +934,16 @@ fn the_voltages_are_as_the_lesson_says() {
 
 /// Names `wires` in a cell, places it on its own and gives its truth table.
 fn table_of(cell: &str, tech: &Technology) -> (usize, iclp_sim::TruthTable) {
+    let (lib, top) = cell_of(cell, tech);
+    let report = iclp_drc::check(&lib, top, tech).unwrap();
+    assert!(report.violations.is_empty(), "{cell}: {report:?}");
+    let circuit = iclp_extract::circuit(&lib, top, tech);
+    let table = iclp_sim::TruthTable::new(&circuit, tech).unwrap();
+    (circuit.transistors.len(), table)
+}
+
+/// What is in a ready-made cell, as a design of its own.
+fn cell_of(cell: &str, tech: &Technology) -> (iclp_db::Library, iclp_db::CellId) {
     let src = format!(
         "[lesson]\nid = \"T\"\ntitle = \"T\"\nmodule = \"T\"\nminutes = 1\n\
          technology = \"{}\"\nstart = [{{ cell = \"{cell}\", at = [0, 0] }}]\n\
@@ -942,12 +952,7 @@ fn table_of(cell: &str, tech: &Technology) -> (usize, iclp_sim::TruthTable) {
     );
     let layout = Lesson::from_toml(&src, tech).unwrap().start;
     // Labels only count in the open cell, so that is what is looked at.
-    let (lib, top) = layout.placed[0].inside.to_library(tech);
-    let report = iclp_drc::check(&lib, top, tech).unwrap();
-    assert!(report.violations.is_empty(), "{cell}: {report:?}");
-    let circuit = iclp_extract::circuit(&lib, top, tech);
-    let table = iclp_sim::TruthTable::new(&circuit, tech).unwrap();
-    (circuit.transistors.len(), table)
+    layout.placed[0].inside.to_library(tech)
 }
 
 #[test]
@@ -960,6 +965,7 @@ fn ready_made_cells_for_later_lessons_work() {
         ("and2", &sky, 6, "A and B"),
         ("or2", &sky, 6, "A or B"),
         ("xor2", &sky, 10, "A xor B"),
+        ("mux2", &sky, 14, "(A and not SEL) or (B and SEL)"),
     ] {
         let (count, table) = table_of(cell, tech);
         assert_eq!(count, transistors);
@@ -985,6 +991,33 @@ fn ready_made_cells_for_later_lessons_work() {
             };
             assert_eq!(2 * bit(carry) + bit("S"), ones);
         }
+    }
+}
+
+/// The big adders have too many inputs for a truth table.
+#[test]
+fn ready_made_adders_add() {
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    for (cell, transistors, bits, subtracts) in [
+        ("adder8", 304, 8, false),
+        ("adder32", 1216, 32, false),
+        ("fast32", 2506, 32, false),
+        ("addsub32", 1536, 32, true),
+    ] {
+        let (lib, top) = cell_of(cell, &sky);
+        let report = iclp_drc::check(&lib, top, &sky).unwrap();
+        assert!(report.violations.is_empty(), "{cell}: {report:?}");
+        let circuit = iclp_extract::circuit(&lib, top, &sky);
+        assert_eq!(circuit.transistors.len(), transistors, "{cell}");
+        let start = iclp_sim::Simulator::new(&circuit, &sky);
+        let pins = iclp_sim::Pins::new(&circuit, &start);
+        let adder = iclp_sim::Adder::new(&pins).unwrap();
+        assert_eq!((adder.bits(), adder.subtracts()), (bits, subtracts));
+        let tested = adder.test(&start, &pins, transistors);
+        assert!(
+            tested.wrong == 0 && tested.tried > 400,
+            "{cell}: {tested:?}"
+        );
     }
 }
 

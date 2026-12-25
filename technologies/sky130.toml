@@ -23,6 +23,7 @@ dbu_per_micron = 1000
 grid = "0.005 um"
 trench = "0.3 um"
 pin_grid = "0.46 um"
+outline = "prbndry"
 supply = 1.8
 
 # ---------------------------------------------------------------- layers

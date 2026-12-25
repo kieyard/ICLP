@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.5"
+title = "An 8-bit adder"
+module = "Building adders"
+minutes = 25
+technology = "sky130"
+cpu = """
+The first processors on a single chip worked with 8 bits or fewer at a time. Yours works with 32, which is four of these.
+"""
+
+[[step]]
+kind = "read"
+title = "A cell made to repeat"
+text = """
+For the 2-bit adder you drew one wire between two cells. For 8 bits that would be seven wires, all the same, and for 32 bits it would be 31.
+
+There's a better way. Put the carry wire **into** the cell, so that it goes out over the left edge exactly where the next one's comes in over the right edge. Then cells that touch are joined, without any wiring between them.
+
+A cell like that is called a **tile**.
+"""
+view = "layout"
+start = [
+    { cell = "full_adder", at = [0, 0] }, ["prbndry", 0, 0, 22.08, 2.72],
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "A", on = "li1", at = [7.13, 1.16] },
+    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "CIN", on = "li1", at = [14.95, 1.16] },
+    { label = "S", on = "li1", at = [21.85, 1.16] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] },
+]
+
+[[step]]
+kind = "draw"
+title = "Make a tile"
+text = """
+Turn the full adder into a tile. Trace the two pieces of `met1`:
+
+- On the left, COUT goes down and out over the left edge.
+- On the right, CIN comes in over the right edge, at the same height.
+
+The outline of the cell is on the layer `prbndry`. It isn't a real layer: it only says where the next cell begins.
+"""
+view = "layout"
+ghost = [
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.115, 0.435, 0.345, 1.305], ["met1", 0, 0.435, 0.115, 0.665],
+    ["met1", 18.745, 0.435, 22.08, 0.665],
+]
+check = ["matches_ghost()", "no_violations()"]
+hint = "There is one square of mcon, on the pin COUT at the far left. The wire on the right joins the met1 of the pin CIN, which already goes down that far."
+solution = [
+    { cell = "full_adder", at = [0, 0] }, ["prbndry", 0, 0, 22.08, 2.72],
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "A", on = "li1", at = [7.13, 1.16] },
+    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "CIN", on = "li1", at = [14.95, 1.16] },
+    { label = "S", on = "li1", at = [21.85, 1.16] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, ["mcon", 0.145, 1.075, 0.315, 1.245],
+    ["met1", 0.115, 0.435, 0.345, 1.305], ["met1", 0, 0.435, 0.115, 0.665], ["met1", 18.745, 0.435, 22.08, 0.665],
+]
+
+[[step]]
+kind = "draw"
+title = "Eight in a row"
+text = """
+Here's your tile, as a cell of its own: `adder_bit`. Now make eight of it.
+
+Press **S** and click the cell. A small panel opens at the lower left. Set **Columns** to **8** in it. That makes an **array**: one cell, repeated. ICLP puts the copies edge to edge.
+"""
+view = "layout"
+start = [
+    { cell = "adder_bit", at = [0, 0] },
+]
+check = ["placed(cell='adder_bit', count=8)", "fits(w='177.02 um', h='3.2 um')", "pieces(layer='nwell', count=1)", "no_violations()"]
+hint = "If the copies are not edge to edge, set the distance across to 22.08 µm. Press F to see all of them."
+solution = [
+    { cell = "adder_bit", at = [0, 0], columns = 8, pitch = 22.08 },
+]
+
+[[step]]
+kind = "draw"
+title = "Name the ends"
+text = """
+The names of A, B and S are ready for all eight bits. The carry is still missing at both ends.
+
+On `li1`, label **COUT** at the far left of the row, and **CIN** in bit 0, at the right end. In every full adder, the pins from left to right are: carry out, B, A, carry in, sum. So CIN goes between A0 and S0.
+
+An adder of 8 bits has 17 inputs, and that makes 131,072 combinations. ICLP doesn't try them all. It tries the sums where adders often go wrong, and a few hundred random ones.
+"""
+view = "layout"
+start = [
+    { cell = "adder_bit", at = [0, 0], columns = 8, pitch = 22.08 },
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [176.41, 1.16] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [154.33, 1.16] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [132.25, 1.16] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [110.17, 1.16] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [88.09, 1.16] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [66.01, 1.16] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [43.93, 1.16] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [21.85, 1.16] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+]
+check = ["label(name='CIN')", "label(name='COUT')", "adds(bits=8)", "no_violations()"]
+hint = "CIN is an arm of li1 at x = 169.51, y = 1.16. COUT is the one at x = 0.23. Zoom in with the mouse wheel."
+solution = [
+    { cell = "adder_bit", at = [0, 0], columns = 8, pitch = 22.08 },
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [176.41, 1.16] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [154.33, 1.16] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [132.25, 1.16] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [110.17, 1.16] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [88.09, 1.16] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [66.01, 1.16] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [43.93, 1.16] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [21.85, 1.16] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+]
+keep = "my_add8"
+
+[[step]]
+kind = "probe"
+title = "A number at a time"
+text = """
+Click **Simulate**, then the wire **COUT**. For adders, you can type the numbers instead of setting each bit.
+
+1. 100 + 55 is 155. That fits in 8 bits, so COUT is 0.
+2. 255 + 1 is 256. That takes a ninth bit: S is 0, and COUT is 1.
+"""
+view = "layout"
+rows = ["A[8]=100, B[8]=55, CIN=0", "A[8]=255, B[8]=1, CIN=0"]
+wire = "COUT"
+gives = ["0", "1"]
+hint = "Type a number for A and for B in the panel on the right, and set CIN to 0. COUT is at the far left."
+
+[[step]]
+kind = "draw"
+title = "Find the mistake"
+text = """
+Someone has mixed up two labels in this adder. With 131,072 combinations, you wouldn't want to look for it by hand.
+
+Click **Simulate**, and then **Truth table**. ICLP lists sums that go wrong. Compare what S is with what it should be: which two bits are swapped?
+
+Stop simulating, and fix the labels.
+"""
+view = "layout"
+start = [
+    { cell = "adder_bit", at = [0, 0], columns = 8, pitch = 22.08 },
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [176.41, 1.16] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [154.33, 1.16] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [132.25, 1.16] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [110.17, 1.16] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [88.09, 1.16] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S6", on = "li1", at = [66.01, 1.16] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S5", on = "li1", at = [43.93, 1.16] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [21.85, 1.16] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+]
+check = ["adds(bits=8)", "no_violations()"]
+hint = "When a sum should be 32 and is 64, bit 5 has gone to the place of bit 6. Click a label with Select to change its name."
+solution = [
+    { cell = "adder_bit", at = [0, 0], columns = 8, pitch = 22.08 },
+    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
+    { label = "S0", on = "li1", at = [176.41, 1.16] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
+    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [154.33, 1.16] },
+    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
+    { label = "S2", on = "li1", at = [132.25, 1.16] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
+    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [110.17, 1.16] },
+    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
+    { label = "S4", on = "li1", at = [88.09, 1.16] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
+    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [66.01, 1.16] },
+    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
+    { label = "S6", on = "li1", at = [43.93, 1.16] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
+    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [21.85, 1.16] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "CIN", on = "li1", at = [169.51, 1.16] },
+]
+
+[[step]]
+kind = "number"
+title = "How big is it?"
+text = """
+A full adder has 38 transistors. How many are there in your 8-bit adder?
+"""
+answer = 304
+reply = "Right: 8 × 38. You drew each of them only once, at most, and none of them today."
+hint = "Eight tiles, with a full adder in each."
