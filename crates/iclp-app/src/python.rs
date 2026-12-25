@@ -5,6 +5,7 @@
 //! The two talk in lines of JSON: see `_app.py` in the `iclp` package.
 
 use iclp_geom::Rect;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,10 @@ const PACKAGE: &[(&str, &str)] = &[
     (
         "_app.py",
         include_str!("../../iclp-python/python/iclp/_app.py"),
+    ),
+    (
+        "generators.py",
+        include_str!("../../iclp-python/python/iclp/generators.py"),
     ),
 ];
 
@@ -222,9 +227,38 @@ pub enum Message {
         /// It ended with a mistake.
         failed: bool,
     },
+    /// The generators that there are, and the files that are no good, with why.
+    Generators(Vec<Generator>, Vec<(String, String)>),
+    /// What came of [`Program::make`]: a cell in a design, or why there is none.
+    Made(u64, Result<(PathBuf, String), String>),
     /// Python itself has ended.
     Gone,
 }
+
+/// A function in a script that draws a cell from a few numbers.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Generator {
+    /// What designs know it by.
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub parameters: Vec<Parameter>,
+}
+
+/// Something that a generator can be asked for.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Parameter {
+    pub name: String,
+    pub default: Value,
+    /// It is a number without a fraction.
+    pub whole: bool,
+    /// The first number, the last, and the step between them.
+    pub range: Option<(i64, i64, i64)>,
+    pub choices: Option<Vec<Value>>,
+}
+
+/// The values for a generator, by name.
+pub type Values = serde_json::Map<String, Value>;
 
 /// Code to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,6 +296,8 @@ impl Program {
     /// Starts it. `wake` is called when there is something to `read`.
     pub fn start(
         python: &Python,
+        // Where scripts can import from, besides what is installed.
+        extra: Option<&Path>,
         wake: impl Fn() + Clone + Send + 'static,
     ) -> Result<Program, String> {
         let native = native()?;
@@ -279,11 +315,13 @@ impl Program {
         let mut path = vec![folder.0.clone()];
         let old = std::env::var_os("PYTHONPATH").unwrap_or_default();
         path.extend(std::env::split_paths(&old).filter(|p| !p.as_os_str().is_empty()));
+        path.extend(extra.map(Path::to_path_buf));
         let path = std::env::join_paths(path).map_err(|e| e.to_string())?;
         let mut child = command(&python.path)
             .args(["-X", "utf8", "-c", "import iclp._app; iclp._app.main()"])
             .current_dir(&folder.0)
             .env("PYTHONPATH", path)
+            .env("ICLP_MODULES", extra.unwrap_or(Path::new("")))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -333,6 +371,33 @@ impl Program {
             Code::Lines(text) => order["code"] = json!(text),
             Code::Script(path) => order["script"] = json!(path),
         }
+        self.send(&order)
+    }
+
+    /// Asks which generators are in a folder.
+    pub fn list(&mut self, folder: &Path) -> Result<(), String> {
+        self.send(&json!({ "list": folder }))
+    }
+
+    /// Asks a generator for a cell. The answer has the same number.
+    pub fn make(
+        &mut self,
+        number: u64,
+        generator: &str,
+        values: &Values,
+        technology: &str,
+    ) -> Result<(), String> {
+        let result = self.folder.0.join(format!("made-{number}.iclp"));
+        self.send(&json!({
+            "make": number,
+            "generator": generator,
+            "values": values,
+            "technology": technology,
+            "result": result,
+        }))
+    }
+
+    fn send(&mut self, order: &Value) -> Result<(), String> {
         let orders = self.orders.as_mut().expect("it is there until the end");
         writeln!(orders, "{order}")
             .and_then(|()| orders.flush())
@@ -357,6 +422,10 @@ impl Program {
                 changed: Some(self.folder.0.join("result.iclp")),
                 failed,
             },
+            Message::Made(n, Ok((_, cell))) => {
+                let file = self.folder.0.join(format!("made-{n}.iclp"));
+                Message::Made(n, Ok((file, cell)))
+            }
             m => m,
         }
     }
@@ -411,6 +480,18 @@ fn understood(line: &str) -> Option<Message> {
         return Some(Message::Show(
             v.as_array()?.iter().filter_map(rect).collect(),
         ));
+    }
+    if let Some(v) = all.get("generators") {
+        let found = serde_json::from_value(v.clone()).ok()?;
+        let broken = serde_json::from_value(all.get("broken")?.clone()).ok()?;
+        return Some(Message::Generators(found, broken));
+    }
+    if let Some(v) = all.get("made") {
+        let made = match all.get("cell") {
+            Some(cell) if all.get("why").is_none() => Ok((PathBuf::new(), text(cell)?)),
+            _ => Err(text(all.get("why")?)?),
+        };
+        return Some(Message::Made(v.as_u64()?, made));
     }
     let is = |name: &str| all.get(name).is_some_and(|v| v == true);
     is("done").then(|| Message::Done {

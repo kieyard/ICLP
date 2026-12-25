@@ -1467,6 +1467,7 @@ dependencies = [
  "iclp-sim",
  "iclp-tech",
  "rfd",
+ "serde",
  "serde_json",
 ]
 

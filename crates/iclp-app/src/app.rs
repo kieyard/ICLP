@@ -11,6 +11,7 @@ use crate::cross::{Cross, Lit};
 use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::{Highlight, NetView};
+use crate::own::{self, Own};
 use crate::probe::Probe;
 use crate::python::Code;
 use crate::recorder::Recorder;
@@ -114,6 +115,17 @@ enum Command {
     About,
 }
 
+/// What the Place tool puts down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placing {
+    /// Transistors, contacts and taps.
+    Parts,
+    /// Cells of this design and from My Library.
+    Cells,
+    /// What the user's own generators draw.
+    Own,
+}
+
 /// Something that would throw away unsaved changes, waiting for the user
 /// to say whether to save first.
 #[derive(Debug, Clone, PartialEq)]
@@ -190,8 +202,10 @@ pub struct IclpApp {
     generate: Generate,
     /// My Library.
     shelf: Shelf,
-    /// Whether the Place tool puts down cells rather than generated parts.
-    placing_cells: bool,
+    /// What the Place tool puts down.
+    placing: Placing,
+    /// The user's own generators.
+    own: Own,
     /// The window that asks what to call a cell that is to be kept.
     keeping: Option<shelf::Window>,
     slice: Slice,
@@ -235,6 +249,8 @@ impl IclpApp {
             };
             app.academy.welcome = first_time && greet;
             app.techs.folder = techs::folder();
+            app.own.set_folder(own::folder());
+            app.console.modules = own::folder();
             app.shelf.set_folder(shelf::folder(), app.techs.clone());
         }
         Ok(app)
@@ -285,7 +301,8 @@ impl IclpApp {
             cross: Cross::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
-            placing_cells: false,
+            placing: Placing::Parts,
+            own: Own::default(),
             keeping: None,
             slice: Slice::default(),
             boxes: boxes::Choice::default(),
@@ -874,14 +891,19 @@ impl IclpApp {
         }
     }
 
+    /// The technology as scripts can find it: a name or a file.
+    fn technology_spec(&self) -> String {
+        match &self.tech_file {
+            Some(file) => file.to_string_lossy().into_owned(),
+            None => self.tech.name.clone(),
+        }
+    }
+
     /// Goes on with the console and the recording.
     fn follow_scripts(&mut self, ctx: &egui::Context) {
         let home = || std::env::home_dir().unwrap_or_default();
         let folder = self.path.as_deref().and_then(std::path::Path::parent);
-        let technology = match &self.tech_file {
-            Some(file) => file.to_string_lossy().into_owned(),
-            None => self.tech.name.clone(),
-        };
+        let technology = self.technology_spec();
         let open = console::Open {
             design: self.design,
             technology,
@@ -1403,9 +1425,11 @@ impl IclpApp {
         }
         self.compare.unpick();
         if matches!(kind, StepKind::Draw { generator, .. } if *generator) {
-            self.placing_cells = false;
+            self.placing = Placing::Parts;
         } else if player.lesson().has_cells(player.step()) {
-            self.placing_cells = true;
+            self.placing = Placing::Cells;
+        } else if self.placing == Placing::Own {
+            self.placing = Placing::Parts;
         }
         if matches!(kind, StepKind::Draw { .. } | StepKind::Mistake { .. }) {
             self.probe.stop();
@@ -1693,15 +1717,29 @@ impl IclpApp {
 
     fn generate_panel(&mut self, ui: &mut egui::Ui) {
         if self.session.tool() == Tool::Place {
-            let before = self.placing_cells;
+            let before = self.placing;
+            let learning = self.academy.player.is_some();
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.placing_cells, false, "Generated parts");
-                ui.selectable_value(&mut self.placing_cells, true, "Cells")
+                let placing = &mut self.placing;
+                ui.selectable_value(placing, Placing::Parts, "Generated parts");
+                ui.selectable_value(placing, Placing::Cells, "Cells")
                     .on_hover_text("Cells from My Library and from this design");
+                if !learning {
+                    ui.selectable_value(placing, Placing::Own, "My Generators")
+                        .on_hover_text("Cells that a script of yours draws from a few numbers");
+                }
             });
             ui.add_space(4.0);
-            if self.placing_cells {
-                if !before {
+            if self.placing == Placing::Own {
+                let technology = self.technology_spec();
+                let finder = &mut self.console.finder;
+                self.own
+                    .place_panel(ui, &mut self.session, self.design, &technology, finder);
+                ui.separator();
+                return;
+            }
+            if self.placing == Placing::Cells {
+                if before != Placing::Cells {
                     self.shelf.read();
                 }
                 let key = self.check_key();
@@ -1713,6 +1751,14 @@ impl IclpApp {
                 ui.separator();
                 return;
             }
+        }
+        if Own::is_selected(&self.session) {
+            let technology = self.technology_spec();
+            let finder = &mut self.console.finder;
+            self.own
+                .change_panel(ui, &mut self.session, self.design, &technology, finder);
+            ui.separator();
+            return;
         }
         self.generate
             .panel(ui, &mut self.session, &self.tech, self.design);
@@ -3458,7 +3504,7 @@ mod tests {
         // Placing is open here even to those who haven't been given it yet.
         app.start_lesson(lesson, 2);
         assert_eq!((app.schematic.on, app.both), (false, false));
-        assert!(app.can_generate() && app.placing_cells);
+        assert!(app.can_generate() && app.placing == Placing::Cells);
         app.start_lesson(lesson, 4);
         assert_eq!((app.schematic.on, app.both), (false, true));
         // The two half adders of a full adder make a long row.
@@ -3796,5 +3842,76 @@ mod tests {
         });
         assert!(script.contains("place_transistor("), "{script}");
         assert!(script.contains("columns=3, rows=2"), "{script}");
+    }
+
+    fn generators() -> PathBuf {
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/python/generators"
+        )
+        .into()
+    }
+
+    #[test]
+    fn own_generators_are_placed_changed_and_recorded() {
+        let Some(mut app) = with_python() else { return };
+        app.own.set_folder(Some(generators()));
+        app.console.modules = Some(generators());
+        let main = app.session.cell();
+        let script = recorded(&mut app, |app| {
+            let draw = |app: &mut IclpApp, values| {
+                let finder = &mut app.console.finder;
+                app.own
+                    .draw(finder, "ring_oscillator.ring_oscillator", values)
+            };
+            let (lib, cell) = draw(app, serde_json::json!({ "stages": 5 })).unwrap();
+            let from = Some(lib);
+            app.session.set_tool(Tool::Place);
+            app.session.set_cell_stamp(iclp_edit::Copied { from, cell });
+            let none = iclp_edit::Modifiers::NONE;
+            app.session
+                .pointer(iclp_edit::Pointer::Up, [0.0, 0.0], none);
+            app.session.set_tool(Tool::Select);
+            assert!(Own::is_selected(&app.session));
+            let count = |app: &IclpApp| {
+                let circuit = iclp_schematic::laid_out(app.session.library(), main, &app.tech);
+                circuit.transistors.len()
+            };
+            assert_eq!(count(app), 10);
+            let (id, _) = app.session.selected_part().unwrap();
+            let (lib, cell) = draw(app, serde_json::json!({ "stages": 7 })).unwrap();
+            app.session.change_to(id, &lib, cell).unwrap();
+            assert_eq!(count(app), 14);
+            // The old one is gone, and the parts that both use are there once.
+            let names: Vec<&str> = app
+                .session
+                .library()
+                .cells()
+                .map(|(_, c)| c.name())
+                .collect();
+            assert!(!names.contains(&"ring_oscillator_5"), "{names:?}");
+            assert_eq!(
+                names.iter().filter(|n| n.starts_with("not_gate")).count(),
+                1
+            );
+            let why = draw(app, serde_json::json!({ "stages": 4 })).unwrap_err();
+            assert!(why.contains("can't be 4"), "{why}");
+        });
+        assert!(script.contains("\nimport ring_oscillator\n"), "{script}");
+        assert!(script.contains(", stages=7)"), "{script}");
+    }
+
+    #[test]
+    fn a_generator_that_crashes_is_reported() {
+        let Some(mut app) = with_python() else { return };
+        let folder = std::env::temp_dir().join(format!("iclp-own-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let code = "import os, iclp\n@iclp.generator\ndef bad(cell, n=1):\n    os._exit(1)\n";
+        std::fs::write(folder.join("bad_one.py"), code).unwrap();
+        app.own.set_folder(Some(folder.clone()));
+        let finder = &mut app.console.finder;
+        let why = app.own.draw(finder, "bad_one.bad", serde_json::json!({}));
+        std::fs::remove_dir_all(folder).unwrap();
+        assert!(why.unwrap_err().contains("Python has stopped"));
     }
 }

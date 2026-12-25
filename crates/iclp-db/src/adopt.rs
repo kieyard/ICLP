@@ -121,6 +121,26 @@ impl Editor<'_> {
         Ok(())
     }
 
+    /// Deletes those of these cells that nothing uses.
+    pub fn delete_unused(&mut self, cells: &[CellId]) {
+        let mut left = cells.to_vec();
+        loop {
+            // The last use of a cell can be in one that has just gone.
+            let (used, unused): (Vec<_>, Vec<_>) = left
+                .iter()
+                .filter(|c| self.library().cell(**c).is_some())
+                .partition(|c| !self.library().parents_of(**c).is_empty());
+            if unused.is_empty() {
+                return;
+            }
+            for cell in unused {
+                self.delete_cell(cell)
+                    .expect("it is there, and nothing uses it");
+            }
+            left = used;
+        }
+    }
+
     /// Whether nothing has been changed yet.
     pub fn is_unchanged(&self) -> bool {
         self.changes().is_empty()

@@ -32,6 +32,7 @@ from ._native import (
     open,
     technologies,
 )
+from .generators import Generator, generator
 
 __all__ = [
     "Cell",
@@ -39,6 +40,7 @@ __all__ = [
     "Delay",
     "Design",
     "Error",
+    "Generator",
     "Label",
     "Net",
     "Placed",
@@ -50,6 +52,7 @@ __all__ = [
     "TruthTable",
     "__version__",
     "circuits",
+    "generator",
     "open",
     "technologies",
 ]

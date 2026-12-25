@@ -100,7 +100,7 @@ can only ship once the features they need exist.
   - ✅ C05 (your first transistors), C06 (CMOS logic gates) and C07 (verification). C07.5, which
     is about SPICE, came with it in M4.
 
-## M4: Hierarchy at scale + SKY130
+## M4: Hierarchy at scale + SKY130 ✅ done
 Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the bigger ones.
 
 **M4a: from single gates to a 32-bit adder in a real process**
@@ -141,17 +141,17 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 
 **M4b: making ICLP your own**
 
-9. **Rule editor** and the lessons that use it:
+9. ✅ **Rule editor** and the lessons that use it:
    - ✅ The rule editor: a technology of your own, with rules and layers that you write, and small
      layouts to try them on.
    - ✅ `write_rule` lesson steps, the "derive this rule" fab-yield lab, and lessons B04.11 and
      B04.14–B04.19. B04.13 compares with GF180MCU, so it waits for M5.
-10. **Python API** (ADR-019):
+10. ✅ **Python API** (ADR-019):
     - ✅ An `iclp` Python package (PyO3) over the headless crates: open, edit, check and save
       designs, run DRC/extraction/LVS and the simulators, and write custom checks.
     - ✅ The app has a scripting console and a "Run Script" command, and records what you draw as
       Python.
-11. **User-defined parameterised cells** written in Python, on the same mechanism as
+11. ✅ **User-defined parameterised cells** written in Python, on the same mechanism as
     the M3 device generators (e.g. a ring oscillator with N stages or a guard ring
     around any shape).
 

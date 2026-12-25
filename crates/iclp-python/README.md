@@ -132,6 +132,42 @@ for delay in cell.delays():                                 # needs ngspice
     print(delay)
 ```
 
+## Cells from a few numbers
+
+A generator is a function that draws a cell. Its other parameters are the numbers to choose, and
+each needs a default:
+
+```python
+import iclp
+
+@iclp.generator(layer=["metal1", "metal2"], teeth=range(2, 50))
+def comb(cell, teeth=5, layer="metal1", wide=4.0):
+    """A bar with teeth."""
+    cell.draw_box(layer, 0, 0, teeth * 2 * wide - wide, wide)
+    for i in range(teeth):
+        cell.draw_box(layer, i * 2 * wide, wide, i * 2 * wide + wide, 30)
+
+design = iclp.Design()
+top = design.new_cell("top")
+placed = comb.place(top, (0, 0), teeth=8)
+comb.change(placed, layer="metal2")
+print(comb.values(placed))
+```
+
+- `5` is a whole number, `4.0` a number, `"metal1"` text and `True` a choice. A `range` or a list
+  says what it can be. For anything else, raise a `ValueError` that says what is wrong.
+- The numbers are saved with the cell. Cells that are made with the same ones are one cell.
+- A generator only draws in the cell that it gets. For cells inside that, use another generator,
+  as [`ring_oscillator.py`](../../examples/python/generators/ring_oscillator.py) does.
+
+**In the app:** put the file in your folder of generators with **Place > My Generators > Add a
+file…**. Then there is a form for its numbers, and you can place it with a click. Select a placed
+one to change its numbers. After you have changed the file, press **Read again**, and then **Draw
+it again** on the cells that should follow. Scripts in the app can import the file too.
+
+ICLP only runs generators from that folder, never ones that come with a design. A design that you
+get from someone else has the shapes in it, so it opens without the generator.
+
 ## When something can't be done
 
 A wrong name or number is a `ValueError` or a `KeyError`. `iclp.Error` is for the rest, such as

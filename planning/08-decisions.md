@@ -319,6 +319,9 @@ L-Edit also showed that three features every professional expects were listed on
 - The app runs Python as a program of its own and gives it the design in a file. A script that
   hangs or crashes can't take the app or unsaved work with it, and the app can be built and
   started without Python. The cost is a copy of the design for each command that changes it.
+- A user's own generator is a Python function. The cell records its file, name and values, and
+  holds the shapes, so a design opens without the generator. ICLP only runs generators from the
+  user's own folder, never ones that come with a design, as opening a file must not run code.
 - The bindings are a crate of their own, `iclp-python`. One build works with Python 3.10
   and everything later (the "stable ABI"), and building ICLP doesn't need Python. The app and
   the other crates don't link to it: the app finds the library in its own folder.

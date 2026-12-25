@@ -4,7 +4,7 @@
 use crate::cell::Cell;
 use crate::design::{Shared, gone};
 use crate::units::{At, Corners, Number, show};
-use iclp_db::{CellId, InstanceId, LabelId, ShapeId};
+use iclp_db::{CellId, InstanceId, LabelId, Library, ShapeId};
 use iclp_geom::{Orientation, Transform};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -298,16 +298,20 @@ impl Placed {
     /// unless it is a transistor or contacts that nothing else uses.
     fn remove(&self) -> PyResult<()> {
         self.shared.edit(|ed| {
-            let lib = ed.library();
-            let shows = lib.cell(self.parent).and_then(|c| c.instance(self.id));
-            let shows = shows.map(|i| i.cell);
+            let made = made_with(ed.library(), self.parent, self.id);
             ed.remove_instance(self.parent, self.id)?;
-            let lib = ed.library();
-            let made = |c: &CellId| lib.cell(*c).is_some_and(|c| c.generated().is_some());
-            match shows.filter(|c| made(c) && lib.parents_of(*c).is_empty()) {
-                Some(cell) => ed.delete_cell(cell),
-                None => Ok(()),
-            }
+            ed.delete_unused(&made);
+            Ok(())
+        })
+    }
+
+    /// Shows another cell in its place, for `Generator.change`.
+    fn _show(&self, cell: &Cell) -> PyResult<()> {
+        self.shared.edit(|ed| {
+            let made = made_with(ed.library(), self.parent, self.id);
+            ed.set_instance_cell(self.parent, self.id, cell.id())?;
+            ed.delete_unused(&made);
+            Ok(())
         })
     }
 
@@ -317,4 +321,21 @@ impl Placed {
             _ => "<Placed: removed>".into(),
         }
     }
+}
+
+/// The cell that is placed and all in it, but only those that a generator made.
+fn made_with(lib: &Library, parent: CellId, id: InstanceId) -> Vec<CellId> {
+    let placed = lib.cell(parent).and_then(|c| c.instance(id));
+    let mut next: Vec<CellId> = placed.map(|i| i.cell).into_iter().collect();
+    let mut out = Vec::new();
+    while let Some(id) = next.pop() {
+        let Some(cell) = lib.cell(id).filter(|_| !out.contains(&id)) else {
+            continue;
+        };
+        if cell.generated().is_some() {
+            out.push(id);
+            next.extend(cell.uses());
+        }
+    }
+    out
 }
