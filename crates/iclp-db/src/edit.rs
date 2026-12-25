@@ -261,6 +261,12 @@ impl Document {
         self.lib
     }
 
+    /// Changes which technology the design is drawn for. The layers must have the
+    /// same names in both. It isn't recorded in the history.
+    pub fn set_technology(&mut self, technology: &str) {
+        self.lib.set_technology(technology);
+    }
+
     /// The id for a layer name, adding it if new. Not recorded in the history:
     /// an unused layer name is harmless.
     pub fn layer(&mut self, name: &str) -> LayerId {

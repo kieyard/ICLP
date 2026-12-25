@@ -38,12 +38,14 @@
 
 mod check;
 mod describe;
+mod examples;
 mod gaps;
 mod tiles;
 pub mod what_happens;
 
 pub use check::{Measured, Memory, Report, Violation, check, check_again};
 pub use describe::{describe, describe_length};
+pub use examples::{try_rule, wrong_examples};
 pub use what_happens::{has_picture, what_happens};
 
 /// Why a check could not run.

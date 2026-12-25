@@ -19,13 +19,14 @@ const LISTS: [(&str, &str); 5] = [
     ("rule", "id"),
 ];
 
-/// Combines `file` with the technology it extends, if any. `source` finds the
-/// text of a technology by the name given in `extends`.
+/// Combines `file` with the technology it extends, if any, and gives the name of
+/// the one that extends nothing. `source` finds the text of a technology by the
+/// name given in `extends`.
 pub(crate) fn resolve(
     file: Table,
     source: &dyn Fn(&str) -> Option<String>,
     warnings: &mut Vec<Problem>,
-) -> Result<Table, TechError> {
+) -> Result<(Table, String), TechError> {
     // From this file back to the one that extends nothing.
     let mut files = vec![file];
     while let Some(name) = parent(files.last().expect("never empty")) {
@@ -54,6 +55,8 @@ pub(crate) fn resolve(
     }
     let mut problems = Vec::new();
     let mut whole = files.pop().expect("never empty");
+    let root = whole.get("technology").and_then(|t| t.get("name"));
+    let root = root.and_then(Value::as_str).unwrap_or_default().to_owned();
     while let Some(file) = files.pop() {
         // Only the last file's own changes are worth a warning.
         let mut found = Vec::new();
@@ -63,7 +66,7 @@ pub(crate) fn resolve(
         }
     }
     if problems.is_empty() {
-        Ok(whole)
+        Ok((whole, root))
     } else {
         Err(TechError::Invalid(problems))
     }

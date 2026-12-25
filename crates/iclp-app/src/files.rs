@@ -6,25 +6,6 @@ use iclp_io::{Format, Loaded, cif, gds, legacy, native};
 use iclp_tech::Technology;
 use std::path::{Path, PathBuf};
 
-/// The technology a design was drawn for. Designs that name a technology
-/// ICLP does not ship fall back to `iclp-edu`, with a warning.
-pub fn technology_for(lib: &Library) -> (Technology, Option<String>) {
-    let edu = || iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
-    match lib.technology() {
-        None => (edu(), None),
-        Some(name) => match iclp_tech::bundled(name) {
-            Some(tech) => (tech, None),
-            None => (
-                edu(),
-                Some(format!(
-                    "This design was made for the technology {name:?}, which ICLP does not \
-                     have; it is shown with iclp-edu colours instead."
-                )),
-            ),
-        },
-    }
-}
-
 /// A design read from disk.
 pub struct Opened {
     pub loaded: Loaded,
@@ -151,23 +132,13 @@ mod tests {
         for (name, other) in [("inverter", "sky130"), ("sky130_inverter", "iclp-edu")] {
             let lib = native::load(&folder.join(format!("{name}.iclp"))).unwrap();
             let lib = lib.library;
-            let (tech, _) = technology_for(&lib);
+            let tech = crate::techs::Techs::default().for_design(&lib, None).tech;
             assert_ne!(tech.name, other);
             let path = scratch(&format!("{name}.gds"));
             export(&lib, &tech, &path).unwrap();
             let opened = open(&path, &iclp_tech::bundled(other).unwrap()).unwrap();
             assert_eq!(opened.loaded.library.technology(), Some(tech.name.as_str()));
         }
-    }
-
-    #[test]
-    fn unknown_technologies_fall_back_with_a_warning() {
-        let lib = Library::new("x", 1000).with_technology("acme90");
-        let (tech, warning) = technology_for(&lib);
-        assert_eq!(tech.name, "iclp-edu");
-        assert!(warning.unwrap().contains("acme90"));
-        let (_, none) = technology_for(&Library::new("y", 1000));
-        assert!(none.is_none());
     }
 
     #[test]

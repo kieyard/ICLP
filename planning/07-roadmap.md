@@ -141,8 +141,11 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 
 **M4b: making ICLP your own**
 
-9. **Rule editor**, `write_rule` lesson steps, the "derive this rule" fab-yield lab, and the
-   advanced B04 lessons. B04.13 compares with GF180MCU, so it waits for M5.
+9. **Rule editor** and the lessons that use it:
+   - ✅ The rule editor: a technology of your own, with rules and layers that you write, and small
+     layouts to try them on.
+   - `write_rule` lesson steps, the "derive this rule" fab-yield lab, and the advanced B04
+     lessons. B04.13 compares with GF180MCU, so it waits for M5.
 10. **Python API** (ADR-019): an `iclp` Python package (PyO3) over the headless
     crates: open, edit, check and save designs, run DRC/extraction/LVS and the
     simulators, and write custom checks. The app gets a scripting console and a

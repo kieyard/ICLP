@@ -138,11 +138,18 @@ cargo run -p iclp-cli -- spice examples/inverter.iclp
 cargo run -p iclp-cli -- spice examples/inverter.iclp --sweep A
 ```
 
-To try rules of your own, copy [`examples/my-tech.toml`](examples/my-tech.toml),
-which builds on `iclp-edu`:
+To write rules of your own, choose **Check > My Rules** in the app. It keeps them in a small
+file that builds on `iclp-edu` or `sky130`. You can also write one by hand, such as
+[`examples/my-tech.toml`](examples/my-tech.toml), and check a design with it:
 
 ```
 cargo run -p iclp-cli -- drc examples/inverter.iclp --tech examples/my-tech.toml
+```
+
+Each rule can come with small layouts that should keep it or break it. To try them all:
+
+```
+cargo run -p iclp-cli -- rules examples/my-tech.toml
 ```
 
 ## Documentation

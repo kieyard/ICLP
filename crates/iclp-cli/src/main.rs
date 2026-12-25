@@ -37,6 +37,7 @@ USAGE:
     iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>] [--rest]
                    [--step <NS>] [--load <FF>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
+    iclp-cli rules <TECH>...
 
 `drc` checks each top cell against the technology's design rules and explains
 every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
@@ -72,6 +73,9 @@ With an output file, it only writes the input for ngspice.
 `lesson` plays Academy lessons through with their own model answers and lists
 anything that would stop a learner from finishing them.
 
+`rules` tries out the rules of a technology on the examples that come with them,
+and exits with 1 if one doesn't turn out as it should.
+
 Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
 .txt (files from the original Python ICLP; read only), and .svg or .png
 (pictures; write only).
@@ -81,8 +85,9 @@ OPTIONS:
                     technology .toml file. It supplies the names and
                     numbers other formats use for layers and, for old
                     .txt files, the size of one grid square. Default: the
-                    technology the design names or, for GDSII files, the
-                    one whose layers fit best, else iclp-edu.
+                    technology the design names, which can be in a file
+                    NAME.toml beside it, or, for GDSII files, the one whose
+                    layers fit best, else iclp-edu.
     --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
                     top cell.
     --netlist <FILE>
@@ -197,15 +202,14 @@ fn load_technology(spec: &str) -> Result<Technology, String> {
     // `extends` can name a bundled technology or a file next to this one.
     let folder = Path::new(spec).parent().unwrap_or(Path::new(""));
     let source = |name: &str| {
-        iclp_tech::bundled_source(name)
-            .map(str::to_owned)
+        iclp_tech::own::find_source(name, &[folder])
             .or_else(|| std::fs::read_to_string(folder.join(name)).ok())
     };
     Technology::from_toml_with(&text, &source).map_err(|e| format!("{spec}: {e}"))
 }
 
 /// Reads any supported file. For native files without `--tech`, the
-/// technology the design names is used if it is bundled.
+/// technology the design names is used if it is bundled or beside the design.
 fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String> {
     let fail = |e: Error| format!("{}: {e}", path.display());
     let format = Format::from_path(path).map_err(fail)?;
@@ -216,6 +220,19 @@ fn read(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String>
             let t = match (tech, loaded.library.technology()) {
                 (None, Some(named)) if iclp_tech::bundled(named).is_some() => {
                     load_technology(named)?
+                }
+                (None, Some(named)) => {
+                    let folder = path.parent().unwrap_or(Path::new(""));
+                    match iclp_tech::own::find_file(named, &[folder]) {
+                        Some(file) => load_technology(&file.to_string_lossy())?,
+                        None => {
+                            eprintln!(
+                                "warning: this design was made for the technology {named:?}, \
+                                 which isn't beside it; using iclp-edu instead"
+                            );
+                            default()?
+                        }
+                    }
                 }
                 _ => default()?,
             };
@@ -542,6 +559,38 @@ fn lesson(args: &Args) -> Result<(), String> {
         0 => Ok(()),
         n => Err(format!("{n} of {} lessons need fixing", args.files.len())),
     }
+}
+
+/// Tries rules on their own examples. Returns true if all turn out right.
+fn rules(args: &Args) -> Result<bool, String> {
+    if args.files.is_empty() {
+        return Err("rules needs at least one technology".into());
+    }
+    let mut good = true;
+    for file in &args.files {
+        let tech = load_technology(&file.to_string_lossy())?;
+        for w in &tech.warnings {
+            eprintln!("warning: {w}");
+        }
+        let wrong = iclp_drc::wrong_examples(&tech).map_err(|e| e.to_string())?;
+        let all: usize = tech.rules.iter().map(|r| r.examples.len()).sum();
+        println!(
+            "{}: {} rules, {all} examples, {} wrong",
+            tech.name,
+            tech.rules.len(),
+            wrong.len()
+        );
+        good &= wrong.is_empty();
+        for (rule, example) in wrong {
+            let rule = &tech.rules[rule];
+            let what = match rule.examples[example].keeps {
+                true => "should be fine, but the rule finds a problem in it",
+                false => "should be caught, but the rule finds nothing",
+            };
+            println!("  {}: example {} {what}", rule.id, example + 1);
+        }
+    }
+    Ok(good)
 }
 
 /// Checks every top cell. Returns true if they are all clean.
@@ -1093,6 +1142,7 @@ fn main() -> ExitCode {
         "drc" => Some(drc(&args)),
         "lvs" => Some(lvs(&args)),
         "truth" => Some(truth(&args)),
+        "rules" => Some(rules(&args)),
         _ => None,
     };
     if let Some(verdict) = verdict {

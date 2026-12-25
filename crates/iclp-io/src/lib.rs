@@ -155,7 +155,7 @@ pub(crate) fn bottom_up(lib: &Library) -> Vec<CellId> {
 
 /// Writes a file under another name and then renames it, so that a failure
 /// part way doesn't spoil the old one.
-pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     std::fs::write(&tmp, bytes)?;

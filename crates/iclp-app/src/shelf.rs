@@ -4,6 +4,7 @@
 
 use crate::academy;
 use crate::checker::{FOLLOW_LIMIT, Key as CheckKey};
+use crate::techs::Techs;
 use eframe::egui::{self, RichText};
 use iclp_db::{CellId, Library};
 use iclp_edit::{Copied, EditSession};
@@ -22,9 +23,14 @@ struct Kept {
     path: PathBuf,
     library: Arc<Library>,
     cell: CellId,
+    fits: Fits,
     /// Size and number of transistors, in words.
     about: String,
 }
+
+/// What a cell needs from a design to be used in it: the technology that its own
+/// one builds on in the end, the size of a lambda, and the database units.
+type Fits = (String, Option<i64>, u32);
 
 /// Which cell to place.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +43,10 @@ enum Chosen {
 pub struct Shelf {
     /// Where the cells are. `None` means nothing can be kept.
     folder: Option<PathBuf>,
+    /// Where to look for the technologies of the cells.
+    techs: Techs,
+    /// What cells have to be like for the open design.
+    design: Fits,
     kept: Vec<Kept>,
     /// Files that couldn't be read, and why.
     unreadable: Vec<String>,
@@ -119,9 +129,16 @@ fn about(lib: &Library, cell: CellId, tech: &Technology) -> String {
 }
 
 impl Shelf {
+    /// The open design is for this technology.
+    pub fn set_technology(&mut self, tech: &Technology) {
+        self.design = needs(tech);
+        self.reads += 1;
+    }
+
     /// Keeps cells in `folder` from now on.
-    pub fn set_folder(&mut self, folder: Option<PathBuf>) {
+    pub fn set_folder(&mut self, folder: Option<PathBuf>, techs: Techs) {
         self.folder = folder;
+        self.techs = techs;
         self.read();
     }
 
@@ -167,9 +184,10 @@ impl Shelf {
                 self.unreadable.push(format!("{name}: it has no cells"));
                 continue;
             };
-            let (tech, _) = crate::files::technology_for(&library);
+            let tech = self.techs.for_design(&library, None).tech;
             self.kept.push(Kept {
                 about: about(&library, cell, &tech),
+                fits: needs(&tech),
                 name,
                 path,
                 library: Arc::new(library),
@@ -186,7 +204,7 @@ impl Shelf {
             .map(|(cell, name, _)| (name, Copied { from: None, cell }))
             .collect();
         let lib = session.library();
-        for k in self.kept.iter().filter(|k| fits(k, lib)) {
+        for k in self.kept.iter().filter(|k| k.fits == self.design) {
             if lib.find_cell(&k.name).is_none() {
                 let from = Some(k.library.clone());
                 out.push((k.name.clone(), Copied { from, cell: k.cell }));
@@ -248,7 +266,7 @@ impl Shelf {
             let lib = session.library();
             let differs = |k: &Kept| {
                 let own = lib.find_cell(&k.name)?;
-                let fits = fits(k, lib) && !lib.same_cell(own, &k.library, k.cell);
+                let fits = k.fits == self.design && !lib.same_cell(own, &k.library, k.cell);
                 fits.then_some(own)
             };
             let cells = self.kept.iter().filter_map(differs).collect();
@@ -270,7 +288,7 @@ impl Shelf {
         match &self.chosen {
             Some(Chosen::Own(id)) if !own.iter().any(|c| c.0 == *id && c.2) => self.chosen = None,
             Some(Chosen::Kept(name)) => {
-                let usable = self.find(name).is_some_and(|k| fits(k, session.library()));
+                let usable = self.find(name).is_some_and(|k| k.fits == self.design);
                 if !usable {
                     self.chosen = None;
                 }
@@ -304,7 +322,7 @@ impl Shelf {
             .auto_shrink([false, true]);
         list.show(ui, |ui| {
             for k in &self.kept {
-                let usable = fits(k, session.library());
+                let usable = k.fits == self.design;
                 ui.horizontal(|ui| {
                     let row = Chosen::Kept(k.name.clone());
                     let on = self.chosen.as_ref() == Some(&row);
@@ -422,9 +440,9 @@ impl Shelf {
     }
 }
 
-/// Whether a kept cell can be used in a design.
-fn fits(k: &Kept, lib: &Library) -> bool {
-    k.library.technology() == lib.technology() && k.library.dbu_per_micron() == lib.dbu_per_micron()
+/// What a cell for this technology needs from a design.
+fn needs(tech: &Technology) -> Fits {
+    (tech.root.clone(), tech.lambda, tech.dbu_per_micron)
 }
 
 /// The cells people drew in the design, by name, and whether each can be placed
@@ -579,7 +597,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("iclp-shelf-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let mut shelf = Shelf::default();
-        shelf.set_folder(Some(folder));
+        shelf.set_folder(Some(folder), Techs::default());
+        shelf.set_technology(&iclp_tech::bundled("iclp-edu").unwrap());
         shelf
     }
 
@@ -607,7 +626,7 @@ mod tests {
         assert!(shelf.holds("my_bar", &s, key(&s)));
 
         let mut again = Shelf::default();
-        again.set_folder(shelf.folder.clone());
+        again.set_folder(shelf.folder.clone(), Techs::default());
         assert_eq!(again.kept.len(), 1);
         assert_eq!(again.kept[0].about, "0 transistors, 0.4 × 0.4 µm");
 

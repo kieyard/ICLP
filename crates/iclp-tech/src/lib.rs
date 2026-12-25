@@ -19,6 +19,7 @@
 mod derived;
 mod extends;
 mod load;
+pub mod own;
 pub mod units;
 
 pub use derived::{Derived, Expr};
@@ -71,6 +72,10 @@ pub struct Technology {
     pub supply: Option<f64>,
     /// The technology this one builds on, if any.
     pub extends: Option<String>,
+    /// The technology that everything builds on in the end: this one, if it
+    /// extends nothing. Designs for technologies with the same root have the same
+    /// kinds of layer.
+    pub root: String,
     /// Drawn layers, in display order.
     pub layers: Vec<Layer>,
     /// Layers worked out from the drawn ones.
@@ -284,6 +289,17 @@ pub struct Rule {
     pub demo: Option<String>,
     /// Sources for the explanation.
     pub references: Vec<String>,
+    /// Small layouts that show whether the rule does what it should.
+    pub examples: Vec<Example>,
+}
+
+/// A small layout that tests a rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Example {
+    /// Whether it keeps the rule. If not, checking it has to find a mistake.
+    pub keeps: bool,
+    /// Rectangles on drawn layers.
+    pub shapes: Vec<(LayerIndex, iclp_geom::Rect)>,
 }
 
 /// What a rule measures. All limits are minimums unless stated otherwise.
@@ -507,6 +523,12 @@ impl Technology {
             _ => None,
         });
         self.lambda.or_else(|| widths.min()).unwrap_or(100).max(1)
+    }
+
+    /// What a length of 1 means in the examples of rules, in DBU: lambda or, in a
+    /// technology without one, a micrometre.
+    pub fn example_step(&self) -> Coord {
+        load::example_step(self.lambda, self.dbu_per_micron)
     }
 
     /// Converts DBU to micrometres, for display.

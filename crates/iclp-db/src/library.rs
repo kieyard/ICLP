@@ -63,6 +63,11 @@ impl Library {
         self
     }
 
+    /// Changes which technology the design is drawn for.
+    pub(crate) fn set_technology(&mut self, technology: &str) {
+        self.technology = Some(technology.to_owned());
+    }
+
     /// The library name.
     pub fn name(&self) -> &str {
         &self.name

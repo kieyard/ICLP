@@ -11,8 +11,10 @@ use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::{Highlight, NetView};
 use crate::probe::Probe;
+use crate::rules::{self, RuleEditor};
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
+use crate::techs::{self, Techs};
 use crate::volts::Volts;
 use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
@@ -99,6 +101,7 @@ enum Command {
     ToggleSchematic,
     /// Show the two side by side, or only the one in use.
     ToggleBoth,
+    ToggleRules,
     About,
 }
 
@@ -130,6 +133,11 @@ struct Notice {
 
 pub struct IclpApp {
     tech: Arc<Technology>,
+    /// The file of the technology, if it doesn't come with ICLP.
+    tech_file: Option<PathBuf>,
+    /// Where to find technologies.
+    techs: Techs,
+    rules: RuleEditor,
     palette: Palette,
     session: EditSession,
     canvas: Canvas,
@@ -215,7 +223,8 @@ impl IclpApp {
                 }
             };
             app.academy.welcome = first_time && greet;
-            app.shelf.set_folder(shelf::folder());
+            app.techs.folder = techs::folder();
+            app.shelf.set_folder(shelf::folder(), app.techs.clone());
         }
         Ok(app)
     }
@@ -227,6 +236,9 @@ impl IclpApp {
         let session = EditSession::open(new_library(&tech), default_layer(&tech));
         let mut app = IclpApp {
             tech: Arc::new(tech),
+            tech_file: None,
+            techs: Techs::default(),
+            rules: RuleEditor::default(),
             palette,
             session,
             canvas: Canvas::new(),
@@ -313,7 +325,12 @@ impl IclpApp {
     // ------------------------------------------------------------- files
 
     fn start(&mut self, lib: Library, path: Option<PathBuf>, name: String, warnings: Vec<String>) {
-        let (tech, tech_warning) = files::technology_for(&lib);
+        let beside = path.as_deref().and_then(std::path::Path::parent);
+        let techs::Found {
+            tech,
+            file,
+            warning: tech_warning,
+        } = self.techs.for_design(&lib, beside);
         let mut warnings = warnings;
         warnings.extend(generate::warnings(&lib));
         let keep = self
@@ -327,10 +344,9 @@ impl IclpApp {
         if let Some(pitch) = tech.lambda.or(tech.grid) {
             session.grid_mut().set_pitch(pitch);
         }
-        self.palette = Palette::from_technology(&tech);
-        self.tech = Arc::new(tech);
-        self.design += 1;
-        self.checker.reset();
+        self.rules.follow(file.as_deref());
+        self.tech_file = file;
+        self.set_technology(tech);
         self.academy.leave_lesson();
         self.keeping = None;
         self.boxes = boxes::Choice::default();
@@ -352,9 +368,43 @@ impl IclpApp {
         }
     }
 
+    /// Checks and draws the open design with this technology from now on.
+    fn set_technology(&mut self, tech: Technology) {
+        self.palette = Palette::from_technology(&tech);
+        self.shelf.set_technology(&tech);
+        self.derived
+            .retain(|name| tech.derived.iter().any(|d| d.name == *name));
+        self.tech = Arc::new(tech);
+        // Whatever is known about the design has to be worked out again.
+        self.design += 1;
+        self.checker.reset();
+    }
+
+    /// Makes the open design one for another technology with the same layers.
+    fn use_technology(&mut self, name: &str) {
+        let beside = self.path.as_deref().and_then(std::path::Path::parent);
+        match self.techs.find(name, beside) {
+            Some(Ok((tech, file))) => {
+                self.rules.follow(file.as_deref());
+                self.tech_file = file;
+                self.set_technology(tech);
+                self.session.set_technology(name);
+            }
+            Some(Err(e)) => self.error(format!("Could not use {name}"), e),
+            None => self.error(format!("Could not use {name}"), "It is gone.".into()),
+        }
+    }
+
     /// Starts an empty design in the technology of that name.
     fn new_design(&mut self, tech: &str) {
-        let known = iclp_tech::bundled(tech).or_else(|| iclp_tech::bundled(TEACHING));
+        let known = match self.techs.find(tech, None) {
+            Some(Ok((tech, _))) => Some(tech),
+            Some(Err(e)) => {
+                self.error(format!("Could not use {tech}"), e);
+                return;
+            }
+            None => iclp_tech::bundled(TEACHING),
+        };
         let tech = known.expect("iclp-edu is bundled");
         self.start(new_library(&tech), None, "untitled".into(), Vec::new());
     }
@@ -599,8 +649,28 @@ impl IclpApp {
         });
     }
 
+    /// Whether there is a rule that isn't saved. If so, it's shown.
+    fn rule_unfinished(&mut self) -> bool {
+        let unfinished = self.rules.unsaved();
+        if unfinished {
+            self.rules.on = true;
+            self.academy.open = false;
+            self.schematic.on = false;
+            self.notice = Some(Notice {
+                title: "Finish your rule first".into(),
+                lines: vec![
+                    "What you wrote in My Rules isn't saved yet. Save or cancel it.".into(),
+                ],
+            });
+        }
+        unfinished
+    }
+
     /// Runs `pending` now, or asks first if that would lose changes.
     fn request(&mut self, pending: Pending) {
+        if self.rule_unfinished() {
+            return;
+        }
         if self.dirty() {
             self.confirm = Some(pending);
         } else {
@@ -659,6 +729,7 @@ impl IclpApp {
             Command::ExportPicture => self.export_picture(),
             Command::ExportNetlist => self.export_netlist(),
             Command::KeepCell => self.ask_to_keep(),
+            Command::Quit if self.rule_unfinished() => {}
             Command::Quit => {
                 if self.dirty() {
                     self.confirm = Some(Pending::Quit);
@@ -740,6 +811,14 @@ impl IclpApp {
                 self.arrange();
                 self.canvas.fit_next_frame();
                 self.schematic.fit();
+            }
+            Command::ToggleRules if self.academy.player.is_some() => {}
+            Command::ToggleRules => {
+                self.rules.on = !self.rules.on;
+                if self.rules.on {
+                    self.academy.open = false;
+                    self.schematic.on = false;
+                }
             }
             Command::About => self.about = true,
         }
@@ -1477,6 +1556,24 @@ impl IclpApp {
         self.problem_actions(ui.ctx(), &actions);
     }
 
+    /// The rule editor, with how many problems the design has at the bottom.
+    fn rules_panel(&mut self, ui: &mut egui::Ui) -> Option<rules::Action> {
+        let empty = self.shape_count() == 0;
+        if !empty && self.checker.report().is_some() {
+            let actions = egui::Panel::bottom("problems below the rules")
+                .resizable(true)
+                .default_size(170.0)
+                .show(ui, |ui| {
+                    problems::show_in_lesson(ui, &self.checker, &self.tech)
+                });
+            self.problem_actions(ui.ctx(), &actions.inner);
+        }
+        let file = self.tech_file.as_deref();
+        let beside = self.path.as_deref().and_then(std::path::Path::parent);
+        self.rules
+            .panel(ui, &self.session, &self.tech, &self.techs, file, beside)
+    }
+
     fn compare_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
         let circuit = self.nets.circuit();
         let compared = self.compare.panel(ui, circuit, &self.tech, too_big);
@@ -1758,6 +1855,16 @@ impl IclpApp {
                             ui.close();
                         }
                     }
+                    let own = self.techs.own();
+                    if !own.is_empty() {
+                        ui.separator();
+                    }
+                    for name in own {
+                        if ui.button(&name).clicked() {
+                            self.request(Pending::New(name));
+                            ui.close();
+                        }
+                    }
                 });
                 if item(ui, "Open…", Some(&OPEN), true) {
                     commands.push(Command::Open);
@@ -1916,6 +2023,16 @@ impl IclpApp {
                 let mut on = self.compare.on;
                 if ui.checkbox(&mut on, "Compare With a Netlist (C)").clicked() {
                     commands.push(Command::ToggleCompare);
+                }
+                ui.separator();
+                let mut on = self.rules.on;
+                let learning = self.academy.player.is_some();
+                let button = ui
+                    .add_enabled(!learning, egui::Checkbox::new(&mut on, "My Rules"))
+                    .on_hover_text("Write design rules of your own")
+                    .on_disabled_hover_text("Leave the lesson first");
+                if button.clicked() {
+                    commands.push(Command::ToggleRules);
                 }
             });
             ui.menu_button("Learn", |ui| {
@@ -2372,8 +2489,14 @@ impl IclpApp {
     }
 
     fn handle_close_request(&mut self, ctx: &egui::Context) {
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close && self.dirty() {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.allow_close {
+            return;
+        }
+        let unfinished = self.rule_unfinished();
+        if unfinished || self.dirty() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        if !unfinished && self.dirty() {
             self.confirm = Some(Pending::Quit);
         }
     }
@@ -2489,6 +2612,19 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(350.0)
                 .show(ui, |ui| self.academy_panel(ui));
+        } else if self.rules.on && !self.in_schematic() {
+            let shown = egui::Panel::right("rules")
+                .resizable(true)
+                .default_size(330.0)
+                .show(ui, |ui| self.rules_panel(ui));
+            match shown.inner {
+                Some(rules::Action::Use(name)) => self.use_technology(name.trim()),
+                Some(rules::Action::Changed(tech)) => {
+                    self.set_technology(*tech);
+                    self.session.say("Saved. The design is checked again");
+                }
+                None => {}
+            }
         } else if self.in_schematic() && !self.both {
             if self.compare.on {
                 egui::Panel::right("problems")
@@ -2939,6 +3075,50 @@ mod tests {
     }
 
     #[test]
+    fn a_design_can_use_a_technology_of_ones_own() {
+        let mut app = app();
+        let dir = std::env::temp_dir().join(format!("iclp-own-tech-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        app.techs.folder = Some(dir.clone());
+        app.shelf
+            .set_folder(Some(dir.join("cells")), app.techs.clone());
+        app.session
+            .replace_all("draw", &[("metal2".into(), Rect::new(0, 0, 300, 2000))]);
+        settle(&mut app);
+        assert!(app.checker.report().unwrap().violations.is_empty());
+        assert!(app.shelf.keep_or_ask("bar", &app.session).is_none());
+
+        let text = "[technology]\nname = \"mine\"\nextends = \"iclp-edu\"\n\
+                    [[rule]]\nid = \"metal2.width\"\nmin = \"4 lambda\"\nsummary = \"Wide.\"\n";
+        std::fs::write(dir.join("mine.toml"), text).unwrap();
+        app.use_technology("mine");
+        assert!(app.dirty() && app.tech_file.is_some());
+        settle(&mut app);
+        assert_eq!(app.checker.report().unwrap().violations.len(), 1);
+        // Cells drawn for the technology underneath still fit.
+        let names: Vec<String> = app
+            .shelf
+            .choices(&app.session)
+            .into_iter()
+            .map(|c| c.0)
+            .collect();
+        assert_eq!(names, ["bar"]);
+
+        // The design remembers it.
+        let path = dir.join("design.iclp");
+        assert!(app.save_to(path.clone()));
+        app.new_design(TEACHING);
+        assert!(app.tech_file.is_none());
+        assert!(app.open_path(path) && app.notice.is_none());
+        assert_eq!(app.tech.name, "mine");
+        // New designs can start in it, and one that is gone says so.
+        app.new_design("mine");
+        assert_eq!(app.session.library().technology(), Some("mine"));
+        app.use_technology("gone");
+        assert!(app.notice.is_some() && app.tech.name == "mine");
+    }
+
+    #[test]
     fn a_gate_from_a_lesson_can_be_kept_and_opened_again() {
         let mut app = app();
         let folder = std::env::temp_dir().join(format!("iclp-app-keep-{}", std::process::id()));
@@ -2954,7 +3134,7 @@ mod tests {
             settle(&mut app);
         }
         assert_eq!(app.is_kept(), None, "there is nowhere to keep it");
-        app.shelf.set_folder(Some(folder.clone()));
+        app.shelf.set_folder(Some(folder.clone()), Techs::default());
         assert_eq!(app.is_kept(), Some(false));
         app.academy_action(Action::Keep("my_inv".into()));
         assert_eq!(app.is_kept(), Some(true));
