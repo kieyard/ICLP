@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Tracing, untraced};
 use crate::sim::Sim;
-use crate::{Design, Fault, Layout, Lesson, StepKind};
+use crate::{Design, Fault, Layout, Lesson, Setup, StepKind, Voltages};
 use iclp_geom::Rect;
 
 /// The levels to put on the inputs, and the wire to click, if there is one.
@@ -77,7 +77,7 @@ impl Player {
             StepKind::Draw { ghost, .. } | StepKind::Mistake { ghost, .. } => ghost.shapes.clone(),
             _ => Vec::new(),
         };
-        self.before = self.lesson.layout_at(step).shapes;
+        self.before = self.lesson.layout_at(step).flat_shapes();
         self.done = matches!(self.kind(), StepKind::Read);
         self.wrong = false;
         match self.kind() {
@@ -111,11 +111,16 @@ impl Player {
                 }];
                 self.sim = None;
             }
-            StepKind::Spice { raise, .. } => {
+            StepKind::Spice { setup, .. } => {
+                let text = match &setup.what {
+                    Voltages::Raise(input) => format!("Raise {input} slowly, and see the voltages"),
+                    Voltages::All => "See the voltages".into(),
+                    Voltages::Rest => "See what leaks at rest".into(),
+                };
                 self.goals = vec![Goal {
-                    text: match raise {
-                        Some(input) => format!("Raise {input} slowly, and see the voltages"),
-                        None => "See the voltages".into(),
+                    text: match setup.load {
+                        Some(load) => format!("{text}, with a load of {load} fF"),
+                        None => text,
                     },
                     met: false,
                 }];
@@ -345,11 +350,10 @@ impl Player {
         }
     }
 
-    /// Marks a simulation of the real voltages. `raised` is the input that went
-    /// up slowly, if one did.
-    pub fn simulated(&mut self, raised: Option<&str>) {
-        if let StepKind::Spice { raise, .. } = self.kind()
-            && raise.as_deref() == raised
+    /// Marks a simulation of the real voltages.
+    pub fn simulated(&mut self, shown: &Setup) {
+        if let StepKind::Spice { setup, .. } = self.kind()
+            && setup.is_met_by(shown)
         {
             self.goals.iter_mut().for_each(|g| g.met = true);
             self.done = true;

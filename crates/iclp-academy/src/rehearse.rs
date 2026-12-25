@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Design, Fault, Layout, Lesson, Player, StepKind, Update};
+use crate::{Design, Fault, Layout, Lesson, Player, Setup, StepKind, Update, Voltages};
 use iclp_extract::{Cut, Material, Section};
 use iclp_sim::spice::{Bench, changes, thresholds};
 use iclp_sim::{Pins, Simulator};
@@ -19,16 +19,24 @@ pub fn cut_layers(section: &Section, tech: &Technology) -> Vec<String> {
 }
 
 /// What ngspice is given for a circuit in a lesson, if the learner changes
-/// nothing. `raise` is an input to raise slowly.
+/// nothing else.
 pub fn spice_deck(
     canvas: &Layout,
-    raise: Option<&str>,
+    setup: &Setup,
     tech: &Technology,
 ) -> Result<(Bench, String), String> {
     let (lib, cell) = canvas.to_library(tech);
     let circuit = iclp_extract::circuit(&lib, cell, tech);
     let pins = Pins::new(&circuit, &Simulator::new(&circuit, tech));
-    let bench = Bench::usual(&pins, raise).ok_or("there is no input with that name")?;
+    let mut bench = match &setup.what {
+        Voltages::All => Bench::usual(&pins, None),
+        Voltages::Raise(input) => Bench::usual(&pins, Some(input)),
+        Voltages::Rest => Some(Bench::at_rest(&pins)),
+    }
+    .ok_or("there is no input with that name")?;
+    if let Some(load) = setup.load {
+        bench.load = load * 1e-15;
+    }
     let deck = bench.deck(&circuit, tech)?;
     Ok((bench, deck))
 }
@@ -141,15 +149,16 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     problem(p);
                 }
             }
-            StepKind::Spice { raise, .. } => {
-                match spice_deck(&canvas, raise.as_deref(), tech) {
+            StepKind::Spice { setup, .. } => {
+                match spice_deck(&canvas, setup, tech) {
                     Ok((bench, deck)) => match crate::saved_curves(&deck) {
                         Some(curves) => {
                             let supply = tech.supply.unwrap_or(0.0);
                             let nets = &bench.outputs;
+                            let rest = setup.what == Voltages::Rest;
                             let seen = changes(&curves, &bench, nets, supply).len()
                                 + thresholds(&curves, nets, supply).len();
-                            if seen == 0 {
+                            if seen == 0 && !rest {
                                 problem("no output changes".into());
                             }
                         }
@@ -157,7 +166,7 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     },
                     Err(e) => problem(e),
                 }
-                player.simulated(raise.as_deref());
+                player.simulated(setup);
             }
             StepKind::Compare { circuit, same, .. } => {
                 let (lib, cell) = canvas.to_library(tech);

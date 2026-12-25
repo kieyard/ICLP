@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.9"
+title = "Recap"
+module = "Abstraction and standard cells"
+minutes = 5
+technology = "sky130"
+cpu = """
+You have a library, in a process that real chips are made in. Next you'll use it to build the part of the CPU that adds.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Why the rules of the library?"
+text = "Your inverter would fit in a cell that isn't as tall. Why keep it at 2.72 µm?"
+
+[[step.choice]]
+text = "SKY130's design rules ask for it"
+reply = "They don't mind how tall a cell is. It's the library that does."
+
+[[step.choice]]
+text = "A shorter inverter would be slower"
+reply = "The height of the cell isn't what makes it fast. The width of its transistors is."
+
+[[step.choice]]
+text = "So that its rails meet those of its neighbours"
+right = true
+reply = "Right. A little space is wasted in each small cell, and in return they all fit together."
+
+[[step]]
+kind = "quiz"
+title = "A silent mistake"
+text = "In D08.2 you turned one inverter in a row upside down. Its rails still covered those of its neighbour, and the design rules were happy. What was wrong?"
+
+[[step.choice]]
+text = "It got GND where it needed VDD"
+right = true
+reply = "Right. DRC only looks at shapes. Comparing with the circuit finds it at once."
+
+[[step.choice]]
+text = "Nothing, if DRC is happy"
+reply = "DRC only says that it can be made. It doesn't know which rail is which."
+
+[[step.choice]]
+text = "The pins are off the grid"
+reply = "A gate would still work with its pins off the grid. It's just harder to reach them."
+
+[[step]]
+kind = "quiz"
+title = "Slow, but why?"
+text = "One gate in your row is much slower than its table said for one small gate. The cell is right. What's the likely reason?"
+
+[[step.choice]]
+text = "It is upside down"
+reply = "Turning a cell doesn't change its speed."
+
+[[step.choice]]
+text = "It drives more than one small gate"
+right = true
+reply = "Yes. Delay grows with the load, so the tables have an entry for each."
+
+[[step.choice]]
+text = "It has no tap of its own"
+reply = "It doesn't need one, as long as there's a tap cell nearby."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- use a finished cell without thinking about what's inside
+- say what the layers of SKY130 are for, and read its rules
+- draw a cell to the plan of a library
+- put cells in a row, and join them on `met1`
+- measure how fast a cell is, and what it leaks
+- choose between a fast transistor and one that leaks less
+
+You've finished every lesson there is for now. Next, you'll build adders: first for one bit, and in the end for 32.
+"""

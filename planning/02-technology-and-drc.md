@@ -213,7 +213,8 @@ ones that were fitted to them. `scripts/check_sky130_spice.py` runs both on SkyW
 with the same wires. On 13 cells, from an inverter to a full adder, with 3 and 20 fF on the
 output, half of the 88 delays are within 3% and all
 are within 12%. They are for a typical chip at 27 °C:
-there are no slow or fast corners, and leakage isn't right.
+there are no slow or fast corners, and only typical leakage at 27 °C, which is too
+simple where two transistors in a row are off.
 
 **Place** draws SKY130's transistors, contacts, vias and taps with the implants and `npc` that
 they need. 45 parts of different sizes have no marks from KLayout's official rules. Magic only

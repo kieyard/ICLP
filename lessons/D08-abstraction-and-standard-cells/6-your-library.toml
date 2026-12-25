@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.6"
+title = "Your library in SKY130"
+module = "Abstraction and standard cells"
+minutes = 40
+technology = "sky130"
+cpu = """
+An inverter, a NAND and a NOR. These three are enough to build all the logic in your CPU.
+"""
+
+[[step]]
+kind = "read"
+title = "Start from a template"
+text = """
+In C06 you drew an inverter, a NAND and a NOR in `iclp-edu`. Now they move to SKY130.
+
+You don't begin with an empty canvas. This **template** has everything that's the same in each cell: the rails, the n-well, the doping and the edge. Here the transistors are in place too,
+with their contacts. Drawing those is what you did in D08.4.
+
+What makes it an inverter is still missing: the wires.
+"""
+start = [
+    ["prbndry", 0, 0, 1.38, 2.72], ["areaid_sc", 0, 0, 1.38, 2.72], ["nwell", -0.19, 1.305, 1.57, 2.91],
+    ["nsdm", 0, -0.19, 1.38, 1.015], ["psdm", 0, 1.355, 1.38, 2.91], ["diff", 0.275, 0.235, 1.075, 0.885],
+    ["diff", 0.275, 1.485, 1.075, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 0.065, 1.025, 0.6, 1.295],
+    ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245], ["li1", 0.145, 0.995, 0.315, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 0.275, 1.015, 0.445],
+    ["licon1", 0.845, 0.615, 1.015, 0.785], ["licon1", 0.845, 1.565, 1.015, 1.735],
+    ["licon1", 0.845, 1.905, 1.015, 2.075], ["licon1", 0.845, 2.245, 1.015, 2.415], ["li1", 0, -0.085, 1.38, 0.085],
+    ["mcon", 0.145, -0.085, 0.315, 0.085], ["mcon", 0.605, -0.085, 0.775, 0.085],
+    ["mcon", 1.065, -0.085, 1.235, 0.085], ["met1", 0, -0.24, 1.38, 0.24], ["li1", 0, 2.635, 1.38, 2.805],
+    ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805], ["mcon", 1.065, 2.635, 1.235, 2.805],
+    ["met1", 0, 2.48, 1.38, 2.96], { label = "VDD", on = "met1", at = [0.69, 2.72] },
+    { label = "GND", on = "met1", at = [0.69, 0] },
+]
+
+[[step]]
+kind = "draw"
+title = "The inverter"
+text = """
+Trace the wires on `li1`. One joins each source to its rail. The tall one joins the two drains, and the short arm on it is where the output pin goes.
+
+Then label the pins on `li1`: **A** on the small pad on the left, and **Y** on the arm.
+"""
+ghost = [["li1", 0.255, -0.085, 0.585, 0.785], ["li1", 0.255, 1.565, 0.585, 2.805], ["li1", 0.765, 0.275, 1.095, 2.415], ["li1", 1.095, 0.995, 1.235, 1.325]]
+check = ["matches_ghost()", "no_violations()", "matches(circuit='inverter')"]
+hint = "Choose li1 on the left, then the Box tool. The corners stick to the outlines. There are four boxes, and then two labels."
+solution = [
+    ["prbndry", 0, 0, 1.38, 2.72], ["areaid_sc", 0, 0, 1.38, 2.72], ["nwell", -0.19, 1.305, 1.57, 2.91],
+    ["nsdm", 0, -0.19, 1.38, 1.015], ["psdm", 0, 1.355, 1.38, 2.91], ["diff", 0.275, 0.235, 1.075, 0.885],
+    ["diff", 0.275, 1.485, 1.075, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 0.065, 1.025, 0.6, 1.295],
+    ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245], ["li1", 0.145, 0.995, 0.315, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 0.275, 1.015, 0.445],
+    ["licon1", 0.845, 0.615, 1.015, 0.785], ["licon1", 0.845, 1.565, 1.015, 1.735],
+    ["licon1", 0.845, 1.905, 1.015, 2.075], ["licon1", 0.845, 2.245, 1.015, 2.415], ["li1", 0, -0.085, 1.38, 0.085],
+    ["mcon", 0.145, -0.085, 0.315, 0.085], ["mcon", 0.605, -0.085, 0.775, 0.085],
+    ["mcon", 1.065, -0.085, 1.235, 0.085], ["met1", 0, -0.24, 1.38, 0.24], ["li1", 0, 2.635, 1.38, 2.805],
+    ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805], ["mcon", 1.065, 2.635, 1.235, 2.805],
+    ["met1", 0, 2.48, 1.38, 2.96], { label = "VDD", on = "met1", at = [0.69, 2.72] },
+    { label = "GND", on = "met1", at = [0.69, 0] }, ["li1", 0.255, -0.085, 0.585, 0.785],
+    ["li1", 0.255, 1.565, 0.585, 2.805], ["li1", 0.765, 0.275, 1.095, 2.415], ["li1", 1.095, 0.995, 1.235, 1.325],
+    { label = "A", on = "li1", at = [0.23, 1.16] }, { label = "Y", on = "li1", at = [1.15, 1.16] },
+]
+keep = "my_sky_inv"
+
+[[step]]
+kind = "mistake"
+title = "A hundredth too tall"
+text = """
+Every cell must be exactly **2.72 µm** tall. How exactly?
+
+The upper inverter is meant for the second row, so it's upside down. But whoever drew it made it 2.73 µm tall.
+
+Set **Grid** to **0.1 µm**, and drag it straight down until the two VDD rails cover each other. That's 20 steps.
+"""
+start = [{ cell = "inv", at = [0, 0] }, { cell = "inv_tall", at = [0, 7.44], turn = "upside_down" }]
+breaks = "mcon.size"
+broken = [{ cell = "inv", at = [0, 0] }, { cell = "inv_tall", at = [0, 5.44], turn = "upside_down" }]
+after = """
+**The rails meet, but the contacts don't.** Zoom in on them. Each `mcon` is two squares, 0.01 µm apart in height. Together they make one hole that's too tall, and in SKY130 every one has to
+be exactly 0.17 µm.
+
+**Now fix it**: set **Grid** to **0.01 µm**, zoom in, and drag the upper inverter up by one step.
+
+That only moves the problem. Now its GND rail is 0.01 µm too high for the row above. The real cure is to draw every cell to the plan.
+"""
+fixed = [{ cell = "inv", at = [0, 0] }, { cell = "inv_tall", at = [0, 5.45], turn = "upside_down" }]
+hint = "Click the upper inverter with Select. Zoom in far enough to see single steps of the grid, then drag it up by one."
+
+[[step]]
+kind = "draw"
+title = "The NAND"
+text = """
+Now the NAND. Its template is wider, with two transistors of each kind. Next to each other they share a piece of `diff`, just like in C06.5.
+
+Trace the wires. The two PMOS are in parallel, so VDD comes in on both sides and Y is in the middle. The two NMOS are in series, so GND only comes in on the left.
+
+Then label **A**, **B** and **Y**.
+"""
+start = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["areaid_sc", 0, 0, 2.3, 2.72], ["nwell", -0.19, 1.305, 2.49, 2.91],
+    ["nsdm", 0, -0.19, 2.3, 1.015], ["psdm", 0, 1.355, 2.3, 2.91], ["diff", 0.275, 0.235, 1.585, 0.885],
+    ["diff", 0.275, 1.485, 1.585, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 1.11, 0.105, 1.26, 2.615],
+    ["poly", 0.065, 1.025, 0.6, 1.295], ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245],
+    ["li1", 0.145, 0.995, 0.315, 1.325], ["poly", 1.26, 1.025, 1.775, 1.295], ["npc", 1.425, 0.975, 1.795, 1.345],
+    ["licon1", 1.525, 1.075, 1.695, 1.245], ["li1", 1.525, 0.995, 1.695, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 1.565, 1.015, 1.735],
+    ["licon1", 0.845, 1.905, 1.015, 2.075], ["licon1", 0.845, 2.245, 1.015, 2.415],
+    ["licon1", 1.355, 0.275, 1.525, 0.445], ["licon1", 1.355, 0.615, 1.525, 0.785],
+    ["licon1", 1.355, 1.565, 1.525, 1.735], ["licon1", 1.355, 1.905, 1.525, 2.075],
+    ["licon1", 1.355, 2.245, 1.525, 2.415], ["li1", 0, -0.085, 2.3, 0.085], ["mcon", 0.145, -0.085, 0.315, 0.085],
+    ["mcon", 0.605, -0.085, 0.775, 0.085], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.525, -0.085, 1.695, 0.085], ["mcon", 1.985, -0.085, 2.155, 0.085], ["met1", 0, -0.24, 2.3, 0.24],
+    ["li1", 0, 2.635, 2.3, 2.805], ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805],
+    ["met1", 0, 2.48, 2.3, 2.96], { label = "VDD", on = "met1", at = [1.15, 2.72] },
+    { label = "GND", on = "met1", at = [1.15, 0] },
+]
+ghost = [["li1", 0.255, -0.085, 0.585, 0.785], ["li1", 0.255, 1.565, 0.585, 2.805], ["li1", 1.275, 1.565, 1.605, 2.805], ["li1", 0.765, 0.615, 1.095, 2.415], ["li1", 1.095, 0.615, 1.235, 1.325], ["li1", 1.095, 0.615, 1.605, 0.785], ["li1", 1.275, 0.275, 1.605, 0.615]]
+check = ["matches_ghost()", "no_violations()", "matches(circuit='nand2')"]
+hint = "All the wires are on li1. A is the pad on the left, B the pad on the right, and Y is the wire between them."
+solution = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["areaid_sc", 0, 0, 2.3, 2.72], ["nwell", -0.19, 1.305, 2.49, 2.91],
+    ["nsdm", 0, -0.19, 2.3, 1.015], ["psdm", 0, 1.355, 2.3, 2.91], ["diff", 0.275, 0.235, 1.585, 0.885],
+    ["diff", 0.275, 1.485, 1.585, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 1.11, 0.105, 1.26, 2.615],
+    ["poly", 0.065, 1.025, 0.6, 1.295], ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245],
+    ["li1", 0.145, 0.995, 0.315, 1.325], ["poly", 1.26, 1.025, 1.775, 1.295], ["npc", 1.425, 0.975, 1.795, 1.345],
+    ["licon1", 1.525, 1.075, 1.695, 1.245], ["li1", 1.525, 0.995, 1.695, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 1.565, 1.015, 1.735],
+    ["licon1", 0.845, 1.905, 1.015, 2.075], ["licon1", 0.845, 2.245, 1.015, 2.415],
+    ["licon1", 1.355, 0.275, 1.525, 0.445], ["licon1", 1.355, 0.615, 1.525, 0.785],
+    ["licon1", 1.355, 1.565, 1.525, 1.735], ["licon1", 1.355, 1.905, 1.525, 2.075],
+    ["licon1", 1.355, 2.245, 1.525, 2.415], ["li1", 0, -0.085, 2.3, 0.085], ["mcon", 0.145, -0.085, 0.315, 0.085],
+    ["mcon", 0.605, -0.085, 0.775, 0.085], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.525, -0.085, 1.695, 0.085], ["mcon", 1.985, -0.085, 2.155, 0.085], ["met1", 0, -0.24, 2.3, 0.24],
+    ["li1", 0, 2.635, 2.3, 2.805], ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805],
+    ["met1", 0, 2.48, 2.3, 2.96], { label = "VDD", on = "met1", at = [1.15, 2.72] },
+    { label = "GND", on = "met1", at = [1.15, 0] }, ["li1", 0.255, -0.085, 0.585, 0.785],
+    ["li1", 0.255, 1.565, 0.585, 2.805], ["li1", 1.275, 1.565, 1.605, 2.805], ["li1", 0.765, 0.615, 1.095, 2.415],
+    ["li1", 1.095, 0.615, 1.235, 1.325], ["li1", 1.095, 0.615, 1.605, 0.785], ["li1", 1.275, 0.275, 1.605, 0.615],
+    { label = "A", on = "li1", at = [0.23, 1.16] }, { label = "B", on = "li1", at = [1.61, 1.16] },
+    { label = "Y", on = "li1", at = [1.15, 1.16] },
+]
+keep = "my_sky_nand2"
+
+[[step]]
+kind = "draw"
+title = "The NOR, on your own"
+text = """
+Last one, and this time there are no outlines.
+
+A NOR is a NAND the other way up: the PMOS are in **series** and the NMOS in **parallel**. The contacts tell you where a wire has to go. Between the two PMOS there's none, as nothing connects there.
+
+Draw the wires on `li1`, at least 0.17 µm wide and 0.17 µm apart. Label **A**, **B** and **Y**.
+"""
+start = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["areaid_sc", 0, 0, 2.3, 2.72], ["nwell", -0.19, 1.305, 2.49, 2.91],
+    ["nsdm", 0, -0.19, 2.3, 1.015], ["psdm", 0, 1.355, 2.3, 2.91], ["diff", 0.275, 0.235, 1.585, 0.885],
+    ["diff", 0.275, 1.485, 1.585, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 1.11, 0.105, 1.26, 2.615],
+    ["poly", 0.065, 1.025, 0.6, 1.295], ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245],
+    ["li1", 0.145, 0.995, 0.315, 1.325], ["poly", 1.26, 1.025, 1.775, 1.295], ["npc", 1.425, 0.975, 1.795, 1.345],
+    ["licon1", 1.525, 1.075, 1.695, 1.245], ["li1", 1.525, 0.995, 1.695, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 0.275, 1.015, 0.445],
+    ["licon1", 0.845, 0.615, 1.015, 0.785], ["licon1", 1.355, 0.275, 1.525, 0.445],
+    ["licon1", 1.355, 0.615, 1.525, 0.785], ["licon1", 1.355, 1.565, 1.525, 1.735],
+    ["licon1", 1.355, 1.905, 1.525, 2.075], ["licon1", 1.355, 2.245, 1.525, 2.415], ["li1", 0, -0.085, 2.3, 0.085],
+    ["mcon", 0.145, -0.085, 0.315, 0.085], ["mcon", 0.605, -0.085, 0.775, 0.085],
+    ["mcon", 1.065, -0.085, 1.235, 0.085], ["mcon", 1.525, -0.085, 1.695, 0.085],
+    ["mcon", 1.985, -0.085, 2.155, 0.085], ["met1", 0, -0.24, 2.3, 0.24], ["li1", 0, 2.635, 2.3, 2.805],
+    ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805], ["mcon", 1.065, 2.635, 1.235, 2.805],
+    ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805], ["met1", 0, 2.48, 2.3, 2.96],
+    { label = "VDD", on = "met1", at = [1.15, 2.72] }, { label = "GND", on = "met1", at = [1.15, 0] },
+]
+check = ["no_violations()", "matches(circuit='nor2')"]
+hint = "GND goes to the outer two contacts of the NMOS, and VDD to the PMOS on the left. Y starts in the middle at the bottom, goes up, and then right to the last PMOS contacts. It passes above the pad of B."
+solution = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["areaid_sc", 0, 0, 2.3, 2.72], ["nwell", -0.19, 1.305, 2.49, 2.91],
+    ["nsdm", 0, -0.19, 2.3, 1.015], ["psdm", 0, 1.355, 2.3, 2.91], ["diff", 0.275, 0.235, 1.585, 0.885],
+    ["diff", 0.275, 1.485, 1.585, 2.485], ["poly", 0.6, 0.105, 0.75, 2.615], ["poly", 1.11, 0.105, 1.26, 2.615],
+    ["poly", 0.065, 1.025, 0.6, 1.295], ["npc", 0.045, 0.975, 0.415, 1.345], ["licon1", 0.145, 1.075, 0.315, 1.245],
+    ["li1", 0.145, 0.995, 0.315, 1.325], ["poly", 1.26, 1.025, 1.775, 1.295], ["npc", 1.425, 0.975, 1.795, 1.345],
+    ["licon1", 1.525, 1.075, 1.695, 1.245], ["li1", 1.525, 0.995, 1.695, 1.325],
+    ["licon1", 0.335, 0.275, 0.505, 0.445], ["licon1", 0.335, 0.615, 0.505, 0.785],
+    ["licon1", 0.335, 1.565, 0.505, 1.735], ["licon1", 0.335, 1.905, 0.505, 2.075],
+    ["licon1", 0.335, 2.245, 0.505, 2.415], ["licon1", 0.845, 0.275, 1.015, 0.445],
+    ["licon1", 0.845, 0.615, 1.015, 0.785], ["licon1", 1.355, 0.275, 1.525, 0.445],
+    ["licon1", 1.355, 0.615, 1.525, 0.785], ["licon1", 1.355, 1.565, 1.525, 1.735],
+    ["licon1", 1.355, 1.905, 1.525, 2.075], ["licon1", 1.355, 2.245, 1.525, 2.415], ["li1", 0, -0.085, 2.3, 0.085],
+    ["mcon", 0.145, -0.085, 0.315, 0.085], ["mcon", 0.605, -0.085, 0.775, 0.085],
+    ["mcon", 1.065, -0.085, 1.235, 0.085], ["mcon", 1.525, -0.085, 1.695, 0.085],
+    ["mcon", 1.985, -0.085, 2.155, 0.085], ["met1", 0, -0.24, 2.3, 0.24], ["li1", 0, 2.635, 2.3, 2.805],
+    ["mcon", 0.145, 2.635, 0.315, 2.805], ["mcon", 0.605, 2.635, 0.775, 2.805], ["mcon", 1.065, 2.635, 1.235, 2.805],
+    ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805], ["met1", 0, 2.48, 2.3, 2.96],
+    { label = "VDD", on = "met1", at = [1.15, 2.72] }, { label = "GND", on = "met1", at = [1.15, 0] },
+    ["li1", 0.255, -0.085, 0.585, 0.785], ["li1", 1.275, -0.085, 1.605, 0.785], ["li1", 0.255, 1.565, 0.585, 2.805],
+    ["li1", 0.765, 0.275, 1.095, 1.735], ["li1", 1.095, 0.995, 1.235, 1.325], ["li1", 1.095, 1.565, 1.605, 1.735],
+    ["li1", 1.275, 1.735, 1.605, 2.415], { label = "A", on = "li1", at = [0.23, 1.16] },
+    { label = "B", on = "li1", at = [1.61, 1.16] }, { label = "Y", on = "li1", at = [1.15, 1.16] },
+]
+keep = "my_sky_nor2"
+
+[[step]]
+kind = "quiz"
+title = "Which one is slower?"
+text = "The transistors in your NAND and your NOR have the same sizes. One of the two gates needs twice as long to raise its output. Which one?"
+
+[[step.choice]]
+text = "The NOR"
+right = true
+reply = "Right. Its PMOS are in series, and PMOS are the weaker kind already. That's why chips use more NANDs than NORs."
+
+[[step.choice]]
+text = "The NAND"
+reply = "Its NMOS are in series, but they pull the output *down*. To raise it, one PMOS is enough."
+
+[[step.choice]]
+text = "Neither, as they have the same transistors"
+reply = "The same transistors, but not connected in the same way. Two in series are only half as strong."
+
+[[step]]
+kind = "read"
+title = "Something is missing"
+text = """
+You now have a small library, in a real process.
+
+But one thing isn't in it. In D08.4 your inverter had a **tap**, which joins the wafer to GND. These cells have none. Can you guess where it went? The next lesson has the answer.
+"""

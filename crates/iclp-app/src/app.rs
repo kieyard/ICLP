@@ -978,9 +978,9 @@ impl IclpApp {
             player.probed(&inputs, self.probe.explained(circuit));
         }
         if self.probe.shows_volts()
-            && let Some(raised) = self.volts.result()
+            && let Some(shown) = self.volts.result()
         {
-            player.simulated(raised);
+            player.simulated(&shown);
         }
         if self.slice.is_on() {
             player.sliced(&self.slice.layers(&self.tech));
@@ -1039,14 +1039,11 @@ impl IclpApp {
         if let StepKind::Compare { circuit, .. } = &player.lesson().steps[player.step()].kind {
             self.compare.on = true;
             self.compare.set_known(circuit);
-        } else if let StepKind::Spice { raise, .. } = &player.lesson().steps[player.step()].kind {
+        } else if let StepKind::Spice { setup, .. } = &player.lesson().steps[player.step()].kind {
             // As it was, in case the learner has changed something.
             let layout = player.lesson().layout_at(player.step());
             self.volts.reset();
-            match raise {
-                Some(input) => self.volts.raise(input),
-                None => self.volts.try_all(),
-            }
+            self.volts.set_up(setup);
             self.put_on_canvas(&layout);
             self.probe.start();
             self.probe.show_volts();

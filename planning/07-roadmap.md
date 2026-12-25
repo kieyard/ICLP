@@ -117,12 +117,12 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    - ✅ Tech file and rule deck with explanations, cross-checked against KLayout and Magic,
      and with the foundry's own cells and their netlists.
    - ✅ SPICE models for its transistors, and drawing them with **Place**.
-6. **Lessons D08** (abstraction and standard cells), with two that teach SKY130's layers and
+6. ✅ **Lessons D08** (abstraction and standard cells), with two that teach SKY130's layers and
    rules one at a time before the learner redraws their gates in it. In two parts:
    - ✅ D08.1 to D08.5: black boxes, instances, the standard-cell plan, SKY130's layers and its
      rules. Lessons can now use SKY130, and the Box tool sticks to the outlines there.
-   - D08.6 to D08.9: the learner's own library, a row of cells, how fast they are, and a recap.
-     Currents of transistors that are off have to be realistic first, for D08.8.
+   - ✅ D08.6 to D08.9: the learner's own library, a row of cells, how fast they are and what they
+     leak, and a recap. Voltages can also show the circuit at rest.
 7. **Schematic editor v1** (ADR-019): draw a circuit from transistor and My Library symbols, wires
    and ports. LVS checks the layout against it, and clicking a net or device in one view
    highlights it in the other. It comes before D09, where learners draw the adder's circuit before

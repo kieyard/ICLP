@@ -5,8 +5,8 @@ use std::collections::HashMap;
 /// The voltages and currents that a simulation gave.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Curves {
-    /// Where the points are: the time in seconds, or the voltage of the signal
-    /// that was raised.
+    /// Where the points are: the time in seconds, the voltage of the signal that
+    /// was raised, or the number of the step that is held.
     pub at: Vec<f64>,
     /// The current out of the high supply, in amperes.
     pub supply: Vec<f64>,
