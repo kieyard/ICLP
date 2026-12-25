@@ -69,26 +69,27 @@
 
 ### D08.6: Migrating your library to SKY130
 - **Duration:** ~45 min
-- **Hands-on:** Redraw `my_inv`, `my_nand2` and `my_nor2` in SKY130 to a chosen cell
-  height and pin grid (a template cell is provided). Use `li1` local interconnect.
-- **Planned mistake:** a cell 0.01 µm too tall: rows don't abut, rails break.
-- **Check:** DRC + LVS clean in SKY130; cells abut in a row test
+- **Hands-on:** Wire up an inverter, a NAND and a NOR in SKY130 on `li1`, in templates that have
+  the rails, wells and transistors. The NOR has no outlines. They are kept as `my_sky_inv`,
+  `my_sky_nand2` and `my_sky_nor2`.
+- **Planned mistake:** a cell 0.01 µm too tall: its contacts don't line up with the next row's.
+- **Check:** DRC + LVS clean in SKY130
 - **Where this goes in the CPU:** these cells are what your datapath will be tiled from.
 
 ### D08.7: Building a row
 - **Duration:** ~20 min
-- **Hands-on:** Place a row of mixed cells; connect them with metal routing; run
-  hierarchical DRC/LVS.
-- **Check:** row LVS clean against a provided netlist
+- **Hands-on:** Close up a row with a tap cell, a NAND and an inverter; connect them on `met1`;
+  compare it with an AND. Then add a NOR without outlines.
+- **Check:** DRC + LVS clean, and the right truth table
 
 ### D08.8: Characterisation: what a library tells a tool
 - **Duration:** ~20 min
 - **Learning objectives:** Understand that each cell needs timing (delay vs load),
   power and area data for automated tools. Introduce Liberty files conceptually.
-- **Hands-on:** Run ICLP's sweep to measure your inverter's delay at several loads; compare with the SKY130 library's.
+- **Hands-on:** Measure an inverter's delay at two loads, predict a third, and see what it leaks at rest.
 - **Kinds of transistor:** draw `hvtp` over the PMOS and measure again. A higher threshold makes
   it slower, but it leaks less when it is off. SkyWater's library uses it for its PMOS.
-- **Check:** table complete
+- **Check:** the measured numbers
 
 ### D08.9: Recap
 - **You can now:** design to a standard-cell template, build rows, and explain why

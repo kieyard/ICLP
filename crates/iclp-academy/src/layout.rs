@@ -57,6 +57,17 @@ impl Layout {
         shapes.chain(placed).reduce(|a, b| a.union_bbox(&b))
     }
 
+    /// All rectangles, with those in the cells placed in it.
+    pub fn flat_shapes(&self) -> Vec<(String, Rect)> {
+        let mut out = self.shapes.clone();
+        for p in &self.placed {
+            let to = p.transform();
+            let inside = p.inside.flat_shapes().into_iter();
+            out.extend(inside.map(|(layer, r)| (layer, to.apply_rect(&r))));
+        }
+        out
+    }
+
     /// Draws it, as a design of its own. The cell has the name `lesson`.
     pub fn to_library(&self, tech: &Technology) -> (Library, CellId) {
         let mut doc = Document::new(Library::new("lesson", tech.dbu_per_micron));

@@ -4,7 +4,8 @@
 
 ICLP writes the ngspice file for a standard cell. A copy gets SkyWater's models in
 place of ICLP's, with the same wires and the diffusion that is in the layout, and
-both are simulated for every combination of the inputs.
+both are simulated for every combination of the inputs. What leaks when nothing
+changes is compared too, for the simplest cells.
 
 This needs ngspice and files that aren't part of ICLP: the layouts of
 `sky130_fd_sc_hd`, and SkyWater's library of models `sky130_fd_pr` (the PyPI package
@@ -28,6 +29,10 @@ TECHNOLOGY = os.path.join(os.path.dirname(__file__), "..", "technologies", "sky1
 CELLS = ["inv_1", "inv_4", "nand2_1", "nor2_1", "nand3_1", "nor3_1", "nand4_1",
          "xor2_1", "a21oi_1", "and2_1", "buf_1", "mux2_1", "fa_1"]
 LOADS = [3, 20]  # fF
+LEAKS = ["inv_1", "nand2_1", "nor2_1"]
+# For the combination that leaks most. Where two transistors in a row are off, the
+# currents are tiny, and ICLP's simple models don't follow SkyWater's.
+WORST_LEAK = 0.1
 STEP, EDGE, SUPPLY = 1e-9, 20e-12, 1.8
 WORST = 0.15
 TRANSISTOR = re.compile(
@@ -63,8 +68,8 @@ def models(folder, devices):
     return out + f'.include "{os.path.join(folder, "models", "all.spice")}"\n'
 
 
-def simulate(deck, outputs, path):
-    wanted = " ".join(f"v({n})" for n in outputs)
+def simulate(deck, outputs, path, also=""):
+    wanted = " ".join([f"v({n})" for n in outputs] + [also])
     control = f".control\nrun\nset wr_singlescale\nwrdata {path}.txt {wanted}\n.endc\n.end\n"
     with open(path, "w", encoding="utf-8") as f:
         f.write(deck.replace(".end\n", control))
@@ -137,6 +142,21 @@ def compare(cli, gds, library, folder, cell, load):
     return [(rises, a[k], b[k]) for k in a for rises in [k[2]]]
 
 
+def leaks(cli, gds, library, folder, cell):
+    """What comes out of the supply at rest, in pA: ICLP, SkyWater."""
+    path = os.path.join(folder, f"{cell}_rest")
+    subprocess.run([cli, "spice", gds, path + ".cir", "--cell", f"sky130_fd_sc_hd__{cell}",
+                    "--tech", "sky130", "--rest"], check=True, capture_output=True)
+    mine = open(path + ".cir", encoding="utf-8").read()
+    kinds = sorted({t[5] for t in TRANSISTOR.findall(mine)})
+    real = r"X\1 \2 \3 \4 \5 sky130_fd_pr__\6 w=\7 l=\8"
+    theirs = re.sub(r"^\.model.*\n", "", TRANSISTOR.sub(real, mine), flags=re.M)
+    theirs = theirs.replace("* Written by ICLP\n", models(library, kinds))
+    found = [simulate(deck, [], path + end, "i(vsupply)")[1][:, 0] * -1e12
+             for end, deck in (("_iclp", mine), ("_skywater", theirs))]
+    return list(zip(*found))
+
+
 def main():
     if len(sys.argv) != 4:
         print(__doc__)
@@ -158,9 +178,15 @@ def main():
                     line += f"   {word} {pairs[:, 0].mean():6.1f} {pairs[:, 1].mean():6.1f}"
                 print(line)
                 ratios += [a / b for _, a, b in found]
+            print("what leaks for each combination of the inputs, in pA: ICLP, SkyWater")
+            found = list(pool.map(lambda c: leaks(cli, gds, library, folder, c), LEAKS))
+            for cell, rows in zip(LEAKS, found):
+                print(f"{cell:8}" + "".join(f"  {a:7.3f} {b:7.3f}" for a, b in rows))
+    leak = max(abs(max(a for a, _ in rows) / max(b for _, b in rows) - 1) for rows in found)
     off = np.abs(np.array(ratios) - 1)
     print(f"{len(off)} delays: half are within {np.median(off):.1%}, and all within {off.max():.1%}")
-    return 1 if off.max() > WORST else 0
+    print(f"the most that each cell leaks: all within {leak:.1%}")
+    return 1 if off.max() > WORST or leak > WORST_LEAK else 0
 
 
 if __name__ == "__main__":

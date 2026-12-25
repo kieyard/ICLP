@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.7"
+title = "Building a row"
+module = "Abstraction and standard cells"
+minutes = 20
+technology = "sky130"
+cpu = """
+The adder, the registers and the control logic of your CPU are all rows like this one. Only longer, and with many more of them.
+"""
+
+[[step]]
+kind = "read"
+title = "The missing tap"
+text = """
+The wafer has to be joined to GND, and the n-well to VDD. But once every so often is enough, not in every transistor's neighbourhood. In SKY130, no transistor may be more than 15 µm away
+from a tap.
+
+So the taps have a cell of their own: the narrow one on the left, only one step wide. The other cells leave theirs out, which makes them smaller. You place a tap cell now and then along the
+row.
+"""
+start = [{ cell = "tap", at = [0, 0] }, { cell = "nand2", at = [2.3, 0] }, { cell = "inv", at = [6.44, 0] }, { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] }]
+
+[[step]]
+kind = "draw"
+title = "Close the gaps"
+text = """
+Set **Grid** to **0.46 µm**. Drag the NAND to the left until it touches the tap cell, and then the inverter until it touches the NAND.
+
+The rails and the n-well now go through the whole row, so the one tap works for all three.
+"""
+check = ["fits(w='4.52 um', h='3.2 um')", "pieces(layer='nwell', count=1)", "placed(cell='nand2', count=1)", "placed(cell='inv', count=1)", "placed(cell='tap', count=1)", "no_violations()"]
+hint = "The NAND goes 4 steps to the left and the inverter 8. Don't move them up or down."
+solution = [{ cell = "tap", at = [0, 0] }, { cell = "nand2", at = [0.46, 0] }, { cell = "inv", at = [2.76, 0] }, { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] }]
+
+[[step]]
+kind = "draw"
+title = "Join two cells"
+text = """
+A NAND and then an inverter make an **AND**. The output of the NAND has to go to the input of the inverter, on `met1`.
+
+Trace a square of `mcon` on each of the two pins, and then the wire on `met1` over both. It passes right over pin B of the NAND. That's fine: B is on `li1`, one layer down, and without an `mcon`
+they don't touch.
+
+Then label the pins on `li1`: **A** and **B** of the NAND, and **Y** of the inverter.
+"""
+start = [{ cell = "tap", at = [0, 0] }, { cell = "nand2", at = [0.46, 0] }, { cell = "inv", at = [2.76, 0] }, { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] }]
+ghost = [["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 2.905, 1.075, 3.075, 1.245], ["met1", 1.465, 1.045, 3.135, 1.275]]
+check = ["matches_ghost()", "no_violations()", "truth(wire='Y', is='A and B')"]
+hint = "A is the leftmost pad and B the pad under the new wire. Y is the arm at the right end of the inverter. Choose li1 before you place the labels, as that is where the pins are."
+solution = [
+    { cell = "tap", at = [0, 0] }, { cell = "nand2", at = [0.46, 0] }, { cell = "inv", at = [2.76, 0] },
+    { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] },
+    ["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 2.905, 1.075, 3.075, 1.245], ["met1", 1.465, 1.045, 3.135, 1.275],
+    { label = "A", on = "li1", at = [0.69, 1.16] }, { label = "B", on = "li1", at = [2.07, 1.16] },
+    { label = "Y", on = "li1", at = [3.91, 1.16] },
+]
+
+[[step]]
+kind = "compare"
+title = "Is it what you meant?"
+text = """
+Compare the row with the circuit of an AND. ICLP looks inside the cells for that, and at your wire between them.
+"""
+circuit = "and2"
+same = true
+hint = "At the top, press Compare, and choose the AND with 2 inputs."
+
+[[step]]
+kind = "draw"
+title = "One more cell"
+text = """
+There's a NOR in the row now, and a second tap cell at the end.
+
+Join the output of the inverter to the pin **on the left** of the NOR, without outlines this time. Then label the other pin of the NOR **C**, and its output **Y**.
+
+What does it make? Y is 1 only if C is 0, and A and B aren't both 1.
+"""
+start = [
+    { cell = "tap", at = [0, 0] }, { cell = "nand2", at = [0.46, 0] }, { cell = "inv", at = [2.76, 0] },
+    { cell = "nor2", at = [4.14, 0] }, { cell = "tap", at = [6.44, 0] },
+    { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] },
+    ["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 2.905, 1.075, 3.075, 1.245], ["met1", 1.465, 1.045, 3.135, 1.275],
+    { label = "A", on = "li1", at = [0.69, 1.16] }, { label = "B", on = "li1", at = [2.07, 1.16] },
+]
+check = ["no_violations()", "truth(wire='Y', is='not ((A and B) or C)')"]
+hint = "The arm at the right end of the inverter and the first pad of the NOR are neighbours. Put a square of mcon, 0.17 µm, exactly on each, and a wire of met1 over both that is 0.06 µm longer on each side. In the NOR, C goes on the pad on the right, and Y between the two pads."
+solution = [
+    { cell = "tap", at = [0, 0] }, { cell = "nand2", at = [0.46, 0] }, { cell = "inv", at = [2.76, 0] },
+    { cell = "nor2", at = [4.14, 0] }, { cell = "tap", at = [6.44, 0] },
+    { label = "VDD", on = "met1", at = [0.23, 2.72] }, { label = "GND", on = "met1", at = [0.23, 0] },
+    ["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 2.905, 1.075, 3.075, 1.245], ["met1", 1.465, 1.045, 3.135, 1.275],
+    ["mcon", 3.825, 1.075, 3.995, 1.245], ["mcon", 4.285, 1.075, 4.455, 1.245], ["met1", 3.765, 1.045, 4.515, 1.275],
+    { label = "A", on = "li1", at = [0.69, 1.16] }, { label = "B", on = "li1", at = [2.07, 1.16] },
+    { label = "C", on = "li1", at = [5.75, 1.16] }, { label = "Y", on = "li1", at = [5.29, 1.16] },
+]
+
+[[step]]
+kind = "quiz"
+title = "What did you draw?"
+text = "Think back over this row. What did you have to draw inside the cells to join them up?"
+
+[[step.choice]]
+text = "The transistors"
+reply = "They were there already, in the cells."
+
+[[step.choice]]
+text = "Nothing at all"
+right = true
+reply = "Right. You placed finished cells, and put wires on top. You only needed to know where the pins are."
+
+[[step.choice]]
+text = "The parts of the rails between them"
+reply = "Those joined by themselves, as each cell brings its own piece."
+
+[[step]]
+kind = "read"
+title = "Thousands of rows"
+text = """
+That's the whole recipe for digital chips: place cells in rows, then connect them on the metal layers above. In a big chip, wires go sideways on one layer and up and down on the next, so they
+can always cross.
+
+Because it's such a simple recipe, programs can do it: they're called **place and route**. You'll use one in the last part of the Academy.
+"""

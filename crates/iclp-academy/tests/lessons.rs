@@ -2,8 +2,8 @@
 #![allow(missing_docs)]
 
 use iclp_academy::{
-    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Tracing,
-    Update, bundled, markdown, rehearse,
+    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, Setup, StepKind, Tracing,
+    Update, Voltages, bundled, markdown, rehearse,
 };
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
@@ -855,11 +855,10 @@ fn the_saved_voltages_are_what_ngspice_gives() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lessons/spice/");
     for (l, tech) in lessons() {
         for (i, s) in l.steps.iter().enumerate() {
-            let StepKind::Spice { raise, .. } = &s.kind else {
+            let StepKind::Spice { setup, .. } = &s.kind else {
                 continue;
             };
-            let raise = raise.as_deref();
-            let (bench, deck) = iclp_academy::spice_deck(&l.layout_at(i), raise, &tech).unwrap();
+            let (bench, deck) = iclp_academy::spice_deck(&l.layout_at(i), setup, &tech).unwrap();
             let limit = std::time::Duration::from_secs(60);
             let raw = ngspice.raw(&deck, limit, &|| false).unwrap();
             let name = format!("{folder}{}-{}", l.id, i + 1);
@@ -874,6 +873,11 @@ fn the_saved_voltages_are_what_ngspice_gives() {
                 let (old_net, new_net) = (old.net(*net).unwrap(), new.net(*net).unwrap());
                 for (x, v) in old.at.iter().zip(old_net) {
                     assert!((new.value(new_net, *x) - v).abs() < 0.02, "{name} at {x}");
+                }
+            }
+            if setup.what == Voltages::Rest {
+                for (a, b) in old.supply.iter().zip(&new.supply) {
+                    assert!((a / b - 1.0).abs() < 0.05, "{name}: {a} A, {b} A");
                 }
             }
             let supply = tech.supply.unwrap();
@@ -893,7 +897,9 @@ fn the_voltages_are_as_the_lesson_says() {
     let lesson = lessons.iter().find(|l| l.id == "C07.5").unwrap();
     let result = |step: usize, raise: Option<&str>| {
         let canvas = lesson.layout_at(step - 1);
-        let (bench, deck) = iclp_academy::spice_deck(&canvas, raise, &tech).unwrap();
+        let what = raise.map_or(Voltages::All, |r| Voltages::Raise(r.into()));
+        let setup = Setup { what, load: None };
+        let (bench, deck) = iclp_academy::spice_deck(&canvas, &setup, &tech).unwrap();
         (iclp_academy::saved_curves(&deck).expect("saved"), bench)
     };
     let answer = |step: usize| match &lesson.steps[step - 1].kind {
@@ -1015,4 +1021,70 @@ fn a_cell_can_be_placed_upside_down() {
         panic!("it is a drawing step");
     };
     assert_eq!(solution.bbox(), Some(Rect::new(0, 0, 2200, 9400)));
+}
+
+#[test]
+fn shapes_in_cells_do_not_count_as_too_much() {
+    let (lesson, tech) = lessons().into_iter().find(|l| l.0.id == "D08.7").unwrap();
+    let tech = &tech;
+    let step = 2;
+    let StepKind::Draw { ghost, .. } = &lesson.steps[step].kind else {
+        panic!("{:?}", lesson.steps[step]);
+    };
+    let ghost = &ghost.shapes;
+    let mut canvas = lesson.layout_at(step);
+    assert_eq!(canvas.placed.len(), 3);
+    let mut p = Player::new(lesson.clone(), step);
+    let left = |p: &mut Player, canvas: &iclp_academy::Layout| {
+        let (lib, cell) = canvas.to_library(tech);
+        let report = iclp_drc::check(&lib, cell, tech).unwrap();
+        p.update(&Design::new(&lib, cell, tech, &report));
+        p.ghost().len()
+    };
+    // Both rails and one of the outlines are on met1.
+    assert_eq!(left(&mut p, &canvas), 3);
+    canvas.shapes.extend(ghost.iter().cloned());
+    assert_eq!(left(&mut p, &canvas), 0);
+    // A stray piece still does.
+    let stray = Rect::new(1000, 1500, 1200, 1700);
+    canvas.shapes.push(("met1".into(), stray));
+    assert_eq!(left(&mut p, &canvas), 1);
+}
+
+/// D08.8 asks for numbers that the learner measures.
+#[test]
+fn the_data_sheet_is_as_the_lesson_says() {
+    use iclp_sim::spice::changes;
+    let (lesson, tech) = lessons().into_iter().find(|l| l.0.id == "D08.8").unwrap();
+    let step = |title: &str| lesson.steps.iter().position(|s| s.title == title).unwrap();
+    let result = |title: &str| {
+        let i = step(title);
+        let StepKind::Spice { setup, .. } = &lesson.steps[i].kind else {
+            panic!("{title}");
+        };
+        let (bench, deck) = iclp_academy::spice_deck(&lesson.layout_at(i), setup, &tech).unwrap();
+        (iclp_academy::saved_curves(&deck).expect("saved"), bench)
+    };
+    let rise = |title: &str| {
+        let (curves, bench) = result(title);
+        let found = changes(&curves, &bench, &bench.outputs, tech.supply.unwrap());
+        found.iter().find(|c| c.rises).unwrap().delay() * 1e12
+    };
+    // With A = 1, in pA.
+    let leak = |title: &str| result(title).0.supply[1] * 1e12;
+    let near = |title: &str, value: f64| match &lesson.steps[step(title)].kind {
+        StepKind::Number {
+            answer, tolerance, ..
+        } => assert!((value - answer).abs() < tolerance / 2.0, "{title}: {value}"),
+        other => panic!("{other:?}"),
+    };
+    let (small, big) = (rise("A small load"), rise("A bigger load"));
+    near("Write it down", small);
+    near("The second entry", big);
+    near("Now predict", small + (big - small) * 7.0 / 17.0);
+    near("The price", rise("What does it cost?"));
+    let (usual, high) = (leak("Now do nothing"), leak("At rest again"));
+    assert!((usual - 319.0).abs() < 1.0, "{usual}");
+    near("How much better?", usual / high);
+    assert!(usual > 2000.0 * result("Now do nothing").0.supply[0] * 1e12);
 }

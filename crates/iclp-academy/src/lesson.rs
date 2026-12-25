@@ -49,6 +49,34 @@ pub struct Step {
     pub kind: StepKind,
 }
 
+/// What is on the inputs in a simulation of the real voltages.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Voltages {
+    /// Every combination, one after the other.
+    All,
+    /// This one goes up slowly.
+    Raise(String),
+    /// Every combination, each held forever.
+    Rest,
+}
+
+/// How to simulate the real voltages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Setup {
+    /// What is on the inputs.
+    pub what: Voltages,
+    /// What each output has to fill, in femtofarads, if that matters.
+    pub load: Option<f64>,
+}
+
+impl Setup {
+    /// Whether a simulation shows what this one asks for.
+    pub fn is_met_by(&self, other: &Setup) -> bool {
+        let same = |a: f64| other.load.is_some_and(|b| (a - b).abs() < 1e-6);
+        self.what == other.what && self.load.is_none_or(same)
+    }
+}
+
 /// What a step asks the learner to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StepKind {
@@ -124,8 +152,8 @@ pub enum StepKind {
     },
     /// Look at the real voltages in the circuit on the canvas.
     Spice {
-        /// The input to raise slowly, if not every combination is tried.
-        raise: Option<String>,
+        /// What to simulate.
+        setup: Setup,
         /// Shown when the learner asks for help.
         hint: String,
     },
@@ -357,6 +385,9 @@ enum RawStep {
         text: String,
         start: Option<Vec<RawItem>>,
         raise: Option<String>,
+        #[serde(default)]
+        rest: bool,
+        load: Option<f64>,
         hint: String,
     },
     Compare {
@@ -767,8 +798,22 @@ impl Loader<'_> {
                 text,
                 start,
                 raise,
+                rest,
+                load,
                 hint,
-            } => (title, text, start, StepKind::Spice { raise, hint }),
+            } => {
+                let what = match raise {
+                    Some(_) if rest => {
+                        self.problem("`raise` and `rest` can't go together");
+                        Voltages::Rest
+                    }
+                    Some(input) => Voltages::Raise(input),
+                    None if rest => Voltages::Rest,
+                    None => Voltages::All,
+                };
+                let setup = Setup { what, load };
+                (title, text, start, StepKind::Spice { setup, hint })
+            }
             RawStep::Compare {
                 title,
                 text,

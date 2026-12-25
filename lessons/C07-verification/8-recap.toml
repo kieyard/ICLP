@@ -57,5 +57,5 @@ text = """
 - drive a big load in equal steps
 - say where a chip's power goes when it's busy, and when it's idle
 
-You've finished every lesson there is for now. Next, you'll turn your gates into standard cells, and stack them up into an adder.
+Next, you'll turn your gates into standard cells, in a process that real chips are made in.
 """

@@ -14,7 +14,9 @@ macro_rules! saved {
 }
 
 // A test makes these: see `lessons/README.md`.
-saved!["C07.5-3", "C07.5-7", "C07.5-9"];
+saved![
+    "C07.5-3", "C07.5-7", "C07.5-9", "D08.8-3", "D08.8-5", "D08.8-9", "D08.8-12", "D08.8-14"
+];
 
 /// What ngspice makes of the circuits in the lessons, for learners who haven't
 /// installed it. `None` if this one isn't among them.

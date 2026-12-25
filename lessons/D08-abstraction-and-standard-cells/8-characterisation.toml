@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.8"
+title = "What a library tells a tool"
+module = "Abstraction and standard cells"
+minutes = 25
+technology = "sky130"
+cpu = """
+How fast can your CPU's clock go? A tool adds up the delays of the cells along the longest path, from tables like the one you make here.
+"""
+
+[[step]]
+kind = "read"
+title = "The label on the box"
+text = """
+A cell is a black box. A program that builds with it never looks at the transistors, but it does need to know a few things:
+
+- **what** it does, such as Y = not A
+- how **large** it is, and where its pins are
+- how **fast** it is
+- how much **power** it uses
+
+Someone has to measure all that for every cell in the library. It's called **characterisation**. Today that's you, with your inverter.
+"""
+start = [{ cell = "inv", at = [0, 0], open = true }]
+
+[[step]]
+kind = "number"
+title = "Area"
+text = "The inverter is 1.38 µm wide and 2.72 µm tall. What's its area?"
+answer = 3.75
+tolerance = 0.06
+unit = "µm²"
+reply = "Yes. About a dozen of them would fit on a red blood cell."
+hint = "Multiply the two."
+
+[[step]]
+kind = "spice"
+title = "A small load"
+text = """
+Now the speed. Press **Simulate** at the top, then **Voltages**.
+
+Make sure that the **load on each output** is **3 fF**. That's about one small gate.
+"""
+load = 3
+hint = "Press Simulate, then Voltages. The load is in the line above the curves."
+
+[[step]]
+kind = "number"
+title = "Write it down"
+text = "In the list on the right, how long after A falls does Y **rise**?"
+answer = 29.8
+tolerance = 1.5
+unit = "ps"
+reply = "Right. That's the first entry in your table."
+hint = "Look for the line that begins with \"Y rises\"."
+
+[[step]]
+kind = "spice"
+title = "A bigger load"
+text = "Change the **load on each output** to **20 fF**, which is six or seven gates."
+load = 20
+hint = "Click the number after \"Load on each output\", type 20 and press Enter."
+
+[[step]]
+kind = "number"
+title = "The second entry"
+text = "How long does Y take to **rise** now?"
+answer = 113.7
+tolerance = 3
+unit = "ps"
+reply = "Almost four times as long."
+hint = "It's the line that begins with \"Y rises\" again."
+
+[[step]]
+kind = "number"
+title = "Now predict"
+text = """
+You have two entries: about 30 ps at 3 fF, and 114 ps at 20 fF. So 17 fF more takes 84 ps more.
+
+Without simulating, how long will it be at **10 fF**?
+"""
+answer = 64.5
+tolerance = 4
+unit = "ps"
+reply = "Very close. Simulated, it's 64.5 ps."
+hint = "Each fF adds 84 ÷ 17, which is about 5 ps. From 3 to 10 fF is 7 of those."
+
+[[step]]
+kind = "read"
+title = "That's what the file is"
+text = """
+You've just done what a timing tool does: it looks up the two nearest entries in a table, and works out what's between them.
+
+These tables come in a **Liberty** file, one for the whole library. For every pin of every cell it has tables of delays, usually for seven loads and seven speeds of the input. And all of it again
+for a hot chip, a cold one, a low supply, and transistors that came out slow or fast.
+
+> The full story: 3 to 20 fF is a small range, and here delay grows in nearly a straight line. A slow input adds to the delay too, which is why the tables have two directions.
+"""
+
+[[step]]
+kind = "spice"
+title = "Now do nothing"
+text = """
+Next is power. C07.7 had two parts to it: switching and **leaking**.
+
+Under **Inputs**, choose **At rest**. Every combination of the inputs is held forever, so all that comes out of VDD is what leaks.
+"""
+rest = true
+hint = "The choice is at the top of the voltages, after the word Inputs."
+
+[[step]]
+kind = "quiz"
+title = "Who leaks?"
+text = "With A = 0 almost nothing leaks. With A = 1 it's more than 2000 times as much. Which transistor is that?"
+
+[[step.choice]]
+text = "The NMOS, as it's on"
+reply = "It's on, and joins Y to GND. But for a current from VDD, something has to let it through to Y first."
+
+[[step.choice]]
+text = "The PMOS, as it's off"
+right = true
+reply = "Right. With A = 1 the PMOS should block VDD, and it isn't perfect. In SKY130, the usual PMOS leaks a lot more than the NMOS."
+
+[[step.choice]]
+text = "Both of them equally"
+reply = "They're never both off. Look at what A does to each of them."
+
+[[step]]
+kind = "draw"
+title = "Another kind of PMOS"
+text = """
+SKY130 has a PMOS that leaks less. It has a **higher threshold**: the gate has to be pulled further down before it turns on, so when it's off, it's *more* off.
+
+The shape is the same. One extra step of doping makes the difference, and the layer `hvtp` says where.
+
+Trace it over the PMOS.
+"""
+ghost = [["hvtp", 0, 1.25, 1.38, 2.72]]
+check = ["matches_ghost()", "no_violations()", "transistors(device='pfet_01v8_hvt', count=1)"]
+hint = "Choose hvtp on the left. It's the upper half of the cell."
+solution = [{ cell = "inv", at = [0, 0], open = true }, ["hvtp", 0, 1.25, 1.38, 2.72]]
+
+[[step]]
+kind = "spice"
+title = "At rest again"
+text = "Press **Simulate** and **Voltages** again, and see what leaks **at rest** with the new PMOS."
+rest = true
+hint = "Choose At rest under Inputs."
+
+[[step]]
+kind = "number"
+title = "How much better?"
+text = "The old PMOS leaked 319 pA with A = 1. How many times less is it now?"
+answer = 361
+tolerance = 25
+reply = "Yes, about 360 times less, from one more layer."
+hint = "The new current is in fA, and 1000 fA is 1 pA. So divide 319 by 0.884."
+
+[[step]]
+kind = "spice"
+title = "What does it cost?"
+text = "It can't be for free. Go back to **Every combination** with a load of **20 fF**."
+load = 20
+hint = "Choose Every combination under Inputs, and set the load to 20."
+
+[[step]]
+kind = "number"
+title = "The price"
+text = "How long does Y take to **rise** at 20 fF with this PMOS? Before, it was 114 ps."
+answer = 149.8
+tolerance = 4
+unit = "ps"
+reply = "Right, about a third slower. A higher threshold leaves less of the gate's voltage to push with."
+hint = "It's the line that begins with \"Y rises\"."
+
+[[step]]
+kind = "quiz"
+title = "Which would you use?"
+text = "A chip has a million gates. A few thousand of them are on the paths that decide the clock speed. What's a good plan?"
+
+[[step.choice]]
+text = "The fast PMOS everywhere"
+reply = "Then a million gates leak, and most of them have time to spare."
+
+[[step.choice]]
+text = "The one that leaks less everywhere"
+reply = "That's what SkyWater's library does, and it's a safe choice. But the clock would have to be slower than it could be."
+
+[[step.choice]]
+text = "The fast one only where speed matters"
+right = true
+reply = "Right. Many libraries have each cell in two or three kinds, all the same size. A tool swaps them until the chip is just fast enough."
+
+[[step]]
+kind = "read"
+title = "Your data sheet"
+text = """
+This is what you've found out about your inverter:
+
+- area: 3.75 µm²
+- usual PMOS: rises in 30 ps at 3 fF and 114 ps at 20 fF, leaks 319 pA
+- high threshold: rises in 150 ps at 20 fF, leaks 0.9 pA
+
+> The full story: ICLP uses simple models of SKY130's transistors, set to agree with SkyWater's. For small gates like these, the delays are usually within a few per cent, and so is what a single transistor
+> leaks. A hot chip leaks far more than these numbers, which are for 27 °C.
+"""

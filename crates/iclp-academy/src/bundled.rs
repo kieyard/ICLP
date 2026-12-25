@@ -79,6 +79,10 @@ lessons![
     "D08-abstraction-and-standard-cells/3-standard-cells.toml",
     "D08-abstraction-and-standard-cells/4-from-teaching-to-sky130.toml",
     "D08-abstraction-and-standard-cells/5-real-rules.toml",
+    "D08-abstraction-and-standard-cells/6-your-library.toml",
+    "D08-abstraction-and-standard-cells/7-building-a-row.toml",
+    "D08-abstraction-and-standard-cells/8-characterisation.toml",
+    "D08-abstraction-and-standard-cells/9-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.

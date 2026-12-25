@@ -7,6 +7,7 @@ use crate::checker::Key;
 use crate::probe::Probe;
 use crate::scope::{self, Lane, Line, MOST_CURVES, View};
 use eframe::egui::{self, RichText};
+use iclp_academy::{Setup, Voltages};
 use iclp_extract::Circuit;
 use iclp_sim::MOST_INPUTS;
 use iclp_sim::spice::{
@@ -39,6 +40,8 @@ enum Mode {
     All,
     /// This one goes up slowly.
     Raise(String),
+    /// Every combination, each held forever.
+    Rest,
 }
 
 /// Everything that the result depends on.
@@ -208,14 +211,14 @@ impl Volts {
         }
     }
 
-    /// Raises an input slowly, as if the user had chosen that.
-    pub fn raise(&mut self, input: &str) {
-        self.mode = Some(Mode::Raise(input.to_owned()));
-    }
-
-    /// Tries every combination, as if the user had chosen that.
-    pub fn try_all(&mut self) {
-        self.mode = Some(Mode::All);
+    /// Simulates this, as if the user had chosen it.
+    pub fn set_up(&mut self, setup: &Setup) {
+        self.mode = Some(match &setup.what {
+            Voltages::All => Mode::All,
+            Voltages::Raise(input) => Mode::Raise(input.clone()),
+            Voltages::Rest => Mode::Rest,
+        });
+        self.load = setup.load.unwrap_or(LOAD_FF);
     }
 
     /// The mode in use: what was chosen, if that is possible.
@@ -224,7 +227,9 @@ impl Volts {
         let known = |n: &String| inputs.iter().any(|p| p.name == *n);
         match &self.mode {
             Some(Mode::Raise(n)) if known(n) => Mode::Raise(n.clone()),
-            Some(Mode::All) if (1..=MOST_TRIED).contains(&inputs.len()) => Mode::All,
+            Some(m @ (Mode::All | Mode::Rest)) if (1..=MOST_TRIED).contains(&inputs.len()) => {
+                m.clone()
+            }
             Some(Mode::MySteps) => Mode::MySteps,
             _ if probe.steps().0 > 1 => Mode::MySteps,
             _ if (1..=TRIED_AT_FIRST).contains(&inputs.len()) => Mode::All,
@@ -300,8 +305,12 @@ impl Volts {
         let held = |d: &Drive| !pins.inputs.iter().any(|p| p.name == d.name);
         let kind = match &ask.mode {
             Mode::MySteps => Kind::Steps(ask.step * 1e-9),
-            Mode::All => {
-                let mut all = every_combination(&pins);
+            Mode::All | Mode::Rest => {
+                let rest = ask.mode == Mode::Rest;
+                let mut all = match rest {
+                    true => Bench::at_rest(&pins).drives,
+                    false => every_combination(&pins),
+                };
                 let steps = all.first().map_or(1, |d| d.levels.len());
                 // Wires that are held stay as they are now.
                 for mut d in drives.into_iter().filter(held) {
@@ -309,7 +318,10 @@ impl Volts {
                     all.push(d);
                 }
                 drives = all;
-                Kind::Steps(ask.step * 1e-9)
+                match rest {
+                    true => Kind::Rest,
+                    false => Kind::Steps(ask.step * 1e-9),
+                }
             }
             Mode::Raise(name) => {
                 for d in &mut drives {
@@ -387,11 +399,11 @@ impl Volts {
         let changes = changes(&curves, bench, &bench.outputs, supply);
         let thresholds = match bench.kind {
             Kind::Sweep(_) => thresholds(&curves, &bench.outputs, supply),
-            Kind::Steps(_) => Vec::new(),
+            Kind::Steps(_) | Kind::Rest => Vec::new(),
         };
         let like_before = self.shown.as_ref().is_some_and(|s| {
-            let sweep = |k: &Kind| matches!(k, Kind::Sweep(_));
-            sweep(&s.bench.kind) == sweep(&bench.kind) && s.curves.at.last() == curves.at.last()
+            std::mem::discriminant(&s.bench.kind) == std::mem::discriminant(&bench.kind)
+                && s.curves.at.last() == curves.at.last()
         });
         if !like_before {
             self.view = View::all(end);
@@ -407,14 +419,16 @@ impl Volts {
         });
     }
 
-    /// For marking a lesson: whether there is a result, and which input was
-    /// raised slowly for it, if one was.
-    pub fn result(&self) -> Option<Option<&str>> {
+    /// For marking a lesson: what the result on show is of, if there is one.
+    pub fn result(&self) -> Option<Setup> {
         let shown = self.shown.as_ref().filter(|_| self.is_done())?;
-        Some(match shown.bench.kind {
-            Kind::Steps(_) => None,
-            Kind::Sweep(i) => shown.bench.drives.get(i).map(|d| d.name.as_str()),
-        })
+        let what = match shown.bench.kind {
+            Kind::Steps(_) => Voltages::All,
+            Kind::Sweep(i) => Voltages::Raise(shown.bench.drives.get(i)?.name.clone()),
+            Kind::Rest => Voltages::Rest,
+        };
+        let load = Some(shown.bench.load * 1e15);
+        Some(Setup { what, load })
     }
 
     /// The panel under the canvas.
@@ -457,6 +471,12 @@ impl Volts {
             }
             return;
         }
+        if let Some(shown) = &self.shown
+            && shown.bench.kind == Kind::Rest
+        {
+            at_rest(ui, shown, circuit, tech);
+            return;
+        }
         egui::Panel::left("voltage names")
             .resizable(true)
             .default_size(200.0)
@@ -481,6 +501,7 @@ impl Volts {
                 Mode::MySteps => "My steps".to_owned(),
                 Mode::All => "Every combination".to_owned(),
                 Mode::Raise(n) => format!("Raise {n} slowly"),
+                Mode::Rest => "At rest".to_owned(),
             };
             let mut mode = now.clone();
             egui::ComboBox::from_id_salt("what to simulate")
@@ -488,7 +509,7 @@ impl Volts {
                 .show_ui(ui, |ui| {
                     let mut all = vec![Mode::MySteps];
                     if (1..=MOST_TRIED).contains(&inputs.len()) {
-                        all.push(Mode::All);
+                        all.extend([Mode::All, Mode::Rest]);
                     }
                     all.extend(inputs.iter().map(|p| Mode::Raise(p.name.clone())));
                     for m in all {
@@ -501,7 +522,7 @@ impl Volts {
             if mode != now {
                 self.mode = Some(mode);
             }
-            if !matches!(now, Mode::Raise(_)) {
+            if !matches!(now, Mode::Raise(_) | Mode::Rest) {
                 let label = ui.label("Each step lasts");
                 let step = egui::DragValue::new(&mut self.step)
                     .range(0.1..=1000.0)
@@ -511,19 +532,22 @@ impl Volts {
                     .suffix(" ns");
                 ui.add(step).labelled_by(label.id);
             }
-            let label = ui.label("Load on each output");
-            let load = egui::DragValue::new(&mut self.load)
-                .range(0.0..=10_000.0)
-                .speed(0.2)
-                .max_decimals(1)
-                .update_while_editing(false)
-                .suffix(" fF");
-            ui.add(load)
-                .on_hover_text(
-                    "What each output has to fill, besides its own wire. The gates of one small \
-                     inverter are about 3 fF.",
-                )
-                .labelled_by(label.id);
+            // What is full already doesn't matter.
+            if now != Mode::Rest {
+                let label = ui.label("Load on each output");
+                let load = egui::DragValue::new(&mut self.load)
+                    .range(0.0..=10_000.0)
+                    .speed(0.2)
+                    .max_decimals(1)
+                    .update_while_editing(false)
+                    .suffix(" fF");
+                ui.add(load)
+                    .on_hover_text(
+                        "What each output has to fill, besides its own wire. The gates of one \
+                         small inverter are about 3 fF.",
+                    )
+                    .labelled_by(label.id);
+            }
             if self.job.is_some() {
                 ui.spinner();
             }
@@ -836,6 +860,48 @@ impl Volts {
     }
 }
 
+/// What flows for every combination of the inputs, when nothing changes.
+fn at_rest(ui: &mut egui::Ui, shown: &Shown, circuit: &Circuit, tech: &Technology) {
+    let supply = tech.supply.unwrap_or(1.0);
+    ui.label(
+        "When nothing changes, only what leaks through transistors that are off comes out of VDD.",
+    );
+    ui.add_space(4.0);
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            let columns = shown.bench.drives.len() + shown.bench.outputs.len() + 2;
+            egui::Grid::new("at rest")
+                .num_columns(columns)
+                .striped(true)
+                .spacing([24.0, 6.0])
+                .show(ui, |ui| {
+                    for d in &shown.bench.drives {
+                        ui.strong(&d.name);
+                    }
+                    for net in &shown.bench.outputs {
+                        ui.strong(circuit.nets.name(*net));
+                    }
+                    ui.strong("Current");
+                    ui.strong("Power");
+                    ui.end_row();
+                    for (step, current) in shown.curves.supply.iter().enumerate() {
+                        for d in &shown.bench.drives {
+                            let high = d.levels.get(step) == Some(&true);
+                            ui.label(if high { "1" } else { "0" });
+                        }
+                        for net in &shown.bench.outputs {
+                            let v = shown.curves.net(*net).and_then(|c| c.get(step));
+                            ui.label(v.map_or(String::new(), |v| volts(*v)));
+                        }
+                        ui.label(with_prefix(*current, "A"));
+                        ui.label(with_prefix(current * supply, "W"));
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
 /// The wire with this name, as [`iclp_extract::Nets::name`] writes it.
 fn find(circuit: &Circuit, name: &str) -> Option<usize> {
     (0..circuit.nets.len()).find(|i| circuit.nets.name(*i) == name)
@@ -920,11 +986,20 @@ mod tests {
         let ctx = egui::Context::default();
         let mut v = Volts::without_ngspice();
         v.refresh(&ctx, key, &probe, &circuit, &tech);
-        assert_eq!(v.result(), Some(None));
+        let all = Setup {
+            what: Voltages::All,
+            load: Some(LOAD_FF),
+        };
+        assert!(all.is_met_by(&v.result().unwrap()));
         assert_eq!(v.shown.as_ref().unwrap().changes.len(), 2);
-        v.raise("A");
+        let raise = Setup {
+            what: Voltages::Raise("A".into()),
+            load: None,
+        };
+        v.set_up(&raise);
         v.refresh(&ctx, key, &probe, &circuit, &tech);
-        assert_eq!(v.result(), Some(Some("A")));
+        let shown = v.result().unwrap();
+        assert!(raise.is_met_by(&shown) && !all.is_met_by(&shown));
         v.load = 7.0;
         v.refresh(&ctx, key, &probe, &circuit, &tech);
         assert!(v.result().is_none() && v.shown.is_none());

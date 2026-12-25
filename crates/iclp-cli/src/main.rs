@@ -34,7 +34,7 @@ USAGE:
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
-    iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>]
+    iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>] [--rest]
                    [--step <NS>] [--load <FF>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
 
@@ -63,6 +63,7 @@ transistor marked ON or OFF, and how the level reaches one wire.
 `spice` runs ngspice, which has to be installed, and prints how long each output
 takes to follow its inputs. It tries every combination of the inputs. With
 --sweep it raises one input slowly instead, and prints where the outputs switch.
+With --rest it prints what leaks for every combination when nothing changes.
 With an output file, it only writes the input for ngspice.
 
 `lesson` plays Academy lessons through with their own model answers and lists
@@ -89,6 +90,7 @@ OPTIONS:
     --set <LEVELS>  Levels for the inputs, such as A=1,B=0. The others are 0.
     --show <WIRE>   The wire to explain. Default: the first output.
     --sweep <INPUT> The input to raise. --set says what the others are.
+    --rest          Hold every combination, and see what leaks.
     --step <NS>     How long to wait after every change, in nanoseconds.
                     Default: 1.
     --load <FF>     What each output has to fill, in femtofarads. Default: 3,
@@ -112,6 +114,7 @@ struct Args {
     set: Option<String>,
     show: Option<String>,
     sweep: Option<String>,
+    rest: bool,
     step: f64,
     load: f64,
 }
@@ -129,6 +132,7 @@ fn parse_args() -> Result<Args, String> {
     let mut set = None;
     let mut show = None;
     let mut sweep = None;
+    let mut rest = false;
     let mut step = iclp_sim::spice::STEP_NS;
     let mut load = iclp_sim::spice::LOAD_FF;
     let number = |name: &str, text: Option<String>| {
@@ -148,6 +152,7 @@ fn parse_args() -> Result<Args, String> {
             "--expect" => expect.push(args.next().ok_or("--expect needs a formula")?),
             "--set" => set = Some(args.next().ok_or("--set needs levels")?),
             "--show" => show = Some(args.next().ok_or("--show needs a name")?),
+            "--rest" => rest = true,
             "--sweep" => sweep = Some(args.next().ok_or("--sweep needs an input")?),
             "--step" => step = number("--step", args.next())?,
             "--load" => load = number("--load", args.next())?,
@@ -170,6 +175,7 @@ fn parse_args() -> Result<Args, String> {
         set,
         show,
         sweep,
+        rest,
         step,
         load,
     })
@@ -875,6 +881,7 @@ fn spice(args: &Args) -> Result<(), String> {
         None if pins.inputs.len() > 6 => {
             return Err("there are more than 6 inputs, which is too many to try them all".into());
         }
+        None if args.rest => (Bench::at_rest(&pins).drives, Kind::Rest),
         None => (every_combination(&pins), Kind::Steps(args.step * 1e-9)),
         Some(name) => {
             let mut high = Vec::new();
@@ -917,6 +924,18 @@ fn spice(args: &Args) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let supply = tech.supply.unwrap_or(0.0);
     let direction = |rises| if rises { "rises" } else { "falls" };
+    if kind == Kind::Rest {
+        for (step, current) in curves.supply.iter().enumerate() {
+            let level = |d: &Drive| format!("{}={}", d.name, u8::from(d.levels[step]));
+            let row: Vec<String> = bench.drives.iter().map(level).collect();
+            println!(
+                "{}: {:.4} pA from the supply",
+                row.join(", "),
+                current * 1e12
+            );
+        }
+        return Ok(());
+    }
     if let Some(name) = &args.sweep {
         for t in thresholds(&curves, &outputs, supply) {
             let wire = circuit.nets.name(t.net);

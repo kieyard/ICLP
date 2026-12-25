@@ -35,6 +35,8 @@ pub enum Kind {
     /// Raise one signal slowly from 0 to the supply, while the others stay as
     /// they are in the last step.
     Sweep(usize),
+    /// Hold every step forever, to see what leaks when nothing changes.
+    Rest,
 }
 
 /// A circuit's surroundings: what is on its inputs and outputs.
@@ -91,6 +93,21 @@ impl Bench {
             load: LOAD_FF * 1e-15,
             kind,
         })
+    }
+
+    /// Every combination of the inputs once, each held forever.
+    pub fn at_rest(pins: &Pins) -> Bench {
+        let mut drives = every_combination(pins);
+        // The last step is like the first.
+        for d in &mut drives {
+            d.levels.pop();
+        }
+        Bench {
+            drives,
+            outputs: pins.outputs.iter().flat_map(|p| p.nets.clone()).collect(),
+            load: LOAD_FF * 1e-15,
+            kind: Kind::Rest,
+        }
     }
 
     /// How many steps there are.
@@ -245,8 +262,16 @@ impl Bench {
                     format!("pwl({points})")
                 }
                 Kind::Sweep(_) => volts(last).to_string(),
+                Kind::Rest => {
+                    // One more point, as it takes two to make a line.
+                    let levels = d.levels.iter().chain([&last]).enumerate();
+                    let points: Vec<String> =
+                        levels.map(|(i, l)| format!("{i},{}", volts(*l))).collect();
+                    format!("V=pwl(v(step),{})", points.join(","))
+                }
             };
-            let _ = writeln!(out, "Vin{k} in{k} 0 {source}");
+            let letter = if self.kind == Kind::Rest { 'B' } else { 'V' };
+            let _ = writeln!(out, "{letter}in{k} in{k} 0 {source}");
             for net in d.nets.iter().filter(|n| on_supply[**n].is_none()) {
                 // A very small resistor, as a wire can be held in several places.
                 let _ = writeln!(out, "R{k}_{net} in{k} {} 1", node(*net));
@@ -254,7 +279,13 @@ impl Bench {
         }
         // Lets a wire that nothing drives have a voltage at all. With its usual
         // method, ngspice makes currents jump up and down when nothing happens.
-        out += ".option rshunt=1e12 method=gear\n";
+        out += match self.kind {
+            // Transistors that are off can leak less than usual errors.
+            Kind::Rest => {
+                "Vstep step 0 0\n.option rshunt=1e16 gmin=1e-16 abstol=1e-16 reltol=1e-4\n"
+            }
+            _ => ".option rshunt=1e12 method=gear\n",
+        };
         for (i, on) in on_supply.iter().enumerate() {
             if on.is_none() && used[i] {
                 let _ = writeln!(out, ".save v({})", node(i));
@@ -270,6 +301,9 @@ impl Bench {
             }
             Kind::Sweep(k) => {
                 let _ = writeln!(out, ".dc Vin{k} 0 {supply} {:.6}", supply / 360.0);
+            }
+            Kind::Rest => {
+                let _ = writeln!(out, ".dc Vstep 0 {} 1", self.steps() - 1);
             }
         }
         out += ".end\n";
