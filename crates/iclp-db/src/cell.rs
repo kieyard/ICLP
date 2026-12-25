@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{CellId, InstanceId, Label, LabelId, LayerId, Shape, ShapeId};
+use crate::{CellId, InstanceId, Label, LabelId, LayerId, Schematic, Shape, ShapeId};
 use iclp_geom::{Coord, Point, Rect, Transform};
 use rstar::{AABB, RTree, RTreeObject};
 use std::collections::BTreeMap;
@@ -215,6 +215,7 @@ pub struct Cell {
     instances: BTreeMap<InstanceId, Instance>,
     labels: BTreeMap<LabelId, Label>,
     generated: Option<Generated>,
+    schematic: Option<Schematic>,
     next_shape: u64,
     next_instance: u64,
     next_label: u64,
@@ -229,6 +230,7 @@ impl Cell {
             instances: BTreeMap::new(),
             labels: BTreeMap::new(),
             generated: None,
+            schematic: None,
             next_shape: 0,
             next_instance: 0,
             next_label: 0,
@@ -243,6 +245,11 @@ impl Cell {
     /// How the cell was made, if a generator drew it.
     pub fn generated(&self) -> Option<&Generated> {
         self.generated.as_ref()
+    }
+
+    /// The drawing of its circuit, if it has one.
+    pub fn schematic(&self) -> Option<&Schematic> {
+        self.schematic.as_ref()
     }
 
     /// Number of shapes drawn directly in this cell (not counting instances).
@@ -338,6 +345,10 @@ impl Cell {
 
     pub(crate) fn remove_label(&mut self, id: LabelId) -> Option<Label> {
         self.labels.remove(&id)
+    }
+
+    pub(crate) fn set_schematic(&mut self, schematic: Option<Schematic>) {
+        self.schematic = schematic;
     }
 
     pub(crate) fn set_generated(&mut self, generated: Option<Generated>) {

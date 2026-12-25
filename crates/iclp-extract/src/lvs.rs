@@ -882,11 +882,26 @@ pub fn compare(circuit: &Circuit, netlist: &Netlist, tech: &Technology) -> Compa
         let (mine, theirs) = count(i);
         (tech.devices[i].name.to_uppercase(), mine, theirs)
     });
-    Comparison {
+    let mut out = Comparison {
         differences: out,
         counts: counts.collect(),
         notes,
+    };
+    if netlist.drawn {
+        // Names have no spaces in them, so this can't change one.
+        let say = |s: &mut String| {
+            *s = s
+                .replace("the netlist", "the schematic")
+                .replace("The netlist", "The schematic")
+                .replace("this the right netlist", "this the right schematic");
+        };
+        for d in &mut out.differences {
+            say(&mut d.title);
+            say(&mut d.advice);
+        }
+        out.notes.iter_mut().for_each(say);
     }
+    out
 }
 
 /// Leaves out wires that no transistor is on, which can't make a difference.
@@ -1187,8 +1202,14 @@ impl Texts<'_> {
                     wire(c.links[0].gate)
                 ),
                 advice: format!(
-                    "It belongs between {} and {}. In the netlist it is {}, on line {}.",
-                    ends[0], ends[1], part.name, part.line
+                    "It belongs between {} and {}. In the netlist it is {}{}.",
+                    ends[0],
+                    ends[1],
+                    part.name,
+                    match part.line {
+                        0 => String::new(),
+                        line => format!(", on line {line}"),
+                    }
                 ),
                 nets: lit,
                 transistors: Vec::new(),

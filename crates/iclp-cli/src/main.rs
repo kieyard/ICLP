@@ -30,7 +30,7 @@ USAGE:
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
     iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
-    iclp-cli lvs <FILE> --netlist <NETLIST.sp> [--tech <TECH>] [--cell <CELL>]
+    iclp-cli lvs <FILE> [--netlist <NETLIST.sp>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
@@ -50,7 +50,8 @@ transistors.
 `netlist` writes the circuit of one cell as a SPICE netlist, for circuit
 simulators. Without an output file it is printed.
 
-`lvs` compares a cell's circuit with a SPICE netlist (layout versus schematic),
+`lvs` compares a cell's circuit with a SPICE netlist, or without --netlist with
+the schematic of the same cell (layout versus schematic),
 and exits with 1 if they differ. If the netlist has several subcircuits, the one
 with the cell's name is used.
 
@@ -741,21 +742,35 @@ fn netlist(args: &Args) -> Result<(), String> {
 
 /// Compares a cell with a netlist. Returns true if they are the same circuit.
 fn lvs(args: &Args) -> Result<bool, String> {
-    let ([file], Some(netlist)) = (&args.files[..], &args.netlist) else {
-        return Err("lvs needs one file, and --netlist with the circuit it should be".into());
+    let [file] = &args.files[..] else {
+        return Err("lvs needs one file".into());
     };
     let (loaded, tech) = read(file, args.tech.as_deref())?;
     let lib = &loaded.library;
     let id = one_cell(args, lib)?;
-    let name = lib.cell(id).map(|c| c.name());
-    let at = |e: String| format!("{}: {e}", netlist.display());
-    let bytes = std::fs::read(netlist).map_err(|e| at(e.to_string()))?;
-    let text = String::from_utf8_lossy(&bytes);
-    let wanted = iclp_extract::Netlist::from_spice(&text, name, &tech).map_err(at)?;
+    let cell = lib.cell(id).ok_or("the cell is gone")?;
+    let name = cell.name();
+    let wanted = match (&args.netlist, cell.schematic()) {
+        (Some(netlist), _) => {
+            let at = |e: String| format!("{}: {e}", netlist.display());
+            let bytes = std::fs::read(netlist).map_err(|e| at(e.to_string()))?;
+            let text = String::from_utf8_lossy(&bytes);
+            iclp_extract::Netlist::from_spice(&text, Some(name), &tech).map_err(at)?
+        }
+        (None, Some(s)) => iclp_schematic::Wiring::new(s, &tech)
+            .netlist(s, name, &tech)
+            .map_err(|e| format!("the schematic of {name}: {e}"))?,
+        (None, None) => {
+            return Err(format!(
+                "{name} has no schematic, so lvs needs --netlist with the circuit it should be"
+            ));
+        }
+    };
+    let other = if wanted.drawn { "schematic" } else { "netlist" };
     let circuit = iclp_extract::circuit(lib, id, &tech);
     let result = iclp_extract::compare(&circuit, &wanted, &tech);
     for (kind, mine, theirs) in &result.counts {
-        println!("{kind}: {mine} in the layout, {theirs} in the netlist");
+        println!("{kind}: {mine} in the layout, {theirs} in the {other}");
     }
     for d in &result.differences {
         println!("\n{}\n    {}", d.title, d.advice);

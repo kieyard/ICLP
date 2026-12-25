@@ -28,6 +28,7 @@ mod nets;
 mod palette;
 mod probe;
 mod problems;
+mod schematic;
 mod scope;
 mod shelf;
 mod sims;

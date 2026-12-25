@@ -8,7 +8,8 @@
 
 use crate::cell::Cell;
 use crate::{
-    CellId, Generated, Instance, InstanceId, Label, LabelId, LayerId, Library, Shape, ShapeId,
+    CellId, Generated, Instance, InstanceId, Label, LabelId, LayerId, Library, Schematic, Shape,
+    ShapeId,
 };
 use iclp_geom::Transform;
 
@@ -45,6 +46,9 @@ pub enum EditError {
     /// See [`Label::is_valid`].
     #[error("{0:?} can't be a label")]
     InvalidLabel(String),
+    /// Something in a schematic makes no sense.
+    #[error("this schematic can't be used: {0}")]
+    InvalidSchematic(String),
     /// Cell names must be unique within a library.
     #[error("a cell named {0:?} already exists")]
     DuplicateCellName(String),
@@ -83,6 +87,11 @@ enum Change {
         cell: CellId,
         from: Option<Generated>,
         to: Option<Generated>,
+    },
+    SetSchematic {
+        cell: CellId,
+        from: Box<Option<Schematic>>,
+        to: Box<Option<Schematic>>,
     },
     InsertShape {
         cell: CellId,
@@ -134,6 +143,11 @@ impl Change {
                 from: to,
                 to: from,
             },
+            SetSchematic { cell, from, to } => SetSchematic {
+                cell,
+                from: to,
+                to: from,
+            },
             InsertShape {
                 cell,
                 id,
@@ -176,6 +190,10 @@ impl Change {
             RenameCell { cell, to, .. } => lib.cell_mut(*cell).expect(GONE).set_name(to.clone()),
             SetGenerated { cell, to, .. } => {
                 lib.cell_mut(*cell).expect(GONE).set_generated(to.clone());
+            }
+            SetSchematic { cell, to, .. } => {
+                let cell = lib.cell_mut(*cell).expect(GONE);
+                cell.set_schematic((**to).clone());
             }
             InsertShape {
                 cell,
@@ -391,6 +409,30 @@ impl Editor<'_> {
             from,
             to: name.to_owned(),
         });
+        Ok(())
+    }
+
+    /// Gives a cell another drawing of its circuit, or takes it away. An empty
+    /// one is the same as none.
+    pub fn set_schematic(
+        &mut self,
+        cell: CellId,
+        schematic: Option<Schematic>,
+    ) -> Result<(), EditError> {
+        self.check_cell(cell)?;
+        let to = schematic.filter(|s| !s.is_empty());
+        if let Some(s) = &to {
+            s.check()?;
+        }
+        let current = self.doc.lib.cell(cell).expect("checked").schematic();
+        let from = current.cloned();
+        if from != to {
+            self.record(Change::SetSchematic {
+                cell,
+                from: Box::new(from),
+                to: Box::new(to),
+            });
+        }
         Ok(())
     }
 

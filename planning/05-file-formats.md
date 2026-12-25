@@ -22,7 +22,8 @@ the first milestone.
   paths and named instances. Version 2 (M3) adds labels, each marked as a pin or
   not; a design without labels is still saved as version 1. Version 3 (M3) adds how
   generated cells were made, and is only used for designs that have one. Version 4 (M4)
-  adds arrays: a placed cell can say how many columns and rows of it there are. Metadata, waivers and
+  adds arrays: a placed cell can say how many columns and rows of it there are. Version 5 (M4)
+  adds a cell's schematic: its symbols and wires. Metadata, waivers and
   the rest arrive with the features that need them. [`examples/inverter.iclp`](../examples/inverter.iclp)
   shows what a file looks like.
 - ✅ **Generated cells** (M3, ADR-019) are saved as the generator's name, version and

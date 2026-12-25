@@ -52,11 +52,24 @@
 //! Version 4 added arrays: an instance with `array: Some((columns: 8, rows: 2,
 //! pitch: (2200, 5000)))`.
 //!
+//! Version 5 added schematics, as two more lists in a cell. Positions are in
+//! steps of the drawing's own grid:
+//!
+//! ```text
+//! symbols: [
+//!     (symbol: Transistor(device: "nmos", width: 800, length: 200), at: (0, 0)),
+//!     (symbol: Pin("A"), orient: R0, at: (-4, 0)),
+//! ],
+//! wires: [
+//!     ((-4, 0), (-2, 0)),
+//! ],
+//! ```
+//!
 //! A design is saved as the oldest version that can hold it.
 
 use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
 use crate::{Error, Loaded};
-use iclp_db::{Array, Generated, Library, Shape};
+use iclp_db::{Array, Generated, Library, Schematic, SchematicPart, Segment, Shape, Symbol};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -66,7 +79,7 @@ pub const FORMAT_NAME: &str = "iclp-layout";
 
 /// The newest `format_version` this build reads. It writes the oldest one that
 /// can hold the design.
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,6 +116,32 @@ struct FileCell {
     instances: Vec<FileInstance>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     labels: Vec<FileLabel>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    symbols: Vec<FilePart>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    wires: Vec<(Xy, Xy)>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilePart {
+    symbol: FileSymbol,
+    #[serde(default)]
+    orient: FileOrient,
+    at: Xy,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum FileSymbol {
+    Transistor {
+        device: String,
+        width: i64,
+        length: i64,
+    },
+    Supply(String),
+    Pin(String),
+    Name(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -223,6 +262,53 @@ fn pt((x, y): Xy) -> Point {
     Point::new(x, y)
 }
 
+fn write_symbol(p: &SchematicPart) -> FilePart {
+    FilePart {
+        symbol: match p.symbol.clone() {
+            Symbol::Transistor {
+                device,
+                width,
+                length,
+            } => FileSymbol::Transistor {
+                device,
+                width,
+                length,
+            },
+            Symbol::Supply(n) => FileSymbol::Supply(n),
+            Symbol::Pin(n) => FileSymbol::Pin(n),
+            Symbol::Name(n) => FileSymbol::Name(n),
+        },
+        orient: p.place.orient.into(),
+        at: xy(p.place.offset),
+    }
+}
+
+/// `None` if a wire is slanted or has no length.
+fn read_schematic(parts: Vec<FilePart>, wires: Vec<(Xy, Xy)>) -> Option<Schematic> {
+    let part = |p: FilePart| SchematicPart {
+        symbol: match p.symbol {
+            FileSymbol::Transistor {
+                device,
+                width,
+                length,
+            } => Symbol::Transistor {
+                device,
+                width,
+                length,
+            },
+            FileSymbol::Supply(n) => Symbol::Supply(n),
+            FileSymbol::Pin(n) => Symbol::Pin(n),
+            FileSymbol::Name(n) => Symbol::Name(n),
+        },
+        place: Transform::new(p.orient.into(), pt(p.at)),
+    };
+    let wires = wires.into_iter().map(|(a, b)| Segment::new(pt(a), pt(b)));
+    Some(Schematic {
+        parts: parts.into_iter().map(part).collect(),
+        wires: wires.collect::<Option<_>>()?,
+    })
+}
+
 /// Writes a library as `.iclp` text.
 pub fn to_string(lib: &Library) -> String {
     let layer_name = |l| lib.layer_name(l).unwrap_or("?").to_owned();
@@ -283,11 +369,23 @@ pub fn to_string(lib: &Library) -> String {
                     pin: l.pin,
                 })
                 .collect(),
+            symbols: cell
+                .schematic()
+                .map_or_else(Vec::new, |s| s.parts.iter().map(write_symbol).collect()),
+            wires: cell.schematic().map_or_else(Vec::new, |s| {
+                let ends = s.wires.iter().map(Segment::ends);
+                ends.map(|[a, b]| (xy(a), xy(b))).collect()
+            }),
         })
         .collect();
     let file = NativeFile {
         format: FORMAT_NAME.to_owned(),
         format_version: if cells
+            .iter()
+            .any(|c| !(c.symbols.is_empty() && c.wires.is_empty()))
+        {
+            5
+        } else if cells
             .iter()
             .flat_map(|c| &c.instances)
             .any(|i| i.array.is_some())
@@ -397,7 +495,10 @@ pub fn from_str(text: &str) -> Result<Loaded, Error> {
                 pin: l.pin,
             })
             .collect();
+        let schematic = read_schematic(c.symbols, c.wires)
+            .ok_or_else(|| bad("a wire in its schematic must be level or upright"))?;
         cells.push(RawCell {
+            schematic: Some(schematic),
             name: c.name,
             shapes,
             instances,

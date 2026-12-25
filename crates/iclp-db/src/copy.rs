@@ -66,6 +66,7 @@ impl Comparison<'_> {
         };
         if ca.shape_count() != cb.shape_count()
             || ca.generated() != cb.generated()
+            || ca.schematic() != cb.schematic()
             || labels(self.a, ca) != labels(self.b, cb)
             || shapes(self.a, ca) != shapes(self.b, cb)
         {
@@ -88,8 +89,8 @@ impl Comparison<'_> {
 }
 
 impl Library {
-    /// Whether two cells hold exactly the same: shapes, labels and placed
-    /// cells. Their names, and the names of the cells in them, don't matter.
+    /// Whether two cells hold exactly the same: shapes, labels, placed
+    /// cells and schematic. Their names, and the names of the cells in them, don't matter.
     pub fn same_cell(&self, cell: CellId, other: &Library, other_cell: CellId) -> bool {
         Comparison {
             a: self,
@@ -176,6 +177,7 @@ impl Editor<'_> {
         let c = from.cell(source).ok_or(EditError::NoSuchCell(source))?;
         let generated: Option<Generated> = c.generated().cloned();
         self.set_generated(cell, generated)?;
+        self.set_schematic(cell, c.schematic().cloned())?;
         for (_, layer, shape) in c.shapes() {
             let layer = self.layer(from.layer_name(layer).unwrap_or_default());
             self.add_shape(cell, layer, shape.clone())?;
@@ -195,7 +197,7 @@ impl Editor<'_> {
         Ok(())
     }
 
-    /// Takes everything out of a cell.
+    /// Takes everything out of a cell, and its schematic away.
     pub fn clear_cell(&mut self, cell: CellId) -> Result<(), EditError> {
         let c = self
             .library()
@@ -213,6 +215,6 @@ impl Editor<'_> {
         for id in labels {
             self.remove_label(cell, id)?;
         }
-        Ok(())
+        self.set_schematic(cell, None)
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::Circuit;
+use crate::{Circuit, Netlist};
 use iclp_db::{CellId, Library};
 use iclp_tech::Technology;
 use std::collections::HashSet;
@@ -76,11 +76,6 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
         let _ = write!(out, " {}", names[i]);
     }
     out.push('\n');
-    let microns = |dbu: f64| {
-        let um = dbu / f64::from(tech.dbu_per_micron);
-        // Whole picometres, without the noise of binary fractions.
-        format!("{}u", (um * 1e6).round() / 1e6)
-    };
     for (i, t) in circuit.transistors.iter().enumerate() {
         let d = &tech.devices[t.device];
         let body = names.iter().find(|n| d.is_body(n)).unwrap_or(&d.body);
@@ -93,12 +88,59 @@ pub fn spice(circuit: &Circuit, lib: &Library, cell: CellId, tech: &Technology) 
             names[t.source],
             word(body),
             word(&d.name),
-            microns(t.width),
-            microns(t.length),
+            microns(t.width, tech),
+            microns(t.length, tech),
         );
     }
     let _ = writeln!(out, ".ends {}", word(title));
     out
+}
+
+impl Netlist {
+    /// The netlist as text, for circuit simulators and other tools.
+    pub fn to_spice(&self, tech: &Technology) -> String {
+        let mut taken = HashSet::new();
+        let nets = self.nets.iter().map(|n| unique(&word(n), &mut taken));
+        let nets: Vec<String> = nets.collect();
+        let mut out = format!("* {}: made from the schematic by ICLP\n", self.name);
+        out += "* Each transistor: name, drain, gate, source, body, model, width and length.\n";
+        let _ = write!(out, ".subckt {}", word(&self.name));
+        // The supplies last, as is usual.
+        let is_supply = |i: usize| tech.devices.iter().any(|d| d.is_body(&nets[i]));
+        let mut pins = self.pins.clone();
+        pins.sort_by_key(|i| (is_supply(*i), nets[*i].clone()));
+        for i in pins {
+            let _ = write!(out, " {}", nets[i]);
+        }
+        out.push('\n');
+        for p in &self.parts {
+            let d = &tech.devices[p.device];
+            let body = nets.iter().find(|n| d.is_body(n)).unwrap_or(&d.body);
+            let [a, b] = p.ends.map(|e| &nets[e]);
+            let gate = &nets[p.gate];
+            let _ = write!(
+                out,
+                "{} {a} {gate} {b} {} {}",
+                word(&p.name),
+                word(body),
+                word(&d.name)
+            );
+            for (letter, size) in [("W", p.width), ("L", p.length)] {
+                if let Some(dbu) = size {
+                    let _ = write!(out, " {letter}={}", microns(dbu, tech));
+                }
+            }
+            out.push('\n');
+        }
+        let _ = writeln!(out, ".ends {}", word(&self.name));
+        out
+    }
+}
+
+fn microns(dbu: f64, tech: &Technology) -> String {
+    let um = dbu / f64::from(tech.dbu_per_micron);
+    // Whole picometres, without the noise of binary fractions.
+    format!("{}u", (um * 1e6).round() / 1e6)
 }
 
 /// A name that every SPICE program can read. `0` always means ground, so

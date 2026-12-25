@@ -70,7 +70,7 @@ fn parts(tech: &Technology) -> Vec<(String, Part)> {
     out
 }
 
-fn title(part: &Part, tech: &Technology) -> String {
+pub fn title(part: &Part, tech: &Technology) -> String {
     let find = |name: &str| tech.devices.iter().find(|d| d.name == name);
     match part {
         Part::Transistor { device, .. } => {
@@ -132,7 +132,7 @@ fn stamp(part: &Part, tech: &Technology) -> Result<Stamp, String> {
     })
 }
 
-fn length(ui: &mut egui::Ui, tech: &Technology, label: &str, tip: &str, value: &mut Coord) {
+pub fn length(ui: &mut egui::Ui, tech: &Technology, label: &str, tip: &str, value: &mut Coord) {
     let unit = f64::from(tech.dbu_per_micron);
     let lambda = tech.lambda.filter(|l| *l > 0);
     // Half a lambda is as fine as anyone needs.

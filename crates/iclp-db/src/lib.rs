@@ -3,7 +3,8 @@
 //!
 //! A [`Library`] holds [`Cell`]s. A cell contains [`Shape`]s on layers and
 //! [`Instance`]s of other cells, and [`Label`]s that name its wires, so designs form a hierarchy (a transistor
-//! inside a gate inside an adder...). Editing the master cell updates every
+//! inside a gate inside an adder...). A cell can also have a [`Schematic`]: a drawing of
+//! the circuit that its layout should be. Editing the master cell updates every
 //! instance automatically, because instances only *refer* to it.
 //!
 //! The library is never changed directly. All edits go through a
@@ -33,6 +34,7 @@ mod edit;
 mod label;
 mod library;
 mod pins;
+mod schematic;
 mod shape;
 
 pub use cell::{Array, Cell, Generated, Instance};
@@ -40,6 +42,7 @@ pub use edit::{Document, EditError, Editor};
 pub use label::Label;
 pub use library::{FlatShape, Library, NonManhattanShape};
 pub use pins::Pin;
+pub use schematic::{Schematic, SchematicPart, Segment, Symbol};
 pub use shape::Shape;
 
 /// Identifies a cell within a [`Library`]. Never reused, even after deletion.
