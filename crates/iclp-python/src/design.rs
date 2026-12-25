@@ -10,6 +10,7 @@ use iclp_tech::Technology;
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// What the handles of one design share.
@@ -21,6 +22,8 @@ pub struct Shared {
     /// The file that it is saved to if no other is named.
     path: Mutex<Option<PathBuf>>,
     warnings: Vec<String>,
+    /// How often it was changed.
+    edits: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -45,6 +48,9 @@ impl Shared {
         let done = f(&mut ed);
         match done {
             Ok(done) => {
+                if !ed.is_unchanged() {
+                    self.edits.fetch_add(1, Ordering::Relaxed);
+                }
                 ed.commit();
                 Ok(done)
             }
@@ -138,6 +144,7 @@ impl Design {
             tech,
             path: Mutex::new(None),
             warnings: Vec::new(),
+            edits: AtomicU64::new(0),
         })))
     }
 
@@ -241,6 +248,28 @@ impl Design {
         Ok(())
     }
 
+    // The next three are for the console of the app: see `_app.py`.
+
+    /// How often the design was changed.
+    #[getter]
+    fn _edits(&self) -> u64 {
+        self.0.edits.load(Ordering::Relaxed)
+    }
+
+    /// Takes over what is in a file, which is another version of this design.
+    fn _take(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        py.detach(|| {
+            let to = iclp_io::native::load(&path).map_err(error)?;
+            self.0.edit(|ed| ed.adopt(&to.library))
+        })
+    }
+
+    /// Writes the design to a file, but `save()` still goes where it did.
+    fn _give(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
+        py.detach(|| self.0.read(|lib| iclp_io::native::save(lib, &path)))
+            .map_err(error)
+    }
+
     fn __getitem__(&self, name: &str) -> PyResult<Cell> {
         match self.0.read(|lib| lib.find_cell(name)) {
             Some(id) => Ok(self.cell(id)),
@@ -318,6 +347,7 @@ pub fn open(
         unit,
         path: Mutex::new(writable.then_some(path)),
         warnings: loaded.warnings,
+        edits: AtomicU64::new(0),
     })))
 }
 

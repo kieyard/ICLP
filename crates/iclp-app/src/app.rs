@@ -6,11 +6,14 @@ use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT};
 use crate::compare::Compare;
+use crate::console::{self, Console};
 use crate::cross::{Cross, Lit};
 use crate::generate::{self, Generate};
 use crate::labels::{self, Choice};
 use crate::nets::{Highlight, NetView};
 use crate::probe::Probe;
+use crate::python::Code;
+use crate::recorder::Recorder;
 use crate::rules::{self, RuleEditor};
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
@@ -102,6 +105,12 @@ enum Command {
     /// Show the two side by side, or only the one in use.
     ToggleBoth,
     ToggleRules,
+    ToggleConsole,
+    RunScript,
+    /// Run the last script again.
+    RunAgain,
+    /// Start or stop writing down what is done as a script.
+    Record,
     About,
 }
 
@@ -189,6 +198,8 @@ pub struct IclpApp {
     /// Placed cells shown without what is inside them.
     boxes: boxes::Choice,
     widths: bar::Widths,
+    console: Console,
+    recorder: Recorder,
     /// Counts the designs opened, so results are never mixed up.
     design: u64,
     /// Shapes in the open cell, and the state they were counted in.
@@ -279,6 +290,8 @@ impl IclpApp {
             slice: Slice::default(),
             boxes: boxes::Choice::default(),
             widths: bar::Widths::default(),
+            console: Console::default(),
+            recorder: Recorder::default(),
             design: 0,
             counted: None,
             academy: Academy::new(),
@@ -820,7 +833,74 @@ impl IclpApp {
                     self.schematic.on = false;
                 }
             }
+            // In a lesson, you do everything yourself.
+            Command::ToggleConsole | Command::RunScript | Command::RunAgain | Command::Record
+                if self.academy.player.is_some() => {}
+            Command::ToggleConsole => match self.console.on {
+                true => self.console.on = false,
+                false => self.console.open(),
+            },
+            Command::RunScript => self.pick_and_run(),
+            Command::RunAgain => {
+                if let Some(path) = self.console.script.clone() {
+                    self.console.run(Code::Script(path));
+                }
+            }
+            Command::Record if self.recorder.is_on() => {
+                if !self.recorder.stop(&self.session, &self.tech) {
+                    self.session
+                        .say("Nothing was changed, so there is no script");
+                }
+            }
+            Command::Record => {
+                self.recorder.start(self.design, &self.session);
+                self.session
+                    .say("Recording. Draw, and then stop from the Script menu");
+            }
             Command::About => self.about = true,
+        }
+    }
+
+    fn pick_and_run(&mut self) {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Run a script on this design")
+            .add_filter("Python script", &["py"]);
+        let last = self.console.script.as_deref();
+        if let Some(folder) = last.or(self.path.as_deref()).and_then(|p| p.parent()) {
+            dialog = dialog.set_directory(folder);
+        }
+        if let Some(path) = dialog.pick_file() {
+            self.console.run(Code::Script(path));
+        }
+    }
+
+    /// Goes on with the console and the recording.
+    fn follow_scripts(&mut self, ctx: &egui::Context) {
+        let home = || std::env::home_dir().unwrap_or_default();
+        let folder = self.path.as_deref().and_then(std::path::Path::parent);
+        let technology = match &self.tech_file {
+            Some(file) => file.to_string_lossy().into_owned(),
+            None => self.tech.name.clone(),
+        };
+        let open = console::Open {
+            design: self.design,
+            technology,
+            folder: folder.map_or_else(home, std::path::Path::to_path_buf),
+            session: &mut self.session,
+        };
+        self.console.follow(ctx, open);
+        if std::mem::take(&mut self.console.look) {
+            let places = self.console.shown(self.design);
+            let all = places.iter().copied().reduce(|a, b| a.union_bbox(&b));
+            if let Some(all) = all
+                && !self.canvas.shows(&all)
+            {
+                self.canvas.fit_area_next_frame(all);
+            }
+        }
+        if self.recorder.follow(self.design, &self.session) {
+            self.session
+                .say("Recording has stopped, as the design was closed");
         }
     }
 
@@ -2038,6 +2118,7 @@ impl IclpApp {
                     commands.push(Command::ToggleRules);
                 }
             });
+            self.script_menu(ui, commands);
             ui.menu_button("Learn", |ui| {
                 let mut open = self.academy.open;
                 if ui.checkbox(&mut open, "Academy").clicked() {
@@ -2049,6 +2130,60 @@ impl IclpApp {
                     commands.push(Command::About);
                 }
             });
+            if self.recorder.is_on() {
+                ui.separator();
+                if ui.selectable_label(true, "Stop Recording").clicked() {
+                    commands.push(Command::Record);
+                }
+            }
+        });
+    }
+
+    fn script_menu(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        ui.menu_button("Script", |ui| {
+            if self.academy.player.is_some() {
+                ui.disable();
+            }
+            let mut on = self.console.on;
+            if ui
+                .checkbox(&mut on, "Console")
+                .on_hover_text("Work on the design by typing Python")
+                .clicked()
+            {
+                commands.push(Command::ToggleConsole);
+            }
+            ui.separator();
+            let idle = !self.console.is_running();
+            let button = egui::Button::new("Run Script…");
+            if ui
+                .add_enabled(idle, button)
+                .on_hover_text("Run a Python file on this design. Undo takes it all back")
+                .clicked()
+            {
+                commands.push(Command::RunScript);
+            }
+            let last = self.console.script.as_deref().and_then(|p| p.file_name());
+            let again = last.map_or("Run Again".into(), |n| {
+                format!("Run {} Again", n.to_string_lossy())
+            });
+            if ui
+                .add_enabled(idle && last.is_some(), egui::Button::new(again))
+                .clicked()
+            {
+                commands.push(Command::RunAgain);
+            }
+            ui.separator();
+            let label = match self.recorder.is_on() {
+                true => "Stop Recording",
+                false => "Record a Script",
+            };
+            if ui
+                .button(label)
+                .on_hover_text("Writes what you draw as Python, so that you can do it again")
+                .clicked()
+            {
+                commands.push(Command::Record);
+            }
         });
     }
 
@@ -2602,6 +2737,7 @@ impl eframe::App for IclpApp {
         let layer = layer.layer_name(self.session.active_layer()).unwrap_or("");
         let width = self.widths.get(layer, &self.tech);
         self.session.set_wire_width(width);
+        self.follow_scripts(&ctx);
         self.live_check(&ctx);
         self.follow_slice();
         self.follow_nets();
@@ -2667,6 +2803,16 @@ impl eframe::App for IclpApp {
                     self.volts.panel(ui, &self.probe, circuit, &self.tech)
                 });
         }
+        if self.console.on && self.academy.player.is_none() {
+            let shown = egui::Panel::bottom("console")
+                .resizable(true)
+                .default_size(200.0)
+                .min_size(90.0)
+                .show(ui, |ui| self.console.panel(ui));
+            if shown.inner {
+                commands.push(Command::RunScript);
+            }
+        }
         if layout && self.slice.is_on() {
             egui::Panel::bottom("slice")
                 .resizable(true)
@@ -2723,6 +2869,7 @@ impl eframe::App for IclpApp {
                     probe: self.probe.view(),
                     boxes: &self.boxes,
                     picked: self.nets.picked(),
+                    shown: self.console.shown(self.design),
                 };
                 status =
                     self.canvas
@@ -2777,6 +2924,12 @@ impl eframe::App for IclpApp {
         self.what_happens_window(&ctx);
         self.label_window(&ctx);
         self.keep_window(&ctx);
+        if let Some(saved) = self.recorder.window(&ctx) {
+            match saved {
+                Ok(path) => self.console.script = Some(path),
+                Err(e) => self.error("Could not save the script".into(), e),
+            }
+        }
         self.dialogs(&ctx);
         self.update_title(&ctx);
         self.screenshot_step(&ctx);
@@ -3335,5 +3488,313 @@ mod tests {
         let levels: Vec<_> = app.cross_light().1.levels.into_values().collect();
         let ones = levels.iter().filter(|l| **l == iclp_sim::Level::One);
         assert_eq!((levels.len(), ones.count()), (4, 3));
+    }
+
+    // ------------------------------------------------- Python (ADR-019)
+
+    /// Tests with Python need it, and `cargo build -p iclp-python` first. Without
+    /// them they do nothing, unless `ICLP_NEEDS_PYTHON` says that they must run.
+    fn with_python() -> Option<IclpApp> {
+        let built = crate::python::native().is_ok();
+        let python = crate::python::Python::find(None).filter(|_| built);
+        let must = std::env::var_os("ICLP_NEEDS_PYTHON").is_some();
+        assert!(python.is_some() || !must, "no Python, or no iclp-python");
+        let mut app = app();
+        app.console = Console::with(python?);
+        Some(app)
+    }
+
+    /// Runs code until it ends, and returns what is new in the console.
+    fn python(app: &mut IclpApp, code: Code) -> String {
+        let before = app.console.text().len();
+        app.console.run(code);
+        wait_for_python(app);
+        app.console.text().get(before..).unwrap_or("").to_owned()
+    }
+
+    fn wait_for_python(app: &mut IclpApp) {
+        let start = std::time::Instant::now();
+        while app.console.is_running() {
+            assert!(start.elapsed().as_secs() < 60, "{}", app.console.text());
+            app.follow_scripts(&egui::Context::default());
+            std::thread::sleep(std::time::Duration::from_micros(200));
+        }
+    }
+
+    fn lines(code: &str) -> Code {
+        Code::Lines(code.to_owned())
+    }
+
+    /// Everything in the design, whatever order it is in.
+    fn contents(app: &IclpApp) -> Vec<String> {
+        let text = iclp_io::native::to_string(app.session.library());
+        // Without the list of layers, which can have ones that aren't used.
+        let cells = text.lines().filter(|l| l.starts_with("            "));
+        let mut all: Vec<String> = cells.map(str::to_owned).collect();
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn the_console_works_on_the_open_design() {
+        let Some(mut app) = with_python() else { return };
+        draw_something(&mut app);
+        let before = contents(&app);
+        let code = "for i in range(3):\n    cell.draw_box('poly', 0, 20 * i, 10, 20 * i + 5)";
+        python(&mut app, lines(code));
+        let said = python(&mut app, lines("len(cell.shapes())"));
+        assert!(said.ends_with("\n4"), "{said}");
+        assert_eq!(app.shape_count(), 4);
+        assert_eq!(app.session.document().undo_label(), Some(console::STEP));
+        // It is all one step, and Python finds out that it was taken back.
+        app.session.undo();
+        assert_eq!(contents(&app), before);
+        let said = python(&mut app, lines("len(cell.shapes())"));
+        assert!(said.ends_with("\n1"), "{said}");
+        // Code that changes nothing leaves nothing to undo.
+        let steps = app.session.document().steps().len();
+        python(&mut app, lines("cell.check()"));
+        assert_eq!(app.session.document().steps().len(), steps);
+        let said = python(&mut app, lines("1 / 0"));
+        assert!(said.contains("ZeroDivisionError"), "{said}");
+    }
+
+    #[test]
+    fn what_a_script_shows_is_marked() {
+        let Some(mut app) = with_python() else { return };
+        python(&mut app, lines("show(cell.draw_box('poly', 0, 0, 10, 20))"));
+        let lambda = app.tech.lambda.unwrap();
+        let want = [Rect::new(0, 0, 10 * lambda, 20 * lambda)];
+        assert_eq!(app.console.shown(app.design), want);
+        app.new_design(TEACHING);
+        assert!(app.console.shown(app.design).is_empty());
+        python(&mut app, lines("show((0, 0, 1, 1))"));
+        python(&mut app, lines("show()"));
+        assert!(app.console.shown(app.design).is_empty());
+    }
+
+    #[test]
+    fn a_change_while_code_runs_is_not_lost() {
+        let Some(mut app) = with_python() else { return };
+        let code = "import time\ncell.draw_box('poly', 0, 0, 5, 5)\ntime.sleep(0.5)";
+        app.console.run(lines(code));
+        app.follow_scripts(&egui::Context::default());
+        draw_something(&mut app);
+        let drawn = contents(&app);
+        wait_for_python(&mut app);
+        assert_eq!(contents(&app), drawn);
+        assert!(app.console.text().contains("Run it again"));
+        let said = python(&mut app, lines("[s.layer for s in cell.shapes()]"));
+        assert!(!said.contains("poly"), "{said}");
+    }
+
+    #[test]
+    fn a_crash_of_python_does_no_harm() {
+        let Some(mut app) = with_python() else { return };
+        draw_something(&mut app);
+        let before = contents(&app);
+        let said = python(&mut app, lines("import os; os._exit(3)"));
+        assert!(said.contains("Python has stopped"), "{said}");
+        assert_eq!(contents(&app), before);
+        let said = python(&mut app, lines("len(cell.shapes())"));
+        assert!(said.ends_with("\n1"), "{said}");
+    }
+
+    /// Records `work`, and checks that the script does the same again.
+    fn recorded(app: &mut IclpApp, work: impl FnOnce(&mut IclpApp)) -> String {
+        let before = app.session.library().clone();
+        let main = app.session.cell();
+        app.recorder.start(app.design, &app.session);
+        work(app);
+        assert!(!app.recorder.follow(app.design, &app.session));
+        assert!(app.recorder.stop(&app.session, &app.tech));
+        let script = app.recorder.script().unwrap().to_owned();
+        let want = contents(app);
+        app.start(before, None, "again".into(), Vec::new());
+        assert_eq!(app.session.cell(), main);
+        let path = std::env::temp_dir().join(format!(
+            "iclp-recorded-{}-{}.py",
+            std::process::id(),
+            script.len()
+        ));
+        std::fs::write(&path, &script).unwrap();
+        let said = python(app, Code::Script(path.clone()));
+        std::fs::remove_file(path).unwrap();
+        assert!(!said.contains("Error"), "{said}\n{script}");
+        assert_eq!(contents(app), want, "{script}");
+        script
+    }
+
+    /// Changes the open cell as one step.
+    fn step(app: &mut IclpApp, label: &str, f: impl FnOnce(&mut iclp_db::Editor<'_>)) {
+        let done = app.session.edit(label, |ed| {
+            f(ed);
+            Ok(())
+        });
+        done.unwrap();
+    }
+
+    #[test]
+    fn drawing_is_recorded() {
+        use iclp_db::{Label, Shape};
+        use iclp_geom::{Path, PathEnd, Point, Polygon, Transform};
+        let Some(mut app) = with_python() else { return };
+        draw_something(&mut app);
+        let cell = app.session.cell();
+        let script = recorded(&mut app, |app| {
+            draw_something(app);
+            step(app, "Draw \"things\"", |ed| {
+                let poly = ed.layer("poly");
+                let points = [
+                    (0, 0),
+                    (900, 0),
+                    (900, 300),
+                    (300, 300),
+                    (300, 900),
+                    (0, 900),
+                ];
+                let points = points.map(|(x, y)| Point::new(x, y));
+                let p = Polygon::new(points.to_vec()).unwrap();
+                ed.add_shape(cell, poly, Shape::Polygon(p)).unwrap();
+                for (end, y) in [(PathEnd::Square, 2000), (PathEnd::Flush, 3000)] {
+                    let points = vec![Point::new(0, y), Point::new(1500, y)];
+                    let path = Path::new(points, 200, end).unwrap();
+                    ed.add_shape(cell, poly, Shape::Path(path)).unwrap();
+                }
+                for (text, pin) in [("A", true), ("nλ", false)] {
+                    let at = Point::new(105, 100);
+                    let label = Label {
+                        layer: poly,
+                        text: text.into(),
+                        at,
+                        pin,
+                    };
+                    ed.add_label(cell, label).unwrap();
+                }
+            });
+            app.session.select_all();
+            app.session.turn(Turn::Left);
+            // Side by side, so that each one goes to where the next one was.
+            step(app, "Row", |ed| {
+                let poly = ed.layer("metal2");
+                for x in 0..4 {
+                    let r = Rect::new(1000 * x, 0, 1000 * x + 500, 500);
+                    ed.add_shape(cell, poly, Shape::Rect(r)).unwrap();
+                }
+            });
+            step(app, "Shift", |ed| {
+                let all: Vec<_> = ed
+                    .library()
+                    .cell(cell)
+                    .unwrap()
+                    .shapes()
+                    .map(|s| s.0)
+                    .collect();
+                for id in all {
+                    ed.transform_shape(cell, id, &Transform::translate(1000, 0))
+                        .unwrap();
+                }
+            });
+            app.session.undo();
+        });
+        assert!(script.contains("\n# Row\n"), "{script}");
+        assert!(!script.contains("Shift"), "{script}");
+    }
+
+    #[test]
+    fn what_was_there_before_is_found_again() {
+        use iclp_db::Shape;
+        use iclp_geom::Transform;
+        let Some(mut app) = with_python() else { return };
+        let cell = app.session.cell();
+        step(&mut app, "Row", |ed| {
+            let layer = ed.layer("contact");
+            for x in [0, 1000, 2000, 3000, 3000] {
+                let r = Rect::new(x, 0, x + 500, 500);
+                ed.add_shape(cell, layer, Shape::Rect(r)).unwrap();
+            }
+        });
+        let script = recorded(&mut app, |app| {
+            step(app, "Shift", |ed| {
+                let all: Vec<_> = ed
+                    .library()
+                    .cell(cell)
+                    .unwrap()
+                    .shapes()
+                    .map(|s| s.0)
+                    .collect();
+                let (last, rest) = all.split_last().unwrap();
+                for id in rest {
+                    ed.transform_shape(cell, *id, &Transform::translate(1000, 0))
+                        .unwrap();
+                }
+                ed.remove_shape(cell, *last).unwrap();
+            });
+        });
+        assert!(script.contains("thing.move(10, 0)"), "{script}");
+    }
+
+    #[test]
+    fn cells_and_parts_are_recorded() {
+        use iclp_db::{Array, Instance};
+        use iclp_geom::{Orientation, Point, Transform};
+        let Some(mut app) = with_python() else { return };
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/full_adder.iclp"
+        );
+        assert!(app.open_path(file.into()));
+        let main = app.session.cell();
+        let script = recorded(&mut app, |app| {
+            let tech = app.tech.clone();
+            let part = |w| iclp_gen::Part::Transistor {
+                device: tech.devices[0].name.clone(),
+                width: w * tech.lambda.unwrap(),
+                length: 2 * tech.lambda.unwrap(),
+                fingers: 2,
+            };
+            let placed = |app: &IclpApp| {
+                let cell = app.session.library().cell(main).unwrap();
+                cell.instances()
+                    .last()
+                    .map(|(id, i)| (id, i.clone()))
+                    .unwrap()
+            };
+            for (w, x) in [(10, 0), (10, 9000), (14, 18000)] {
+                let stamp = generate::stamp(&part(w), &tech).unwrap();
+                let label = "Place transistor";
+                app.session
+                    .edit(label, |ed| {
+                        let cell = stamp.cell(ed)?;
+                        let t = Transform::new(Orientation::MYR90, Point::new(x, 9000));
+                        ed.add_instance(main, Instance::new(cell, t)).map(|_| ())
+                    })
+                    .unwrap();
+            }
+            let (id, _) = placed(app);
+            let rows = Array {
+                columns: 3,
+                rows: 2,
+                pitch: Point::new(4000, 5000),
+            };
+            app.session.set_array(id, Some(rows), false).unwrap();
+            let (id, _) = placed(app);
+            app.session
+                .edit("Delete", |ed| ed.remove_instance(main, id).map(|_| ()))
+                .unwrap();
+            app.session.undo();
+            step(app, "New cells", |ed| {
+                let new = ed.create_cell("mine").unwrap();
+                let poly = ed.layer("poly");
+                let shape = iclp_db::Shape::Rect(Rect::new(0, 0, 500, 500));
+                ed.add_shape(new, poly, shape).unwrap();
+                ed.rename_cell(new, "my_own").unwrap();
+                let mut i = Instance::new(new, Transform::translate(0, 20000));
+                i.name = Some("first".into());
+                ed.add_instance(main, i).unwrap();
+            });
+        });
+        assert!(script.contains("place_transistor("), "{script}");
+        assert!(script.contains("columns=3, rows=2"), "{script}");
     }
 }

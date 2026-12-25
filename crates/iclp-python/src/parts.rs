@@ -180,6 +180,21 @@ impl Label {
         self.read(|_, l| l.pin)
     }
 
+    /// Moves it right by `dx` and up by `dy`.
+    fn r#move(&self, dx: f64, dy: f64) -> PyResult<()> {
+        let by = self.shared.unit.point((dx, dy))?;
+        let label = self.shared.read(|lib| {
+            let label = lib.cell(self.cell)?.label(self.id)?;
+            Some(iclp_db::Label {
+                at: label.at + by,
+                ..label.clone()
+            })
+        });
+        let label = label.ok_or_else(|| gone("label"))?;
+        self.shared
+            .edit(|ed| ed.replace_label(self.cell, self.id, label))
+    }
+
     /// Takes it out of the cell.
     fn remove(&self) -> PyResult<()> {
         self.shared.edit(|ed| ed.remove_label(self.cell, self.id))
@@ -279,10 +294,21 @@ impl Placed {
             .edit(|ed| ed.set_instance_transform(self.parent, self.id, t))
     }
 
-    /// Takes it out of the cell. The cell that it shows stays in the design.
+    /// Takes it out of the cell. The cell that it shows stays in the design,
+    /// unless it is a transistor or contacts that nothing else uses.
     fn remove(&self) -> PyResult<()> {
-        self.shared
-            .edit(|ed| ed.remove_instance(self.parent, self.id))
+        self.shared.edit(|ed| {
+            let lib = ed.library();
+            let shows = lib.cell(self.parent).and_then(|c| c.instance(self.id));
+            let shows = shows.map(|i| i.cell);
+            ed.remove_instance(self.parent, self.id)?;
+            let lib = ed.library();
+            let made = |c: &CellId| lib.cell(*c).is_some_and(|c| c.generated().is_some());
+            match shows.filter(|c| made(c) && lib.parents_of(*c).is_empty()) {
+                Some(cell) => ed.delete_cell(cell),
+                None => Ok(()),
+            }
+        })
     }
 
     fn __repr__(&self) -> String {

@@ -29,6 +29,7 @@ rstar = "0.14"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
+serde_json = "1"
 toml_edit = "0.25"
 pyo3-build-config = "0.30"
 pyo3 = { version = "0.30", default-features = false, features = ["abi3-py310", "extension-module", "macros"] }

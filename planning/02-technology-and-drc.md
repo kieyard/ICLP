@@ -348,8 +348,8 @@ There are three levels of rule authoring:
    }
    ```
 3. **Scripted:** ✅ checks written in Python, for what a rule can't say, such as one that goes by the
-   names of wires. See [`iclp-python`](../crates/iclp-python/README.md). Running them from the app comes
-   with the console.
+   names of wires. See [`iclp-python`](../crates/iclp-python/README.md). In the app's
+   console, `show(...)` marks what they find.
 
 ### Rule-authoring workflow in the UI
 

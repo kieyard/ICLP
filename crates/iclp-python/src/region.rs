@@ -100,6 +100,12 @@ impl Region {
         self.area.rects().map(|r| self.unit.corners(r)).collect()
     }
 
+    /// The same in database units, for the console of the app.
+    fn _steps(&self) -> Vec<(i64, i64, i64, i64)> {
+        let rects = self.area.rects();
+        rects.map(|r| (r.x0, r.y0, r.x1, r.y1)).collect()
+    }
+
     /// The separate pieces. Pieces that only touch at a corner are separate.
     fn pieces(&self) -> Vec<Region> {
         let all = self.area.components();

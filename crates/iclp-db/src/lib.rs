@@ -28,6 +28,7 @@
 //! assert!(doc.library().cell(inv).is_none());
 //! ```
 
+mod adopt;
 mod cell;
 mod copy;
 mod edit;
@@ -38,7 +39,7 @@ mod schematic;
 mod shape;
 
 pub use cell::{Array, Cell, Generated, Instance};
-pub use edit::{Document, EditError, Editor};
+pub use edit::{Change, Document, EditError, Editor};
 pub use label::Label;
 pub use library::{FlatShape, Library, NonManhattanShape};
 pub use pins::Pin;
