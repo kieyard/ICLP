@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use iclp_db::{CellId, Document, Instance, Label, Library, Shape};
+use iclp_db::{
+    CellId, Document, Instance, Label, Library, Schematic, SchematicPart, Segment, Shape,
+};
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
 
@@ -12,6 +14,22 @@ pub struct Layout {
     pub labels: Vec<Name>,
     /// Cells placed in it.
     pub placed: Vec<Placed>,
+    /// Cells that the design has, for the learner to place. They are left out
+    /// of the drawing.
+    pub spare: Vec<(String, Layout)>,
+    /// The symbols of the schematic.
+    pub signs: Vec<Sign>,
+    /// The wires of the schematic.
+    pub wires: Vec<Segment>,
+}
+
+/// A symbol in the schematic of a lesson.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Sign {
+    /// A pin or a name.
+    Plain(SchematicPart),
+    /// A cell that is placed or spare, by name.
+    Cell(String, Transform),
 }
 
 /// The name of a wire.
@@ -71,20 +89,37 @@ impl Layout {
     /// Draws it, as a design of its own. The cell has the name `lesson`.
     pub fn to_library(&self, tech: &Technology) -> (Library, CellId) {
         let mut doc = Document::new(Library::new("lesson", tech.dbu_per_micron));
-        let cell = self.draw(&mut doc, "lesson");
+        let cell = self.draw(&mut doc, "lesson", tech);
         (doc.into_library(), cell)
     }
 
-    fn draw(&self, doc: &mut Document, name: &str) -> CellId {
+    fn draw(&self, doc: &mut Document, name: &str, tech: &Technology) -> CellId {
         // Cells that are used go first, each only once.
-        let inside: Vec<CellId> = self
-            .placed
-            .iter()
-            .map(|p| match doc.library().find_cell(&p.cell) {
-                Some(id) => id,
-                None => p.inside.draw(doc, &p.cell),
-            })
-            .collect();
+        let mut one = |name: &str, inside: &Layout| match doc.library().find_cell(name) {
+            Some(id) => id,
+            None => inside.draw(doc, name, tech),
+        };
+        let placed = self.placed.iter();
+        let inside: Vec<CellId> = placed.map(|p| one(&p.cell, &p.inside)).collect();
+        for (name, inside) in &self.spare {
+            one(name, inside);
+        }
+        let lib = doc.library();
+        let parts = self.signs.iter().filter_map(|s| match s {
+            Sign::Plain(p) => Some(p.clone()),
+            // Lessons are only read if there is such a cell with pins.
+            Sign::Cell(name, place) => {
+                let symbol = iclp_schematic::symbol_of(lib, lib.find_cell(name)?, tech);
+                Some(SchematicPart {
+                    symbol: symbol.ok()?,
+                    place: *place,
+                })
+            }
+        });
+        let schematic = Schematic {
+            parts: parts.collect(),
+            wires: self.wires.clone(),
+        };
         let mut ed = doc.edit("lesson");
         let cell = ed.create_cell(name).expect("no cell has this name yet");
         for (layer, rect) in &self.shapes {
@@ -106,6 +141,8 @@ impl Layout {
             ed.add_instance(cell, Instance::new(id, p.transform()))
                 .expect("cells never contain themselves");
         }
+        ed.set_schematic(cell, Some(schematic))
+            .expect("symbols were checked when the lesson was read");
         ed.commit();
         cell
     }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::Circuit;
+use crate::{Circuit, Nets, Transistor};
+use iclp_geom::{Point, Region};
 use iclp_tech::{Channel, Technology};
 use std::collections::{BTreeSet, HashMap};
 
@@ -98,6 +99,39 @@ impl Netlist {
         }
         out.find_bodies(tech);
         out
+    }
+
+    /// Whether this is the same circuit as another, with the same names for the
+    /// wires that can be connected from outside.
+    pub fn is_same(&self, other: &Netlist, tech: &Technology) -> bool {
+        let names = |n: &Netlist| -> Vec<String> {
+            let pins = n.pins.iter();
+            pins.map(|p| n.nets[*p].to_ascii_lowercase()).collect()
+        };
+        let known = names(other);
+        if names(self).iter().any(|n| !known.contains(n)) {
+            return false;
+        }
+        let nets = self.nets.iter().map(|n| Some(n.clone()));
+        let mut mine = Circuit {
+            nets: Nets::from_names(nets),
+            ..Circuit::default()
+        };
+        for (i, p) in self.parts.iter().enumerate() {
+            mine.transistors.push(Transistor {
+                number: i + 1,
+                device: p.device,
+                channel: Region::new(),
+                gate: p.gate,
+                source: p.ends[0],
+                drain: p.ends[1],
+                source_at: Point::new(0, 0),
+                drain_at: Point::new(0, 0),
+                width: p.width.unwrap_or(0.0),
+                length: p.length.unwrap_or(0.0),
+            });
+        }
+        crate::compare(&mine, other, tech).differences.is_empty()
     }
 
     /// Notes which wires are the ones that the transistors' bodies are on.

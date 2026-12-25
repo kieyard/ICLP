@@ -83,6 +83,10 @@ lessons![
     "D08-abstraction-and-standard-cells/7-building-a-row.toml",
     "D08-abstraction-and-standard-cells/8-characterisation.toml",
     "D08-abstraction-and-standard-cells/9-recap.toml",
+    "D09-adders/1-adding-in-binary.toml",
+    "D09-adders/2-the-half-adder.toml",
+    "D09-adders/3-the-full-adder.toml",
+    "D09-adders/4-a-2-bit-adder.toml",
 ];
 
 /// Loads the lessons built into ICLP.

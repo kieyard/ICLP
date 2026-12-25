@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Check, known, rule_index};
-use crate::layout::{Layout, Name, Placed};
+use crate::layout::{Layout, Name, Placed, Sign};
 use crate::sim::{Sim, SimKind};
-use iclp_db::Label;
+use iclp_db::{Label, SchematicPart, Segment, Symbol};
 use iclp_extract::Known;
-use iclp_geom::{Orientation, Point, Rect};
+use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -40,6 +40,8 @@ pub struct Step {
     pub text: String,
     /// Replaces what is on the canvas when the step begins.
     pub start: Option<Layout>,
+    /// What is on show.
+    pub view: View,
     /// Show the netlist of what is on the canvas.
     pub netlist: bool,
     /// Once the step is done, offer to keep the cell in My Library under this
@@ -47,6 +49,19 @@ pub struct Step {
     pub keep: Option<String>,
     /// What the learner does.
     pub kind: StepKind,
+}
+
+/// Which drawing of the design a step is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum View {
+    /// The shapes on the chip.
+    #[default]
+    Layout,
+    /// The circuit as symbols and wires.
+    Schematic,
+    /// The two side by side.
+    Both,
 }
 
 /// What is on the inputs in a simulation of the real voltages.
@@ -85,11 +100,11 @@ pub enum StepKind {
     /// Draw something.
     Draw {
         /// Outlines to trace.
-        ghost: Layout,
+        ghost: Box<Layout>,
         /// All must pass.
         checks: Vec<Check>,
         /// A design that passes.
-        solution: Layout,
+        solution: Box<Layout>,
         /// Shown when the learner asks for help.
         hint: String,
         /// From here on, transistors can also be made with the generator.
@@ -98,17 +113,17 @@ pub enum StepKind {
     /// Do something wrong on purpose, then fix it.
     Mistake {
         /// Outlines to trace to make the mistake.
-        ghost: Layout,
+        ghost: Box<Layout>,
         /// What goes wrong.
         fault: Fault,
         /// A design in which it does.
-        broken: Layout,
+        broken: Box<Layout>,
         /// The text shown once it has.
         after: String,
         /// What else must be true once it is fixed.
         checks: Vec<Check>,
         /// A design that fixes it.
-        fixed: Layout,
+        fixed: Box<Layout>,
         /// Shown when the learner asks for help fixing it.
         hint: String,
     },
@@ -241,12 +256,56 @@ pub enum LessonError {
 #[serde(
     untagged,
     expecting = "each thing on the canvas should be [layer, left, bottom, right, top], \
-                 { label = name, on = layer, at = [x, y] } or { cell = name, at = [x, y] }"
+                 { label = name, on = layer, at = [x, y] }, { cell = name, at = [x, y] }, \
+                 { spare = cell }, { symbol = cell, at = [x, y] }, { pin = name, at = [x, y] } \
+                 or { wire = [[x, y], [x, y]] }"
 )]
 enum RawItem {
     Shape(String, f64, f64, f64, f64),
     Label(RawLabel),
     Cell(RawPlaced),
+    Spare(RawSpare),
+    Symbol(RawSymbol),
+    Pin(RawPin),
+    Wire(RawWire),
+}
+
+/// Whether this names a wire that isn't a supply.
+fn is_pin(item: &RawItem) -> bool {
+    matches!(item, RawItem::Label(l) if !["VDD", "GND"].contains(&l.label.as_str()))
+}
+
+/// A cell that is there to be placed.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawSpare {
+    spare: String,
+}
+
+/// The symbol of a cell in the schematic, which has a grid of its own.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawSymbol {
+    symbol: String,
+    at: (i64, i64),
+}
+
+/// A pin of the schematic, with its tip on the right, or on the left if it is
+/// flipped.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawPin {
+    pin: String,
+    at: (i64, i64),
+    #[serde(default)]
+    flip: bool,
+}
+
+/// Wires of the schematic, from corner to corner.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawWire {
+    wire: Vec<(i64, i64)>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -318,12 +377,16 @@ enum RawStep {
         text: String,
         start: Option<Vec<RawItem>>,
         #[serde(default)]
+        view: View,
+        #[serde(default)]
         netlist: bool,
     },
     Draw {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        view: View,
         #[serde(default)]
         netlist: bool,
         #[serde(default)]
@@ -355,6 +418,8 @@ enum RawStep {
         text: String,
         start: Option<Vec<RawItem>>,
         #[serde(default)]
+        view: View,
+        #[serde(default)]
         netlist: bool,
         choice: Vec<RawChoice>,
     },
@@ -373,6 +438,8 @@ enum RawStep {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
+        #[serde(default)]
+        view: View,
         rows: Vec<String>,
         wire: Option<String>,
         #[serde(default)]
@@ -503,6 +570,40 @@ impl Loader<'_> {
                         at: self.place(l.at.0, l.at.1),
                     });
                 }
+                RawItem::Spare(s) => match self.cells.get(&s.spare).cloned() {
+                    Some(inside) => {
+                        let inside = self.layout(inside);
+                        out.spare.push((s.spare, inside));
+                    }
+                    None => self.problem(format!("unknown cell {:?}", s.spare)),
+                },
+                RawItem::Symbol(s) => {
+                    let place = Transform::translate(s.at.0, s.at.1);
+                    out.signs.push(Sign::Cell(s.symbol, place));
+                }
+                RawItem::Pin(p) => {
+                    if !Label::is_valid(&p.pin) {
+                        self.problem(format!("{:?} can't be a pin", p.pin));
+                    }
+                    let turn = if p.flip {
+                        Orientation::MY
+                    } else {
+                        Orientation::R0
+                    };
+                    out.signs.push(Sign::Plain(SchematicPart {
+                        symbol: Symbol::Pin(p.pin),
+                        place: Transform::new(turn, Point::new(p.at.0, p.at.1)),
+                    }));
+                }
+                RawItem::Wire(w) => {
+                    for ends in w.wire.windows(2) {
+                        let [a, b] = [ends[0], ends[1]].map(|p| Point::new(p.0, p.1));
+                        match Segment::new(a, b) {
+                            Some(s) => out.wires.push(s),
+                            None => self.problem("a wire has to be level or upright"),
+                        }
+                    }
+                }
                 RawItem::Cell(c) => {
                     let Some(inside) = self.cells.get(&c.cell).cloned() else {
                         let names: Vec<&str> = self.cells.keys().map(String::as_str).collect();
@@ -531,6 +632,21 @@ impl Loader<'_> {
                         },
                     });
                 }
+            }
+        }
+        for s in &out.signs {
+            if let Sign::Cell(name, _) = s
+                && !out.spare.iter().any(|c| c.0 == *name)
+                && !out.placed.iter().any(|c| c.cell == *name)
+            {
+                self.problem(format!(
+                    "{name:?} has a symbol, so it should be placed or spare"
+                ));
+            }
+            if let Sign::Cell(name, _) = s
+                && self.cells.get(name).is_some_and(|c| !c.iter().any(is_pin))
+            {
+                self.problem(format!("{name:?} has no pins for a symbol"));
             }
         }
         out
@@ -671,13 +787,16 @@ impl Loader<'_> {
     fn step(&mut self, raw: RawStep) -> Step {
         let mut shown = false;
         let mut kept = None;
+        let mut seen = View::default();
         let (title, text, start, kind) = match raw {
             RawStep::Read {
                 title,
                 text,
                 start,
+                view,
                 netlist,
             } => {
+                seen = view;
                 shown = netlist;
                 (title, text, start, StepKind::Read)
             }
@@ -685,6 +804,7 @@ impl Loader<'_> {
                 title,
                 text,
                 start,
+                view,
                 netlist,
                 ghost,
                 check,
@@ -693,9 +813,10 @@ impl Loader<'_> {
                 generator,
                 keep,
             } => {
+                seen = view;
                 shown = netlist;
                 kept = keep;
-                let ghost = self.ghost(ghost);
+                let ghost = Box::new(self.ghost(ghost));
                 let checks = self.checks(&check, &ghost);
                 if check.is_empty() {
                     self.problem("needs at least one check");
@@ -703,7 +824,7 @@ impl Loader<'_> {
                 let kind = StepKind::Draw {
                     ghost,
                     checks,
-                    solution: self.layout(solution),
+                    solution: Box::new(self.layout(solution)),
                     hint,
                     generator,
                 };
@@ -722,14 +843,14 @@ impl Loader<'_> {
                 fixed,
                 hint,
             } => {
-                let ghost = self.ghost(ghost);
+                let ghost = Box::new(self.ghost(ghost));
                 let kind = StepKind::Mistake {
                     fault: self.fault(breaks, makes),
                     checks: self.checks(&check, &ghost),
                     ghost,
-                    broken: self.layout(broken),
+                    broken: Box::new(self.layout(broken)),
                     after,
-                    fixed: self.layout(fixed),
+                    fixed: Box::new(self.layout(fixed)),
                     hint,
                 };
                 (title, text, start, kind)
@@ -738,9 +859,11 @@ impl Loader<'_> {
                 title,
                 text,
                 start,
+                view,
                 netlist,
                 choice,
             } => {
+                seen = view;
                 shown = netlist;
                 if choice.len() < 2 || choice.iter().filter(|c| c.right).count() != 1 {
                     self.problem("needs at least two choices, exactly one with `right = true`");
@@ -772,12 +895,14 @@ impl Loader<'_> {
                 title,
                 text,
                 start,
+                view,
                 rows,
                 wire,
                 gives,
                 hint,
                 keep,
             } => {
+                seen = view;
                 kept = keep;
                 if rows.is_empty() {
                     self.problem("needs at least one row");
@@ -883,6 +1008,7 @@ impl Loader<'_> {
             title,
             text,
             start: start.map(|s| self.layout(s)),
+            view: seen,
             netlist: shown,
             keep: kept,
             kind,
@@ -995,19 +1121,24 @@ impl Lesson {
             match &s.kind {
                 StepKind::Draw {
                     ghost, solution, ..
-                } => all.extend([ghost, solution]),
+                } => all.extend([&**ghost, &**solution]),
                 StepKind::Mistake {
                     ghost,
                     broken,
                     fixed,
                     ..
-                } => all.extend([ghost, broken, fixed]),
+                } => all.extend([&**ghost, &**broken, &**fixed]),
                 _ => {}
             }
         }
         all.into_iter()
             .filter_map(Layout::bbox)
             .reduce(|a, b| a.union_bbox(&b))
+    }
+
+    /// Whether there are cells to place in a step.
+    pub fn has_cells(&self, step: usize) -> bool {
+        !self.layout_at(step).spare.is_empty()
     }
 
     /// Whether the generator can be used in a step: from the first step that

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![allow(missing_docs)]
 
-use iclp_db::{Array, CellId, Document, Generated, Instance, Library, Shape};
+use iclp_db::{
+    Array, CellId, Document, Generated, Instance, Library, Schematic, SchematicPart, Shape, Symbol,
+};
 use iclp_edit::{
     Copied, CutRequest, EditSession, Item, Modifiers, Overlay, Pointer, Stamp, Tool, Turn, Viewport,
 };
@@ -1040,6 +1042,72 @@ fn cells_from_other_designs_are_held_by_their_corner() {
     s.undo();
     s.undo();
     assert!(parts(&s).is_empty());
+}
+
+#[test]
+fn a_cell_to_place_follows_a_change_of_grid() {
+    let mut s = new_session();
+    let mut doc = Document::new(Library::new("other", 1000));
+    let layer = doc.layer("metal1");
+    let mut ed = doc.edit("draw");
+    let cell = ed.create_cell("gate").unwrap();
+    // It sticks out past its origin.
+    let shape = Rect::new(-190, -240, 1000, 1000);
+    ed.add_shape(cell, layer, Shape::Rect(shape)).unwrap();
+    ed.commit();
+    let from = Some(std::sync::Arc::new(doc.into_library()));
+    s.set_tool(Tool::Place);
+    s.grid_mut().set_pitch(5);
+    s.set_cell_stamp(Copied {
+        from: from.clone(),
+        cell,
+    });
+    s.grid_mut().set_pitch(460);
+    s.set_cell_stamp(Copied { from, cell });
+    click(&mut s, at(0.0, 0.0), Modifiers::NONE);
+    let (_, placed) = s
+        .library()
+        .cell(s.cell())
+        .unwrap()
+        .instances()
+        .next()
+        .unwrap();
+    assert_eq!(placed.transform.offset, Point::new(460, 460));
+}
+
+#[test]
+fn replacing_brings_the_schematic_and_the_other_cells() {
+    let mut doc = Document::new(Library::new("other", 1000));
+    let mut ed = doc.edit("draw");
+    let gate = ed.create_cell("gate").unwrap();
+    ed.create_cell("spare").unwrap();
+    let top = ed.create_cell("lesson").unwrap();
+    let symbol = Symbol::Cell {
+        cell: gate,
+        left: vec!["A".into()],
+        right: vec!["Y".into()],
+    };
+    let part = SchematicPart {
+        symbol,
+        place: Transform::IDENTITY,
+    };
+    let schematic = Schematic {
+        parts: vec![part],
+        wires: Vec::new(),
+    };
+    ed.set_schematic(top, Some(schematic)).unwrap();
+    ed.commit();
+    let mut s = new_session();
+    s.replace_with("Lesson", doc.library(), top);
+    let lib = s.library();
+    let gate = lib.find_cell("gate").unwrap();
+    assert!(lib.find_cell("spare").is_some());
+    assert_eq!(
+        lib.cell(s.cell()).unwrap().uses().collect::<Vec<_>>(),
+        [gate]
+    );
+    s.undo();
+    assert!(s.library().find_cell("gate").is_none());
 }
 
 #[test]

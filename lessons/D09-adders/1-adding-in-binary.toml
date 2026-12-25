@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.1"
+title = "Adding in binary"
+module = "Building adders"
+minutes = 15
+technology = "sky130"
+cpu = """
+The adder in your CPU adds two numbers of 32 bits this way: one column at a time, each with its own small circuit.
+"""
+
+[[step]]
+kind = "read"
+title = "One column at a time"
+text = """
+In A01 you added binary numbers by hand. Here's one again, 6 + 7: `0110` + `0111`. You go from right to left:
+
+- 0 + 1 is **1**. Write 1.
+- 1 + 1 is **10**. Write 0, carry 1.
+- 1 + 1 and the carry is **11**. Write 1, carry 1.
+- 0 + 0 and the carry is **1**. Write 1.
+
+The answer is `1101`, which is 13.
+
+In each column you do the same small job. You add the two bits and the carry from the right. Then you write one bit down, and carry one bit to the left.
+
+That's all an adder is: the same small circuit, once for each column.
+"""
+
+[[step]]
+kind = "number"
+title = "Warm up"
+text = """
+What is `0111` + `0001`? Answer in binary.
+"""
+answer = 8
+base = 2
+reply = "Yes, `1000`. Every column got a carry from the one before it. Remember this one: it will matter how long that takes."
+hint = "On the right, 1 + 1 is 10: write 0 and carry 1. The next column is 1 + 0 and the carry, so the same happens again."
+
+[[step]]
+kind = "read"
+title = "What to write down"
+text = """
+Take the column on the far right first. Nothing is carried into it, so there are only two bits to add, **A** and **B**. That gives four cases:
+
+- 0 + 0: write **0**, carry **0**
+- 0 + 1: write **1**, carry **0**
+- 1 + 0: write **1**, carry **0**
+- 1 + 1: write **0**, carry **1**
+
+The bit you write down is called the **sum**, and the other one is the **carry**. Read them as two columns of a truth table. You know both of these gates already.
+"""
+
+[[step]]
+kind = "quiz"
+title = "The sum"
+text = """
+Which gate gives the sum? It should be 1 if exactly one of A and B is 1.
+"""
+
+[[step.choice]]
+text = "AND"
+reply = "That is 1 only if both are."
+
+[[step.choice]]
+text = "OR"
+reply = "Nearly, but OR also gives 1 for 1 + 1, where you write 0."
+
+[[step.choice]]
+text = "XOR"
+right = true
+reply = "Right. XOR is 1 if its inputs are different, and that is just when you write a 1."
+
+[[step]]
+kind = "quiz"
+title = "The carry"
+text = """
+And which one gives the carry?
+"""
+
+[[step.choice]]
+text = "AND"
+right = true
+reply = "Right. You only carry if both bits are 1."
+
+[[step.choice]]
+text = "NOR"
+reply = "That is 1 only if both are 0, and then there is nothing to carry."
+
+[[step.choice]]
+text = "XOR"
+reply = "That is the sum. The carry is 1 only for 1 + 1."
+
+[[step]]
+kind = "number"
+title = "With a carry"
+text = """
+All the other columns have three bits to add, because of the carry that comes in.
+
+What is `1` + `1` + `1`? Answer in binary.
+"""
+answer = 3
+base = 2
+reply = "Yes, `11`: write 1 and carry 1. That is the most a column can ever give, so one carry bit is always enough."
+hint = "In ordinary numbers it is 3."
+
+[[step]]
+kind = "read"
+title = "The plan"
+text = """
+Now you have the whole plan for this module:
+
+- A **half adder** adds two bits: an XOR and an AND.
+- A **full adder** adds three bits: two half adders, and one more gate.
+- Full adders in a row add numbers of any size.
+
+You'll build each of them out of the one before.
+"""

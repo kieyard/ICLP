@@ -8,6 +8,7 @@ use iclp_db::Library;
 use iclp_extract::{Circuit, Pairs, Wanted};
 use iclp_geom::{Rect, Region};
 use iclp_schematic::Drawn;
+use iclp_sim::Level;
 use iclp_tech::Technology;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +19,8 @@ pub struct Lit {
     pub nets: BTreeSet<usize>,
     /// Symbols, by their place in the list.
     pub parts: BTreeSet<usize>,
+    /// The levels of the wires in a simulation of the layout.
+    pub levels: BTreeMap<usize, Level>,
 }
 
 /// Something picked in the schematic.
@@ -51,6 +54,15 @@ impl Cross {
 
     fn known(&self) -> Option<&(Drawn, Pairs)> {
         self.found.as_ref()?.1.as_ref()
+    }
+
+    /// The levels of the wires in the schematic, from those in the layout.
+    pub fn levels(&self, level: impl Fn(usize) -> Level) -> BTreeMap<usize, Level> {
+        let Some((drawn, pairs)) = self.known() else {
+            return BTreeMap::new();
+        };
+        let here = pairs.nets.iter().filter(|p| p.1 < drawn.wires);
+        here.map(|(mine, theirs)| (*theirs, level(*mine))).collect()
     }
 
     /// The wires and symbols for some of the netlist.

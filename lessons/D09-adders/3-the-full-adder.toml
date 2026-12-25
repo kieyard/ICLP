@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.3"
+title = "The full adder"
+module = "Building adders"
+minutes = 35
+technology = "sky130"
+cpu = """
+This is the cell that your adder repeats 32 times. RISC-V instructions such as `add`, and every load and store, go through it.
+"""
+
+[[step]]
+kind = "read"
+title = "Three bits"
+text = """
+A full adder has three inputs: **A**, **B**, and the carry that comes in, **CIN**. It has two outputs: the sum **S**, and the carry that goes out, **COUT**.
+
+You can add three numbers in two steps: first A + B, and then that plus CIN. Each step is a half adder.
+
+The first one is drawn already. Its sum still has to be added to CIN.
+"""
+view = "schematic"
+start = [
+    { spare = "half_adder" }, { spare = "or2" }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "CIN", at = [-6, 1] }, { pin = "COUT", at = [24, 4], flip = true },
+    { pin = "S", at = [24, 1], flip = true }, { symbol = "half_adder", at = [0, 4] }, { wire = [[-6, 5], [-3, 5]] },
+    { wire = [[-6, 3], [-3, 3]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Two carries"
+text = """
+Both half adders can carry. Can they both do it at once?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "Yes, for 1 + 1 + 1"
+reply = "Look again: 1 + 1 gives sum 0 and carry 1. Then 0 + 1 gives sum 1, and no carry."
+
+[[step.choice]]
+text = "Yes, whenever CIN is 1"
+reply = "CIN only gets carried if the first sum is 1, and then the first half adder did not carry."
+
+[[step.choice]]
+text = "No, never"
+right = true
+reply = "Right. If the first one carries, its sum is 0, and then the second one has nothing to carry. So COUT is 1 if either carries: an OR."
+
+[[step]]
+kind = "draw"
+title = "Draw the full adder"
+text = """
+Add the second `half_adder` and an `or2`, and wire them up:
+
+- The second half adder adds the first one's **S** and **CIN**. Its sum is the output **S**.
+- The OR takes the **C** of both half adders. Its output is **COUT**.
+"""
+view = "schematic"
+check = ["drawn(circuit='full_adder_ha')"]
+hint = "Put the second half adder to the right of the first, a little lower, and the OR to the right of that. Then most of the wires are straight lines."
+solution = [
+    { spare = "half_adder" }, { spare = "or2" }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "CIN", at = [-6, 1] }, { pin = "COUT", at = [24, 4], flip = true },
+    { pin = "S", at = [24, 1], flip = true }, { symbol = "half_adder", at = [0, 4] }, { wire = [[-6, 5], [-3, 5]] },
+    { wire = [[-6, 3], [-3, 3]] }, { symbol = "half_adder", at = [9, 2] }, { symbol = "or2", at = [18, 4] },
+    { wire = [[3, 3], [6, 3]] }, { wire = [[-6, 1], [6, 1]] }, { wire = [[3, 5], [15, 5]] },
+    { wire = [[12, 3], [15, 3]] }, { wire = [[21, 4], [24, 4]] }, { wire = [[12, 1], [24, 1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "The short wires"
+text = """
+The cells are in their row, with both schematic and layout on show. From the left: the OR, turned round, then the first half adder, and then the second.
+
+Trace the two wires on `met1`. The short one takes the first carry to the OR. The long one takes the first sum to the second half adder.
+"""
+view = "both"
+start = [
+    { cell = "or2", at = [3.68, 0], turn = "left_to_right" }, { cell = "half_adder", at = [3.68, 0] },
+    { cell = "half_adder", at = [12.88, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "CIN", at = [-6, 1] }, { pin = "COUT", at = [24, 4], flip = true },
+    { pin = "S", at = [24, 1], flip = true }, { symbol = "half_adder", at = [0, 4] }, { wire = [[-6, 5], [-3, 5]] },
+    { wire = [[-6, 3], [-3, 3]] }, { symbol = "half_adder", at = [9, 2] }, { symbol = "or2", at = [18, 4] },
+    { wire = [[3, 3], [6, 3]] }, { wire = [[-6, 1], [6, 1]] }, { wire = [[3, 5], [15, 5]] },
+    { wire = [[12, 3], [15, 3]] }, { wire = [[21, 4], [24, 4]] }, { wire = [[12, 1], [24, 1]] },
+]
+ghost = [
+    ["mcon", 3.365, 1.075, 3.535, 1.245], ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.305, 1.045, 4.055, 1.275],
+    ["mcon", 12.565, 1.515, 12.735, 1.685], ["met1", 12.505, 1.485, 16.445, 1.715],
+    ["met1", 16.215, 1.275, 16.445, 1.485],
+]
+check = ["matches_ghost()", "no_violations()"]
+hint = "First the squares of mcon, then the met1 over them. The long wire has a short piece at its right end that goes down to the pin."
+solution = [
+    { cell = "or2", at = [3.68, 0], turn = "left_to_right" }, { cell = "half_adder", at = [3.68, 0] },
+    { cell = "half_adder", at = [12.88, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, ["mcon", 3.365, 1.075, 3.535, 1.245],
+    ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.305, 1.045, 4.055, 1.275],
+    ["mcon", 12.565, 1.515, 12.735, 1.685], ["met1", 12.505, 1.485, 16.445, 1.715],
+    ["met1", 16.215, 1.275, 16.445, 1.485], { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "CIN", at = [-6, 1] }, { pin = "COUT", at = [24, 4], flip = true },
+    { pin = "S", at = [24, 1], flip = true }, { symbol = "half_adder", at = [0, 4] }, { wire = [[-6, 5], [-3, 5]] },
+    { wire = [[-6, 3], [-3, 3]] }, { symbol = "half_adder", at = [9, 2] }, { symbol = "or2", at = [18, 4] },
+    { wire = [[3, 3], [6, 3]] }, { wire = [[-6, 1], [6, 1]] }, { wire = [[3, 5], [15, 5]] },
+    { wire = [[12, 3], [15, 3]] }, { wire = [[21, 4], [24, 4]] }, { wire = [[12, 1], [24, 1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "One layer up"
+text = """
+The second carry has to get to the OR as well, all the way back over the first half adder. But `met1` is full of wires there. So this one goes one layer up, on `met2`.
+
+To get there, it takes two steps at each end: `mcon` from `li1` up to `met1`, and then `via` from `met1` up to `met2`. Trace all of it.
+
+Then label the pins on `li1`. From left to right: **COUT**, **B**, **A**, **CIN** and **S**.
+"""
+view = "both"
+ghost = [
+    ["mcon", 1.985, 1.075, 2.155, 1.245], ["met1", 1.91, 1.03, 2.23, 1.29], ["via", 1.995, 1.085, 2.145, 1.235],
+    ["mcon", 13.025, 1.075, 13.195, 1.245], ["met1", 12.95, 1.03, 13.27, 1.29], ["via", 13.035, 1.085, 13.185, 1.235],
+    ["met2", 1.91, 1.02, 13.27, 1.3],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "truth(wire='S', is='A xor B xor CIN')", "truth(wire='COUT', is='(A and B) or (CIN and (A xor B))')"]
+hint = "COUT is on the arm at the far left. B and A are the inputs of the first half adder, on the left of its tap cell: A is next to the tap. CIN is in the same place as B, but in the second half adder. S is the arm at the far right."
+solution = [
+    { cell = "or2", at = [3.68, 0], turn = "left_to_right" }, { cell = "half_adder", at = [3.68, 0] },
+    { cell = "half_adder", at = [12.88, 0] }, ["mcon", 3.365, 1.075, 3.535, 1.245],
+    ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.305, 1.045, 4.055, 1.275],
+    ["mcon", 12.565, 1.515, 12.735, 1.685], ["met1", 12.505, 1.485, 16.445, 1.715],
+    ["met1", 16.215, 1.275, 16.445, 1.485], ["mcon", 1.985, 1.075, 2.155, 1.245], ["met1", 1.91, 1.03, 2.23, 1.29],
+    ["via", 1.995, 1.085, 2.145, 1.235], ["mcon", 13.025, 1.075, 13.195, 1.245], ["met1", 12.95, 1.03, 13.27, 1.29],
+    ["via", 13.035, 1.085, 13.185, 1.235], ["met2", 1.91, 1.02, 13.27, 1.3],
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "A", on = "li1", at = [7.13, 1.16] },
+    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "CIN", on = "li1", at = [14.95, 1.16] },
+    { label = "S", on = "li1", at = [21.85, 1.16] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "CIN", at = [-6, 1] }, { pin = "COUT", at = [24, 4], flip = true },
+    { pin = "S", at = [24, 1], flip = true }, { symbol = "half_adder", at = [0, 4] }, { wire = [[-6, 5], [-3, 5]] },
+    { wire = [[-6, 3], [-3, 3]] }, { symbol = "half_adder", at = [9, 2] }, { symbol = "or2", at = [18, 4] },
+    { wire = [[3, 3], [6, 3]] }, { wire = [[-6, 1], [6, 1]] }, { wire = [[3, 5], [15, 5]] },
+    { wire = [[12, 3], [15, 3]] }, { wire = [[21, 4], [24, 4]] }, { wire = [[12, 1], [24, 1]] },
+]
+keep = "my_full_adder"
+
+[[step]]
+kind = "probe"
+title = "Where does the carry come from?"
+text = """
+COUT can be 1 for two different reasons. Click **Simulate**, then **COUT**, and try both. Follow them on the schematic.
+
+1. A and B are 1, and CIN is 0. This column makes the carry itself: it **generates** one.
+2. A is 1, and B is 0, and CIN is 1. The carry came in and goes straight on: this column **propagates** it.
+"""
+view = "both"
+rows = ["A=1, B=1, CIN=0", "A=1, B=0, CIN=1"]
+wire = "COUT"
+gives = ["1", "1"]
+hint = "COUT is at the far left of the layout."
+
+[[step]]
+kind = "quiz"
+title = "Generate or propagate"
+text = """
+With A = 0 and B = 1, what is COUT?
+"""
+
+[[step.choice]]
+text = "The same as CIN"
+right = true
+reply = "Right. One of the two is 1, so the column passes on whatever comes in. This is the slow case, as you will see with more bits."
+
+[[step.choice]]
+text = "Always 0"
+reply = "Only if CIN is 0. With a carry coming in, it is 0 + 1 + 1, which is binary 10."
+
+[[step.choice]]
+text = "Always 1"
+reply = "That takes A and B both to be 1."

@@ -157,10 +157,9 @@ impl Academy {
         let taught = |l: &&Lesson| l.has_generator(l.steps.len());
         let mut lessons = self.lessons.iter().filter(taught);
         lessons.any(|l| self.progress.finished.contains(&l.id))
-            || self
-                .player
-                .as_ref()
-                .is_some_and(|p| p.lesson().has_generator(p.step()))
+            || self.player.as_ref().is_some_and(|p| {
+                p.lesson().has_generator(p.step()) || p.lesson().has_cells(p.step())
+            })
     }
 
     pub fn leave_lesson(&mut self) {

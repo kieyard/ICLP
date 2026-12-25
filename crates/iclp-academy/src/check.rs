@@ -4,7 +4,7 @@
 
 use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
-use iclp_extract::{Circuit, KNOWN, Known, Transistor};
+use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
 use iclp_geom::{Coord, Rect, Region};
 use iclp_sim::{Formula, TruthTable};
 use iclp_tech::Technology;
@@ -25,6 +25,7 @@ pub struct Design<'a> {
     /// Worked out when a check first asks for it.
     circuit: OnceCell<Circuit>,
     truth: OnceCell<Option<TruthTable>>,
+    schematic: OnceCell<Option<Netlist>>,
 }
 
 impl<'a> Design<'a> {
@@ -37,12 +38,20 @@ impl<'a> Design<'a> {
             report,
             circuit: OnceCell::new(),
             truth: OnceCell::new(),
+            schematic: OnceCell::new(),
         }
     }
 
     fn circuit(&self) -> &Circuit {
         self.circuit
             .get_or_init(|| iclp_extract::circuit(self.lib, self.cell, self.tech))
+    }
+
+    /// The circuit of the schematic, if there is one.
+    fn schematic(&self) -> Option<&Netlist> {
+        let read = || iclp_schematic::circuit(self.lib, self.cell, self.tech).ok();
+        let read = self.schematic.get_or_init(|| read().map(|d| d.netlist));
+        read.as_ref()
     }
 
     fn truth(&self) -> Option<&TruthTable> {
@@ -222,6 +231,14 @@ pub enum Check {
         /// The circuit.
         circuit: &'static Known,
     },
+    /// `drawn(circuit='and2')`: the schematic is the same circuit as a
+    /// ready-made one.
+    Drawn {
+        /// The circuit.
+        circuit: &'static Known,
+    },
+    /// `agrees()`: the layout and the schematic are the same circuit.
+    Agrees,
     /// `matches_ghost()`: the shapes are where the step's outlines are, give
     /// or take 1λ, or half of the narrowest line in a process without it.
     MatchesGhost,
@@ -307,6 +324,10 @@ impl Check {
             "differs" => Check::Differs {
                 circuit: known(&args.need("circuit")?)?,
             },
+            "drawn" => Check::Drawn {
+                circuit: known(&args.need("circuit")?)?,
+            },
+            "agrees" => Check::Agrees,
             "matches_ghost" => Check::MatchesGhost,
             "no_violations" => Check::NoViolations {
                 rule: match args.take("rule") {
@@ -318,7 +339,7 @@ impl Check {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
                      side_by_side, label, joined, apart, whole, split, truth, placed, fits, \
-                     matches, differs, matches_ghost or no_violations"
+                     matches, differs, drawn, agrees, matches_ghost or no_violations"
                 ));
             }
         };
@@ -411,6 +432,14 @@ impl Check {
                 .is_some_and(|b| b.width() <= *w && b.height() <= *h),
             Check::Matches { circuit } => d.is_same(circuit) == Some(true),
             Check::Differs { circuit } => d.is_same(circuit) == Some(false),
+            Check::Drawn { circuit } => d.schematic().is_some_and(|s| {
+                let want = circuit.netlist(d.tech);
+                want.is_ok_and(|want| s.is_same(&want, d.tech))
+            }),
+            Check::Agrees => d.schematic().is_some_and(|s| {
+                let result = iclp_extract::compare(d.circuit(), s, d.tech);
+                result.differences.is_empty()
+            }),
             Check::MatchesGhost => untraced(d, tracing).is_empty(),
             Check::NoViolations { rule } => {
                 d.report.unchecked.is_empty()
@@ -502,6 +531,10 @@ impl Check {
             ),
             Check::Matches { circuit } => format!("The same circuit as {}", circuit.title),
             Check::Differs { circuit } => format!("Not the same circuit as {}", circuit.title),
+            Check::Drawn { circuit } => {
+                format!("A schematic with the same circuit as {}", circuit.title)
+            }
+            Check::Agrees => "A layout with the same circuit as the schematic".into(),
             Check::MatchesGhost => "Shapes that match the dashed outlines".into(),
             Check::NoViolations { rule: None } => "No broken design rules".into(),
             Check::NoViolations { rule: Some(r) } => {

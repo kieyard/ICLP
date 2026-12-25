@@ -32,8 +32,11 @@ pub const KNOWN: &[Known] = known![
     "AND, 2 inputs" "and2",
     "OR, 2 inputs" "or2",
     "XOR, 2 inputs" "xor2",
+    "Half adder" "half_adder",
     "Full adder" "full_adder",
+    "Full adder, of two half adders" "full_adder_ha",
     "Adder, 2 bits" "adder2",
+    "Adder, 2 bits, of half adders" "adder2_ha",
     "Adder, 8 bits" "adder8",
 ];
 

@@ -149,6 +149,13 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 | `["metal1", 0, 0, 20, 4]` | a shape: layer, left, bottom, right, top |
 | `{ label = "A", on = "metal1", at = [4, 18] }` | a label, to name a wire |
 | `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) or, for SKY130, [`cells-sky130.toml`](cells-sky130.toml) |
+| `{ spare = "and2" }` | nothing, but the learner can place this cell |
+| `{ symbol = "and2", at = [4, -2] }` | the symbol of a cell that is placed or spare, in the schematic |
+| `{ pin = "A", at = [-6, 5] }` | a pin of the schematic, with its tip there; `flip = true` for one on the right |
+| `{ wire = [[-6, 5], [1, 5]] }` | a wire of the schematic, through these corners |
+
+The schematic has a grid of its own, in whole steps. A symbol with two pins on its left has them 3
+to the left of its middle, 1 above it and 1 below.
 
 A cell can also have `turn = "upside_down"` or `"left_to_right"`, which turns it around its own
 origin, `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
@@ -188,6 +195,9 @@ ngspice. For a new step, also add its name to the list in `crates/iclp-academy/s
 ICLP_SAVE=1 cargo test -p iclp-academy --test lessons -- --ignored
 ```
 
+A `read`, `draw`, `probe` or `quiz` step with `view = "schematic"` opens the schematic, and one with
+`view = "both"` shows it with the layout. In a simulation, both have the levels of the wires.
+
 A `read`, `draw`, `quiz` or `number` step with `netlist = true` shows the SPICE netlist of what is
 on the canvas, and keeps it up to date.
 
@@ -210,6 +220,8 @@ on the canvas, and keeps it up to date.
 | `split(name='GND')` | the name is on wires that don't touch, for the `makes` of a mistake |
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
+| `drawn(circuit='half_adder')` | the *schematic* is that circuit |
+| `agrees()` | the layout is the same circuit as its own schematic |
 | `differs(circuit='nand2')` | it's a different circuit, for the `makes` of a mistake |
 
 An experiment replaces the canvas with a simulation. `set` is how its controls begin,

@@ -178,6 +178,18 @@ pub fn nets(lib: &Library, cell: CellId, tech: &Technology) -> Nets {
 }
 
 impl Nets {
+    /// Wires that have a name but no place, as those of a netlist.
+    pub(crate) fn from_names(names: impl IntoIterator<Item = Option<String>>) -> Nets {
+        let one = |name: Option<String>| Net {
+            names: name.into_iter().collect(),
+            ..Net::default()
+        };
+        Nets {
+            nets: names.into_iter().map(one).collect(),
+            ..Nets::default()
+        }
+    }
+
     fn add_layer(&mut self, layer: LayerIndex, region: &Region) {
         let mut out = Strips::default();
         for (x0, x1, ys) in region.strips() {
