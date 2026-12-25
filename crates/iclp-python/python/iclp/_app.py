@@ -8,10 +8,12 @@ what the code prints and, if the code changed the design, a file with the new on
 
 import ast
 import builtins
+import importlib
 import io
 import json
 import linecache
 import os
+import pathlib
 import sys
 import traceback
 
@@ -32,6 +34,15 @@ class Printed(io.TextIOBase):
         if text:
             self.send({self.kind: text})
         return len(text)
+
+
+def forget_modules(folders: list) -> None:
+    """Has the modules in these folders read again when they are next imported, as they
+    could have been changed."""
+    for name, module in list(sys.modules.items()):
+        file = getattr(module, "__file__", None)
+        if file and os.path.dirname(file) in folders:
+            del sys.modules[name]
 
 
 def boxes(design: iclp.Design, thing) -> list:
@@ -63,6 +74,7 @@ class Host:
         # What the console remembers from one command to the next.
         self.names = {"__name__": "__console__", "iclp": iclp, "show": self.show}
         self.count = 0
+        self.generators = {}
 
     def show(self, *things) -> None:
         """Marks places on the canvas: regions, problems, nets, shapes or boxes.
@@ -112,6 +124,8 @@ class Host:
             "cell": self.cell,
         }
         linecache.checkcache(path)
+        folders = [os.path.dirname(path), os.environ.get("ICLP_MODULES", "")]
+        forget_modules([f for f in folders if f])
         argv, folders = sys.argv, list(sys.path)
         sys.argv = [path]
         sys.path.insert(0, os.path.dirname(path))
@@ -120,6 +134,41 @@ class Host:
         finally:
             sys.argv = argv
             sys.path[:] = folders
+
+    def list_generators(self, folder: str) -> None:
+        """Tells the app which generators are in the files of a folder."""
+        found, broken = [], []
+        for path in sorted(pathlib.Path(folder).glob("*.py")):
+            name = path.stem
+            if not name.isidentifier():
+                broken.append([path.name, "Use only letters, digits and _ in the name of the file."])
+                continue
+            try:
+                module = importlib.import_module(name)
+            except Exception as e:
+                broken.append([path.name, short(e)])
+                continue
+            if not (module.__file__ and os.path.samefile(module.__file__, path)):
+                broken.append([path.name, "Python has a module with that name already. Give the file another one."])
+                continue
+            for thing in vars(module).values():
+                if isinstance(thing, iclp.Generator) and thing.__module__ == name:
+                    self.generators[thing.id] = thing
+                    found.append(described(thing))
+        self.send({"generators": found, "broken": broken})
+
+    def make(self, order: dict) -> None:
+        """Draws a cell with a generator, in a design of its own."""
+        answer = {"made": order["make"]}
+        try:
+            generator = self.generators[order["generator"]]
+            design = iclp.Design(order["technology"])
+            values = {p.name: fitting(p, order["values"]) for p in generator.parameters}
+            answer["cell"] = generator.make(design, **values).name
+            design._give(order["result"])
+        except Exception as e:
+            answer["why"] = short(e)
+        self.send(answer)
 
     def run(self, order: dict) -> None:
         answer = {"done": True, "failed": False}
@@ -149,6 +198,40 @@ class Host:
             self.design._give(order["result"])
             answer["changed"] = True
         self.send(answer)
+
+
+def described(generator: iclp.Generator) -> dict:
+    """What the app needs to show a form for a generator."""
+    parameters = []
+    for p in generator.parameters:
+        about = {"name": p.name, "default": p.default, "whole": type(p.default) is int}
+        if isinstance(p.choices, range):
+            about["range"] = [p.choices[0], p.choices[-1], p.choices.step]
+        elif p.choices is not None:
+            about["choices"] = list(p.choices)
+        parameters.append(about)
+    about = " ".join((generator.__doc__ or "").split())
+    return {"id": generator.id, "name": generator.__name__, "about": about, "parameters": parameters}
+
+
+def fitting(p, values: dict):
+    """A value as it came from the app, which writes 2.0 as 2."""
+    value = values.get(p.name, p.default)
+    return float(value) if type(p.default) is float and type(value) is int else value
+
+
+def short(e: Exception) -> str:
+    """An error in a line or two, with the place if the message doesn't explain itself."""
+    text = str(e) or type(e).__name__
+    if isinstance(e, (ValueError, iclp.Error)):
+        return text
+    if isinstance(e, SyntaxError):
+        return f"Line {e.lineno}: {e.msg}"
+    text = f"{type(e).__name__}: {text}"
+    # The last place that isn't in this package.
+    package = os.path.dirname(__file__)
+    places = [p for p in traceback.extract_tb(e.__traceback__) if not p.filename.startswith((package, "<"))]
+    return f"{os.path.basename(places[-1].filename)}, line {places[-1].lineno}: {text}" if places else text
 
 
 def explained(e: BaseException) -> str:
@@ -181,4 +264,10 @@ def main() -> None:
     host = Host(send)
     send({"ready": sys.version.split()[0]})
     for line in orders:
-        host.run(json.loads(line))
+        order = json.loads(line)
+        if "list" in order:
+            host.list_generators(order["list"])
+        elif "make" in order:
+            host.make(order)
+        else:
+            host.run(order)

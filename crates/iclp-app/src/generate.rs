@@ -332,8 +332,10 @@ impl Generate {
 /// Says which cells can't be changed by their numbers any more.
 pub fn warnings(lib: &iclp_db::Library) -> Vec<String> {
     let unknown = |c: &iclp_db::Cell| {
-        c.generated()
-            .is_some_and(|g| Part::from_record(g).is_none())
+        // Those of scripts are looked for when one is selected.
+        c.generated().is_some_and(|g| {
+            Part::from_record(g).is_none() && !g.generator.starts_with(crate::own::PREFIX)
+        })
     };
     let names: Vec<&str> = lib
         .cells()

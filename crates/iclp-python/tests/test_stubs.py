@@ -28,6 +28,10 @@ def real(function: object) -> list[tuple[str, bool]]:
     return [(p.name, p.default is not p.empty) for p in parameters if p.name != "self"]
 
 
+# These are written in Python, where their types are too.
+IN_PYTHON = ["Generator", "generator"]
+
+
 class Stubs(unittest.TestCase):
     def test_everything_is_the_same(self):
         found = {}
@@ -38,7 +42,7 @@ class Stubs(unittest.TestCase):
             elif isinstance(node, ast.ClassDef) and node.name != "Error":
                 found[node.name] = None
                 self.same_class(node, getattr(iclp, node.name))
-        self.assertEqual(sorted([*found, "Error", "__version__"]), sorted(iclp.__all__))
+        self.assertEqual(sorted([*found, *IN_PYTHON, "Error", "__version__"]), sorted(iclp.__all__))
 
     def same_class(self, node: ast.ClassDef, real_class: type):
         names = set()

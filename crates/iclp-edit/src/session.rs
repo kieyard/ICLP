@@ -722,7 +722,8 @@ impl EditSession {
                 let _ = ed.import(from, other);
             }
         }
-        tidy(&mut ed, &made);
+        // Left in the file, they would look like designs of their own.
+        ed.delete_unused(&made);
         ed.commit();
         self.selection.clear();
         self.changed(label.to_owned());
@@ -821,7 +822,8 @@ impl EditSession {
                 Item::Label(id) => ed.remove_label(cell, id),
             };
         }
-        tidy(&mut ed, &made);
+        // Left in the file, they would look like designs of their own.
+        ed.delete_unused(&made);
         ed.commit();
         self.selection.clear();
         self.changed(label);
@@ -969,12 +971,13 @@ impl EditSession {
         // A part goes only once the parts that hold it have gone.
         loop {
             let before = ed.library().cells().count();
-            tidy(&mut ed, &parts);
+            ed.delete_unused(&parts);
             if ed.library().cells().count() == before {
                 break;
             }
         }
-        tidy(&mut ed, &made);
+        // Left in the file, they would look like designs of their own.
+        ed.delete_unused(&made);
         ed.commit();
         // Leaves cells that are open and no longer there.
         self.after_history_change(done);
@@ -1079,9 +1082,29 @@ impl EditSession {
         let mut ed = self.doc.edit(label);
         let master = stamp.cell(&mut ed)?;
         ed.set_instance_cell(self.cell, id, master)?;
-        tidy(&mut ed, &made);
+        // Left in the file, they would look like designs of their own.
+        ed.delete_unused(&made);
         ed.commit();
         self.changed(format!("Changed to {}", stamp.name));
+        Ok(())
+    }
+
+    /// Changes a placed part into a cell of another design, in the same place, as
+    /// one undoable step. Other parts that were made the same way stay as they are.
+    pub fn change_to(
+        &mut self,
+        id: InstanceId,
+        from: &Library,
+        cell: CellId,
+    ) -> Result<(), EditError> {
+        let made = self.generated_cells();
+        let name = from.cell(cell).map_or("", |c| c.name()).to_owned();
+        let mut ed = self.doc.edit(format!("Change to {name}"));
+        let master = ed.import(from, cell)?;
+        ed.set_instance_cell(self.cell, id, master)?;
+        ed.delete_unused(&made);
+        ed.commit();
+        self.changed(format!("Changed to {name}"));
         Ok(())
     }
 
@@ -1104,7 +1127,8 @@ impl EditSession {
         for (layer, shape) in shapes {
             items.push(Item::Shape(ed.add_shape(cell, layer, shape)?));
         }
-        tidy(&mut ed, &made);
+        // Left in the file, they would look like designs of their own.
+        ed.delete_unused(&made);
         ed.commit();
         let n = plural(items.len(), "shape", "shapes");
         self.selection.set(items);
@@ -1946,15 +1970,6 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 fn describe(verb: &str, n: usize) -> String {
     format!("{verb} {}", plural(n, "item", "items"))
-}
-
-/// Deletes generated cells that this edit left with no use. Left in the file,
-/// they would look like designs of their own.
-fn tidy(ed: &mut Editor<'_>, made: &[CellId]) {
-    for &id in made {
-        // Refused, as it should be, if it is still used.
-        let _ = ed.delete_cell(id);
-    }
 }
 
 /// Copies what is in a cell of another design, with the cells placed in it.

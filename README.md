@@ -155,7 +155,8 @@ cargo run -p iclp-cli -- rules examples/my-tech.toml
 
 To do any of this in a script, or to write checks that need more than a rule, use
 [`iclp` from Python](crates/iclp-python/README.md). In the app, the **Script** menu has a console,
-runs scripts on the open design, and records what you draw as a script. If you build ICLP
+runs scripts on the open design, and records what you draw as a script. **Place > My Generators**
+draws cells from a few numbers, with Python that you write. If you build ICLP
 yourself, that also needs `cargo build -p iclp-python`. Without the app:
 
 ```python

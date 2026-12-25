@@ -9,7 +9,7 @@ use crate::region::Region;
 use crate::simulate::{Delay, Levels, Simulator, State, TruthTable, delays, levels};
 use crate::units::Corners;
 use crate::{error, warn};
-use iclp_db::{Array, CellId, Instance};
+use iclp_db::{Array, CellId, Generated, Instance};
 use iclp_edit::Stamp;
 use iclp_extract::Circuit;
 use iclp_gen::Part;
@@ -18,9 +18,13 @@ use iclp_tech::{LayerIndex, RuleCheck, Severity};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+/// A generator, its version, and what it was asked for.
+type Made = (String, u32, BTreeMap<String, String>);
 
 /// A part of a design with a name, such as a gate. It holds shapes and labels,
 /// and other cells that are placed in it.
@@ -37,6 +41,14 @@ pub struct Cell {
 impl Cell {
     pub fn new(shared: Arc<Shared>, id: CellId) -> Cell {
         Cell { shared, id }
+    }
+
+    pub fn id(&self) -> CellId {
+        self.id
+    }
+
+    pub fn shared(&self) -> &Shared {
+        &self.shared
     }
 
     fn read<T>(&self, f: impl FnOnce(&iclp_db::Cell) -> T) -> PyResult<T> {
@@ -169,6 +181,26 @@ impl Cell {
     #[setter]
     fn set_name(&self, name: &str) -> PyResult<()> {
         self.shared.edit(|ed| ed.rename_cell(self.id, name))
+    }
+
+    /// What made it and with which numbers, if a generator did.
+    #[getter]
+    fn _made(&self) -> PyResult<Option<Made>> {
+        self.read(|c| {
+            let g = c.generated()?;
+            Some((g.generator.clone(), g.version, g.params.clone()))
+        })
+    }
+
+    #[setter(_made)]
+    fn set_made(&self, made: Made) -> PyResult<()> {
+        let (generator, version, params) = made;
+        let made = Generated {
+            generator,
+            version,
+            params,
+        };
+        self.shared.edit(|ed| ed.set_generated(self.id, Some(made)))
     }
 
     /// The design that it is in.

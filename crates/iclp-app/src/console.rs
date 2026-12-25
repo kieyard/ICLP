@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The console: type Python, or run a script, on the design that is open.
 
-use crate::academy::data_folder;
+use crate::finder::Finder;
 use crate::python::{Code, Message, Place, Program, Python};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{self, Color32, Key, Modifiers, RichText};
@@ -9,7 +9,6 @@ use iclp_edit::EditSession;
 use iclp_geom::Rect;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
 /// The most lines that stay on show.
@@ -21,18 +20,6 @@ const LONGEST: usize = 4000;
 const AT_ONCE: usize = 200;
 /// The undo step for everything that one piece of code did.
 pub const STEP: &str = "Run script";
-
-/// Where the user gets Python.
-const GET_PYTHON: &str = "https://www.python.org/downloads/";
-
-#[derive(Default)]
-enum Search {
-    #[default]
-    Unknown,
-    Looking(Receiver<Option<Python>>),
-    Missing,
-    Found(Python),
-}
 
 /// Who said a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,9 +61,9 @@ struct Running {
 #[derive(Default)]
 pub struct Console {
     pub on: bool,
-    search: Search,
-    chosen: Option<PathBuf>,
-    refused: Option<String>,
+    pub finder: Finder,
+    /// Where the user's own modules are, such as generators.
+    pub modules: Option<PathBuf>,
     program: Option<Program>,
     /// What Python has now. Nothing, if that isn't known.
     has: Option<Version>,
@@ -102,17 +89,12 @@ pub struct Console {
     pub look: bool,
 }
 
-/// The file that remembers where Python is, if the user had to say.
-fn place_file() -> Option<PathBuf> {
-    data_folder().map(|f| f.join("python.txt"))
-}
-
 impl Console {
     /// Uses this Python, and doesn't look for another.
     #[cfg(test)]
     pub fn with(python: Python) -> Self {
         Console {
-            search: Search::Found(python),
+            finder: Finder::with(python),
             ..Console::default()
         }
     }
@@ -175,53 +157,6 @@ impl Console {
         self.say(Voice::Note, &format!("{text}\n"));
     }
 
-    /// Looks for Python, unless that is done already.
-    fn look_for_python(&mut self, ctx: &egui::Context) {
-        if let Search::Unknown = self.search {
-            let chosen = self.chosen.clone().or_else(|| {
-                let text = std::fs::read_to_string(place_file()?).ok()?;
-                Some(PathBuf::from(text.trim()))
-            });
-            let (send, found) = channel();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let _ = send.send(Python::find(chosen.as_deref()));
-                ctx.request_repaint();
-            });
-            self.search = Search::Looking(found);
-        }
-        if let Search::Looking(found) = &self.search {
-            match found.try_recv() {
-                Ok(Some(p)) => self.search = Search::Found(p),
-                Ok(None) | Err(TryRecvError::Disconnected) => self.search = Search::Missing,
-                Err(TryRecvError::Empty) => {}
-            }
-        }
-    }
-
-    /// Lets the user say where Python is.
-    fn choose(&mut self) {
-        let picked = rfd::FileDialog::new()
-            .set_title("Where is Python?")
-            .pick_file();
-        let Some(path) = picked else { return };
-        match Python::at(&path) {
-            Ok(python) => {
-                // If it can't be remembered, it is only asked for again.
-                if let Some(file) = place_file()
-                    && let Some(folder) = file.parent()
-                {
-                    let _ = std::fs::create_dir_all(folder);
-                    let _ = std::fs::write(file, python.path.to_string_lossy().as_bytes());
-                }
-                self.refused = None;
-                self.chosen = Some(python.path.clone());
-                self.search = Search::Found(python);
-            }
-            Err(e) => self.refused = Some(e),
-        }
-    }
-
     /// Runs code as soon as that is possible.
     pub fn run(&mut self, code: Code) {
         if self.is_running() {
@@ -257,11 +192,11 @@ impl Console {
     /// Goes on with whatever is going on. To be called in every frame.
     pub fn follow(&mut self, ctx: &egui::Context, open: Open<'_>) {
         if self.on || self.waiting.is_some() {
-            self.look_for_python(ctx);
+            self.finder.look(ctx);
         }
         self.listen(ctx, &open.design, open.session);
         if self.running.is_none()
-            && let Search::Found(python) = &self.search
+            && let Some(python) = self.finder.found()
             && let Some(code) = self.waiting.take()
         {
             let python = python.clone();
@@ -286,7 +221,11 @@ impl Console {
             none => {
                 let ctx = ctx.clone();
                 self.has = None;
-                none.insert(Program::start(python, move || ctx.request_repaint())?)
+                none.insert(Program::start(
+                    python,
+                    self.modules.as_deref(),
+                    move || ctx.request_repaint(),
+                )?)
             }
         };
         let version = Version {
@@ -350,6 +289,8 @@ impl Console {
                         });
                     }
                 }
+                // Those are for the generators, which have a Python of their own.
+                Message::Generators(..) | Message::Made(..) => {}
                 Message::Gone => {
                     self.program = None;
                     self.has = None;
@@ -425,8 +366,8 @@ impl Console {
             });
         });
         ui.separator();
-        if let Search::Missing = self.search {
-            self.explain_missing(ui);
+        if self.finder.is_missing() {
+            self.finder.explain(ui);
             return script;
         }
         egui::Panel::bottom("console input")
@@ -438,26 +379,6 @@ impl Console {
             .stick_to_bottom(true)
             .show(ui, |ui| self.output(ui));
         script
-    }
-
-    fn explain_missing(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            "Scripts need Python 3.10 or newer, which isn't on this computer, or not where ICLP \
-             looks. It is free.",
-        );
-        ui.horizontal(|ui| {
-            ui.hyperlink_to("Get Python", GET_PYTHON);
-            if ui.button("Look again").clicked() {
-                self.refused = None;
-                self.search = Search::Unknown;
-            }
-            if ui.button("Show where it is…").clicked() {
-                self.choose();
-            }
-        });
-        if let Some(why) = &self.refused {
-            ui.label(why);
-        }
     }
 
     fn output(&self, ui: &mut egui::Ui) {

@@ -248,6 +248,31 @@ impl Design {
         Ok(())
     }
 
+    // For generators: see `generators.py`.
+
+    /// An empty design in the same technology.
+    fn _blank(&self) -> Design {
+        let s = &self.0;
+        let lib =
+            s.read(|lib| Library::new("made", lib.dbu_per_micron()).with_technology(&s.tech.name));
+        Design(Arc::new(Shared {
+            doc: Mutex::new(Document::new(lib)),
+            unit: s.unit,
+            tech: s.tech.clone(),
+            path: Mutex::new(None),
+            warnings: Vec::new(),
+            edits: AtomicU64::new(0),
+        }))
+    }
+
+    /// Copies a cell of another design. One that is the same is used as it is.
+    fn _bring(&self, cell: &Cell) -> PyResult<Cell> {
+        // A copy, so that the two designs are never locked at once.
+        let from = cell.shared().read(Clone::clone);
+        let id = self.0.edit(|ed| ed.import(&from, cell.id()))?;
+        Ok(self.cell(id))
+    }
+
     // The next three are for the console of the app: see `_app.py`.
 
     /// How often the design was changed.

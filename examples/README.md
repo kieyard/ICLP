@@ -44,4 +44,5 @@ hand. ICLP's **Compare** button checks a layout against them.
 | [`inverter.py`](python/inverter.py) | Draws a NOT gate, checks it in every way and saves it |
 | [`own_check.py`](python/own_check.py) | Two checks that a design rule can't do |
 | [`mark_lonely_contacts.py`](python/mark_lonely_contacts.py) | For **Script > Run Script** in the app: marks contacts that have no other close by |
+| [`generators/`](python/generators) | Cells from a few numbers: a ring oscillator with any number of stages, and a guard ring of any size |
 | [`report.py`](python/report.py) | The size of each design, and whether it keeps the rules |

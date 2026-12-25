@@ -8,7 +8,7 @@ use iclp_db::{
 use iclp_gen::Part;
 use iclp_geom::{Coord, Orientation, PathEnd, Point, Rect, Transform};
 use iclp_tech::Technology;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 /// Something that is drawn in a cell.
@@ -78,6 +78,8 @@ struct Writer<'a> {
     /// Things that are changed again later, so they need a name.
     wanted: HashSet<Id>,
     variables: HashMap<Id, String>,
+    /// The scripts with generators that were used.
+    modules: BTreeSet<String>,
     out: String,
 }
 
@@ -114,16 +116,22 @@ pub fn python<'a>(
         cells,
         wanted,
         variables: HashMap::new(),
-        out: format!(
-            "# Recorded in ICLP, for {}. Numbers are in {unit}.\n\
-             # `cell` is the cell that is open when you run it.\n",
-            tech.name
-        ),
+        modules: BTreeSet::new(),
+        out: String::new(),
     };
     for ((label, _), step) in steps.zip(&list) {
         w.step(label, step);
     }
-    w.out
+    let mut out = format!(
+        "# Recorded in ICLP, for {}. Numbers are in {unit}.\n\
+         # `cell` is the cell that is open when you run it.\n",
+        tech.name
+    );
+    for (i, module) in w.modules.iter().enumerate() {
+        let gap = if i == 0 { "\n" } else { "" };
+        let _ = writeln!(out, "{gap}import {module}");
+    }
+    out + &w.out
 }
 
 impl Cells {
@@ -158,6 +166,14 @@ impl Cells {
             Some(g) => self.generated.insert(cell, g.clone()),
             None => self.generated.remove(&cell),
         };
+    }
+
+    /// The module and the function in a script that drew a cell, and its values.
+    fn own(&self, cell: CellId) -> Option<(&str, &str, &Generated)> {
+        let made = self.generated.get(&cell)?;
+        let name = made.generator.strip_prefix(crate::own::PREFIX)?;
+        let (module, function) = name.rsplit_once('.')?;
+        Some((module, function, made))
     }
 
     fn part(&self, cell: CellId) -> Option<Part> {
@@ -464,6 +480,9 @@ impl Writer<'_> {
                 let how = format!("{cell}.label({name}, {layer}, {x}, {y}{pin})");
                 ("label", how)
             }
+            Thing::Placed(i) if self.cells.own(i.cell).is_some() => {
+                ("made", self.place_own(&cell, i))
+            }
             Thing::Placed(i) => match self.cells.part(i.cell) {
                 Some(part) if i.array.is_none() && i.name.is_none() => {
                     ("part", self.make(&cell, &part, &i.transform))
@@ -547,8 +566,33 @@ impl Writer<'_> {
         }
     }
 
+    /// How to place a cell that a script draws.
+    fn place_own(&mut self, cell: &str, i: &Instance) -> String {
+        let Some((module, function, made)) = self.cells.own(i.cell) else {
+            return String::new();
+        };
+        let module = module.to_owned();
+        let mut out = format!("{module}.{function}.place({cell}, {}", self.how(i));
+        for (name, value) in &made.params {
+            let value = match serde_json::from_str(value) {
+                Ok(serde_json::Value::Bool(true)) => "True".into(),
+                Ok(serde_json::Value::Bool(false)) => "False".into(),
+                Ok(serde_json::Value::String(s)) => text(&s),
+                _ => value.clone(),
+            };
+            let _ = write!(out, ", {name}={value}");
+        }
+        self.modules.insert(module);
+        out + ")"
+    }
+
     /// How to place a cell, given an expression for it.
     fn place(&self, cell: &str, what: &str, i: &Instance) -> String {
+        format!("{cell}.place({what}, {})", self.how(i))
+    }
+
+    /// Where a cell is placed, how it is turned, and how many there are.
+    fn how(&self, i: &Instance) -> String {
         let at = self.at(i.transform.offset);
         let mut more = self.turned(&i.transform);
         if let Some(a) = i.array {
@@ -562,6 +606,6 @@ impl Writer<'_> {
         if let Some(name) = &i.name {
             let _ = write!(more, ", name={}", text(name));
         }
-        format!("{cell}.place({what}, {at}{more})")
+        at + &more
     }
 }
