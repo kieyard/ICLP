@@ -49,4 +49,4 @@ pub use lvs::{Comparison, Difference, Kind, Pairs, Wanted, compare};
 pub use netlist::{Netlist, Part};
 pub use nets::{Net, Nets, Problem, nets};
 pub use section::{Block, Cut, Material, Section, section};
-pub use spice::spice;
+pub use spice::{net_names, spice};

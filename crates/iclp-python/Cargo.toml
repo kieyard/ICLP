@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-python"
+description = "The iclp Python package: ICLP's design database, checks and simulators for scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "iclp_python"
+crate-type = ["cdylib"]
+# Python loads it, so it is tested from Python: see `scripts/check_python.py`.
+test = false
+doctest = false
+
+[build-dependencies]
+pyo3-build-config.workspace = true
+
+[dependencies]
+iclp-db.workspace = true
+iclp-drc.workspace = true
+iclp-edit.workspace = true
+iclp-extract.workspace = true
+iclp-gen.workspace = true
+iclp-geom.workspace = true
+iclp-io.workspace = true
+iclp-schematic.workspace = true
+iclp-sim.workspace = true
+iclp-tech.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

@@ -14,9 +14,9 @@ hierarchy, polygons and large designs nearly impossible to add.
 └───────┬──────────────┬───────────────┬──────────────┬────────────┘
         │              │               │              │
 ┌───────▼─────┐ ┌──────▼──────┐ ┌──────▼──────┐ ┌─────▼──────────┐
-│ iclp-render │ │  iclp-edit  │ │iclp-academy │ │   iclp-script  │
-│  GPU drawing│ │tools, undo, │ │lessons, step│ │  (M4) Python   │
-│  of the db  │ │selection    │ │checks, prog.│ │  API via PyO3  │
+│ iclp-render │ │  iclp-edit  │ │iclp-academy │ │  iclp-python   │
+│  GPU drawing│ │tools, undo, │ │lessons, step│ │   Python API   │
+│  of the db  │ │selection    │ │checks, prog.│ │   via PyO3     │
 └───────┬─────┘ └──────┬──────┘ └──────┬──────┘ └─────┬──────────┘
         │              │               │              │
 ┌───────▼──────────────▼───────────────▼──────────────▼───────────┐
@@ -58,6 +58,7 @@ iclp/
 │   ├── iclp-sim/           # simulation (switch-level, logic, SPICE bridge)
 │   ├── iclp-io/            # file formats
 │   ├── iclp-edit/          # editing commands, tools, undo/redo, selection
+│   ├── iclp-python/        # the `iclp` Python package
 │   ├── iclp-render/        # GPU renderer for layouts
 │   ├── iclp-academy/       # lesson engine
 │   ├── iclp-app/           # the desktop application (Windows, macOS, Linux)
@@ -118,7 +119,7 @@ pub enum Shape { Rect(Rect), Polygon(Polygon), Path(Path) }
 - **Parameterised cells (ADR-019):** a cell can be *generated*: it stores the
   generator's name and parameters (e.g. `nmos { w: 8λ, l: 2λ, fingers: 2 }`) and
   its geometry is rebuilt from them. Built-in device generators are written in Rust
-  (M3); user-defined ones in Python through `iclp-script` (M4). Each set of
+  (M3); user-defined ones in Python through `iclp-python` (M4). Each set of
   parameters produces one cell variant, shared by every instance that uses it.
   Exporting to GDSII writes the generated geometry, so other tools never need the
   generator.

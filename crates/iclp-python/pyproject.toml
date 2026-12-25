@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "iclp"
+description = "Draw, check, compare and simulate chip layouts from Python"
+readme = "README.md"
+license = "GPL-2.0-or-later"
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/kieyard/iclp"
+
+[tool.maturin]
+module-name = "iclp._native"
+python-source = "python"

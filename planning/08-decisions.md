@@ -314,7 +314,10 @@ L-Edit also showed that three features every professional expects were listed on
   and their geometry); GDSII export is unaffected.
 - PyO3 is Apache-2.0 OR MIT and Python's licence is GPL-compatible, so the
   bindings fit ADR-017. The desktop app will need to bundle or detect a Python
-  runtime for its console; that is decided when M4 starts.
+  runtime for its console; that is decided along with the console.
+- The bindings are a crate of their own, `iclp-python`. One build works with Python 3.10
+  and everything later (the "stable ABI"), and building ICLP doesn't need Python. The app and
+  the other crates don't depend on it.
 - The four XOR2 state-flow pictures in `lessons/C06-cmos-logic-gates/assets`
   came from a throwaway prototype and an M1 screenshot. The real probe engine
   has replaced them (M3).

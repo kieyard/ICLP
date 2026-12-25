@@ -168,6 +168,21 @@ fn path_corners_are_filled_and_ends_respected() {
 }
 
 #[test]
+fn path_bbox_is_exact() {
+    // A U with ends on the outside, which stick out in different directions.
+    let points = [(0, 0), (0, 20), (10, 20), (10, 6)];
+    let points: Vec<Point> = points.iter().map(|p| Point::new(p.0, p.1)).collect();
+    for end in [PathEnd::Flush, PathEnd::Square] {
+        for n in 2..=points.len() {
+            let p = Path::new(points[..n].to_vec(), 4, end).unwrap();
+            assert_eq!(Some(p.bbox()), p.to_region().unwrap().bbox());
+        }
+    }
+    let flush = Path::new(points[..2].to_vec(), 4, PathEnd::Flush).unwrap();
+    assert_eq!(flush.bbox(), Rect::new(-2, 0, 2, 20));
+}
+
+#[test]
 fn path_requires_even_positive_width() {
     let pts = vec![Point::new(0, 0), Point::new(10, 0)];
     assert!(Path::new(pts.clone(), 3, PathEnd::Flush).is_none());

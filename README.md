@@ -74,6 +74,7 @@ to draw on it.
 | [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |
 | [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
 | [`iclp-cli`](crates/iclp-cli) | Command-line tool to convert, inspect and check designs |
+| [`iclp-python`](crates/iclp-python) | The `iclp` Python package, for scripts that draw, check and simulate designs |
 
 Technology files live in [`technologies/`](technologies/); example designs,
 from a single transistor to an 8-bit adder, in [`examples/`](examples/README.md).
@@ -150,6 +151,16 @@ Each rule can come with small layouts that should keep it or break it. To try th
 
 ```
 cargo run -p iclp-cli -- rules examples/my-tech.toml
+```
+
+To do any of this in a script, or to write checks that need more than a rule, use
+[`iclp` from Python](crates/iclp-python/README.md):
+
+```python
+import iclp
+
+cell = iclp.open("examples/nand2.iclp").top
+print(cell.check(), cell.truth_table())
 ```
 
 ## Documentation
