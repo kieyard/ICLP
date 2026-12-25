@@ -14,7 +14,27 @@ for cell in design:
         print("  fix:", problem.fix)
 ```
 
-## Installing it
+## In the app
+
+The **Script** menu needs Python 3.10 or later on your computer. Nothing else has to be
+installed: this package comes with the app.
+
+- **Console** runs what you type on the open design. `cell` is the open cell, `design` is all of
+  it, and `iclp` is this package. An empty line ends a loop, and the up arrow brings back what you
+  typed before.
+- **Run Script…** runs a file, with the same names to hand.
+- **Record a Script** writes what you draw as Python, so that you can do it again or change it.
+- `show(...)` marks places on the drawing: regions, problems, nets, shapes, placed cells or boxes.
+  `show()` takes the marks away.
+
+Whatever the code did to the design is one step to undo. If you draw while it runs, then your
+drawing stays and the code's changes are left out. **Stop** ends code that takes too long, and
+Python forgets its variables.
+
+Scripts can do everything that you can on your computer, such as reading and deleting files. Only
+run those that you trust.
+
+## Installing it for use without the app
 
 It isn't on PyPI yet, so build it from the repository. You need Rust and Python 3.10 or later:
 
@@ -121,9 +141,13 @@ out, such as a layer with slanted edges, it gives a Python warning.
 ## Working on it
 
 `src/` is the Rust half (the module `iclp._native`), and `python/iclp/` is the Python half.
+`_app.py` is the other end of the app's console, which runs Python as a program of its own.
 When you add something, add its types to `_native.pyi` too: a test compares the two.
 
 ```
 cargo build -p iclp-python
 python scripts/check_python.py
 ```
+
+The app looks for the library in its own folder, so `cargo build -p iclp-python` is also what the
+console needs when you build ICLP yourself.

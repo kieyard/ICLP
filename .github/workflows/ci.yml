@@ -66,11 +66,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers xvfb libxkbcommon-x11-0
+      # First, as the tests of the console need the Python library. In the test
+      # profile, so `cargo test` reuses it.
+      - run: cargo build --workspace --profile test
       - run: cargo test --workspace
         env:
           ICLP_REQUIRE_GPU: "1"
-      # The test profile, so this reuses what `cargo test` just compiled.
-      - run: cargo build --workspace --profile test
+          ICLP_NEEDS_PYTHON: "1"
       - name: App smoke test (open NOT_GATE and take a screenshot)
         run: >
           xvfb-run -a -s "-screen 0 1400x900x24"

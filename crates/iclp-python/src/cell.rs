@@ -363,7 +363,8 @@ impl Cell {
     ///
     /// `via` is the layer of the holes, such as `contact`, and `on` is the lower
     /// of the two layers that they join.
-    #[pyo3(signature = (via, on, columns=1, rows=1, *, at=(0.0, 0.0)))]
+    #[pyo3(signature = (via, on, columns=1, rows=1, *, at=(0.0, 0.0), rotate=0, mirror=false))]
+    #[expect(clippy::too_many_arguments, reason = "they are keywords in Python")]
     fn place_contacts(
         &self,
         via: &str,
@@ -371,6 +372,8 @@ impl Cell {
         columns: u32,
         rows: u32,
         at: (f64, f64),
+        rotate: i64,
+        mirror: bool,
     ) -> PyResult<Placed> {
         let part = Part::Holes {
             via: via.to_owned(),
@@ -378,52 +381,87 @@ impl Cell {
             columns,
             rows,
         };
-        self.put(&part, at, 0, false)
+        self.put(&part, at, rotate, mirror)
     }
 
     /// Places contacts that join the silicon under a kind of transistor to its
     /// supply.
-    #[pyo3(signature = (kind, columns=1, rows=1, *, at=(0.0, 0.0)))]
-    fn place_tap(&self, kind: &str, columns: u32, rows: u32, at: (f64, f64)) -> PyResult<Placed> {
+    #[pyo3(signature = (kind, columns=1, rows=1, *, at=(0.0, 0.0), rotate=0, mirror=false))]
+    fn place_tap(
+        &self,
+        kind: &str,
+        columns: u32,
+        rows: u32,
+        at: (f64, f64),
+        rotate: i64,
+        mirror: bool,
+    ) -> PyResult<Placed> {
         let part = Part::Tap {
             device: kind.to_owned(),
             columns,
             rows,
         };
-        self.put(&part, at, 0, false)
+        self.put(&part, at, rotate, mirror)
     }
 
-    /// The shapes that are drawn in it, on one layer or on all of them. Those in
+    /// The shapes that are drawn in it: all of them, those on one layer, or
+    /// those with exactly this box around them, as `(x0, y0, x1, y1)`. Those in
     /// the cells that are placed in it aren't listed.
-    #[pyo3(signature = (layer=None))]
-    fn shapes(&self, layer: Option<&str>) -> PyResult<Vec<Shape>> {
+    #[pyo3(signature = (layer=None, *, r#box=None))]
+    fn shapes(
+        &self,
+        layer: Option<&str>,
+        r#box: Option<(f64, f64, f64, f64)>,
+    ) -> PyResult<Vec<Shape>> {
         if let Some(layer) = layer {
             self.shared.drawn(layer)?;
         }
+        let around = r#box.map(|b| self.shared.unit.rect(b)).transpose()?;
         self.read(|_| ())?;
         let ids = self.shared.read(|lib| {
             let only = layer.map(|l| lib.find_layer(l));
             let Some(cell) = lib.cell(self.id) else {
                 return Vec::new();
             };
-            let shapes = cell.shapes();
-            let shapes = shapes.filter(|(_, on, _)| only.is_none_or(|l| l == Some(*on)));
+            let wanted = |on, s: &iclp_db::Shape| {
+                only.is_none_or(|l| l == Some(on)) && around.is_none_or(|r| r == s.bbox())
+            };
+            let shapes = cell.shapes().filter(|(_, on, s)| wanted(*on, s));
             shapes.map(|(id, ..)| id).collect::<Vec<_>>()
         });
         let shape = |id| Shape::new(self.shared.clone(), self.id, id);
         Ok(ids.into_iter().map(shape).collect())
     }
 
-    /// The labels in it.
-    fn labels(&self) -> PyResult<Vec<Label>> {
-        let ids: Vec<_> = self.read(|c| c.labels().map(|(id, _)| id).collect())?;
+    /// The labels in it: all of them, or those with this text or at this
+    /// `(x, y)`.
+    #[pyo3(signature = (text=None, *, at=None))]
+    fn labels(&self, text: Option<&str>, at: Option<(f64, f64)>) -> PyResult<Vec<Label>> {
+        let at = at.map(|p| self.shared.unit.point(p)).transpose()?;
+        let ids: Vec<_> = self.read(|c| {
+            let labels = c.labels();
+            let labels = labels
+                .filter(|(_, l)| text.is_none_or(|t| l.text == t) && at.is_none_or(|p| l.at == p));
+            labels.map(|(id, _)| id).collect()
+        })?;
         let label = |id| Label::new(self.shared.clone(), self.id, id);
         Ok(ids.into_iter().map(label).collect())
     }
 
-    /// The cells that are placed in it.
-    fn placed(&self) -> PyResult<Vec<Placed>> {
-        let ids: Vec<_> = self.read(|c| c.instances().map(|(id, _)| id).collect())?;
+    /// The cells that are placed in it: all of them, those that show the cell
+    /// with this name, or those with their origin at this `(x, y)`.
+    #[pyo3(signature = (name=None, *, at=None))]
+    fn placed(&self, name: Option<&str>, at: Option<(f64, f64)>) -> PyResult<Vec<Placed>> {
+        let at = at.map(|p| self.shared.unit.point(p)).transpose()?;
+        self.read(|_| ())?;
+        let ids: Vec<_> = self.shared.read(|lib| {
+            let shows = |i: &Instance, n: &str| lib.cell(i.cell).is_some_and(|c| c.name() == n);
+            let all = lib.cell(self.id).into_iter().flat_map(|c| c.instances());
+            let all = all.filter(|(_, i)| {
+                name.is_none_or(|n| shows(i, n)) && at.is_none_or(|p| i.transform.offset == p)
+            });
+            all.map(|(id, _)| id).collect()
+        });
         let placed = |id| Placed::new(self.shared.clone(), self.id, id);
         Ok(ids.into_iter().map(placed).collect())
     }

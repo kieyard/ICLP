@@ -313,11 +313,15 @@ L-Edit also showed that three features every professional expects were listed on
 - The native format gains generated cells (generator name, version, parameters
   and their geometry); GDSII export is unaffected.
 - PyO3 is Apache-2.0 OR MIT and Python's licence is GPL-compatible, so the
-  bindings fit ADR-017. The desktop app will need to bundle or detect a Python
-  runtime for its console; that is decided along with the console.
+  bindings fit ADR-017. The desktop app uses the Python that is on the
+  computer, and says where to get one if there is none. Bundling one would add a lot to the
+  download, and scripts couldn't use the packages that people have installed.
+- The app runs Python as a program of its own and gives it the design in a file. A script that
+  hangs or crashes can't take the app or unsaved work with it, and the app can be built and
+  started without Python. The cost is a copy of the design for each command that changes it.
 - The bindings are a crate of their own, `iclp-python`. One build works with Python 3.10
   and everything later (the "stable ABI"), and building ICLP doesn't need Python. The app and
-  the other crates don't depend on it.
+  the other crates don't link to it: the app finds the library in its own folder.
 - The four XOR2 state-flow pictures in `lessons/C06-cmos-logic-gates/assets`
   came from a throwaway prototype and an M1 screenshot. The real probe engine
   has replaced them (M3).

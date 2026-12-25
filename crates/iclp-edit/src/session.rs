@@ -728,6 +728,29 @@ impl EditSession {
         self.changed(label.to_owned());
     }
 
+    /// Changes the design as one undoable step, which `f` does. If it fails then
+    /// nothing changes.
+    pub fn edit(
+        &mut self,
+        label: &str,
+        f: impl FnOnce(&mut Editor<'_>) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
+        let mut ed = self.doc.edit(label);
+        f(&mut ed)?;
+        let same = ed.is_unchanged();
+        ed.commit();
+        if !same {
+            self.after_history_change(label.to_owned());
+        }
+        Ok(())
+    }
+
+    /// Makes the design the same as another version of it, as one undoable step.
+    /// Nothing happens if it is the same already.
+    pub fn adopt(&mut self, label: &str, to: &Library) -> Result<(), EditError> {
+        self.edit(label, |ed| ed.adopt(to))
+    }
+
     /// Gives the cell another schematic, as one undoable step.
     pub fn set_schematic(&mut self, label: &str, to: Schematic) -> Result<(), EditError> {
         let mut ed = self.doc.edit(label);

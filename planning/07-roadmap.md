@@ -149,7 +149,7 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
 10. **Python API** (ADR-019):
     - ✅ An `iclp` Python package (PyO3) over the headless crates: open, edit, check and save
       designs, run DRC/extraction/LVS and the simulators, and write custom checks.
-    - The app gets a scripting console and a "Run script" command. Macro recording outputs
+    - ✅ The app has a scripting console and a "Run Script" command, and records what you draw as
       Python.
 11. **User-defined parameterised cells** written in Python, on the same mechanism as
     the M3 device generators (e.g. a ring oscillator with N stages or a guard ring

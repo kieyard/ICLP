@@ -38,6 +38,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(len(c.shapes()), 4)
         self.assertEqual(len(c.shapes("poly")), 1)
         self.assertEqual(c.shapes("metal2"), [])
+        self.assertEqual([s.kind for s in c.shapes(box=(0, 18, 10, 22))], ["wire"])
+        self.assertEqual(c.shapes("poly", box=(0, 0, 4, 2)), [])
         box.move(1, 1.5)
         self.assertEqual(box.box, (1, 1.5, 5, 3.5))
         box.remove()
@@ -89,6 +91,12 @@ class Drawing(unittest.TestCase):
         self.assertFalse(inside.pin)
         with self.assertRaisesRegex(iclp.Error, "can't be a label"):
             self.cell.label("a b", "metal1", 0, 0)
+        self.cell.label("A", "metal1", 9, 9)
+        self.assertEqual(len(self.cell.labels("A")), 2)
+        self.assertEqual(self.cell.labels(at=(9, 9))[0].text, "A")
+        self.cell.labels("A", at=(9, 9))[0].remove()
+        label.move(1, -1)
+        self.assertEqual((label.at, label.text, label.pin), ((2, 1), "A", True))
         label.remove()
         self.assertEqual([l.text for l in self.cell.labels()], ["n<1>"])
 
@@ -107,6 +115,8 @@ class Drawing(unittest.TestCase):
         self.assertEqual(one.cell, child)
         self.assertEqual(len(self.cell.placed()), 4)
         self.assertEqual(self.cell.region("metal1").box, (0, -4, 118, 26))
+        self.assertEqual(self.cell.placed("child", at=(10, 20))[0].name, "first")
+        self.assertEqual((len(self.cell.placed("child")), self.cell.placed("cell")), (4, []))
         for t in [(r, m) for r in (0, 90, 180, 270) for m in (False, True)]:
             placed = self.cell.place(child, rotate=t[0], mirror=t[1])
             self.assertEqual((placed.rotate, placed.mirror), t)
@@ -123,6 +133,15 @@ class Drawing(unittest.TestCase):
         self.assertEqual(len(self.design), 2)
         self.assertEqual([t.width for t in self.cell.transistors()], [8] * 4)
         self.assertEqual(self.cell.check(), [])
+        # It goes away with the last of them.
+        first, second = self.cell.placed()
+        first.remove()
+        self.assertEqual(len(self.design), 2)
+        second.remove()
+        self.assertEqual([c.name for c in self.design], ["cell"])
+        contacts = self.cell.place_contacts("contact", "poly", 1, 3, rotate=90)
+        x0, y0, x1, y1 = contacts.box
+        self.assertGreater(x1 - x0, y1 - y0)
 
     def test_cells(self):
         d = self.design

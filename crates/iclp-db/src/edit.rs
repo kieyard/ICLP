@@ -73,56 +73,96 @@ pub enum EditError {
     },
 }
 
-/// A primitive, reversible change.
+/// One change to a design. An undoable step is a list of these.
 #[derive(Debug, Clone)]
-enum Change {
+pub enum Change {
+    /// A new cell.
     InsertCell(CellId, Box<Cell>),
+    /// A cell that is gone.
     RemoveCell(CellId, Box<Cell>),
+    /// Another name for a cell.
     RenameCell {
+        /// The cell.
         cell: CellId,
+        /// Its old name.
         from: String,
+        /// Its new name.
         to: String,
     },
+    /// Another record of how a cell was made.
     SetGenerated {
+        /// The cell.
         cell: CellId,
+        /// The old record.
         from: Option<Generated>,
+        /// The new record.
         to: Option<Generated>,
     },
+    /// Another schematic for a cell.
     SetSchematic {
+        /// The cell.
         cell: CellId,
+        /// The old one.
         from: Box<Option<Schematic>>,
+        /// The new one.
         to: Box<Option<Schematic>>,
     },
+    /// A shape that is new. What was changed is gone, and then new with the same id.
     InsertShape {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: ShapeId,
+        /// Its layer.
         layer: LayerId,
+        /// The shape.
         shape: Shape,
     },
+    /// A shape that is gone. What was changed is gone, and then new with the same id.
     RemoveShape {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: ShapeId,
+        /// Its layer.
         layer: LayerId,
+        /// The shape.
         shape: Shape,
     },
+    /// A placed cell that is new. What was changed is gone, and then new with the same id.
     InsertInstance {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: InstanceId,
+        /// The placed cell.
         inst: Instance,
     },
+    /// A placed cell that is gone. What was changed is gone, and then new with the same id.
     RemoveInstance {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: InstanceId,
+        /// The placed cell.
         inst: Instance,
     },
+    /// A label that is new. What was changed is gone, and then new with the same id.
     InsertLabel {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: LabelId,
+        /// The label.
         label: Label,
     },
+    /// A label that is gone. What was changed is gone, and then new with the same id.
     RemoveLabel {
+        /// The cell that it is in.
         cell: CellId,
+        /// Its id.
         id: LabelId,
+        /// The label.
         label: Label,
     },
 }
@@ -284,6 +324,12 @@ impl Document {
         }
     }
 
+    /// The steps that can be undone, oldest first: the label of each, and its
+    /// changes.
+    pub fn steps(&self) -> impl ExactSizeIterator<Item = (&str, &[Change])> {
+        self.undo.iter().map(|t| (&*t.label, &t.changes[..]))
+    }
+
     /// True if there is something to undo.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
@@ -350,6 +396,11 @@ impl Editor<'_> {
     /// The id for a layer name, adding it if new.
     pub fn layer(&mut self, name: &str) -> LayerId {
         self.doc.lib.layer(name)
+    }
+
+    /// What has been changed so far.
+    pub fn changes(&self) -> &[Change] {
+        &self.changes
     }
 
     fn record(&mut self, c: Change) {

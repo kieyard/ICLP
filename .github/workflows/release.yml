@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p iclp-app -p iclp-cli
+      - run: cargo build --release --locked -p iclp-app -p iclp-cli -p iclp-python
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about
@@ -64,6 +64,13 @@ jobs:
           ext=""
           if [ "${{ runner.os }}" = "Windows" ]; then ext=".exe"; fi
           cp "target/release/iclp$ext" "target/release/iclp-cli$ext" "dist/$name/"
+          # What scripts need, next to the app, which looks for it there.
+          case "${{ runner.os }}" in
+            Windows) library=iclp_python.dll ;;
+            macOS) library=libiclp_python.dylib ;;
+            *) library=libiclp_python.so ;;
+          esac
+          cp "target/release/$library" "dist/$name/"
           cp -r LICENSE LICENSES THIRD-PARTY-NOTICES.txt README.md examples "dist/$name/"
           cd dist
           if [ "${{ runner.os }}" = "Windows" ]; then

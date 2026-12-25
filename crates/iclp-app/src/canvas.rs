@@ -18,6 +18,10 @@ use iclp_tech::Technology;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// What a script marked.
+const SHOWN: Color32 = Color32::from_rgb(20, 90, 230);
+/// The most of its places that are drawn.
+const MOST_PLACES: usize = 20_000;
 /// Light background: closer to a printed drawing, and what the lessons'
 /// pictures use.
 pub const BACKGROUND: Color32 = Color32::from_rgb(250, 250, 247);
@@ -119,6 +123,8 @@ pub struct Marks<'a> {
     pub boxes: &'a boxes::Choice,
     /// The transistor picked from the list, or the bad gate after them all.
     pub picked: Option<usize>,
+    /// Places that a script marked.
+    pub shown: &'a [iclp_geom::Rect],
 }
 
 /// What the status bar shows about the canvas.
@@ -192,6 +198,16 @@ impl Canvas {
     pub fn fit_area_next_frame(&mut self, area: iclp_geom::Rect) {
         self.fit_pending = true;
         self.fit_area = Some(area);
+    }
+
+    /// Whether all of an area can be seen, big enough to notice.
+    pub fn shows(&self, area: &iclp_geom::Rect) -> bool {
+        let size = self.viewport.size();
+        let a = self.viewport.to_screen([area.x0 as f64, area.y0 as f64]);
+        let b = self.viewport.to_screen([area.x1 as f64, area.y1 as f64]);
+        let inside =
+            |p: [f32; 2]| (0.0..=size[0]).contains(&p[0]) && (0.0..=size[1]).contains(&p[1]);
+        inside(a) && inside(b) && (a[0] - b[0]).abs().max((a[1] - b[1]).abs()) >= 6.0
     }
 
     /// Forgets the cached scene, e.g. after opening another design.
@@ -322,6 +338,7 @@ impl Canvas {
         }
         // Again without the fill, so outlines show on top of other layers.
         self.draw_ghost(&painter, rect, marks.ghost, palette, 0.0);
+        self.draw_shown(&painter, rect, marks.shown);
         let hovered = self.draw_marks(&painter, rect, marks, pointer);
         if let Some(net) = marks.net {
             self.draw_route(&painter, rect, net);
@@ -475,6 +492,17 @@ impl Canvas {
                 egui::FontId::proportional(13.0),
                 Color32::from_gray(40),
             );
+        }
+    }
+
+    /// The places that a script marked. Blue, as problems are red.
+    fn draw_shown(&self, painter: &egui::Painter, rect: Rect, shown: &[iclp_geom::Rect]) {
+        let places = shown.iter().map(|r| self.screen_rect(rect, r));
+        let places = places.filter(|r| r.expand(5.0).intersects(rect));
+        for r in places.take(MOST_PLACES) {
+            let r = Rect::from_center_size(r.center(), r.size().max(Vec2::splat(5.0)));
+            painter.rect_filled(r, 0.0, SHOWN.gamma_multiply(0.35));
+            painter.rect_stroke(r, 0.0, Stroke::new(2.0, SHOWN), StrokeKind::Outside);
         }
     }
 
@@ -1540,6 +1568,7 @@ mod tests {
                     circuit: None,
                     numbers: false,
                     picked: None,
+                    shown: &[],
                     cut: None,
                     probe: None,
                     boxes: &boxes::Choice::default(),
@@ -1676,6 +1705,7 @@ mod tests {
             circuit: None,
             numbers: false,
             picked: None,
+            shown: &[],
             cut: None,
             probe: None,
         };
