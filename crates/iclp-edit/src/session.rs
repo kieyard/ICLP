@@ -594,6 +594,13 @@ impl EditSession {
 
     // ----------------------------------------------------------- commands
 
+    /// Makes the design one for another technology with the same layers. Undo
+    /// doesn't take it back.
+    pub fn set_technology(&mut self, name: &str) {
+        self.doc.set_technology(name);
+        self.changed(format!("This design uses {name} now"));
+    }
+
     /// Undoes the last edit. Returns its label. While drawing a polygon or a
     /// wire it takes back the last corner instead.
     pub fn undo(&mut self) -> Option<String> {

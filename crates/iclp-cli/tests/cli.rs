@@ -254,3 +254,47 @@ fn a_layout_can_be_compared_with_a_netlist() {
     let (code, text) = own("examples/nor2.iclp");
     assert!(code == Some(2) && text.contains("no schematic"), "{text}");
 }
+
+#[test]
+fn rules_are_tried_on_their_examples() {
+    let tech = repo("examples/my-tech.toml");
+    let out = cli().arg("rules").arg(&tech).output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.status.success() && text.contains("2 examples, 0 wrong"),
+        "{text}"
+    );
+    // A rule that lets its mistake through is reported.
+    let weak = std::fs::read_to_string(&tech).unwrap();
+    let weak = weak.replace("min = \"3 lambda\"", "min = \"1 lambda\"");
+    let file = scratch("weak.toml");
+    std::fs::write(&file, weak).unwrap();
+    let out = cli().arg("rules").arg(&file).output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        text.contains("contact.spacing.gate: example 2 should be caught"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_technology_beside_the_design_is_used() {
+    let folder = scratch("beside");
+    std::fs::create_dir_all(&folder).unwrap();
+    let design = std::fs::read_to_string(repo("examples/inverter.iclp")).unwrap();
+    let file = folder.join("inverter.iclp");
+    std::fs::write(
+        &file,
+        design.replace("Some(\"iclp-edu\")", "Some(\"strict\")"),
+    )
+    .unwrap();
+    let drc = || cli().arg("drc").arg(&file).output().unwrap();
+    let out = drc();
+    assert!(String::from_utf8(out.stderr).unwrap().contains("strict"));
+    assert!(out.status.success());
+    let tech = "[technology]\nname = \"strict\"\nextends = \"iclp-edu\"\n\
+                [[rule]]\nid = \"metal1.width\"\nmin = \"40 lambda\"\nsummary = \"Wide.\"\n";
+    std::fs::write(folder.join("strict.toml"), tech).unwrap();
+    assert_eq!(drc().status.code(), Some(1));
+}

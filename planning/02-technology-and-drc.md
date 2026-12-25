@@ -129,8 +129,10 @@ high resistance, or the contact etch punches through to whatever is beneath.
   mentions, a new name adds one, and `remove_rules` drops rules. The files are
   combined before lengths are worked out, so changing `lambda` rescales everything.
   Changing a distance without its `summary` gives a warning. See
-  [`examples/my-tech.toml`](../examples/my-tech.toml). So far only `iclp-cli --tech`
-  can load a technology from a file; the app needs the rule editor (M4).
+  [`examples/my-tech.toml`](../examples/my-tech.toml).
+  **In the app (M4):** a technology of your own is a `NAME.toml` file in the `my-technologies`
+  folder, next to the Academy progress file. A design keeps only its name. ICLP looks beside the
+  design first, so a design and its technology can be shared by sending both files.
 
 ## Rule kinds
 
@@ -349,11 +351,19 @@ There are three levels of rule authoring:
 
 ### Rule-authoring workflow in the UI
 
-- A **Rule Editor** panel: pick a kind, set layers and values, write the
-  explanation, then **test it immediately** against example layouts (pass/fail examples
-  that the author draws alongside the rule).
-- **Rule test cases are mandatory** for rules shared in a tech file: each rule
-  should come with at least one layout that must pass and one that must fail.
+- ✅ A **rule editor** (M4, **Check > My Rules**): pick a kind, set layers and values, write the
+  explanation, then **test it immediately** against small layouts that you draw on the canvas,
+  some that should be fine and some that should be caught.
+  - The technologies that come with ICLP can't be changed. The first step is to make one of your
+    own that builds on the one in use.
+  - Inherited rules can be given another distance or explanation, or left out. Only what is
+    different goes in the file.
+  - Layers worked out from others can be added, and used in rules.
+  - Nothing is saved that would make the file unusable. Notes in the file, and settings that the
+    editor has no field for, stay as they are.
+- ✅ **Rule test cases** (M4): `examples` of a rule are small layouts in lambda (or µm, without a
+  lambda), with `keeps = true` or `false`. `iclp-cli rules` tries them all. A rule that is shared
+  should have at least one of each; the editor asks for them but doesn't insist.
 - **"Derive this rule" lab** (Academy): a simulated fab experiment. The learner
   draws a test structure (e.g. a comb of metal lines at decreasing spacing),
   ICLP "fabricates" it with a statistical model of lithography variation, and

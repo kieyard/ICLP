@@ -4,9 +4,10 @@
 use crate::derived::{self, Derived};
 use crate::units::{Units, parse_area, parse_length};
 use crate::{
-    Capacitance, Channel, Color, Connection, Device, FillPattern, GdsLayer, Layer, LayerIndex,
-    LayerStyle, Rule, RuleCheck, Severity, Stack, Technology,
+    Capacitance, Channel, Color, Connection, Device, Example, FillPattern, GdsLayer, Layer,
+    LayerIndex, LayerStyle, Rule, RuleCheck, Severity, Stack, Technology,
 };
+use iclp_geom::{Coord, Rect};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -196,6 +197,15 @@ struct RawRule {
     demo: Option<String>,
     #[serde(default)]
     references: Vec<String>,
+    #[serde(default)]
+    examples: Vec<RawExample>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawExample {
+    keeps: bool,
+    shapes: Vec<(String, f64, f64, f64, f64)>,
 }
 
 const KINDS: &str = "width, spacing, enclosure, extension, exact_size, area, enclosed_area, rectangle, grid, landing";
@@ -271,6 +281,12 @@ fn entries(mut file: toml::Table) -> Result<RawTech, TechError> {
         }),
         _ => Err(TechError::Invalid(problems)),
     }
+}
+
+/// What one unit is in the examples of rules: lambda or, without one, a
+/// micrometre.
+pub(crate) fn example_step(lambda: Option<Coord>, dbu_per_micron: u32) -> Coord {
+    lambda.unwrap_or(Coord::from(dbu_per_micron)).max(1)
 }
 
 struct Ctx {
@@ -349,6 +365,7 @@ pub(crate) fn load(
     };
     let file: toml::Table = toml::from_str(src).map_err(syntax)?;
     let extends = file.get("technology").and_then(|t| t.get("extends"));
+    let mut root = None;
     let raw: RawTech = if extends.is_some_and(toml::Value::is_str) {
         // Every technology needs a name of its own.
         let named = file.get("technology").and_then(|t| t.get("name"));
@@ -356,7 +373,9 @@ pub(crate) fn load(
             cx.err("[technology]", "`name` is missing");
             return Err(TechError::Invalid(cx.problems));
         }
-        entries(crate::extends::resolve(file, source, &mut cx.warnings)?)?
+        let (whole, name) = crate::extends::resolve(file, source, &mut cx.warnings)?;
+        root = Some(name);
+        entries(whole)?
     } else {
         toml::from_str(src).map_err(syntax)?
     };
@@ -909,6 +928,46 @@ pub(crate) fn load(
             }
         }
 
+        let mut examples = Vec::with_capacity(r.examples.len());
+        for (i, e) in r.examples.into_iter().enumerate() {
+            let mut shapes = Vec::with_capacity(e.shapes.len());
+            for (name, x0, y0, x1, y1) in e.shapes {
+                let mut wrong = |what: &str| {
+                    cx.err(
+                        &loc,
+                        format!("example {}, a shape on {name:?}: {what}", i + 1),
+                    );
+                };
+                let Some(layer) = layers.iter().position(|l| l.name == name) else {
+                    wrong("only layers that can be drawn on have shapes");
+                    continue;
+                };
+                let step = example_step(units.lambda, units.dbu_per_micron) as f64;
+                let edges = [x0, y0, x1, y1].map(|v| {
+                    let exact = v * step;
+                    // Decimals such as 0.17 aren't exact.
+                    let near = (exact - exact.round()).abs() < 1e-3 && exact.abs() < 1e9;
+                    near.then(|| exact.round() as i64)
+                });
+                match edges {
+                    [Some(x0), Some(y0), Some(x1), Some(y1)] if x0 < x1 && y0 < y1 => {
+                        shapes.push((LayerIndex(layer), Rect::new(x0, y0, x1, y1)));
+                    }
+                    [Some(_), Some(_), Some(_), Some(_)] => {
+                        wrong("write its left, bottom, right and top edges, in that order");
+                    }
+                    _ => wrong("an edge isn't a whole number of database units"),
+                }
+            }
+            if shapes.is_empty() {
+                cx.err(&loc, format!("example {} has no shapes", i + 1));
+            }
+            examples.push(Example {
+                keeps: e.keeps,
+                shapes,
+            });
+        }
+
         if let Some(check) = check {
             rules.push(Rule {
                 id: r.id,
@@ -919,6 +978,7 @@ pub(crate) fn load(
                 fix: r.fix,
                 demo: r.demo,
                 references: r.references,
+                examples,
             });
         }
     }
@@ -940,6 +1000,7 @@ pub(crate) fn load(
     Ok(Technology {
         name: info.name.clone(),
         description: info.description.trim().to_owned(),
+        root: root.unwrap_or_else(|| info.name.clone()),
         dbu_per_micron: info.dbu_per_micron,
         lambda: units.lambda,
         grid,

@@ -44,3 +44,9 @@ keeps contacts a little further from gates than from other poly, because that \
 mistake ruins the whole transistor.
 """
 fix = "Move the contact away from the gate, and lengthen the diffusion if you need the room."
+# Small layouts to try the rule on, in lambda: one that keeps it and one that
+# breaks it. `iclp-cli rules examples/my-tech.toml` checks that it notices.
+examples = [
+    { keeps = true, shapes = [["poly", 0, 0, 2, 10], ["ndiff", -5, 2, 8, 6], ["contact", 5, 3, 7, 5]] },
+    { keeps = false, shapes = [["poly", 0, 0, 2, 10], ["ndiff", -5, 2, 8, 6], ["contact", 4, 3, 6, 5]] },
+]
