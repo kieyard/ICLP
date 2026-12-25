@@ -22,6 +22,7 @@ and a layer of local wires under them.
 dbu_per_micron = 1000
 grid = "0.005 um"
 trench = "0.3 um"
+pin_grid = "0.46 um"
 supply = 1.8
 
 # ---------------------------------------------------------------- layers
@@ -1330,8 +1331,9 @@ layer = "met1"
 min = "0.14 um2"
 summary = "A hole in met1 must have an area of at least 0.14 µm²."
 why = """
-The resist for such a hole is a small pillar. If it is too thin, it falls over, \
-and the hole fills with metal.
+The metal is etched away through an opening in the resist. Little light gets \
+through a very small one, so it may not open completely, and some or all of the \
+metal stays in the hole.
 """
 fix = "Make the hole larger, or fill it in."
 references = ["SKY130 m1.7"]
@@ -1484,8 +1486,9 @@ layer = "met2"
 min = "0.14 um2"
 summary = "A hole in met2 must have an area of at least 0.14 µm²."
 why = """
-The resist for such a hole is a small pillar. If it is too thin, it falls over, \
-and the hole fills with metal.
+The metal is etched away through an opening in the resist. Little light gets \
+through a very small one, so it may not open completely, and some or all of the \
+metal stays in the hole.
 """
 fix = "Make the hole larger, or fill it in."
 references = ["SKY130 m2.7"]

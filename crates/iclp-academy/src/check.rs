@@ -90,6 +90,15 @@ impl<'a> Design<'a> {
     }
 }
 
+/// What a step wants traced.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Tracing<'a> {
+    /// The outlines.
+    pub ghost: &'a [(String, Rect)],
+    /// What was there when the step began, which may stay.
+    pub before: &'a [(String, Rect)],
+}
+
 /// One question about a design. Lesson files write them as text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Check {
@@ -172,6 +181,11 @@ pub enum Check {
         /// The name.
         name: String,
     },
+    /// `split(name='A')`: the name is on wires that don't touch.
+    Split {
+        /// The name.
+        name: String,
+    },
     /// `truth(wire='Y', is='not A')`: what the wire does for every combination
     /// of the inputs.
     Truth {
@@ -209,7 +223,7 @@ pub enum Check {
         circuit: &'static Known,
     },
     /// `matches_ghost()`: the shapes are where the step's outlines are, give
-    /// or take 1λ.
+    /// or take 1λ, or half of the narrowest line in a process without it.
     MatchesGhost,
     /// `no_violations()` or `no_violations(rule='poly.width')`.
     NoViolations {
@@ -239,6 +253,9 @@ impl Check {
                 w: args.length("w")?,
                 l: args.length("l")?,
             },
+            "wired" if tech.layer("metal1").is_none() => {
+                return Err("wired needs a layer called metal1".into());
+            }
             "wired" => Check::Wired {
                 device: args.device()?,
             },
@@ -259,6 +276,9 @@ impl Check {
                 b: args.need("b")?,
             },
             "whole" => Check::Whole {
+                name: args.need("name")?,
+            },
+            "split" => Check::Split {
                 name: args.need("name")?,
             },
             "truth" => {
@@ -297,7 +317,7 @@ impl Check {
             _ => {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
-                     side_by_side, label, joined, apart, whole, truth, placed, fits, \
+                     side_by_side, label, joined, apart, whole, split, truth, placed, fits, \
                      matches, differs, matches_ghost or no_violations"
                 ));
             }
@@ -308,8 +328,8 @@ impl Check {
         }
     }
 
-    /// Whether the design passes. `ghost` is the step's outlines.
-    pub fn passes(&self, d: &Design, ghost: &[(String, Rect)]) -> bool {
+    /// Whether the design passes.
+    pub fn passes(&self, d: &Design, tracing: Tracing<'_>) -> bool {
         match self {
             Check::Exists {
                 layer,
@@ -371,6 +391,7 @@ impl Check {
                 !a.is_empty() && !b.is_empty() && !a.iter().any(|net| b.contains(net))
             }
             Check::Whole { name } => d.named(name).len() == 1,
+            Check::Split { name } => d.named(name).len() > 1,
             Check::Truth { wire, formula, .. } => d.truth().is_some_and(|t| {
                 let output = t.pins.outputs.iter().position(|p| p.name == *wire);
                 let (Some(output), Ok(want)) = (output, t.expected(formula)) else {
@@ -390,7 +411,7 @@ impl Check {
                 .is_some_and(|b| b.width() <= *w && b.height() <= *h),
             Check::Matches { circuit } => d.is_same(circuit) == Some(true),
             Check::Differs { circuit } => d.is_same(circuit) == Some(false),
-            Check::MatchesGhost => untraced(d, ghost).is_empty(),
+            Check::MatchesGhost => untraced(d, tracing).is_empty(),
             Check::NoViolations { rule } => {
                 d.report.unchecked.is_empty()
                     && !d
@@ -470,6 +491,7 @@ impl Check {
             Check::Joined { a, b } => format!("{a} and {b} joined together"),
             Check::Apart { a, b } => format!("{a} and {b} on separate wires"),
             Check::Whole { name } => format!("{name} all one wire"),
+            Check::Split { name } => format!("{name} on wires that don't touch"),
             Check::Truth { wire, is, .. } => format!("{wire} is {is}, whatever the inputs"),
             Check::Placed { cell, count: 1 } => format!("One {cell} cell"),
             Check::Placed { cell, count } => format!("{count} {cell} cells"),
@@ -482,15 +504,18 @@ impl Check {
             Check::Differs { circuit } => format!("Not the same circuit as {}", circuit.title),
             Check::MatchesGhost => "Shapes that match the dashed outlines".into(),
             Check::NoViolations { rule: None } => "No broken design rules".into(),
-            Check::NoViolations { rule: Some(r) } => format!("{} fixed", tech.rules[*r].id),
+            Check::NoViolations { rule: Some(r) } => {
+                format!("Nothing breaks {}", tech.rules[*r].id)
+            }
         }
     }
 }
 
-/// The outlines that aren't traced yet, give or take 1λ. If too much is drawn on
+/// The outlines that aren't traced yet, give or take that much. If too much is drawn on
 /// a layer, that is all of the layer's outlines, to show what should be there.
-pub(crate) fn untraced(d: &Design, ghost: &[(String, Rect)]) -> Vec<(String, Rect)> {
-    let slack = d.tech.lambda.unwrap_or(1);
+pub(crate) fn untraced(d: &Design, tracing: Tracing<'_>) -> Vec<(String, Rect)> {
+    let Tracing { ghost, before } = tracing;
+    let slack = d.tech.unit();
     let mut layers: Vec<&str> = ghost.iter().map(|(l, _)| l.as_str()).collect();
     layers.sort_unstable();
     layers.dedup();
@@ -498,7 +523,8 @@ pub(crate) fn untraced(d: &Design, ghost: &[(String, Rect)]) -> Vec<(String, Rec
     for layer in layers {
         let drawn = d.region(layer);
         let rects = || ghost.iter().filter(|(l, _)| l == layer).map(|(_, r)| *r);
-        let most = Region::from_rects(rects().map(|r| grow(r, slack)));
+        let old = before.iter().filter(|(l, _)| l == layer).map(|(_, r)| *r);
+        let most = Region::from_rects(rects().chain(old).map(|r| grow(r, slack)));
         let too_much = !drawn.difference(&most).is_empty();
         let left = rects().filter(|r| {
             // A thin outline still needs its middle filled.

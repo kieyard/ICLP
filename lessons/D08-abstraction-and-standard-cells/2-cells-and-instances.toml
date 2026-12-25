@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.2"
+title = "Cells and instances"
+module = "Abstraction and standard cells"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+The register file of your CPU has about a thousand copies of one small memory cell. Find a mistake in it, and you fix it once.
+"""
+
+[[step]]
+kind = "read"
+title = "One drawing, three copies"
+text = """
+Here are three inverters. But there's only **one drawing** of an inverter, used three times.
+
+- The drawing is the **cell**. Its name is `inv`.
+- Each place that uses it is an **instance**. It only remembers which cell it is, where it goes, and which way round.
+
+So a chip with a million inverters doesn't need a million drawings.
+"""
+start = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [22, 0] }, { cell = "inv", at = [44, 0] }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }]
+
+[[step]]
+kind = "draw"
+title = "Change one, change all"
+text = """
+Make the NMOS wider, from 6λ to 8λ, in all three at once:
+
+1. With **Select**, click any of the inverters and press **E**. That opens the cell, and the others turn pale.
+2. On `ndiff`, draw a box right on top of the one that's there: as wide as it is, and 2λ tall.
+3. Press **Shift+E** to go back out.
+
+Watch the other two as you draw.
+"""
+check = ["transistors(device='nmos', count=3, w='8 lambda')", "no_violations()"]
+hint = "The ndiff is the green box near the bottom, from 7λ to 13λ. Yours goes from 13λ to 15λ. The step is marked once you're back outside, so don't forget Shift+E."
+solution = [{ cell = "inv_wide", called = "inv", at = [0, 0] }, { cell = "inv_wide", called = "inv", at = [22, 0] }, { cell = "inv_wide", called = "inv", at = [44, 0] }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }]
+
+[[step]]
+kind = "quiz"
+title = "Careful"
+text = "It's handy that every instance changes. When is it dangerous?"
+
+[[step.choice]]
+text = "When the cell gets faster"
+reply = "That's usually what you hope for."
+
+[[step.choice]]
+text = "When there are only a few instances"
+reply = "Then there's less to go wrong, not more."
+
+[[step.choice]]
+text = "When a pin moves"
+right = true
+reply = "Right. The wires outside stay where they were, so they'd miss the pin in every place at once. The pins are a promise: you can change anything but those."
+
+[[step]]
+kind = "mistake"
+title = "Upside down"
+text = """
+An instance can be turned. With it selected, **R** rotates it, **H** mirrors it from left to right, and **V** from top to bottom.
+
+These two inverters share their rails. The one on the **right** has labels on its input and output. Click it and press **V**. Then look at its rails.
+"""
+start = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [22, 0] }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }, { label = "A", on = "poly", at = [33, 24] }, { label = "Y", on = "metal1", at = [37, 24] }]
+makes = "truth(wire='Y', is='A')"
+broken = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [22, 49], turn = "upside_down" }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }, { label = "A", on = "poly", at = [33, 24] }, { label = "Y", on = "metal1", at = [37, 24] }]
+after = """
+**You swapped its supply!** Upside down, the inverter's GND rail is at the top, where it meets the VDD of its neighbour. At the bottom it's the other way round.
+
+Now its NMOS pulls Y up, and its PMOS pulls Y down. It no longer inverts: Y follows A, and badly, as both transistors are doing the job they're worst at.
+
+No design rule is broken. The metal is fine, only the idea is wrong.
+
+**Now fix it**: turn the inverter back.
+"""
+check = ["truth(wire='Y', is='not A')", "no_violations()"]
+fixed = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [22, 0] }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }, { label = "A", on = "poly", at = [33, 24] }, { label = "Y", on = "metal1", at = [37, 24] }]
+hint = "Select the inverter on the right and press V once more, or press Ctrl+Z."
+
+[[step]]
+kind = "draw"
+title = "When upside down is right"
+text = """
+Here's a second inverter above the first, for a second row.
+
+Turn the **upper** one upside down with **V**. Its VDD rail is now at the bottom. Drag it straight down until that rail lies exactly on the VDD rail of the lower one.
+
+The two rows share a rail, and their n-wells become one.
+"""
+start = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [0, 58] }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }]
+check = ["fits(w='22 lambda', h='94 lambda')", "pieces(layer='nwell', count=1)", "apart(a='VDD', b='GND')", "no_violations()"]
+hint = "After turning it, move it down by 13λ. The rails are 4λ tall, and should cover each other completely."
+solution = [{ cell = "inv", at = [0, 0] }, { cell = "inv", at = [0, 94], turn = "upside_down" }, { label = "VDD", on = "metal1", at = [11, 47] }, { label = "GND", on = "metal1", at = [11, 2] }]
+
+[[step]]
+kind = "quiz"
+title = "What made that work?"
+text = "Why could these two share a rail without any wires?"
+
+[[step.choice]]
+text = "Because every cell has its rails in the same places"
+right = true
+reply = "Right. Someone chose where the rails go *before* drawing the cells. In the next lesson, you'll see how far that idea goes."
+
+[[step.choice]]
+text = "Because they're inverters"
+reply = "A NAND would have worked just as well, as its rails are in the same places."
+
+[[step.choice]]
+text = "Because ICLP moved the rails together"
+reply = "ICLP only did what you told it to. The rails were already in the right places."

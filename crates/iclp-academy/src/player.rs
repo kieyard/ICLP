@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::check::untraced;
+use crate::check::{Tracing, untraced};
 use crate::sim::Sim;
 use crate::{Design, Fault, Layout, Lesson, StepKind};
 use iclp_geom::Rect;
@@ -39,6 +39,8 @@ pub struct Player {
     done: bool,
     /// Outlines that are still to be traced.
     ghost: Vec<(String, Rect)>,
+    /// The shapes that were there when the step began.
+    before: Vec<(String, Rect)>,
     /// The simulation on show.
     sim: Option<Sim>,
     /// In a number step: the last answer checked was wrong.
@@ -57,6 +59,7 @@ impl Player {
             goals: Vec::new(),
             done: false,
             ghost: Vec::new(),
+            before: Vec::new(),
             sim: None,
             wrong: false,
         };
@@ -74,6 +77,7 @@ impl Player {
             StepKind::Draw { ghost, .. } | StepKind::Mistake { ghost, .. } => ghost.shapes.clone(),
             _ => Vec::new(),
         };
+        self.before = self.lesson.layout_at(step).shapes;
         self.done = matches!(self.kind(), StepKind::Read);
         self.wrong = false;
         match self.kind() {
@@ -385,10 +389,14 @@ impl Player {
             | StepKind::Slice { .. }
             | StepKind::Number { .. } => return result,
             StepKind::Draw { checks, ghost, .. } => {
-                self.ghost = untraced(d, &ghost.shapes);
+                let tracing = Tracing {
+                    ghost: &ghost.shapes,
+                    before: &self.before,
+                };
+                self.ghost = untraced(d, tracing);
                 self.goals = checks
                     .iter()
-                    .map(|c| goal(c.goal(d.tech), c.passes(d, &ghost.shapes)))
+                    .map(|c| goal(c.goal(d.tech), c.passes(d, tracing)))
                     .collect();
                 self.done = self.goals.iter().all(|g| g.met);
             }
@@ -398,14 +406,18 @@ impl Player {
                 ghost,
                 ..
             } => {
-                self.ghost = untraced(d, &ghost.shapes);
+                let tracing = Tracing {
+                    ghost: &ghost.shapes,
+                    before: &self.before,
+                };
+                self.ghost = untraced(d, tracing);
                 let (wrong, violation) = match fault {
                     Fault::Rule(rule) => {
                         let mut all = d.report.violations.iter();
                         let found = all.position(|v| v.rule == *rule);
                         (found.is_some(), found)
                     }
-                    Fault::Check(c) => (c.passes(d, &ghost.shapes), None),
+                    Fault::Check(c) => (c.passes(d, tracing), None),
                 };
                 if !self.broken && wrong {
                     self.broken = true;
@@ -422,8 +434,7 @@ impl Player {
                 self.goals = vec![goal(make, self.broken)];
                 // What a good fix is only means something once it's broken.
                 for c in checks.iter().filter(|_| self.broken) {
-                    self.goals
-                        .push(goal(c.goal(d.tech), c.passes(d, &ghost.shapes)));
+                    self.goals.push(goal(c.goal(d.tech), c.passes(d, tracing)));
                 }
                 let fixed = self.broken && !wrong && clean && !empty;
                 self.goals

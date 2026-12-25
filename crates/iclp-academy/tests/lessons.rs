@@ -2,8 +2,8 @@
 #![allow(missing_docs)]
 
 use iclp_academy::{
-    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Update,
-    bundled, markdown, rehearse,
+    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, StepKind, Tracing,
+    Update, bundled, markdown, rehearse,
 };
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
@@ -12,6 +12,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 fn edu() -> Technology {
     iclp_tech::bundled("iclp-edu").unwrap()
+}
+
+/// The lessons, each with its technology.
+fn lessons() -> impl Iterator<Item = (Lesson, Technology)> {
+    let [edu, sky] = ["iclp-edu", "sky130"].map(|t| iclp_tech::bundled(t).unwrap());
+    bundled().into_iter().map(move |l| {
+        let tech = if l.technology == edu.name { &edu } else { &sky };
+        assert_eq!(l.technology, tech.name);
+        let tech = tech.clone();
+        (l, tech)
+    })
 }
 
 /// Calls `f` with a design made of `shapes`, given in lambda.
@@ -31,10 +42,8 @@ fn with<T>(shapes: &[(&str, [i64; 4])], tech: &Technology, f: impl FnOnce(&Desig
 
 #[test]
 fn every_lesson_can_be_finished() {
-    let tech = edu();
-    let problems: Vec<String> = bundled(&tech)
-        .iter()
-        .flat_map(|l| rehearse(l, &tech))
+    let problems: Vec<String> = lessons()
+        .flat_map(|(l, tech)| rehearse(&l, &tech))
         .collect();
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -57,7 +66,7 @@ fn every_lesson_file_is_built_in_and_ids_are_unique() {
     }
     let built_in: BTreeSet<String> = LESSON_FILES.iter().map(|f| f.0.to_owned()).collect();
     assert_eq!(on_disk, built_in);
-    let ids: BTreeSet<String> = bundled(&edu()).into_iter().map(|l| l.id).collect();
+    let ids: BTreeSet<String> = bundled().into_iter().map(|l| l.id).collect();
     assert_eq!(ids.len(), LESSON_FILES.len());
 }
 
@@ -65,7 +74,7 @@ fn every_lesson_file_is_built_in_and_ids_are_unique() {
 fn the_design_rules_module_breaks_every_kind_of_rule() {
     let tech = edu();
     let mut kinds = BTreeSet::new();
-    for l in bundled(&tech) {
+    for l in bundled().iter().filter(|l| l.technology == tech.name) {
         for s in &l.steps {
             if let StepKind::Mistake { fault, .. } = &s.kind
                 && let Fault::Rule(rule) = fault
@@ -81,10 +90,7 @@ fn the_design_rules_module_breaks_every_kind_of_rule() {
 #[test]
 fn the_find_the_bugs_lesson_has_as_many_bugs_as_it_says() {
     let tech = edu();
-    let l = bundled(&tech)
-        .into_iter()
-        .find(|l| l.id == "B04.10")
-        .unwrap();
+    let l = bundled().into_iter().find(|l| l.id == "B04.10").unwrap();
     assert!(l.steps[0].text.contains("**six**"));
     let shapes: Vec<(&str, [i64; 4])> = l.steps[0]
         .start
@@ -103,7 +109,7 @@ fn the_find_the_bugs_lesson_has_as_many_bugs_as_it_says() {
 
 #[test]
 fn lesson_text_has_no_stray_markup() {
-    for l in bundled(&edu()) {
+    for l in bundled() {
         let mut texts: Vec<&str> = l.steps.iter().map(|s| s.text.as_str()).collect();
         texts.push(&l.cpu);
         for s in &l.steps {
@@ -150,7 +156,15 @@ fn checks_answer_questions_about_the_design() {
     let ghost = vec![("poly".into(), Rect::new(200, -500, 400, 2000))];
     let ask = |text: &str| {
         let c = Check::parse(text, &tech).unwrap();
-        with(&shapes, &tech, |d| c.passes(d, &ghost))
+        with(&shapes, &tech, |d| {
+            c.passes(
+                d,
+                Tracing {
+                    ghost: &ghost,
+                    before: &[],
+                },
+            )
+        })
     };
     for (text, expected) in [
         // The L is one piece, 20λ by 10λ.
@@ -178,7 +192,13 @@ fn ghosts_allow_one_lambda_of_slack_and_no_more() {
     let ghost = vec![("metal1".into(), Rect::new(0, 0, 2000, 400))];
     let ok = |r: [i64; 4]| {
         with(&[("metal1", r)], &tech, |d| {
-            Check::MatchesGhost.passes(d, &ghost)
+            Check::MatchesGhost.passes(
+                d,
+                Tracing {
+                    ghost: &ghost,
+                    before: &[],
+                },
+            )
         })
     };
     assert!(ok([0, 0, 20, 4]));
@@ -415,8 +435,7 @@ fn problems_in_experiments_are_explained() {
 /// Every mistake a lesson asks for has a picture in which it goes wrong.
 #[test]
 fn every_mistake_shows_what_happens() {
-    let tech = edu();
-    for lesson in bundled(&tech) {
+    for (lesson, tech) in lessons() {
         for s in &lesson.steps {
             let StepKind::Mistake { fault, broken, .. } = &s.kind else {
                 continue;
@@ -428,7 +447,13 @@ fn every_mistake_shows_what_happens() {
             let (lib, cell) = broken.to_library(&tech);
             let report = iclp_drc::check(&lib, cell, &tech).unwrap();
             for v in report.violations.iter().filter(|v| v.rule == *rule) {
-                let w = iclp_drc::what_happens(v, &lib, cell, &tech).unwrap();
+                let w = iclp_drc::what_happens(v, &lib, cell, &tech);
+                assert_eq!(w.is_some(), iclp_drc::has_picture(*rule, &tech));
+                let Some(w) = w else {
+                    // Only a real process has rules without one.
+                    assert_eq!(lesson.technology, "sky130", "{}", s.title);
+                    continue;
+                };
                 // Corners 2.8λ apart where 3λ is needed just survive the blur.
                 let close = s.title == "Corner to corner";
                 assert!(w.fails || close, "{} {}: {}", lesson.id, s.title, w.result);
@@ -440,8 +465,7 @@ fn every_mistake_shows_what_happens() {
 /// The gates that lessons place are the ones that the learner drew.
 #[test]
 fn placed_cells_are_the_gates_from_their_lessons() {
-    let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let sorted = |l: &Layout| {
         // As areas, as a shape may be drawn in several boxes.
         let mut layers: Vec<&str> = l.shapes.iter().map(|s| s.0.as_str()).collect();
@@ -457,7 +481,8 @@ fn placed_cells_are_the_gates_from_their_lessons() {
         (areas, names)
     };
     let mut used = BTreeSet::new();
-    for placed in lessons.iter().flat_map(|l| &l.steps).filter_map(|s| {
+    let edu = lessons.iter().filter(|l| l.technology == "iclp-edu");
+    for placed in edu.flat_map(|l| &l.steps).filter_map(|s| {
         let start = s.start.as_ref()?;
         Some(&start.placed)
     }) {
@@ -467,6 +492,8 @@ fn placed_cells_are_the_gates_from_their_lessons() {
                 "inv" => "C06.3",
                 "nand2" => "C06.5",
                 "nor2" => "C06.6",
+                // From an example, and checked in a test of its own.
+                "full_adder" | "xor2_core" => continue,
                 other => panic!("which lesson is {other} from?"),
             };
             let lesson = lessons.iter().find(|l| l.id == id).unwrap();
@@ -587,7 +614,7 @@ fn circuit_steps_that_cannot_be_finished_are_caught() {
         (
             "cell = \"inv\"",
             "cell = \"nand9\"",
-            "use one of inv, nand2",
+            "use one of adder8, full_adder, inv",
         ),
         ("label = \"A\"", "label = \"A B\"", "can't be a label"),
         ("\"A=1\"]", "\"A=2\"]", "should look like A=1"),
@@ -610,13 +637,13 @@ fn circuit_steps_that_cannot_be_finished_are_caught() {
 #[test]
 fn checks_answer_questions_about_the_circuit() {
     let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let find = |id: &str| lessons.iter().find(|l| l.id == id).unwrap();
     let ask = |layout: &Layout, text: &str| {
         let (lib, cell) = layout.to_library(&tech);
         let report = iclp_drc::check(&lib, cell, &tech).unwrap();
         let c = Check::parse(text, &tech).unwrap();
-        c.passes(&Design::new(&lib, cell, &tech, &report), &[])
+        c.passes(&Design::new(&lib, cell, &tech, &report), Tracing::default())
     };
     let inverter = find("C06.3").layout_at(8);
     for (text, expected) in [
@@ -679,7 +706,7 @@ fn checks_answer_questions_about_the_circuit() {
 #[test]
 fn outlines_go_away_as_they_are_traced() {
     let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let lesson = lessons.iter().find(|l| l.id == "C05.2").unwrap();
     let mut p = Player::new(lesson.clone(), 3);
     let mut layout = lesson.layout_at(3);
@@ -702,8 +729,7 @@ fn outlines_go_away_as_they_are_traced() {
 
 #[test]
 fn the_view_fits_what_is_on_the_canvas_in_that_step() {
-    let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let lesson = lessons.iter().find(|l| l.id == "C05.6").unwrap();
     // Two transistors, then two wires that cross, then two inverters.
     let tall = lesson.extent(0).unwrap();
@@ -717,7 +743,7 @@ fn the_view_fits_what_is_on_the_canvas_in_that_step() {
 #[test]
 fn a_compare_step_wants_the_right_circuit() {
     let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let lesson = lessons.iter().find(|l| l.id == "C07.3").unwrap();
     let mut p = Player::new(lesson.clone(), 1);
     p.compared("nor2", 4);
@@ -743,7 +769,7 @@ fn a_compare_step_wants_the_right_circuit() {
 #[test]
 fn the_netlists_are_as_the_lesson_says() {
     let tech = edu();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let lesson = lessons.iter().find(|l| l.id == "C07.2").unwrap();
     let netlist = |step: usize| {
         assert!(lesson.steps[step].netlist);
@@ -761,9 +787,8 @@ fn the_netlists_are_as_the_lesson_says() {
 /// Nobody should get through by always clicking the same place.
 #[test]
 fn right_answers_are_not_always_in_the_same_place() {
-    let tech = edu();
     let mut places: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for l in bundled(&tech) {
+    for l in bundled() {
         for s in &l.steps {
             if let StepKind::Quiz { choices } = &s.kind {
                 let right = choices.iter().position(|c| c.right).unwrap();
@@ -782,9 +807,8 @@ fn right_answers_are_not_always_in_the_same_place() {
 /// Learners build on the cells they keep, so these must be worth keeping.
 #[test]
 fn cells_worth_keeping_are_finished() {
-    let tech = edu();
     let mut names = Vec::new();
-    for lesson in iclp_academy::bundled(&tech) {
+    for (lesson, tech) in lessons() {
         for (i, step) in lesson.steps.iter().enumerate() {
             let Some(name) = &step.keep else { continue };
             let at = format!("{} step {}", lesson.id, i + 1);
@@ -827,10 +851,9 @@ fn cells_worth_keeping_are_finished() {
 #[ignore = "needs ngspice"]
 fn the_saved_voltages_are_what_ngspice_gives() {
     use iclp_sim::spice::{Curves, Ngspice, thresholds};
-    let tech = edu();
     let ngspice = Ngspice::find(None).expect("ngspice is installed");
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../lessons/spice/");
-    for l in bundled(&tech) {
+    for (l, tech) in lessons() {
         for (i, s) in l.steps.iter().enumerate() {
             let StepKind::Spice { raise, .. } = &s.kind else {
                 continue;
@@ -866,7 +889,7 @@ fn the_voltages_are_as_the_lesson_says() {
     use iclp_sim::spice::{changes, thresholds};
     let tech = edu();
     let supply = tech.supply.unwrap();
-    let lessons = bundled(&tech);
+    let lessons = bundled();
     let lesson = lessons.iter().find(|l| l.id == "C07.5").unwrap();
     let result = |step: usize, raise: Option<&str>| {
         let canvas = lesson.layout_at(step - 1);
@@ -899,4 +922,97 @@ fn the_voltages_are_as_the_lesson_says() {
     let (want, slack) = answer(8);
     assert!((at(7) - want).abs() < slack / 2.0, "{}", at(7));
     assert!((at(9) - supply / 2.0).abs() < 0.015, "{}", at(9));
+}
+
+/// Names `wires` in a cell, places it on its own and gives its truth table.
+fn table_of(cell: &str, tech: &Technology) -> (usize, iclp_sim::TruthTable) {
+    let src = format!(
+        "[lesson]\nid = \"T\"\ntitle = \"T\"\nmodule = \"T\"\nminutes = 1\n\
+         technology = \"{}\"\nstart = [{{ cell = \"{cell}\", at = [0, 0] }}]\n\
+         [[step]]\nkind = \"read\"\ntitle = \"T\"\ntext = \"T\"\n",
+        tech.name
+    );
+    let layout = Lesson::from_toml(&src, tech).unwrap().start;
+    // Labels only count in the open cell, so that is what is looked at.
+    let (lib, top) = layout.placed[0].inside.to_library(tech);
+    let report = iclp_drc::check(&lib, top, tech).unwrap();
+    assert!(report.violations.is_empty(), "{cell}: {report:?}");
+    let circuit = iclp_extract::circuit(&lib, top, tech);
+    let table = iclp_sim::TruthTable::new(&circuit, tech).unwrap();
+    (circuit.transistors.len(), table)
+}
+
+#[test]
+fn ready_made_cells_for_later_lessons_work() {
+    let (edu, sky) = (edu(), iclp_tech::bundled("sky130").unwrap());
+    for (cell, tech, transistors, formula) in [
+        ("inv_wide", &edu, 2, "not A"),
+        ("inv", &sky, 2, "not A"),
+        ("nand2", &sky, 4, "not (A and B)"),
+    ] {
+        let (count, table) = table_of(cell, tech);
+        assert_eq!(count, transistors);
+        let formula = iclp_sim::Formula::parse(formula).unwrap();
+        let want = table.expected(&formula).unwrap();
+        for (row, want) in table.rows.iter().zip(want) {
+            assert_eq!(row.outputs[0].bit(), Some(want), "{cell}");
+        }
+    }
+    let (_, table) = table_of("full_adder", &edu);
+    let names: Vec<&str> = table.pins.outputs.iter().map(|p| p.name.as_str()).collect();
+    for row in &table.rows {
+        let ones = row.inputs.iter().filter(|i| **i).count();
+        let bit = |name: &str| {
+            let place = names.iter().position(|n| *n == name).unwrap();
+            usize::from(row.outputs[place].bit().unwrap())
+        };
+        assert_eq!(2 * bit("COUT") + bit("S"), ones);
+    }
+}
+
+/// D08.1 shows the adder that comes with ICLP, not one that only looks like it.
+#[test]
+fn the_adder_has_no_broken_rules_and_eight_full_adders() {
+    let lesson = bundled().into_iter().find(|l| l.id == "D08.1").unwrap();
+    let adder = lesson.layout_at(3);
+    let full = adder.placed.iter().filter(|p| p.cell == "full_adder");
+    assert_eq!(full.count(), 8);
+    let tech = edu();
+    let (lib, cell) = adder.to_library(&tech);
+    let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+    assert!(report.violations.is_empty());
+}
+
+/// Tracing on a layer that already has something on it.
+#[test]
+fn what_was_there_before_does_not_count_as_drawn_too_much() {
+    let (lesson, tech) = lessons().find(|(l, _)| l.id == "D08.4").unwrap();
+    let step = 3;
+    let StepKind::Draw { ghost, .. } = &lesson.steps[step].kind else {
+        panic!("it is a drawing step");
+    };
+    let mut p = Player::new(lesson.clone(), step);
+    let mut layout = lesson.layout_at(step);
+    let left = |p: &mut Player, layout: &Layout| {
+        let (lib, cell) = layout.to_library(&tech);
+        let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+        p.update(&Design::new(&lib, cell, &tech, &report));
+        p.ghost().len()
+    };
+    assert_eq!(left(&mut p, &layout), 4);
+    layout.shapes.push(ghost.shapes[0].clone());
+    assert_eq!(left(&mut p, &layout), 3);
+    // Something that nobody asked for brings all of them back.
+    let stray = Rect::new(2000, 0, 2170, 170);
+    layout.shapes.push(("licon1".into(), stray));
+    assert_eq!(left(&mut p, &layout), 4);
+}
+
+#[test]
+fn a_cell_can_be_placed_upside_down() {
+    let lesson = bundled().into_iter().find(|l| l.id == "D08.2").unwrap();
+    let StepKind::Draw { solution, .. } = &lesson.steps[4].kind else {
+        panic!("it is a drawing step");
+    };
+    assert_eq!(solution.bbox(), Some(Rect::new(0, 0, 2200, 9400)));
 }

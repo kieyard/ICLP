@@ -2,6 +2,7 @@
 //! The Academy panel: the list of lessons, the lesson being followed, and
 //! the learner's progress.
 
+use crate::app::TEACHING;
 use crate::checker::Key;
 use eframe::egui::{self, Color32, RichText, TextFormat, text::LayoutJob};
 use iclp_academy::markdown::{self, Block, Span, Style};
@@ -12,6 +13,8 @@ use std::path::PathBuf;
 /// The Academy's state.
 pub struct Academy {
     pub lessons: Vec<Lesson>,
+    /// How many rules the teaching process has.
+    rules: usize,
     /// The panel is showing.
     pub open: bool,
     /// Greet someone who has just installed ICLP.
@@ -77,9 +80,9 @@ pub fn progress_file() -> Option<PathBuf> {
 
 impl Academy {
     pub fn new() -> Self {
-        let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
         Academy {
-            lessons: iclp_academy::bundled(&tech),
+            lessons: iclp_academy::bundled(),
+            rules: iclp_tech::bundled(TEACHING).map_or(0, |t| t.rules.len()),
             open: false,
             welcome: false,
             player: None,
@@ -193,7 +196,12 @@ impl Academy {
             && let StepKind::Mistake { fault, .. } = &p.lesson().steps[p.step()].kind
             && let Fault::Rule(rule) = fault
         {
-            self.progress.rules_met.insert(tech.rules[*rule].id.clone());
+            let id = &tech.rules[*rule].id;
+            // Rules of another process can have the same names.
+            self.progress.rules_met.insert(match tech.name == TEACHING {
+                true => id.clone(),
+                false => format!("{}: {id}", tech.name),
+            });
         }
     }
 
@@ -217,11 +225,11 @@ fn unreadable(path: &std::path::Path, why: &str) -> String {
 }
 
 /// Shows the panel: the lesson if one is under way, otherwise the list.
-pub fn show(ui: &mut egui::Ui, academy: &mut Academy, tech: &Technology) -> Option<Action> {
+pub fn show(ui: &mut egui::Ui, academy: &mut Academy) -> Option<Action> {
     if academy.player.is_some() {
         lesson(ui, academy)
     } else {
-        list(ui, academy, tech)
+        list(ui, academy)
     }
 }
 
@@ -233,7 +241,7 @@ fn good(ui: &egui::Ui) -> Color32 {
     }
 }
 
-fn list(ui: &mut egui::Ui, academy: &Academy, tech: &Technology) -> Option<Action> {
+fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let mut action = None;
     ui.horizontal(|ui| {
         ui.heading("Academy");
@@ -255,14 +263,22 @@ fn list(ui: &mut egui::Ui, academy: &Academy, tech: &Technology) -> Option<Actio
         "{finished} of {} lessons finished",
         academy.lessons.len()
     ));
-    if !progress.rules_met.is_empty() {
-        let met: Vec<&str> = progress.rules_met.iter().map(String::as_str).collect();
+    let met = progress.rules_met.iter().map(String::as_str);
+    let (real, met): (Vec<&str>, Vec<&str>) = met.partition(|id| id.contains(": "));
+    if !met.is_empty() {
         ui.label(format!(
             "You've broken and fixed {} of the {} design rules",
             met.len(),
-            tech.rules.len()
+            academy.rules
         ))
         .on_hover_text(met.join("\n"));
+    }
+    if !real.is_empty() {
+        ui.label(match real.len() {
+            1 => "And one rule of a real process".to_owned(),
+            n => format!("And {n} rules of a real process"),
+        })
+        .on_hover_text(real.join("\n"));
     }
     // The first lesson not finished yet is the one to do next.
     let next = academy
@@ -594,13 +610,12 @@ mod tests {
 
     #[test]
     fn the_panel_shows_the_list_and_every_step() {
-        let tech = iclp_tech::bundled("iclp-edu").unwrap();
         let ctx = egui::Context::default();
         let mut a = Academy::new();
         let draw = |a: &mut Academy| {
             let mut action = None;
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                action = show(ui, a, &tech);
+                action = show(ui, a);
             });
             output.textures_delta.clear();
             action

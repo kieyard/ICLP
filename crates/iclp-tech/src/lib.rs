@@ -61,6 +61,8 @@ pub struct Technology {
     pub grid: Option<Coord>,
     /// How deep the glass between transistors goes, or 0 if the file doesn't say.
     pub trench: Coord,
+    /// The grid that the pins of standard cells are on, if there are any.
+    pub pin_grid: Option<Coord>,
     /// The voltage between the supplies, in volts, for technologies that can be
     /// simulated with SPICE.
     pub supply: Option<f64>,
