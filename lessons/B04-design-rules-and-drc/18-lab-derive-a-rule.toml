@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.18"
+title = "Lab: derive a rule"
+module = "Write your own rules"
+minutes = 25
+technology = "iclp-edu"
+cpu = """
+This balance between room and faults is why chips cost what they do. The smaller your CPU, the more of them fit on a wafer, as long as they work.
+"""
+
+[[step]]
+kind = "read"
+title = "You are the factory"
+text = """
+You know what design rules are for, and how to write one. But where does the **number** come from?
+
+Today you're the factory. You have a new machine for `metal2`, and nobody knows how close together its wires can be. You're going to find out the way that real factories do: make thousands of
+test structures, count the bad ones, and choose.
+
+The numbers in this lab are made up, but they behave as real ones do.
+"""
+
+[[step]]
+kind = "draw"
+title = "Draw a comb"
+text = """
+This is half of a **comb**. Trace the other half, so that the fingers slot together without touching.
+
+The two halves shouldn't be connected. If current gets from one to the other, a gap has closed somewhere. With many long fingers, even a rare fault is likely to be in one of them.
+"""
+start = [["metal2", 0, 0, 3, 38], ["metal2", 3, 0, 30, 3], ["metal2", 3, 14, 30, 17], ["metal2", 3, 28, 30, 31]]
+ghost = [["metal2", 34, 7, 37, 38], ["metal2", 7, 7, 34, 10], ["metal2", 7, 21, 34, 24], ["metal2", 7, 35, 34, 38]]
+check = ["matches_ghost()", "pieces(layer='metal2', count=2)", "no_violations()"]
+solution = [["metal2", 0, 0, 3, 38], ["metal2", 3, 0, 30, 3], ["metal2", 3, 14, 30, 17], ["metal2", 3, 28, 30, 31], ["metal2", 34, 7, 37, 38], ["metal2", 7, 7, 34, 10], ["metal2", 7, 21, 34, 24], ["metal2", 7, 35, 34, 38]]
+hint = "Choose `metal2`, draw the tall bar on the right, and then the three fingers that go left from it."
+
+[[step]]
+kind = "experiment"
+title = "Ten wafers"
+text = """
+Now make your comb with six different gaps, from 1λ to 6λ. There are 100 of each on a wafer, and you make **10 wafers**. That's 1,000 combs for each gap.
+
+The upper chart shows how many had a short. Each line up is ten times as many as the one below.
+
+Find the **smallest gap** without a single short.
+"""
+sim = "combs"
+controls = ["gap"]
+solution = { gap = 4 }
+hint = "Look for the first open circle on the line that says “none seen”."
+
+[[step.aim]]
+text = "Not one of the 1,000 combs has a short"
+reading = "shorts"
+max = 0
+
+[[step.aim]]
+text = "It's the smallest gap for which that is so"
+reading = "gap"
+max = 4
+
+[[step]]
+kind = "quiz"
+title = "None at all?"
+text = """
+With a gap of 4λ, not one of 1,000 combs failed. But at 5λ, which should be safer, one did.
+
+What does that tell you?
+"""
+
+[[step.choice]]
+text = "A gap of 4λ never fails"
+reply = "You only know that it failed less than about once in 1,000 times. A chip has far more gaps than that."
+
+[[step.choice]]
+text = "Wider gaps are worse than narrow ones"
+reply = "One short is not enough to say that. It could just as well have been at 4λ."
+
+[[step.choice]]
+text = "Faults are now so rare that it's down to luck. You need more wafers"
+right = true
+reply = "Yes. **None seen isn't the same as none.** To measure something that happens once in 10,000 times, you have to look far more than 10,000 times."
+
+[[step]]
+kind = "experiment"
+title = "A thousand wafers"
+text = """
+So make more. With 1,000 wafers you have 100,000 combs of each size.
+
+The lower chart shows what it's all about: how many **good chips** you'd get from each wafer. Narrow gaps make a chip smaller, so more of them fit. But more of them are broken, too.
+
+Find the gap that gives you the most good chips.
+"""
+sim = "combs"
+set = { gap = 6 }
+solution = { wafers = 2, gap = 4 }
+hint = "Choose 1,000 wafers. Then look for the tallest bar."
+
+[[step.aim]]
+text = "Test 100,000 combs of each size"
+reading = "tested"
+min = 100000
+
+[[step.aim]]
+text = "Find the gap with the most good chips"
+reading = "good"
+min = 570
+
+[[step]]
+kind = "quiz"
+title = "Why not safer?"
+text = """
+Now you can see the shorts at 4λ: about 300 in a million. At 5λ there are only about half as many.
+
+So why is 4λ still the better rule?
+"""
+
+[[step.choice]]
+text = "Chips with wider gaps are bigger, so fewer of them fit"
+right = true
+reply = "Yes. At 4λ, 97 in 100 chips work already. Going to 5λ saves one or two more, but costs you 75 places on every wafer."
+
+[[step.choice]]
+text = "Shorts don't matter at all once they're this rare"
+reply = "They do: at 4λ, about 3 in 100 chips still fail because of them. It just isn't worth more room to save those."
+
+[[step.choice]]
+text = "Wires that are further apart are slower"
+reply = "If anything they're a little faster, because they disturb each other less. Room is what counts here."
+
+[[step]]
+kind = "write_rule"
+title = "Write it down"
+text = """
+You have your number. Now make it a rule, so that everyone who designs for your factory can use it.
+
+Say **why** as well. You know better than anyone: you measured it.
+"""
+rule = "metal2.gap"
+why = true
+hint = "It checks that gaps are wide enough, on `metal2`, away from other shapes on it, with 4λ. For the reason, think about what happened at 3λ, and what 5λ would have cost."
+
+[step.solution]
+kind = "spacing"
+layer = "metal2"
+amount = "4 lambda"
+why = "Narrower gaps often close when they are printed, which joins the two wires. At 3λ, only half of the chips would work. Wider gaps than 4λ hardly help, and make the chip bigger."
+
+[[step.fine]]
+about = "These wires are 4λ apart."
+shapes = [["metal2", 0, 0, 24, 3], ["metal2", 0, 7, 24, 10]]
+
+[[step.fine]]
+about = "These two touch, so they're one wire. There is no gap."
+shapes = [["metal2", 0, 0, 12, 3], ["metal2", 12, 0, 24, 3]]
+
+[[step.fine]]
+about = "One of these is on `metal1`, far below the other. They can't run together."
+shapes = [["metal2", 0, 0, 24, 3], ["metal1", 0, 4, 24, 7]]
+
+[[step.wrong]]
+about = "These wires are 3λ apart."
+shapes = [["metal2", 0, 0, 24, 3], ["metal2", 0, 6, 24, 9]]
+
+[[step.wrong]]
+about = "This wire turns back beside itself, with a gap of 3λ. That can close as well."
+shapes = [["metal2", 0, 0, 24, 3], ["metal2", 21, 3, 24, 9], ["metal2", 0, 6, 21, 9]]
+
+[[step]]
+kind = "read"
+title = "Check your reasons"
+text = """
+Only you can judge what you wrote. A good answer has something like this in it:
+
+- a gap that's too narrow can close, and joins two wires that shouldn't be joined
+- it fails *some* of the time, not always, so it's about how many chips you can sell
+- a wider gap makes every chip bigger, for hardly any gain
+
+Now open the rules of `iclp-edu` in your mind: `metal2.spacing` is **4λ**. You've found the same number, and you know what's behind it.
+
+A factory with fewer specks of dust, or smaller chips, would choose differently. That's why every process has its own numbers, and why they get smaller as a factory gets better at it.
+"""

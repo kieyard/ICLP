@@ -1343,6 +1343,9 @@ impl IclpApp {
 
     /// Does the step for the learner, or as much of it as one click should.
     fn show_me(&mut self) {
+        if self.academy.solve_rule(&self.tech) {
+            return;
+        }
         let Some(player) = &mut self.academy.player else {
             return;
         };
@@ -1474,7 +1477,7 @@ impl IclpApp {
             self.problem_actions(ui.ctx(), &actions);
         }
         self.academy.kept = self.is_kept();
-        if let Some(action) = academy::show(ui, &mut self.academy) {
+        if let Some(action) = academy::show(ui, &mut self.academy, &self.tech, &self.session) {
             self.academy_action(action);
         }
     }

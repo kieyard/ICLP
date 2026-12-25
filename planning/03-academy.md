@@ -114,7 +114,7 @@ check = "extract_devices() == [nmos]"
 | `trace` | Sets inputs in live probe mode and traces the conducting path from VDD or GND to the output | The traced path matches the one the probe engine finds |
 | `verify` | Runs DRC, extraction or LVS | Clean results / device match |
 | `explore` | Free play in a sandbox with a goal ("make it smaller") | Optional metrics (area, delay) |
-| `write_rule` | Writes a DRC rule in the rule editor | Rule passes/fails hidden test layouts |
+| `write_rule` | Writes a DRC rule in a form like that of the rule editor | Rule passes/fails hidden test layouts |
 | `checkpoint` | Offers to keep the cell in the learner's personal **component library**. ✅ A `keep` setting on `draw` and `probe` steps (M4) | The step is done |
 
 ### Check language

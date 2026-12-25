@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.17"
+title = "Layers nobody draws"
+module = "Write your own rules"
+minutes = 18
+technology = "iclp-edu"
+cpu = """
+Your CPU has tens of thousands of gates. A rule about gates finds every one of them, though nobody ever drew a layer called "gate".
+"""
+
+[[step]]
+kind = "read"
+title = "Where two layers meet"
+text = """
+Nobody draws a gate. You draw `poly` and you draw diffusion, and where they cross, there's a gate.
+
+ICLP can work that out by itself. `iclp-edu` has a layer that says so:
+
+- `gate` is where: `poly and (ndiff or pdiff)`
+
+Three little words are enough:
+
+- `a and b`: only where both are
+- `a or b`: where either one is, or both
+- `a not b`: where `a` is but `b` isn't
+
+A layer like this is called a **derived layer**, and rules can use it just like any other.
+"""
+
+[[step]]
+kind = "write_rule"
+title = "Longer gates"
+text = """
+A slightly longer gate leaks a lot less. Say you're making a chip for a watch, and you want every gate to be at least **3λ** long. But `poly` that is only a wire can still be **2λ** wide.
+
+Write that rule. Mind which layer you choose!
+"""
+rule = "gate.length"
+solution = { kind = "width", layer = "gate", amount = "3 lambda" }
+hint = "It checks that shapes are wide enough, on the layer `gate`, with 3λ. If you choose `poly`, it also complains about the wires."
+
+[[step.fine]]
+about = "This is only a wire, with no transistor. It may be 2λ wide."
+shapes = [["poly", 0, 0, 2, 20]]
+
+[[step.fine]]
+about = "This gate is 3λ long."
+shapes = [["ndiff", 0, 3, 13, 8], ["poly", 5, 0, 8, 11]]
+
+[[step.fine]]
+about = "The gate is 3λ long, and the wire that goes to it is 2λ wide."
+shapes = [["ndiff", 0, 3, 13, 8], ["poly", 5, 0, 8, 11], ["poly", 5, 11, 7, 24]]
+
+[[step.wrong]]
+about = "The gate of this NMOS is only 2λ long."
+shapes = [["ndiff", 0, 3, 12, 8], ["poly", 5, 0, 7, 11]]
+
+[[step.wrong]]
+about = "The gate of this PMOS is only 2λ long."
+shapes = [["pdiff", 0, 3, 12, 11], ["poly", 5, 0, 7, 14]]
+
+[[step]]
+kind = "quiz"
+title = "Read a formula"
+text = """
+Now one for you to read. Where is the layer `poly not (ndiff or pdiff)`?
+"""
+
+[[step.choice]]
+text = "Where diffusion has no `poly` on it"
+reply = "That would be `(ndiff or pdiff) not poly`: the sources and drains. The layer before `not` is the one that stays."
+
+[[step.choice]]
+text = "On the parts of `poly` that aren't gates"
+right = true
+reply = "Yes: all the `poly`, with the parts that cross diffusion cut out. Those are the wires, and the ends that stick out past a gate."
+
+[[step.choice]]
+text = "Everywhere except on gates"
+reply = "Not quite. It's only ever where there is `poly`, so most of the chip isn't in it."
+
+[[step]]
+kind = "write_rule"
+title = "No contacts on gates"
+text = """
+A contact on top of a gate can damage the thin oxide below. It should land on `poly`, diffusion or a `tap`, but never on a **gate**.
+
+This time you write the layer too:
+
+1. Say where a contact **is allowed**: on `poly`, `ndiff`, `pdiff` or `tap`, but not on `gate`. That's the layer `landing_place`.
+2. Then write a rule that a `contact` must lie on it.
+"""
+rule = "contact.place"
+solution = { kind = "landing", layer = "contact", on = ["landing_place"] }
+hint = "The layer is `(poly or ndiff or pdiff or tap) not gate`. The rule checks what the shapes lie on: the layer is `contact`, and the only box to tick is `landing_place`."
+
+[step.layer]
+name = "landing_place"
+description = "Where a contact may be."
+color = "#00A0A0"
+formula = "(poly or ndiff or pdiff or tap) not gate"
+
+[[step.fine]]
+about = "This contact is on the end of a `poly` wire."
+shapes = [["poly", 0, 0, 4, 4], ["poly", 4, 1, 16, 3], ["contact", 1, 1, 3, 3]]
+
+[[step.fine]]
+about = "This contact is on the source of a transistor, beside the gate."
+shapes = [["ndiff", 0, 3, 14, 8], ["poly", 6, 0, 8, 11], ["contact", 1, 4, 3, 6]]
+
+[[step.fine]]
+about = "This contact is on the drain of a PMOS."
+shapes = [["pdiff", 0, 3, 14, 8], ["poly", 6, 0, 8, 11], ["contact", 10, 4, 12, 6]]
+
+[[step.fine]]
+about = "This contact is on a `tap`, which joins the wafer to GND."
+shapes = [["tap", 0, 0, 4, 4], ["contact", 1, 1, 3, 3]]
+
+[[step.wrong]]
+about = "This contact is right on top of a gate."
+shapes = [["ndiff", 0, 3, 14, 8], ["poly", 5, 0, 9, 11], ["contact", 6, 4, 8, 6]]
+
+[[step.wrong]]
+about = "There's nothing under this contact."
+shapes = [["poly", 0, 0, 4, 4], ["contact", 6, 1, 8, 3]]
+
+[[step]]
+kind = "read"
+title = "Small words, big rules"
+text = """
+`iclp-edu` already had a rule for the second one, called `contact.landing`. You've broken it before! Now you've built it yourself.
+
+Real rule decks are full of this. In SKY130, a layer such as "a transistor with a high threshold" is worked out from four others, and there are rules that only apply there.
+
+If you make a layer in **My Rules**, you can see it on the canvas in its own colour. That's the quickest way to find out whether the formula says what you mean.
+"""

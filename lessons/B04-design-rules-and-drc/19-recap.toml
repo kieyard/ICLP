@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.19"
+title = "Recap: your own rules"
+module = "Write your own rules"
+minutes = 10
+technology = "iclp-edu"
+cpu = """
+From here on you don't only follow the rules. You can read them, question them and add your own.
+"""
+
+[[step]]
+kind = "write_rule"
+title = "On your own"
+text = """
+One last rule, and no help with the form. This is what the team says:
+
+> "Vias in our power rails keep failing. From now on, we want `metal2` to go on for at least 2λ past a `via1`, on every side."
+
+Which kind of rule is that, and which layer goes where?
+"""
+rule = "via1.margin"
+solution = { kind = "enclosure", layer = "via1", other = "metal2", amount = "2 lambda" }
+hint = "One layer surrounds another: `via1` is inside, `metal2` is around it, and the number is 2λ. Leave the box for overlaps empty, so that a via without any `metal2` is found as well."
+
+[[step.fine]]
+about = "The via has exactly 2λ of `metal2` on every side."
+shapes = [["via1", 2, 2, 4, 4], ["metal2", 0, 0, 6, 6]]
+
+[[step.fine]]
+about = "A wire on `metal2` doesn't need a via."
+shapes = [["metal2", 0, 0, 24, 3]]
+
+[[step.wrong]]
+about = "There's only 1λ of `metal2` below the via."
+shapes = [["via1", 2, 1, 4, 3], ["metal2", 0, 0, 6, 6]]
+
+[[step.wrong]]
+about = "There is no `metal2` on this via at all."
+shapes = [["via1", 0, 0, 2, 2], ["metal1", -2, -2, 4, 4]]
+
+[[step]]
+kind = "quiz"
+title = "A rule that never fires"
+text = """
+A friend shows you a new rule. They tried it on one layout that keeps it, and it found nothing wrong. "It works!"
+
+What would you say?
+"""
+
+[[step.choice]]
+text = "Try it on ten more layouts that keep the rule"
+reply = "A rule with the wrong layer finds nothing in those either. You'd be no wiser."
+
+[[step.choice]]
+text = "Now try it on something that breaks the rule"
+right = true
+reply = "Yes. A rule that never finds anything looks perfect until you need it. It has to be right about both."
+
+[[step.choice]]
+text = "Great, let's use it"
+reply = "Not yet! Perhaps it never finds anything at all."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- explain where design rules come from, and why real ones aren't in λ
+- say what antenna, density and electromigration rules are for
+- read a rule: its kind, its layers, its number and its reason
+- write one, and test it on layouts that are fine and layouts that aren't
+- work out a new layer from others with `and`, `or` and `not`
+- choose the number for a rule from measurements, like a factory does
+
+At the top of the list of lessons, you can see how many of the design rules you've broken and fixed yourself. Rest the mouse on it to see which.
+
+You've finished every lesson there is for now. Until there are more, open **Check > My Rules** and make a technology of your own. Which rule would have saved you the most trouble so far?
+"""

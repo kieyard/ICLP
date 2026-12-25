@@ -120,6 +120,10 @@ fn lesson_text_has_no_stray_markup() {
                 | StepKind::Spice { hint, .. }
                 | StepKind::Compare { hint, .. }
                 | StepKind::Slice { hint, .. } => texts.push(hint),
+                StepKind::WriteRule { task, hint } => {
+                    texts.push(hint);
+                    texts.extend(task.trials.iter().map(|t| t.about.as_str()));
+                }
                 StepKind::Quiz { choices } => {
                     texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
                 }
@@ -1198,4 +1202,155 @@ fn the_data_sheet_is_as_the_lesson_says() {
     assert!((usual - 319.0).abs() < 1.0, "{usual}");
     near("How much better?", usual / high);
     assert!(usual > 2000.0 * result("Now do nothing").0.supply[0] * 1e12);
+}
+
+/// The player at the step of a lesson that asks for the rule `id`.
+fn writing(lesson: &str, id: &str) -> Player {
+    let l = bundled().into_iter().find(|l| l.id == lesson).unwrap();
+    let asks = |s: &iclp_academy::Step| matches!(&s.kind, StepKind::WriteRule { task, .. } if task.given.rule.id == id);
+    let step = l.steps.iter().position(asks).unwrap();
+    Player::new(l, step)
+}
+
+#[test]
+fn a_rule_is_right_about_every_hidden_layout_or_the_step_goes_on() {
+    let tech = edu();
+    let mut p = writing("B04.17", "gate.length");
+    let task = p.task().unwrap().clone();
+    assert_eq!(
+        task.given.missing(),
+        Some("Choose what the rule checks first.")
+    );
+    p.test_rule(&task.given, &tech);
+    assert!(p.tested().unwrap().is_err() && !p.done());
+
+    // Poly finds the short gates, but the wires as well.
+    let mut mine = task.solution.clone();
+    mine.rule.layer = "poly".into();
+    p.test_rule(&mine, &tech);
+    let met: Vec<bool> = p.goals().iter().map(|g| g.met).collect();
+    assert_eq!(met, [false, true]);
+    assert!(p.goals()[0].text.ends_with("1 of 3"), "{:?}", p.goals());
+    assert!(!p.done());
+
+    p.test_rule(&task.solution, &tech);
+    assert!(p.done());
+    // Changing it for the worse is noticed as well.
+    p.test_rule(&mine, &tech);
+    assert!(!p.done());
+}
+
+#[test]
+fn a_rule_can_need_a_layer_a_reason_and_examples() {
+    let tech = edu();
+    let mut p = writing("B04.17", "contact.place");
+    let mut mine = p.task().unwrap().solution.clone();
+    let formula =
+        |w: &mut iclp_academy::Written, f: &str| w.layer.as_mut().unwrap().formula = f.into();
+    for (f, met) in [
+        // No tap, no `not`, and the wrong way round.
+        ("(poly or ndiff or pdiff) not gate", [false, true]),
+        ("poly or ndiff or pdiff or tap", [true, false]),
+        ("(poly or ndiff or pdiff or tap) not gate", [true, true]),
+    ] {
+        formula(&mut mine, f);
+        p.test_rule(&mine, &tech);
+        let found: Vec<bool> = p.goals().iter().map(|g| g.met).collect();
+        assert_eq!(found, met, "{f}");
+    }
+    for bad in ["", "poly and", "poly and oxide"] {
+        formula(&mut mine, bad);
+        p.test_rule(&mine, &tech);
+        assert!(p.tested().unwrap().is_err(), "{bad}");
+    }
+
+    let mut p = writing("B04.16", "metal2.wide");
+    let good = p.task().unwrap().solution.clone();
+    let mut mine = good.clone();
+    mine.rule.why = "Because.".into();
+    p.test_rule(&mine, &tech);
+    assert!(!p.done());
+    let mut mine = good.clone();
+    mine.rule.examples.pop();
+    p.test_rule(&mine, &tech);
+    assert!(!p.done());
+    // An example that doesn't show what it says.
+    let mut mine = good.clone();
+    mine.rule.examples[1].keeps = true;
+    p.test_rule(&mine, &tech);
+    assert!(!p.done());
+    p.test_rule(&good, &tech);
+    assert!(p.done());
+}
+
+#[test]
+fn a_rule_that_cannot_be_written_is_caught() {
+    let step = |solution: &str, fine: &str| {
+        format!(
+            r#"
+            [lesson]
+            id = "T"
+            title = "T"
+            module = "T"
+            minutes = 1
+            technology = "iclp-edu"
+            [[step]]
+            kind = "write_rule"
+            title = "T"
+            text = "T"
+            hint = "T"
+            rule = "t.t"
+            solution = {solution}
+            fine = [{fine}]
+            wrong = [{{ about = "narrow", shapes = [["metal1", 0, 0, 9, 2]] }}]
+            "#
+        )
+    };
+    let wide = r#"{ kind = "width", layer = "metal1", amount = "3 lambda" }"#;
+    let good = r#"{ about = "wide", shapes = [["metal1", 0, 0, 9, 3]] }"#;
+    let read = |s: String| Lesson::from_toml(&s, &edu());
+    assert!(rehearse(&read(step(wide, good)).unwrap(), &edu()).is_empty());
+    let narrow = r#"{ about = "too narrow", shapes = [["metal1", 0, 0, 9, 1]] }"#;
+    let problems = rehearse(&read(step(wide, narrow)).unwrap(), &edu());
+    assert!(
+        problems.iter().any(|p| p.contains("too narrow")),
+        "{problems:?}"
+    );
+    let bad = wide.replace("metal1", "metal9");
+    for (s, why) in [
+        (step(&bad, good), "metal9"),
+        (step(wide, ""), "fine"),
+        (step(wide, &good.replace("metal1", "oxide")), "oxide"),
+    ] {
+        let e = read(s).unwrap_err().to_string();
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn the_rule_lessons_say_what_the_simulations_show() {
+    use iclp_academy::sim::{Sim, SimKind};
+    let value = |kind, set: &[(&str, f64)], name: &str| {
+        let mut sim = Sim::new(kind);
+        for (n, v) in set {
+            sim.set_named(n, *v).unwrap();
+        }
+        sim.value(name).unwrap()
+    };
+    // 215 nm is the smallest λ that keeps all of SKY130's rules.
+    assert_eq!(value(SimKind::Lambda, &[("lambda", 215.0)], "kept"), 7.0);
+    assert_eq!(value(SimKind::Lambda, &[("lambda", 210.0)], "kept"), 6.0);
+    assert!(value(SimKind::Lambda, &[("lambda", 215.0)], "room") > 4.0);
+    // Ten wafers: nothing at 4λ, but one short at 5λ.
+    let of = |wafers, gap, name| value(SimKind::Combs, &[("wafers", wafers), ("gap", gap)], name);
+    assert!(of(0.0, 3.0, "shorts") > 0.0);
+    assert_eq!(of(0.0, 4.0, "shorts"), 0.0);
+    assert_eq!(of(0.0, 5.0, "shorts"), 1.0);
+    // A thousand: 97 in 100 work at 4λ, half as many shorts at 5λ, and 75
+    // fewer places.
+    assert_eq!(of(2.0, 4.0, "shorts"), 30.0);
+    assert_eq!(of(2.0, 4.0, "yield").round(), 97.0);
+    assert!((45.0..60.0).contains(&of(2.0, 3.0, "yield")));
+    assert!((98.0..99.0).contains(&of(2.0, 5.0, "yield")));
+    assert_eq!(of(2.0, 5.0, "shorts"), 16.0);
 }

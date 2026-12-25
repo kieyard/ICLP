@@ -192,6 +192,26 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                     problem("the cut doesn't go through all of its layers".into());
                 }
             }
+            StepKind::WriteRule { task, .. } => {
+                player.test_rule(&task.given, tech);
+                if player.done() {
+                    problem("is already complete before anything is written".into());
+                }
+                player.test_rule(&task.solution, tech);
+                if let Some(Err(e)) = player.tested() {
+                    problem(format!("the solution can't be used: {e}"));
+                }
+                if let Some(Ok(tested)) = player.tested() {
+                    for (t, right) in task.trials.iter().zip(&tested.trials) {
+                        if !right {
+                            problem(format!("the solution is wrong about {:?}", t.about));
+                        }
+                    }
+                }
+                for g in player.goals().iter().filter(|g| !g.met) {
+                    problem(format!("the solution doesn't meet the goal {:?}", g.text));
+                }
+            }
             StepKind::Draw { solution, .. } => {
                 show(&mut player, &canvas);
                 if player.done() {

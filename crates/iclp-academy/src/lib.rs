@@ -19,6 +19,7 @@ mod progress;
 mod rehearse;
 mod saved;
 pub mod sim;
+mod task;
 
 pub use bundled::{LESSON_FILES, bundled};
 pub use check::{Check, Design, Tracing};
@@ -28,3 +29,4 @@ pub use player::{Goal, Player, RowToTry, Update};
 pub use progress::Progress;
 pub use rehearse::{cut_layers, rehearse, spice_deck};
 pub use saved::saved_curves;
+pub use task::{RuleTask, Tested, Trial, Written};

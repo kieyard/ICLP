@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.14"
+title = "Three rules for later"
+module = "Write your own rules"
+minutes = 12
+technology = "iclp-edu"
+cpu = """
+All three matter once your CPU is complete: it will have long wires, large empty areas and a lot of current in its power rails.
+"""
+
+[[step]]
+kind = "read"
+title = "Rules about the whole chip"
+text = """
+So far, every rule was about a shape and its neighbours. Real processes also have rules about a whole wire, or a whole area of the chip.
+
+Here are the three that you're most likely to meet. ICLP can't check them yet, so this is a first look.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Antennas"
+text = """
+Metal is cut to shape with **plasma**, a gas full of electric charge. While that happens, a long wire collects charge like an antenna.
+
+If the wire goes to a gate and to nothing else yet, all that charge pushes on the thin oxide under the gate, and can punch a hole in it. The transistor is dead before the chip is finished.
+
+One cure is to go up to `metal2` for a moment, close to the gate, and then back down to a long `metal1` wire. Why does that help?
+"""
+
+[[step.choice]]
+text = "While `metal1` is cut, `metal2` isn't there yet, so the long part isn't connected to the gate"
+right = true
+reply = "Exactly. Chips are built from the bottom up. By the time `metal2` joins the two parts, cutting `metal1` is long finished."
+
+[[step.choice]]
+text = "`metal2` doesn't collect any charge"
+reply = "It does, when it is cut itself. That's why the piece of `metal2` should be short."
+
+[[step.choice]]
+text = "It makes the wire longer, so the charge gets lost on the way"
+reply = "Charge doesn't get lost in metal. A longer wire would only collect more of it."
+
+[[step]]
+kind = "number"
+title = "Density"
+text = """
+After each layer the wafer is polished flat. Metal and glass wear down at different speeds, so an area with too little metal, or too much, ends up as a dip or a bump. The next layer can't be
+printed sharply on that.
+
+So there are rules for how much of an area is metal: neither too little nor too much, and often somewhere from 20% to 80%.
+
+The green square is 40λ by 40λ. The three wires on it go from side to side, and are 3λ, 3λ and 4λ wide. How much of the square is `metal1`?
+"""
+start = [["nwell", 0, 0, 40, 40], ["metal1", 0, 4, 40, 7], ["metal1", 0, 17, 40, 20], ["metal1", 0, 30, 40, 34]]
+answer = 25
+tolerance = 0.5
+unit = "%"
+reply = "Right: 400λ² of 1,600λ². If there's too little, tools add small squares of metal that do nothing at all, called **fill**. You can see them in photos of real chips."
+hint = "Together the wires are 10λ of the 40λ from bottom to top."
+
+[[step]]
+kind = "quiz"
+title = "Electromigration"
+text = """
+Current is a stream of electrons, and in a thin wire there are enough of them to push metal atoms along. It takes years, but in the end there's a gap, and the wire is broken.
+
+So a wire has to be wide enough for its current. Which wire should you worry about most?
+"""
+
+[[step.choice]]
+text = "The input of an inverter"
+reply = "Hardly any current flows there. It only has to charge two small gates."
+
+[[step.choice]]
+text = "A long wire that is hardly ever used"
+reply = "Its length doesn't matter much for this. With almost no current, nothing moves."
+
+[[step.choice]]
+text = "The VDD rail of the whole CPU"
+right = true
+reply = "Yes. It carries the current of every gate on it, and always in the same direction. That's why supply rails are the widest wires on a chip."
+
+[[step]]
+kind = "read"
+title = "Remember these"
+text = """
+- **Antenna:** no long wire on its own on a gate
+- **Density:** not too much metal in any area, and not too little
+- **Electromigration:** wide wires for large currents
+
+You'll meet all three again when a design of yours is ready for a factory.
+
+Next, you'll look inside a rule, and mend two that don't work.
+"""

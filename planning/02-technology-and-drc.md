@@ -364,7 +364,7 @@ There are three levels of rule authoring:
 - ✅ **Rule test cases** (M4): `examples` of a rule are small layouts in lambda (or µm, without a
   lambda), with `keeps = true` or `false`. `iclp-cli rules` tries them all. A rule that is shared
   should have at least one of each; the editor asks for them but doesn't insist.
-- **"Derive this rule" lab** (Academy): a simulated fab experiment. The learner
+- ✅ **"Derive this rule" lab** (Academy, B04.18): a simulated fab experiment. The learner
   draws a test structure (e.g. a comb of metal lines at decreasing spacing),
   ICLP "fabricates" it with a statistical model of lithography variation, and
   shows yield vs spacing. The learner then picks the minimum spacing for their

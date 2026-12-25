@@ -103,5 +103,5 @@ text = """
 
 If you kept them, **My Library** now has `my_half_adder`, `my_full_adder`, `my_add8`, `my_add32` and `my_addsub32`. The last one is what your CPU will calculate with.
 
-You've finished every lesson there is for now. Until there are more, try something of your own: how small can you make a full adder?
+Next, you'll go behind the design check, and write rules of your own. If you'd rather draw first: how small can you make a full adder?
 """
