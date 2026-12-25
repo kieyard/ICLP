@@ -904,7 +904,7 @@ mod tests {
     #[test]
     fn saved_results_are_only_shown_for_what_they_are_of() {
         let tech = iclp_tech::bundled("iclp-edu").unwrap();
-        let lesson = iclp_academy::bundled(&tech);
+        let lesson = iclp_academy::bundled();
         let lesson = lesson.iter().find(|l| l.id == "C07.5").unwrap();
         let (lib, cell) = lesson.layout_at(2).to_library(&tech);
         let circuit = iclp_extract::circuit(&lib, cell, &tech);

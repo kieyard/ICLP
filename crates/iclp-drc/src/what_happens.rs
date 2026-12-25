@@ -107,6 +107,31 @@ pub struct WhatHappens {
 /// Cells along each side of the grid used to judge a blurred picture.
 const GRID: usize = 96;
 
+/// Whether there is a picture of what happens when a rule is broken.
+pub fn has_picture(rule: usize, tech: &Technology) -> bool {
+    let check = &tech.rules[rule].check;
+    if matches!(
+        check,
+        RuleCheck::Width { along: Some(_), .. }
+            | RuleCheck::EnclosedArea { .. }
+            | RuleCheck::Rectangle { .. }
+            | RuleCheck::Grid { .. }
+    ) {
+        return false;
+    }
+    // Implants and other masks that leave no shape of their own have no story
+    // here yet.
+    let (layer, others) = crate::check::involved(check);
+    let seen = |l: &LayerIndex| match tech.layers.get(l.0) {
+        Some(d) => {
+            let hole = tech.connections.iter().any(|c| c.via == *l);
+            d.wire || d.name.contains("well") || hole
+        }
+        None => true,
+    };
+    others.iter().chain([&layer]).all(seen)
+}
+
 /// Works out what could happen because of `v`. Returns `None` if the shapes
 /// around it can't be used, for example because of diagonal edges.
 pub fn what_happens(
@@ -117,14 +142,7 @@ pub fn what_happens(
 ) -> Option<WhatHappens> {
     let name = |l: LayerIndex| tech.layer_name(l);
     let well = |l: LayerIndex| name(l).contains("well");
-    // Implants and other masks that leave no shape of their own have no story
-    // here yet.
-    let (layer, others) = crate::check::involved(&tech.rules[v.rule].check);
-    let seen = |l: &LayerIndex| match tech.layers.get(l.0) {
-        Some(d) => d.wire || well(*l) || tech.connections.iter().any(|c| c.via == *l),
-        None => true,
-    };
-    if !others.iter().chain([&layer]).all(seen) {
+    if !has_picture(v.rule, tech) {
         return None;
     }
     let reach = match &tech.rules[v.rule].check {

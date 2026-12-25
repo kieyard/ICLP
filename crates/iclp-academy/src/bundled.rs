@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::Lesson;
-use iclp_tech::Technology;
 
 macro_rules! lessons {
     ($($path:literal),* $(,)?) => {
@@ -75,14 +74,20 @@ lessons![
     "C07-verification/6-delay-and-fanout.toml",
     "C07-verification/7-power.toml",
     "C07-verification/8-recap.toml",
+    "D08-abstraction-and-standard-cells/1-why-abstraction.toml",
+    "D08-abstraction-and-standard-cells/2-cells-and-instances.toml",
+    "D08-abstraction-and-standard-cells/3-standard-cells.toml",
+    "D08-abstraction-and-standard-cells/4-from-teaching-to-sky130.toml",
+    "D08-abstraction-and-standard-cells/5-real-rules.toml",
 ];
 
-/// Loads the lessons built into ICLP. `tech` must be `iclp-edu`.
-pub fn bundled(tech: &Technology) -> Vec<Lesson> {
+/// Loads the lessons built into ICLP.
+pub fn bundled() -> Vec<Lesson> {
     LESSON_FILES
         .iter()
         .map(|(path, text)| {
-            Lesson::from_toml(text, tech).unwrap_or_else(|e| panic!("lessons/{path}: {e}"))
+            let read = Lesson::read(text);
+            read.unwrap_or_else(|e| panic!("lessons/{path}: {e}")).0
         })
         .collect()
 }

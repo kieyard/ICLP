@@ -4,7 +4,7 @@ use crate::layout::{Layout, Name, Placed};
 use crate::sim::{Sim, SimKind};
 use iclp_db::Label;
 use iclp_extract::Known;
-use iclp_geom::{Point, Rect};
+use iclp_geom::{Orientation, Point, Rect};
 use iclp_tech::Technology;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -20,6 +20,8 @@ pub struct Lesson {
     pub module: String,
     /// Roughly how long it takes.
     pub minutes: u32,
+    /// The name of the process that it uses.
+    pub technology: String,
     /// "Where this goes in the CPU", shown at the end.
     pub cpu: String,
     /// What is on the canvas at the beginning.
@@ -206,7 +208,7 @@ pub enum LessonError {
     Invalid(Vec<String>),
 }
 
-/// One thing on the canvas, in lambda.
+/// One thing on the canvas, in lambda, or in micrometres in a process without it.
 #[derive(Deserialize, Clone)]
 #[serde(
     untagged,
@@ -232,10 +234,32 @@ struct RawLabel {
 struct RawPlaced {
     cell: String,
     at: (f64, f64),
+    /// What the cell is called on the canvas, if not the same.
+    called: Option<String>,
+    #[serde(default)]
+    turn: Turn,
+    /// Put what is in it on the canvas, not the cell. Only at the origin.
+    #[serde(default)]
+    open: bool,
 }
 
-/// The cells that lessons can place, by name.
-const CELLS: &str = include_str!("../../../lessons/cells.toml");
+/// Which way round a cell is placed.
+#[derive(Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum Turn {
+    #[default]
+    None,
+    /// Top and bottom swapped.
+    UpsideDown,
+    /// Left and right swapped.
+    LeftToRight,
+}
+
+/// The cells that lessons can place, by technology and then by name.
+const CELLS: [(&str, &str); 2] = [
+    ("iclp-edu", include_str!("../../../lessons/cells.toml")),
+    ("sky130", include_str!("../../../lessons/cells-sky130.toml")),
+];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -405,8 +429,9 @@ impl Loader<'_> {
     }
 
     fn place(&mut self, x: f64, y: f64) -> Point {
-        let lambda = self.tech.lambda.unwrap_or(1) as f64;
-        let v = [x, y].map(|v| (v * lambda).round());
+        let micron = i64::from(self.tech.dbu_per_micron);
+        let unit = self.tech.lambda.unwrap_or(micron) as f64;
+        let v = [x, y].map(|v| (v * unit).round());
         if v.iter().any(|v| v.abs() > 1e9) {
             self.problem(format!("[{x}, {y}] is too far away"));
             return Point::ORIGIN;
@@ -430,7 +455,7 @@ impl Loader<'_> {
                     if a.x >= b.x || a.y >= b.y {
                         self.problem(format!(
                             "[{layer:?}, {x0}, {y0}, {x1}, {y1}] should be a layer, then left, \
-                             bottom, right and top in lambda"
+                             bottom, right and top"
                         ));
                         continue;
                     }
@@ -454,10 +479,25 @@ impl Loader<'_> {
                         self.problem(format!("unknown cell {:?}; use one of {names}", c.cell));
                         continue;
                     };
+                    if c.open {
+                        if c.at != (0.0, 0.0) || c.called.is_some() {
+                            self.problem("an open cell has to be at [0, 0], without a name");
+                        }
+                        let mut inside = self.layout(inside);
+                        out.shapes.append(&mut inside.shapes);
+                        out.labels.append(&mut inside.labels);
+                        out.placed.append(&mut inside.placed);
+                        continue;
+                    }
                     out.placed.push(Placed {
                         inside: self.layout(inside),
-                        cell: c.cell,
+                        cell: c.called.unwrap_or(c.cell),
                         at: self.place(c.at.0, c.at.1),
+                        turn: match c.turn {
+                            Turn::None => Orientation::R0,
+                            Turn::UpsideDown => Orientation::MX,
+                            Turn::LeftToRight => Orientation::MY,
+                        },
                     });
                 }
             }
@@ -825,12 +865,23 @@ impl Step {
 }
 
 impl Lesson {
+    /// Reads a lesson from TOML text, for the technology that it names.
+    pub fn read(src: &str) -> Result<(Lesson, Technology), LessonError> {
+        let raw: RawFile = toml::from_str(src).map_err(|e| LessonError::Syntax(e.to_string()))?;
+        let name = &raw.lesson.technology;
+        let tech = iclp_tech::bundled(name).ok_or_else(|| {
+            LessonError::Invalid(vec![format!("lesson: unknown technology {name:?}")])
+        })?;
+        Ok((Lesson::from_toml(src, &tech)?, tech))
+    }
+
     /// Reads a lesson from TOML text. Every mistake found is reported.
     pub fn from_toml(src: &str, tech: &Technology) -> Result<Lesson, LessonError> {
         let raw: RawFile = toml::from_str(src).map_err(|e| LessonError::Syntax(e.to_string()))?;
+        let cells = CELLS.iter().find(|c| c.0 == tech.name).map_or("", |c| c.1);
         let mut load = Loader {
             tech,
-            cells: toml::from_str(CELLS).map_err(|e| LessonError::Syntax(e.to_string()))?,
+            cells: toml::from_str(cells).map_err(|e| LessonError::Syntax(e.to_string()))?,
             at: "lesson".into(),
             problems: Vec::new(),
         };
@@ -839,9 +890,6 @@ impl Lesson {
                 "is for the technology {:?}, not {:?}",
                 raw.lesson.technology, tech.name
             ));
-        }
-        if tech.lambda.is_none() {
-            load.problem("needs a technology that uses lambda");
         }
         if raw.step.is_empty() {
             load.problem("needs at least one step");
@@ -860,6 +908,7 @@ impl Lesson {
             title: raw.lesson.title,
             module: raw.lesson.module,
             minutes: raw.lesson.minutes,
+            technology: raw.lesson.technology,
             cpu: raw.lesson.cpu,
             start,
             steps,

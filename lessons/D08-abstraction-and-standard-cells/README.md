@@ -21,8 +21,9 @@
 - **Learning objectives:** Use hierarchy properly: master cells vs instances,
   transforms (rotate/mirror), ports as the cell's interface, and edit-in-place.
 - **Hands-on:** Edit `my_inv`'s master and watch all instances update.
-- **Planned mistake:** mirror an instance so VDD and VSS swap rails relative to
-  neighbours. Shows why conventions matter.
+- **Planned mistake:** mirror an instance so VDD and GND swap rails relative to
+  neighbours. No rule is broken, but the gate no longer inverts. Then a second row, where
+  mirroring is right.
 - **Check:** hierarchy exercise complete
 
 ### D08.3: The standard-cell idea
@@ -30,7 +31,8 @@
 - **Learning objectives:** Explain standard cells: fixed height, VDD/VSS rails at
   the same position, pins on a routing grid, so cells abut in rows and rails connect automatically.
   Cells flip on alternate rows to share rails.
-- **Hands-on:** Look at cells from the SKY130 open standard-cell library (`sky130_fd_sc_hd`) in ICLP.
+- **Hands-on:** Look at two cells drawn for ICLP to the plan of SKY130's open standard-cell library
+  (`sky130_fd_sc_hd`), and snap them together on its 0.46 µm grid.
 - **Marker layers:** `areaid_sc` ("this is a standard cell", which allows slightly smaller
   sizes) and `prbndry` (the edge of the cell, where the next one starts). Nothing on the chip is
   made from them: they are notes to the tools.
@@ -45,8 +47,8 @@
   - `licon1`, `li1` and `mcon`, instead of one contact: the steps up from silicon to `met1`.
   - `npc`, which a contact on poly also needs.
   - `tap` with the opposite implant to the diffusion beside it (builds on B04.8).
-- **Hands-on:** Build one inverter a layer at a time. After each layer, the slice view shows what
-  it added, next to the same inverter in `iclp-edu`.
+- **Hands-on:** Compare the two processes side by side. Then build the NMOS half of an inverter a
+  layer at a time, and look at it with the slice view.
 - **Planned mistakes:** (a) leave out the implant: the drawing looks finished, but Transistors
   finds none; (b) leave out `mcon`: `li1` and `met1` cross without touching.
 - **Check:** DRC clean, and the truth table of an inverter
@@ -61,7 +63,7 @@
   - a smallest size for holes in metal
   - contact margins that only have to be large on two opposite sides
   - a smallest width for a transistor, apart from the width of the diffusion
-- **Hands-on:** Break and fix one of each, starting from the inverter of D08.4.
+- **Hands-on:** Break and fix one of each, on small drawings.
 - **Honesty note:** these aren't all of SkyWater's rules. The rest come in G17.
 - **Check:** each rule triggered and fixed
 

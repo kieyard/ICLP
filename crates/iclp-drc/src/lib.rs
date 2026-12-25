@@ -44,7 +44,7 @@ pub mod what_happens;
 
 pub use check::{Measured, Memory, Report, Violation, check, check_again};
 pub use describe::{describe, describe_length};
-pub use what_happens::what_happens;
+pub use what_happens::{has_picture, what_happens};
 
 /// Why a check could not run.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

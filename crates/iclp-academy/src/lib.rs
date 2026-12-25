@@ -21,7 +21,7 @@ mod saved;
 pub mod sim;
 
 pub use bundled::{LESSON_FILES, bundled};
-pub use check::{Check, Design};
+pub use check::{Check, Design, Tracing};
 pub use layout::{Layout, Name, Placed};
 pub use lesson::{Aim, Choice, Fault, Lesson, LessonError, Step, StepKind};
 pub use player::{Goal, Player, RowToTry, Update};

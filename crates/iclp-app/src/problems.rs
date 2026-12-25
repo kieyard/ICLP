@@ -28,7 +28,7 @@ fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) ->
     let rule = &tech.rules[v.rule];
     // Above the text, which can be long enough to need scrolling.
     ui.add_space(4.0);
-    let show = ui.button("Show me what happens").clicked();
+    let show = iclp_drc::has_picture(v.rule, tech) && ui.button("Show me what happens").clicked();
     for (title, text) in [
         ("The rule", &rule.summary),
         ("Why it matters", &rule.why),
@@ -39,6 +39,11 @@ fn explanation(ui: &mut egui::Ui, v: &iclp_drc::Violation, tech: &Technology) ->
             ui.label(RichText::new(title).weak());
             ui.label(text.split_whitespace().collect::<Vec<_>>().join(" "));
         }
+    }
+    if !rule.references.is_empty() {
+        ui.add_space(8.0);
+        let names = format!("Source: {}", rule.references.join(", "));
+        ui.label(RichText::new(names).weak());
     }
     show
 }

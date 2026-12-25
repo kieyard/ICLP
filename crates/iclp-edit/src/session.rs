@@ -281,6 +281,9 @@ pub struct EditSession {
     ghost: Vec<(LayerId, Rect)>,
     /// Which way round the stamp is placed.
     stamp_turn: Orientation,
+    /// Outlines whose corners the Box tool sticks to, and from how far away.
+    guides: Vec<Rect>,
+    guide_reach: Coord,
     wire_width: Coord,
 }
 
@@ -318,6 +321,8 @@ impl EditSession {
             net_request: None,
             cut_request: None,
             stamp: None,
+            guides: Vec::new(),
+            guide_reach: 0,
             handle: Point::ORIGIN,
             ghost: Vec::new(),
             stamp_turn: Orientation::R0,
@@ -1172,7 +1177,11 @@ impl EditSession {
         self.cursor = Some(snapped);
         match self.tool {
             Tool::Select => self.select_tool(kind, world, snapped, modifiers),
-            Tool::Box => self.box_tool(kind, snapped),
+            Tool::Box => {
+                let corner = self.guided(world);
+                self.cursor = Some(corner);
+                self.box_tool(kind, corner);
+            }
             Tool::Polygon | Tool::Wire => self.trace_tool(kind, world),
             Tool::Move => self.move_tool(kind, world, snapped),
             Tool::Label => self.label_tool(kind, world, snapped),
@@ -1189,6 +1198,37 @@ impl EditSession {
                 }
             }
         }
+    }
+
+    /// Sets outlines to trace. With snapping on, the Box tool sticks to their
+    /// corners from up to `reach` away.
+    pub fn set_guides(&mut self, guides: impl IntoIterator<Item = Rect>, reach: Coord) {
+        self.guides.clear();
+        self.guides.extend(guides);
+        self.guide_reach = reach;
+    }
+
+    /// Where the tool puts a point for a cursor at `world`.
+    pub fn target(&self, world: [f64; 2]) -> Point {
+        match self.tool {
+            Tool::Box => self.guided(world),
+            _ => self.grid.snap(world),
+        }
+    }
+
+    /// The nearest corner of a guide within reach, or else the grid.
+    fn guided(&self, world: [f64; 2]) -> Point {
+        let far = |p: &Point| {
+            let (dx, dy) = (p.x as f64 - world[0], p.y as f64 - world[1]);
+            dx.abs().max(dy.abs())
+        };
+        let corners = self.guides.iter().flat_map(|r| {
+            [(r.x0, r.y0), (r.x1, r.y0), (r.x0, r.y1), (r.x1, r.y1)].map(|(x, y)| Point::new(x, y))
+        });
+        corners
+            .filter(|p| self.grid.snap && far(p) <= self.guide_reach as f64)
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap_or_else(|| self.grid.snap(world))
     }
 
     fn candidates(&self, world: [f64; 2]) -> Vec<Item> {

@@ -505,16 +505,13 @@ fn lesson(args: &Args) -> Result<(), String> {
     if args.files.is_empty() {
         return Err("lesson needs at least one lesson file".into());
     }
-    let tech = iclp_tech::bundled("iclp-edu").expect("iclp-edu is bundled");
     let mut bad = 0;
     for file in &args.files {
         let shown = file.display();
         let result = std::fs::read_to_string(file)
             .map_err(|e| e.to_string())
-            .and_then(|text| {
-                iclp_academy::Lesson::from_toml(&text, &tech).map_err(|e| e.to_string())
-            })
-            .map(|l| (iclp_academy::rehearse(&l, &tech), l));
+            .and_then(|text| iclp_academy::Lesson::read(&text).map_err(|e| e.to_string()))
+            .map(|(l, tech)| (iclp_academy::rehearse(&l, &tech), l));
         match result {
             Ok((problems, l)) if problems.is_empty() => {
                 println!("{shown}: OK, {} steps", l.steps.len());

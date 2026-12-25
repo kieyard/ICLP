@@ -105,6 +105,7 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Print => factory::print(&sheet, &sim),
         SimKind::Process => factory::process(&sheet, &sim),
         SimKind::Layers => factory::layers(&sheet, &sim),
+        SimKind::Stacks => factory::stacks(&sheet, &sim),
         SimKind::Logic => logic::playground(&sheet, &sim),
         SimKind::Nands => logic::nands(&sheet, &sim),
         SimKind::Cmos => logic::cmos(&sheet, &sim),
@@ -582,10 +583,9 @@ mod tests {
 
     #[test]
     fn every_experiment_can_be_drawn_at_any_size() {
-        let tech = iclp_tech::bundled("iclp-edu").unwrap();
         let ctx = egui::Context::default();
         let mut drawn = std::collections::HashSet::new();
-        for lesson in iclp_academy::bundled(&tech) {
+        for lesson in iclp_academy::bundled() {
             for (i, step) in lesson.steps.iter().enumerate() {
                 if !matches!(step.kind, StepKind::Experiment { .. }) {
                     continue;

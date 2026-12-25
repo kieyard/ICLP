@@ -1155,3 +1155,27 @@ fn arrays_grow_turn_open_and_split() {
     assert_eq!(s.selection().len(), 6);
     assert_eq!(s.selection_bbox(), Some(Rect::new(0, 0, 1300, 300)));
 }
+
+#[test]
+fn the_box_tool_sticks_to_the_corners_of_outlines() {
+    let mut s = new_session();
+    s.set_tool(Tool::Box);
+    let outline = Rect::new(1013, 2027, 1183, 2197);
+    s.set_guides([outline], 60);
+    // A little off at both ends, and not on the grid.
+    let drawn = |s: &mut EditSession| {
+        drag(s, [980.0, 2060.0], [1200.0, 2230.0], Modifiers::default());
+        let all = rects(s);
+        s.undo();
+        assert_eq!(all.len(), 1);
+        all[0].1
+    };
+    assert_eq!(drawn(&mut s), outline);
+    // Too far away, and everything is on the grid again.
+    s.set_guides([outline], 10);
+    assert_eq!(drawn(&mut s), Rect::new(1000, 2100, 1200, 2200));
+    // Without snapping, nothing sticks.
+    s.set_guides([outline], 60);
+    s.grid_mut().snap = false;
+    assert_eq!(drawn(&mut s), Rect::new(980, 2060, 1200, 2230));
+}

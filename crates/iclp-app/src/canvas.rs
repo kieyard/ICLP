@@ -272,6 +272,11 @@ impl Canvas {
             self.uncover(place);
         }
 
+        // Outlines help the hand where the grid is too fine to do so.
+        let reach = (7.0 / self.viewport.pixels_per_dbu()) as i64;
+        let fine = reach > session.grid().pitch();
+        let guides = marks.ghost.iter().filter(|_| fine).map(|g| g.1);
+        session.set_guides(guides, reach);
         self.handle_input(ui, &response, rect, session);
         self.refresh_scene(session, palette, hidden, marks);
 
@@ -356,7 +361,7 @@ impl Canvas {
             response.on_hover_text_at_pointer(text);
         }
 
-        let cursor = pointer.map(|p| session.grid().snap(self.to_world(rect, p)));
+        let cursor = pointer.map(|p| session.target(self.to_world(rect, p)));
         Status {
             cursor,
             pixels_per_micron: self.viewport.pixels_per_dbu()

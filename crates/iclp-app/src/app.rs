@@ -53,7 +53,7 @@ const SELECT_ALL: KeyboardShortcut = KeyboardShortcut::new(Mods::COMMAND, Key::A
 
 /// Grid spacings offered in the toolbar, in micrometres.
 /// The technology that lessons and new designs use.
-const TEACHING: &str = "iclp-edu";
+pub const TEACHING: &str = "iclp-edu";
 
 const PITCHES_UM: &[f64] = &[0.005, 0.01, 0.05, 0.1, 0.2, 0.5, 1.0, 5.0];
 
@@ -881,7 +881,7 @@ impl IclpApp {
         let Some(lesson) = self.academy.lessons.get(index).cloned() else {
             return;
         };
-        self.new_design(TEACHING);
+        self.new_design(&lesson.technology);
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
         self.academy.enter_lesson(index, Player::new(lesson, step));
@@ -1163,7 +1163,7 @@ impl IclpApp {
             self.problem_actions(ui.ctx(), &actions);
         }
         self.academy.kept = self.is_kept();
-        if let Some(action) = academy::show(ui, &mut self.academy, &self.tech) {
+        if let Some(action) = academy::show(ui, &mut self.academy) {
             self.academy_action(action);
         }
     }
@@ -1783,8 +1783,13 @@ impl IclpApp {
             egui::ComboBox::from_id_salt("grid pitch")
                 .selected_text(format!("Grid {}", describe(current)))
                 .show_ui(ui, |ui| {
-                    for &um in PITCHES_UM {
-                        let pitch = (um * dbu).round() as i64;
+                    let mut pitches: Vec<(f64, i64)> = PITCHES_UM
+                        .iter()
+                        .map(|um| (*um, (um * dbu).round() as i64))
+                        .collect();
+                    pitches.extend(self.tech.pin_grid.map(|p| (p as f64 / dbu, p)));
+                    pitches.sort_by_key(|p| p.1);
+                    for (um, pitch) in pitches {
                         let fits = match self.tech.grid {
                             Some(g) => pitch % g == 0,
                             None => um >= 0.01,

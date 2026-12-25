@@ -46,6 +46,8 @@ pub enum SimKind {
     Process,
     /// Finding each layer in a finished inverter.
     Layers,
+    /// The same transistor in the teaching process and in SKY130.
+    Stacks,
     /// A logic gate and its truth table.
     Logic,
     /// Four NANDs to wire up as an XOR.
@@ -161,7 +163,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 23] = [
+    pub const ALL: [(&'static str, SimKind); 24] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -179,6 +181,7 @@ impl SimKind {
         ("print", SimKind::Print),
         ("process", SimKind::Process),
         ("layers", SimKind::Layers),
+        ("stacks", SimKind::Stacks),
         ("logic", SimKind::Logic),
         ("nands", SimKind::Nands),
         ("cmos", SimKind::Cmos),
@@ -367,6 +370,17 @@ impl SimKind {
                         &[
                             "nwell", "ndiff", "pdiff", "poly", "contact", "metal1", "via1",
                             "metal2",
+                        ],
+                    )]
+                }
+            }
+            SimKind::Stacks => {
+                const {
+                    &[choice(
+                        "layer",
+                        "Show me",
+                        &[
+                            "diff", "nsdm", "poly", "npc", "licon1", "li1", "mcon", "met1", "tap",
                         ],
                     )]
                 }
@@ -594,7 +608,7 @@ impl SimKind {
                     "",
                 )]
             }
-            SimKind::Layers => Vec::new(),
+            SimKind::Layers | SimKind::Stacks => Vec::new(),
             SimKind::Logic => {
                 let out = logic::gate(v[0] as usize, v[1] == 1.0, v[2] == 1.0);
                 vec![reading("out", "Y", f64::from(out), "")]

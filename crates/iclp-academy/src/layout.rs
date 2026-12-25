@@ -32,19 +32,28 @@ pub struct Placed {
     pub cell: String,
     /// What is in it.
     pub inside: Layout,
-    /// Where its lower left corner is.
+    /// Where the cell's own origin goes: its lower left corner, unless it is
+    /// turned.
     pub at: Point,
+    /// Which way round it is.
+    pub turn: Orientation,
+}
+
+impl Placed {
+    /// How the cell's own coordinates become those of the canvas.
+    fn transform(&self) -> Transform {
+        Transform::new(self.turn, self.at)
+    }
 }
 
 impl Layout {
     /// The box around everything.
     pub fn bbox(&self) -> Option<Rect> {
         let shapes = self.shapes.iter().map(|(_, r)| *r);
-        let placed = self.placed.iter().filter_map(|p| {
-            let r = p.inside.bbox()?;
-            let (x, y) = (p.at.x, p.at.y);
-            Some(Rect::new(r.x0 + x, r.y0 + y, r.x1 + x, r.y1 + y))
-        });
+        let placed = self
+            .placed
+            .iter()
+            .filter_map(|p| Some(p.transform().apply_rect(&p.inside.bbox()?)));
         shapes.chain(placed).reduce(|a, b| a.union_bbox(&b))
     }
 
@@ -83,8 +92,7 @@ impl Layout {
                 .expect("names were checked when the lesson was read");
         }
         for (p, id) in self.placed.iter().zip(inside) {
-            let there = Transform::new(Orientation::R0, p.at);
-            ed.add_instance(cell, Instance::new(id, there))
+            ed.add_instance(cell, Instance::new(id, p.transform()))
                 .expect("cells never contain themselves");
         }
         ed.commit();

@@ -70,6 +70,7 @@ struct RawInfo {
     lambda: Option<String>,
     grid: Option<String>,
     trench: Option<String>,
+    pin_grid: Option<String>,
     supply: Option<f64>,
     extends: Option<String>,
     #[serde(default)]
@@ -385,6 +386,14 @@ pub(crate) fn load(
         }
     }
 
+    let mut pin_grid = None;
+    if let Some(t) = &info.pin_grid {
+        match parse_length(t, units) {
+            Ok(v) if v > 0 => pin_grid = Some(v),
+            Ok(_) => cx.err("[technology]", "`pin_grid` must be greater than zero"),
+            Err(e) => cx.err("[technology] pin_grid", e),
+        }
+    }
     let mut trench = 0;
     if let Some(t) = &info.trench {
         match parse_length(t, units) {
@@ -923,6 +932,7 @@ pub(crate) fn load(
         lambda: units.lambda,
         grid,
         trench,
+        pin_grid,
         supply: info.supply,
         extends: info.extends.clone(),
         layers,

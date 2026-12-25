@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.1"
+title = "Why abstraction?"
+module = "Abstraction and standard cells"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+Your CPU will be a few blocks with names such as *registers* and *ALU*. Each is made of smaller blocks, down to the gates you drew. At every level you only have to
+think about a handful of things.
+"""
+
+[[step]]
+kind = "read"
+title = "Too much to look at"
+text = """
+Here's your AND gate: a NAND and an inverter. With 6 transistors, you can still follow every shape.
+
+A small CPU has tens of thousands of transistors, and a big one billions. Nobody can keep that in their head. Designers can still do it, because of one idea: **abstraction**.
+
+It means that once something works, you hide how it works. From then on you only look at what it *does*, and where its connections are.
+"""
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "inv", at = [30, 0] }, ["metal1", 13, 30, 36, 34],
+    ["metal1", 32, 16, 36, 34], { label = "A", on = "metal1", at = [4, 18] },
+    { label = "B", on = "metal1", at = [26, 18] }, { label = "VDD", on = "metal1", at = [15, 47] },
+    { label = "GND", on = "metal1", at = [15, 2] }, { label = "Y", on = "metal1", at = [45, 30] },
+]
+
+[[step]]
+kind = "number"
+title = "Close the boxes"
+text = """
+Press **K**, or choose **View**, then **Placed Cells as Black Boxes**.
+
+The two cells become boxes. What's left is their outline, their name and their **pins**: the places where you can connect them.
+
+Count the pins on the `nand2` box, with the ones for power. How many are there?
+"""
+answer = 5
+reply = "Yes: A, B, Y, VDD and GND. That's all anyone needs to know to use it. Press K again to look inside, whenever you like."
+hint = "Two inputs, one output, and two for power."
+
+[[step]]
+kind = "quiz"
+title = "You know this already"
+text = """
+A box with pins is called an **interface**. You use interfaces all day.
+
+Which of these is most like using a cell as a black box?
+"""
+
+[[step.choice]]
+text = "Taking a radio apart to see how it works"
+reply = "That's looking inside, which is the opposite. Useful too, at the right moment!"
+
+[[step.choice]]
+text = "Driving a car with its wheel and pedals"
+right = true
+reply = "Right. You don't think about the engine. And if someone fits a better engine, you still know how to drive. In a program, calling a function is the same idea."
+
+[[step.choice]]
+text = "Drawing a map of every street in a city"
+reply = "That has all of the detail and hides nothing."
+
+[[step]]
+kind = "read"
+title = "Something bigger"
+text = """
+This is an **8-bit adder**: it adds two numbers from 0 to 255. You'll build one like it in module D09.
+
+First look at it with every shape on show. Then press **K**.
+
+Now you can see how it's made: eight boxes in two columns, each called `full_adder`, with wires between them. Each one adds a single column, and passes a carry on to the next. It's how
+you add on paper.
+"""
+start = [{ cell = "adder8", at = [0, 0], open = true }]
+
+[[step]]
+kind = "number"
+title = "One level down"
+text = """
+Here's one of those boxes on its own: a `full_adder`.
+
+Press **K** if you see every shape. How many cells is the `full_adder` made of?
+"""
+start = [{ cell = "xor2_core", at = [0, 0] }, { cell = "nand2", at = [64, 0] }, { cell = "xor2_core", at = [94, 0] }, { cell = "nand2", at = [158, 0] }, { cell = "nand2", at = [188, 0] }]
+answer = 5
+reply = "Yes: two XORs and three NANDs. I left out the wires, to make it easier to count."
+hint = "Each box has its name in it. Count the boxes."
+
+[[step]]
+kind = "quiz"
+title = "Why it works"
+text = """
+So there's a ladder: the adder is made of full adders, those of gates, and the gates of transistors. You never look at more than about ten things at once.
+
+You find a better way to draw the NAND, with the same pins in the same places. What has to change in the adder?
+"""
+
+[[step.choice]]
+text = "Nothing"
+right = true
+reply = "Right. The adder only relies on the interface. That's what lets hundreds of people work on one chip."
+
+[[step.choice]]
+text = "Every wire that goes to a NAND"
+reply = "The pins didn't move, so the wires still arrive in the right places."
+
+[[step.choice]]
+text = "The full adder, but not the rest"
+reply = "The full adder uses the NAND through its pins too, and those are the same."
+
+[[step]]
+kind = "read"
+title = "What a box can't tell you"
+text = """
+Abstraction hides things, and sometimes what's hidden matters. A box doesn't show how fast the gate is, or how much power it uses.
+
+So designers write those down next to the box. You'll see how at the end of this module.
+
+> The full story: DRC still looks at every shape inside the boxes, because the factory prints the shapes, and not the boxes.
+"""

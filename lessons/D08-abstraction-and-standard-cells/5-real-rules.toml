@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.5"
+title = "Real rules"
+module = "Abstraction and standard cells"
+minutes = 25
+technology = "sky130"
+cpu = """
+Your finished CPU has to pass every rule of the process, millions of times over. Now you know the kinds of rule you'll meet.
+"""
+
+[[step]]
+kind = "read"
+title = "Rules with names"
+text = """
+The teaching process has about 40 rules. A real one has hundreds, in a long document full of names such as `licon.5a`.
+
+In this lesson you break five of them, one of each kind that `iclp-edu` doesn't have. Each time, ICLP tells you why the rule is there. At the end, next to **Source**, is
+**SkyWater's name** for the rule, so you can look it up in their document.
+"""
+
+[[step]]
+kind = "mistake"
+title = "Off the grid"
+text = """
+At the top, untick **Snap**. Now your corners can go anywhere.
+
+Draw a wire on `met1`, roughly where the outline is. Don't try to be exact.
+"""
+start = []
+ghost = [["met1", 0, 0, 3, 0.3]]
+breaks = "grid.met1"
+broken = [["met1", 0.003, 0.002, 3.001, 0.298]]
+after = """
+**A corner is off the grid.** The machine that writes the masks moves in steps of 0.005 µm, which is about 20 atoms of silicon. Anything in between gets rounded, and you don't get to
+choose which way.
+
+**Now fix it**: delete the wire, tick **Snap** again, and draw it once more.
+
+That's why Snap is on from the start, and why it's best to leave it on.
+"""
+fixed = [["met1", 0, 0, 3, 0.3]]
+hint = "Click the wire with Select and press Delete. Then tick Snap and draw it with Box."
+
+[[step]]
+kind = "mistake"
+title = "Too close to something big"
+text = """
+Two wires on `met1` can be 0.14 µm apart. Here's a large plate of it. Trace the wire beside it, **0.2 µm** away. That's plenty, isn't it?
+"""
+start = [["met1", 0, 0, 3.5, 3.5]]
+ghost = [["met1", 3.7, 0, 3.9, 3.5]]
+breaks = "met1.spacing.wide"
+broken = [["met1", 0, 0, 3.5, 3.5], ["met1", 3.7, 0, 3.9, 3.5]]
+after = """
+**It depends on the neighbour.** Next to metal that's more than 3 µm wide, the gap has to be **0.28 µm**, twice the usual.
+
+A large shape lets a lot of light through the mask, and some of it spills over. So the gap beside it comes out narrower than the one you drew.
+
+**Now fix it** by moving the wire away.
+"""
+fixed = [["met1", 0, 0, 3.5, 3.5], ["met1", 3.8, 0, 4, 3.5]]
+hint = "Drag the wire to the right by 0.08 µm or more."
+
+[[step]]
+kind = "mistake"
+title = "A hole that closes"
+text = """
+Now a rule about where there's *nothing*. Trace the piece that closes this shape, and you get a small hole in the metal.
+"""
+start = [["met1", 0, 0, 1.1, 0.3], ["met1", 0, 0.3, 0.3, 0.6], ["met1", 0, 0.6, 1.1, 0.9]]
+ghost = [["met1", 0.6, 0.3, 0.9, 0.6]]
+breaks = "met1.hole"
+broken = [["met1", 0, 0, 1.1, 0.3], ["met1", 0, 0.3, 0.3, 0.6], ["met1", 0, 0.6, 1.1, 0.9], ["met1", 0.6, 0.3, 0.9, 0.6]]
+after = """
+**The hole is too small.** The metal in it is etched away through an opening in the resist. Very little light gets through an opening this small. So it may not open completely, and
+some of the metal stays behind.
+
+A hole in `met1` needs an area of at least 0.14 µm². Yours is 0.3 by 0.3, so 0.09.
+
+**Now fix it**: move the piece you drew to the right, to make the hole longer. Or fill the hole in.
+"""
+fixed = [["met1", 0, 0, 1.1, 0.3], ["met1", 0, 0.3, 0.3, 0.6], ["met1", 0, 0.6, 1.1, 0.9], ["met1", 0.8, 0.3, 1.1, 0.6]]
+hint = "The hole is 0.3 µm tall, so it has to be at least 0.47 µm long. Drag your piece 0.2 µm to the right."
+
+[[step]]
+kind = "mistake"
+title = "Room at two ends"
+text = """
+Here's a strip of `li1` on some diffusion, exactly as wide as a contact. That's allowed.
+
+Trace a contact on `licon1`, at the lower end of the strip.
+"""
+start = [
+    ["diff", 0, 0, 0.6, 0.6], ["nsdm", -0.2, -0.2, 0.8, 0.8], ["li1", 0.215, 0.215, 0.385, 0.545],
+]
+ghost = [["licon1", 0.215, 0.215, 0.385, 0.385]]
+breaks = "li1.enclosure.licon1"
+broken = [
+    ["diff", 0, 0, 0.6, 0.6], ["nsdm", -0.2, -0.2, 0.8, 0.8], ["li1", 0.215, 0.215, 0.385, 0.545],
+    ["licon1", 0.215, 0.215, 0.385, 0.385],
+]
+after = """
+**One end has no room.** In `iclp-edu`, metal had to stick out on *every* side of a contact. SKY130 is more precise: `li1` may be flush on two sides, but has to
+stick out by 0.08 µm on two **opposite** ones.
+
+The reason is how lines are printed. The sides come out straight, but the ends come out short and round. If the line shrinks back here, the contact is only half covered.
+
+**Now fix it**: move the contact to the middle of the strip.
+"""
+fixed = [
+    ["diff", 0, 0, 0.6, 0.6], ["nsdm", -0.2, -0.2, 0.8, 0.8], ["li1", 0.215, 0.215, 0.385, 0.545],
+    ["licon1", 0.215, 0.295, 0.385, 0.465],
+]
+hint = "Select the contact and drag it up by 0.08 µm. The strip is 0.33 µm long, so there's just enough room at both ends."
+
+[[step]]
+kind = "mistake"
+title = "Too narrow for a transistor"
+text = """
+`diff` can be as narrow as 0.15 µm. This one is **0.36 µm**. Trace it across the poly, to make a transistor.
+"""
+start = [
+    ["nsdm", 0, 0.3, 1.4, 1.4], ["poly", 0.6, 0.3, 0.75, 1.4],
+]
+ghost = [["diff", 0.2, 0.6, 1.15, 0.96]]
+breaks = "gate.width"
+broken = [
+    ["nsdm", 0, 0.3, 1.4, 1.4], ["poly", 0.6, 0.3, 0.75, 1.4], ["diff", 0.2, 0.6, 1.15, 0.96],
+]
+after = """
+**Fine as a wire, but not as a transistor.** Where poly crosses it, the diffusion has to be at least **0.42 µm** wide.
+
+The edges always come out a little rough. For a narrow transistor that's a large part of its width, so no two would be equally strong.
+
+**Now fix it**: make the diffusion taller.
+
+> The full story: remember the marker `areaid_sc`? Inside a standard cell, this rule says 0.36 µm. The factory has tested those cells, so it allows more there.
+"""
+fixed = [
+    ["nsdm", 0, 0.3, 1.4, 1.4], ["poly", 0.6, 0.3, 0.75, 1.4], ["diff", 0.2, 0.6, 1.15, 1.1],
+]
+hint = "Draw a second box on diff on top of the first, just as wide, so that together they're at least 0.42 µm tall."
+
+[[step]]
+kind = "quiz"
+title = "One idea behind them"
+text = "What do these five rules have in common?"
+
+[[step.choice]]
+text = "They keep the chip from using too much power"
+reply = "None of them is about power."
+
+[[step.choice]]
+text = "They're there to make the software simpler"
+reply = "It's quite the opposite: each one makes the software more complicated."
+
+[[step.choice]]
+text = "The factory can't make exactly what you draw"
+right = true
+reply = "Right. Edges move, corners get round and gaps fill in. Every rule leaves enough room for one of those."
+
+[[step]]
+kind = "read"
+title = "Not all of them"
+text = """
+ICLP knows the rules you need for digital circuits in SKY130. SkyWater has more. For example, about how much of the whole chip has to be covered in metal, and about high voltages.
+
+Before a design goes to the factory, it has to pass their complete set, with their own files. You'll do that in the last part of the Academy, when you send in a design of your own.
+"""

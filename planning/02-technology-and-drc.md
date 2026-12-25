@@ -117,6 +117,8 @@ high resistance, or the contact etch punches through to whatever is beneath.
   **Implemented (M3).** Contacts and vias need no entry: they go down from the higher of
   the layers in their `[[connect]]` until they meet something. `trench` in
   `[technology]` is the depth of the glass between transistors.
+- **Pin grid (M4). Implemented:** `pin_grid` in `[technology]` is the step that the pins and the
+  widths of standard cells keep to. ICLP offers it in the Grid menu.
 - **Rule decks:** groups of rules (e.g. `basic`, `full`, `antenna`, `density`)
   that can be switched on progressively, which the Academy uses.
 - **Inheritance:** a tech can `extends = "iclp-edu"` and override/add rules.

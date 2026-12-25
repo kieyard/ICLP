@@ -1,0 +1,364 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.4"
+title = "From the teaching process to SKY130"
+module = "Abstraction and standard cells"
+minutes = 35
+technology = "sky130"
+cpu = """
+From here on, every transistor of your CPU is drawn with these layers.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Side by side"
+text = """
+On the left is a transistor in `iclp-edu`, on the right the same one in SKY130, both cut open.
+
+Below the metal there's one big difference. In `iclp-edu`, a single contact goes from `metal1` all the way down. In SKY130 there's a stop on the way: a thin layer of wires
+called `li1`, for *local interconnect*.
+
+Click the layers to see what each one is. Then find **mcon**: the upper half of what used to be one contact.
+"""
+sim = "stacks"
+hint = "The layers are above the picture. Click mcon."
+solution = { layer = 6 }
+
+[[step.aim]]
+text = "Show mcon"
+reading = "layer"
+min = 6
+max = 6
+
+[[step]]
+kind = "quiz"
+title = "Diffusion in two parts"
+text = """
+SKY130 has no `ndiff` or `pdiff`. Instead there's one layer, `diff`, for where the silicon is left bare. Around it goes `nsdm` or `psdm`: an **implant**, which says
+where the atoms go in that make it n-type or p-type.
+
+Why might a factory split it up like that?
+"""
+
+[[step.choice]]
+text = "It's how the factory works: one mask for the bare silicon, one for each implant"
+right = true
+reply = "Right. `iclp-edu` hides that, to keep things simple. In a real process, the layers you draw are close to the masks that get made."
+
+[[step.choice]]
+text = "It makes the transistors smaller"
+reply = "They come out the same size either way."
+
+[[step.choice]]
+text = "So that one transistor can be both NMOS and PMOS"
+reply = "Each transistor is one or the other. Its implant decides which."
+
+[[step]]
+kind = "mistake"
+title = "Something is missing"
+text = """
+You'll build the lower half of an inverter, one layer at a time. The PMOS half is already there, made in the same way.
+
+Start with the two layers that make a transistor. Trace the outline on `diff`, and then the one on `poly`. The corners stick to the outlines, so you don't have to be exact.
+
+It looks like a transistor. Is it one?
+"""
+start = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] },
+]
+ghost = [["diff", 0.24, 0.64, 0.96, 1.29], ["poly", 0.525, 0.51, 0.675, 1.8]]
+breaks = "diff.implant"
+broken = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8],
+]
+after = """
+**There's no transistor.** Press **Transistors** at the top: only the PMOS gets a mark.
+
+You said where the silicon is bare, but not which atoms go in. The factory would leave it as it is, and it would hardly conduct.
+
+**Now fix it**: draw a box on `nsdm` around the whole of the `diff`, with at least 0.125 µm to spare on every side. The PMOS has `psdm`
+around it in the same way.
+"""
+check = ["transistors(device='nfet_01v8', count=1)", "no_violations()"]
+fixed = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415],
+]
+hint = "Choose nsdm in the list of layers. Start a little below and to the left of the diff, and end a little above and to the right of it. Too large does no harm here, as long as it stays below the PMOS's psdm."
+
+[[step]]
+kind = "draw"
+title = "Down to the silicon"
+text = """
+Next, the contacts. `licon1` is a hole filled with tungsten. It's always a square of exactly **0.17 µm**.
+
+Trace the four squares on `licon1`.
+
+ICLP will complain that nothing covers them yet. That comes next.
+"""
+ghost = [["licon1", 0.3, 0.71, 0.47, 0.88], ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22]]
+check = ["matches_ghost()", "no_violations(rule='licon1.size')", "pieces(layer='licon1', count=12)"]
+hint = "Zoom in with the wheel first. The Box tool sticks to the corners of the outlines."
+solution = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+]
+
+[[step]]
+kind = "draw"
+title = "Local wires"
+text = """
+Now `li1`, the layer that `iclp-edu` doesn't have. Trace both strips.
+
+The one on the right goes all the way up to the PMOS. It's the output of the inverter, and it never has to touch the metal.
+
+`li1` is thin, and made of titanium nitride. It conducts about 100 times worse than metal. So it's fine inside a cell, but not for anything long.
+"""
+ghost = [["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97]]
+check = ["matches_ghost()", "no_violations()"]
+hint = "Both strips are as wide as the contacts, and stick out a little at the ends."
+solution = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+    ["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97],
+]
+
+[[step]]
+kind = "slice"
+title = "Look from the side"
+text = """
+Take the **Slice** tool and click on one of the two lower contacts, in the NMOS.
+
+From the bottom up, you see the bare silicon, the tungsten of `licon1`, and `li1` on top of it. The gate in the middle has no contact here.
+"""
+through = ["diff", "poly", "licon1", "li1"]
+line = [0, 0.795, 1.2, 0.795]
+hint = "A click with Slice cuts from one side to the other at that height. It has to go through a contact."
+
+[[step]]
+kind = "draw"
+title = "A way to the gate"
+text = """
+The input has to reach the `poly`. That takes a contact too, with one more layer. SKY130 covers its poly with a hard skin of **nitride**, and `npc` cuts an opening in it.
+
+Trace four boxes, each on its own layer:
+
+1. `poly`: a tab to the left, to land on.
+2. `npc`: the largest one, around it.
+3. `licon1`: the small square.
+4. `li1`: the narrow box around that.
+
+Then give two wires on `li1` a label: **A** for this one, and **Y** for the long strip on the right.
+"""
+ghost = [["poly", 0.295, 1.5, 0.525, 1.77], ["npc", 0.275, 1.45, 0.645, 1.82], ["licon1", 0.375, 1.55, 0.545, 1.72], ["li1", 0.375, 1.47, 0.545, 1.8]]
+check = ["matches_ghost()", "no_violations()", "label(name='A')", "label(name='Y')"]
+hint = "The colour of each outline is that of its layer. For the labels, choose li1 first, then the Label tool, and click on the wire."
+solution = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+    ["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97], ["poly", 0.295, 1.5, 0.525, 1.77],
+    ["npc", 0.275, 1.45, 0.645, 1.82], ["licon1", 0.375, 1.55, 0.545, 1.72], ["li1", 0.375, 1.47, 0.545, 1.8],
+    { label = "A", on = "li1", at = [0.46, 1.635] }, { label = "Y", on = "li1", at = [0.815, 1.8] },
+]
+
+[[step]]
+kind = "quiz"
+title = "The tap"
+text = """
+In B04.8 you met the **tap**: a contact that ties the wafer to GND. SKY130 has a layer for it, called `tap`. It's bare silicon again, so it needs an implant too.
+
+The wafer is p-type. The NMOS beside it has `nsdm`. Which implant goes around the tap?
+"""
+
+[[step.choice]]
+text = "nsdm, like the transistor next to it"
+reply = "Then there'd be n-type silicon in a p-type wafer. That's a diode, and not a connection."
+
+[[step.choice]]
+text = "None, as the wafer is already p-type"
+reply = "It's p-type, but only very lightly. Metal makes a poor connection to that."
+
+[[step.choice]]
+text = "psdm, the opposite of the transistor's"
+right = true
+reply = "Right. More p-type atoms in p-type silicon make a good connection. In the n-well it's the other way round: look at the tap at the top, with `nsdm` around it."
+
+[[step]]
+kind = "draw"
+title = "Draw the tap"
+text = """
+Trace the tap at the bottom: `tap`, then `psdm` around it, two squares of `licon1`, and the `li1`.
+
+There are two pieces of `li1`: a strip along the tap, and a short one that joins it to the source of the NMOS.
+
+Then label the strip **GND**.
+"""
+ghost = [["tap", 0.18, 0.125, 1.02, 0.355], ["psdm", 0.055, 0, 1.145, 0.48], ["licon1", 0.3, 0.155, 0.47, 0.325], ["licon1", 0.73, 0.155, 0.9, 0.325], ["li1", 0.22, 0.155, 0.98, 0.325], ["li1", 0.3, 0.325, 0.47, 0.63]]
+check = ["matches_ghost()", "no_violations()", "label(name='GND')"]
+hint = "Press F to see everything. Label it on li1, away from the squares if you can."
+solution = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+    ["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97], ["poly", 0.295, 1.5, 0.525, 1.77],
+    ["npc", 0.275, 1.45, 0.645, 1.82], ["licon1", 0.375, 1.55, 0.545, 1.72], ["li1", 0.375, 1.47, 0.545, 1.8],
+    { label = "A", on = "li1", at = [0.46, 1.635] }, { label = "Y", on = "li1", at = [0.815, 1.8] },
+    ["tap", 0.18, 0.125, 1.02, 0.355], ["psdm", 0.055, 0, 1.145, 0.48], ["licon1", 0.3, 0.155, 0.47, 0.325],
+    ["licon1", 0.73, 0.155, 0.9, 0.325], ["li1", 0.22, 0.155, 0.98, 0.325], ["li1", 0.3, 0.325, 0.47, 0.63],
+    { label = "GND", on = "li1", at = [0.6, 0.24] },
+]
+
+[[step]]
+kind = "mistake"
+title = "Crossing without touching"
+text = """
+Last, the rail. Trace it on `met1`, and label it **GND** too.
+
+It lies right on top of the `li1` that you called GND. Are they joined?
+"""
+ghost = [["met1", 0, 0.125, 1.2, 0.355]]
+makes = "split(name='GND')"
+broken = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+    ["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97], ["poly", 0.295, 1.5, 0.525, 1.77],
+    ["npc", 0.275, 1.45, 0.645, 1.82], ["licon1", 0.375, 1.55, 0.545, 1.72], ["li1", 0.375, 1.47, 0.545, 1.8],
+    { label = "A", on = "li1", at = [0.46, 1.635] }, { label = "Y", on = "li1", at = [0.815, 1.8] },
+    ["tap", 0.18, 0.125, 1.02, 0.355], ["psdm", 0.055, 0, 1.145, 0.48], ["licon1", 0.3, 0.155, 0.47, 0.325],
+    ["licon1", 0.73, 0.155, 0.9, 0.325], ["li1", 0.22, 0.155, 0.98, 0.325], ["li1", 0.3, 0.325, 0.47, 0.63],
+    { label = "GND", on = "li1", at = [0.6, 0.24] }, ["met1", 0, 0.125, 1.2, 0.355],
+    { label = "GND", on = "met1", at = [0.15, 0.24] },
+]
+after = """
+**They aren't joined.** Both are called GND, but there's glass between them. The chip would have a rail that goes nowhere, and an inverter without power.
+
+No design rule is broken, so DRC says nothing. That's why designers compare the circuit too, with LVS.
+
+**Now fix it**: draw two squares of `mcon`, the hole between `li1` and `met1`. They have to be 0.17 µm wide, just like `licon1`. Put them right on top of the two contacts in the
+tap.
+"""
+check = ["whole(name='GND')", "no_violations()", "truth(wire='Y', is='not A')"]
+fixed = [
+    ["nwell", 0, 1.8, 1.2, 3.675], ["diff", 0.24, 1.98, 0.96, 2.98], ["tap", 0.18, 3.265, 1.02, 3.495],
+    ["nsdm", 0.055, 3.14, 1.145, 3.62], ["psdm", 0.115, 1.855, 1.085, 3.105], ["poly", 0.525, 1.8, 0.675, 3.11],
+    ["licon1", 0.3, 2.05, 0.47, 2.22], ["licon1", 0.3, 2.39, 0.47, 2.56], ["licon1", 0.3, 2.73, 0.47, 2.9],
+    ["licon1", 0.3, 3.295, 0.47, 3.465], ["licon1", 0.73, 2.05, 0.9, 2.22], ["licon1", 0.73, 2.39, 0.9, 2.56],
+    ["licon1", 0.73, 2.73, 0.9, 2.9], ["licon1", 0.73, 3.295, 0.9, 3.465], ["li1", 0.3, 1.97, 0.47, 3.295],
+    ["li1", 0.73, 1.97, 0.9, 2.98], ["li1", 0.22, 3.295, 0.98, 3.465], ["mcon", 0.3, 3.295, 0.47, 3.465],
+    ["mcon", 0.73, 3.295, 0.9, 3.465], ["met1", 0, 3.265, 1.2, 3.495],
+    { label = "VDD", on = "met1", at = [0.6, 3.38] }, ["diff", 0.24, 0.64, 0.96, 1.29],
+    ["poly", 0.525, 0.51, 0.675, 1.8], ["nsdm", 0.115, 0.515, 1.085, 1.415], ["licon1", 0.3, 0.71, 0.47, 0.88],
+    ["licon1", 0.3, 1.05, 0.47, 1.22], ["licon1", 0.73, 0.71, 0.9, 0.88], ["licon1", 0.73, 1.05, 0.9, 1.22],
+    ["li1", 0.3, 0.63, 0.47, 1.3], ["li1", 0.73, 0.63, 0.9, 1.97], ["poly", 0.295, 1.5, 0.525, 1.77],
+    ["npc", 0.275, 1.45, 0.645, 1.82], ["licon1", 0.375, 1.55, 0.545, 1.72], ["li1", 0.375, 1.47, 0.545, 1.8],
+    { label = "A", on = "li1", at = [0.46, 1.635] }, { label = "Y", on = "li1", at = [0.815, 1.8] },
+    ["tap", 0.18, 0.125, 1.02, 0.355], ["psdm", 0.055, 0, 1.145, 0.48], ["licon1", 0.3, 0.155, 0.47, 0.325],
+    ["licon1", 0.73, 0.155, 0.9, 0.325], ["li1", 0.22, 0.155, 0.98, 0.325], ["li1", 0.3, 0.325, 0.47, 0.63],
+    { label = "GND", on = "li1", at = [0.6, 0.24] }, ["met1", 0, 0.125, 1.2, 0.355],
+    { label = "GND", on = "met1", at = [0.15, 0.24] }, ["mcon", 0.3, 0.155, 0.47, 0.325],
+    ["mcon", 0.73, 0.155, 0.9, 0.325],
+]
+hint = "Set the Grid to 0.005 µm if it isn't, and zoom in on one of the squares of licon1. Draw your square of mcon exactly over it. Or use Place, which has a part for mcon."
+
+[[step]]
+kind = "slice"
+title = "The whole way up"
+text = """
+Cut through the tap that you just finished, along the rail.
+
+Count the steps from silicon to metal: `tap`, `licon1`, `li1`, `mcon`, `met1`. In `iclp-edu` that was one contact.
+"""
+through = ["tap", "licon1", "li1", "mcon", "met1"]
+line = [0, 0.24, 1.2, 0.24]
+hint = "Click with Slice on one of the squares at the very bottom."
+
+[[step]]
+kind = "probe"
+title = "Does it work?"
+text = """
+You've drawn half of an inverter in a real process, and joined it to the other half. Press **Simulate**, click **Y**, and try both values of A.
+"""
+rows = ["A=0", "A=1"]
+wire = "Y"
+gives = ["1", "0"]
+hint = "Click the label A to switch it."
+
+[[step]]
+kind = "quiz"
+title = "Which is which?"
+text = "You want to join `met1` to the gate of a transistor. Which layers do you need, from the top down?"
+
+[[step.choice]]
+text = "mcon, li1 and licon1, with npc around it"
+right = true
+reply = "Right. And without the `npc`, the tungsten would stop at the nitride."
+
+[[step.choice]]
+text = "licon1 only"
+reply = "That gets you from the poly up to `li1`, and there it stops."
+
+[[step.choice]]
+text = "mcon and li1, with nsdm around it"
+reply = "`nsdm` is for silicon. And nothing goes from `li1` down to the poly yet."

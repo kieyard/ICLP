@@ -141,13 +141,18 @@ fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
 hint = "Moving it up by one square is enough."
 ```
 
-A drawing is a list of these, with all positions in lambda:
+A drawing is a list of these. Positions are in lambda, or in micrometres in a lesson with
+`technology = "sky130"`:
 
 | Item | Puts on the canvas |
 |------|--------------------|
 | `["metal1", 0, 0, 20, 4]` | a shape: layer, left, bottom, right, top |
 | `{ label = "A", on = "metal1", at = [4, 18] }` | a label, to name a wire |
-| `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) |
+| `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) or, for SKY130, [`cells-sky130.toml`](cells-sky130.toml) |
+
+A cell can also have `turn = "upside_down"` or `"left_to_right"`, which turns it around its own
+origin, `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
+instead of the cell.
 
 Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, and may have a
 `start`: what to put on the canvas in place of the learner's drawing.
@@ -188,7 +193,7 @@ on the canvas, and keeps it up to date.
 
 | Check | Passes when |
 |-------|-------------|
-| `matches_ghost()` | the drawing follows the outlines, give or take 1λ |
+| `matches_ghost()` | the drawing follows the outlines, give or take 1λ (0.07 µm in SKY130) |
 | `no_violations()` | no design rule is broken; add `rule='poly.width'` for only that one |
 | `exists(layer='metal1', min_w='3 lambda', min_h='20 lambda')` | one piece of the layer is at least this big |
 | `pieces(layer='contact', count=4)` | the layer has exactly this many separate pieces |
@@ -202,6 +207,7 @@ on the canvas, and keeps it up to date.
 | `joined(a='A', b='B')` | the two names are on the same wire |
 | `apart(a='A', b='B')` | they're on different wires |
 | `whole(name='VDD')` | everything with this name is one wire |
+| `split(name='GND')` | the name is on wires that don't touch, for the `makes` of a mistake |
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `differs(circuit='nand2')` | it's a different circuit, for the `makes` of a mistake |
@@ -230,6 +236,7 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `print` | `width`, `gap`, `light` (0 to 3, from 365 nm to 13.5 nm) | `wires`, `printed_gap` |
 | `process` | `stage` (0 to 7), `order` (0 gate first, 1 doping first) | `working` |
 | `layers` | `layer` (0 to 7, from `nwell` to `metal2`) | none |
+| `stacks` | `layer` (0 to 8, from `diff` to `tap`) | none |
 | `logic` | `gate` (0 to 5: NOT, AND, OR, NAND, NOR, XOR), `a`, `b` | `out` |
 | `nands` | `gate2a`, `gate2b`, `gate3a`, `gate3b`, `gate4a`, `gate4b` (0 A, 1 B, 2 to 4 gates 1 to 3) | `right` (rows that match XOR) |
 | `cmos` | `gate` (0 inverter, 1 NAND, 2 NOR), `a`, `b` | `up`, `down`, `out` |

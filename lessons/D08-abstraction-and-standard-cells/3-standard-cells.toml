@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D08.3"
+title = "The standard cell"
+module = "Abstraction and standard cells"
+minutes = 20
+technology = "sky130"
+cpu = """
+Your whole CPU will be rows of cells like these, thousands of them, with the wires on top. It's how nearly every digital chip is made.
+"""
+
+[[step]]
+kind = "read"
+title = "Welcome to SKY130"
+text = """
+So far you've used `iclp-edu`, a made-up process for learning. This is **SKY130**: a real one, from a company called SkyWater. Real chips are made with the layers and rules you
+see here.
+
+This is a NAND. It looks busier than yours, with more layers. The next lesson goes through them one at a time. For now, look at its *shape*.
+
+There's no λ here. Real processes give every size in **micrometres** (µm). The smallest gate length is 0.15 µm.
+"""
+start = [{ cell = "nand2", at = [0, 0] }, { label = "VDD", on = "met1", at = [1.15, 2.72] }, { label = "GND", on = "met1", at = [1.15, 0] }]
+
+[[step]]
+kind = "read"
+title = "The plan"
+text = """
+Cells that all follow one plan are called **standard cells**. SkyWater has published a library of more than 400, and they all share this:
+
+- each cell is **2.72 µm** tall, from the middle of one rail to the middle of the other.
+- the rails are 0.48 µm wide: GND at the bottom, VDD at the top.
+- the width is a whole number of steps of **0.46 µm**, and the pins sit on those steps too. The wires above the cells use the same steps, so they always meet the pins.
+
+> The full story: SkyWater's library has the name `sky130_fd_sc_hd`. The two cells in this lesson were drawn for ICLP, to the same plan. SkyWater's own are packed tighter: its NAND
+> is only three steps wide.
+"""
+
+[[step]]
+kind = "number"
+title = "How wide?"
+text = "This NAND is **5** steps wide. How many micrometres is that?"
+answer = 2.3
+tolerance = 0.001
+unit = "µm"
+reply = "Yes, 5 × 0.46 µm. A whole NAND, and about 30 of them side by side are as wide as a hair."
+hint = "One step is 0.46 µm."
+
+[[step]]
+kind = "draw"
+title = "Snap them together"
+text = """
+Next to the NAND is an inverter. At the top, set **Grid** to **0.46 µm**.
+
+Now drag the inverter to the left until its edge meets the edge of the NAND. It moves in steps of the plan, so it fits exactly.
+
+The rails join, the n-wells join, and nothing gets too close.
+"""
+start = [{ cell = "nand2", at = [0, 0] }, { cell = "inv", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [1.15, 2.72] }, { label = "GND", on = "met1", at = [1.15, 0] }]
+check = ["fits(w='4.06 um', h='3.2 um')", "pieces(layer='nwell', count=1)", "no_violations()"]
+hint = "Click the inverter with Select first, then drag it 3 steps to the left, and not up or down. The rails of the two should touch, but not overlap."
+solution = [{ cell = "nand2", at = [0, 0] }, { cell = "inv", at = [2.3, 0] }, { label = "VDD", on = "met1", at = [1.15, 2.72] }, { label = "GND", on = "met1", at = [1.15, 0] }]
+
+[[step]]
+kind = "quiz"
+title = "Rows"
+text = """
+A chip has many rows of cells, one above the other. From the last lesson: what happens to every second row?
+"""
+
+[[step.choice]]
+text = "It is shifted by half a cell"
+reply = "Then the pins would no longer be on the grid."
+
+[[step.choice]]
+text = "It is turned upside down"
+right = true
+reply = "Right. Then neighbours share a rail: VDD with the row above, GND with the row below."
+
+[[step.choice]]
+text = "It has its own, wider rails"
+reply = "Sharing the rails between rows is what saves space."
+
+[[step]]
+kind = "read"
+title = "Notes that nobody prints"
+text = """
+Two layers in the list on the left don't exist on the chip:
+
+- `prbndry` is the edge of the cell. Programs that place cells use it to know where the next one starts.
+- `areaid_sc` says "this is a standard cell". A few rules are a little less strict inside it, because the factory has tested those cells very carefully.
+
+They're called **marker layers**. They go in the file along with the rest, as notes to the tools.
+
+Hide a few other layers with the ticks on the left, to see the two better.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Why bother?"
+text = "What do you get from drawing every cell to one plan?"
+
+[[step.choice]]
+text = "Every cell is as small as it could be"
+reply = "No, it's the price you pay. An inverter could be shorter than 2.72 µm if it didn't have to match the others."
+
+[[step.choice]]
+text = "Each transistor becomes faster"
+reply = "How fast it is depends on its size and on what it drives, not on the plan."
+
+[[step.choice]]
+text = "A program can place and connect them"
+right = true
+reply = "Right. Any cell fits next to any other, so a computer can lay out a million of them without knowing what's inside. You'll do it by hand first, and later with a program."
