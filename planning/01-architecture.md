@@ -54,6 +54,7 @@ iclp/
 │   ├── iclp-drc/           # design rule checking
 │   ├── iclp-gen/           # device generators: transistors, contact arrays, taps
 │   ├── iclp-extract/       # connectivity, device extraction, LVS
+│   ├── iclp-schematic/     # schematics: symbols, what the wires join, editing
 │   ├── iclp-sim/           # simulation (switch-level, logic, SPICE bridge)
 │   ├── iclp-io/            # file formats
 │   ├── iclp-edit/          # editing commands, tools, undo/redo, selection

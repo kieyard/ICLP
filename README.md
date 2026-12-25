@@ -66,6 +66,7 @@ to draw on it.
 | [`iclp-drc`](crates/iclp-drc) | Design rule checking: finds mistakes, measures them and says what each rule needs |
 | [`iclp-gen`](crates/iclp-gen) | Draws transistors, contact and via arrays and taps from a few numbers, following the technology's rules |
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
+| [`iclp-schematic`](crates/iclp-schematic) | Schematics: what the symbols look like, what the wires join, and editing them |
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, and real voltages through ngspice |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
@@ -115,6 +116,12 @@ To check that a layout is the circuit you meant (LVS):
 
 ```
 cargo run -p iclp-cli -- lvs examples/nand2.iclp --netlist examples/netlists/nand2.sp
+```
+
+Without `--netlist`, it is compared with the schematic of the same cell:
+
+```
+cargo run -p iclp-cli -- lvs examples/nand2.iclp
 ```
 
 To see a cell's truth table, check it against a formula, or draw how the level reaches the output:

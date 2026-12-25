@@ -5,18 +5,25 @@
 use crate::checker::Key;
 use crate::nets::Highlight;
 use eframe::egui::{self, Color32, RichText};
+use iclp_db::Schematic;
 use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Netlist};
 use iclp_geom::{Rect, Region};
+use iclp_schematic::Wiring;
 use iclp_tech::Technology;
 use std::collections::BTreeMap;
 
 /// The most differences listed at once.
 const MOST_SHOWN: usize = 50;
 
+/// What the list calls the schematic of the open cell.
+const OWN: &str = "The schematic of this cell";
+
 /// What the cell should be.
 struct Wanted {
     /// The name of a ready-made circuit, if it is one.
     known: Option<&'static str>,
+    /// Whether it is the schematic of the open cell, which has no text.
+    own: bool,
     title: String,
     /// The subcircuit to take. If there is none, the one with the name of the
     /// open cell, or else the outermost one.
@@ -51,12 +58,24 @@ impl Compare {
     pub fn set(&mut self, title: &str, subcircuit: Option<&str>, text: &str) {
         self.wanted = Some(Wanted {
             known: None,
+            own: false,
             title: title.into(),
             subcircuit: subcircuit.map(Into::into),
             text: text.into(),
         });
         self.result = None;
         self.unpick();
+    }
+
+    /// Chooses the schematic of the open cell.
+    pub fn set_own(&mut self) {
+        self.set(OWN, None, "");
+        self.wanted.iter_mut().for_each(|w| w.own = true);
+    }
+
+    /// Whether anything was chosen yet.
+    pub fn is_set(&self) -> bool {
+        self.wanted.is_some()
     }
 
     /// Chooses a ready-made circuit.
@@ -78,6 +97,13 @@ impl Compare {
         Some((known, result.differences.len()))
     }
 
+    /// How many differences there are, if it could be compared.
+    #[cfg(test)]
+    pub fn count(&self) -> Option<usize> {
+        let (_, result) = self.result.as_ref()?;
+        result.as_ref().ok().map(|r| r.differences.len())
+    }
+
     /// Turns the light on the chosen difference off.
     pub fn unpick(&mut self) {
         self.chosen = None;
@@ -89,15 +115,26 @@ impl Compare {
     }
 
     /// Compares the circuit as it is now, unless that is already done. `cell`
-    /// is the open cell's name.
-    pub fn refresh(&mut self, now: Key, cell: &str, circuit: &Circuit, tech: &Technology) {
+    /// is the open cell's name and its schematic.
+    pub fn refresh(
+        &mut self,
+        now: Key,
+        (cell, drawn): (&str, Option<&Schematic>),
+        circuit: &Circuit,
+        tech: &Technology,
+    ) {
         let Some(wanted) = &self.wanted else { return };
         if !self.on || self.result.as_ref().is_some_and(|r| r.0 == now) {
             return;
         }
         let title = self.picked().map(|d| d.title.clone());
         let subcircuit = wanted.subcircuit.as_deref().unwrap_or(cell);
-        let result = Netlist::from_spice(&wanted.text, Some(subcircuit), tech).map(|n| {
+        let read = match (wanted.own, drawn) {
+            (false, _) => Netlist::from_spice(&wanted.text, Some(subcircuit), tech),
+            (true, Some(s)) => Wiring::new(s, tech).netlist(s, cell, tech),
+            (true, None) => Err("this cell doesn't have one yet".into()),
+        };
+        let result = read.map(|n| {
             self.with.clone_from(&n.name);
             iclp_extract::compare(circuit, &n, tech)
         });
@@ -137,6 +174,7 @@ impl Compare {
         ui.label(RichText::new(hint).small().weak());
         let title = self.wanted.as_ref().map_or("Choose\u{2026}", |w| &w.title);
         let mut set = None;
+        let mut own = false;
         egui::ComboBox::from_id_salt("wanted circuit")
             .selected_text(title)
             .width(ui.available_width() - 10.0)
@@ -149,25 +187,39 @@ impl Compare {
                     }
                 }
                 ui.separator();
+                own = ui.selectable_label(title == OWN, OWN).clicked();
                 let open = ui.selectable_label(false, "From a SPICE netlist\u{2026}");
                 actions.open = open.clicked();
             });
         if let Some(known) = set {
             self.set_known(known);
         }
+        if own {
+            self.set_own();
+        }
+        let own = self.wanted.as_ref().is_some_and(|w| w.own);
         if too_big {
             ui.label("This design has too many shapes to compare.");
         } else if let (Some(circuit), Some((_, result))) = (circuit, &self.result) {
             match result {
                 Err(why) => {
-                    ui.colored_label(bad(ui), format!("This netlist can't be read: {why}."));
+                    let what = if own {
+                        "The schematic can't be compared"
+                    } else {
+                        "This netlist can't be read"
+                    };
+                    ui.colored_label(bad(ui), format!("{what}: {why}."));
                 }
                 Ok(result) => {
-                    if self.wanted.as_ref().is_some_and(|w| w.subcircuit.is_none()) {
+                    if self
+                        .wanted
+                        .as_ref()
+                        .is_some_and(|w| !w.own && w.subcircuit.is_none())
+                    {
                         let note = format!("Compared with {} in this file", self.with);
                         ui.label(RichText::new(note).small().weak());
                     }
-                    if let Some(index) = show(ui, result, self.chosen) {
+                    if let Some(index) = show(ui, result, self.chosen, own) {
                         let index = Some(index).filter(|i| self.chosen != Some(*i));
                         self.pick(index, circuit, tech);
                         actions.reveal = self.highlight.as_ref().and_then(area);
@@ -195,7 +247,7 @@ fn good(ui: &egui::Ui) -> Color32 {
 }
 
 /// Lists the differences. Returns one that was clicked.
-fn show(ui: &mut egui::Ui, result: &Comparison, chosen: Option<usize>) -> Option<usize> {
+fn show(ui: &mut egui::Ui, result: &Comparison, chosen: Option<usize>, own: bool) -> Option<usize> {
     match result.differences.len() {
         0 => ui.colored_label(good(ui), "It is the same circuit."),
         1 => ui.colored_label(bad(ui), "1 difference"),
@@ -205,7 +257,7 @@ fn show(ui: &mut egui::Ui, result: &Comparison, chosen: Option<usize>) -> Option
         .num_columns(3)
         .spacing([16.0, 2.0])
         .show(ui, |ui| {
-            for text in ["", "Layout", "Netlist"] {
+            for text in ["", "Layout", if own { "Schematic" } else { "Netlist" }] {
                 ui.label(RichText::new(text).weak());
             }
             ui.end_row();
@@ -297,12 +349,12 @@ mod tests {
             on: true,
             ..Compare::default()
         };
-        p.refresh(key(0), "nand2", &c, &tech);
+        p.refresh(key(0), ("nand2", None), &c, &tech);
         assert!(p.result.is_none(), "nothing to compare with yet");
         for k in KNOWN {
             p.set_known(k);
             assert_eq!(p.found(key(0)), None);
-            p.refresh(key(0), "nand2", &c, &tech);
+            p.refresh(key(0), ("nand2", None), &c, &tech);
             assert_eq!(count(&p) == 0, k.name == "nand2", "{}", k.name);
             assert_eq!(p.found(key(0)), Some((k.name, count(&p))));
         }
@@ -313,16 +365,35 @@ mod tests {
             None,
             &nand.text.replace("MP2 Y   B VDD VDD pmos\n", ""),
         );
-        p.refresh(key(0), "nand2", &c, &tech);
+        p.refresh(key(0), ("nand2", None), &c, &tech);
         assert_eq!((count(&p), p.highlight()), (1, None));
         p.pick(Some(0), &c, &tech);
         assert_eq!(p.highlight().unwrap().layers[0].0, "poly");
         assert!(area(p.highlight().unwrap()).is_some());
-        p.refresh(key(1), "nand2", &c, &tech);
+        p.refresh(key(1), ("nand2", None), &c, &tech);
         assert!(p.highlight().is_some());
 
         p.set("mine", None, "nonsense");
-        p.refresh(key(1), "nand2", &c, &tech);
+        p.refresh(key(1), ("nand2", None), &c, &tech);
         assert!(matches!(p.result, Some((_, Err(_)))) && p.highlight().is_none());
+
+        p.set_own();
+        p.refresh(key(1), ("nand2", None), &c, &tech);
+        assert!(matches!(p.result, Some((_, Err(_)))));
+        // Two transistors that have nothing to do with it.
+        let lone = |device: &str, x| iclp_db::SchematicPart {
+            symbol: iclp_db::Symbol::Transistor {
+                device: device.into(),
+                width: 800,
+                length: 200,
+            },
+            place: iclp_geom::Transform::translate(x, 0),
+        };
+        let s = Schematic {
+            parts: vec![lone("nmos", 0), lone("pmos", 9)],
+            wires: Vec::new(),
+        };
+        p.refresh(key(2), ("nand2", Some(&s)), &c, &tech);
+        assert!(count(&p) > 0);
     }
 }

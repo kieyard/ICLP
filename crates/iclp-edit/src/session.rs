@@ -3,7 +3,7 @@ use crate::pick::{item_bbox, shape_hits};
 use crate::{Grid, Item, Selection, pick, pick_in_rect};
 use iclp_db::{
     Array, Cell, CellId, Document, EditError, Editor, Generated, Instance, InstanceId, Label,
-    LabelId, LayerId, Library, Shape,
+    LabelId, LayerId, Library, Schematic, Shape,
 };
 use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use std::collections::BTreeSet;
@@ -57,7 +57,8 @@ pub enum Turn {
 }
 
 impl Turn {
-    fn orientation(self) -> Orientation {
+    /// The orientation of something that was turned once.
+    pub fn orientation(self) -> Orientation {
         match self {
             Turn::Left => Orientation::R90,
             Turn::MirrorX => Orientation::MY,
@@ -684,6 +685,15 @@ impl EditSession {
         ed.commit();
         self.selection.clear();
         self.changed(label.to_owned());
+    }
+
+    /// Gives the cell another schematic, as one undoable step.
+    pub fn set_schematic(&mut self, label: &str, to: Schematic) -> Result<(), EditError> {
+        let mut ed = self.doc.edit(label);
+        ed.set_schematic(self.cell, Some(to))?;
+        ed.commit();
+        self.changed(label.to_owned());
+        Ok(())
     }
 
     /// Deletes the selected items as one undoable step.

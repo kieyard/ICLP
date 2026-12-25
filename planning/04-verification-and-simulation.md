@@ -64,7 +64,9 @@ Until M4, references come from:
 - A simple text "netlist builder" in the Academy for early lessons
   (e.g. `nmos(g=A, d=Y, s=VSS)`)
 
-**Schematic editor (M4, ADR-019).** Draw the circuit first, then lay it out and
+**Schematic editor (M4, ADR-019).** The first part is ✅ implemented, in `iclp-schematic`:
+transistors, supplies, pins, wires, names, the netlist and LVS. Symbols for cells,
+cross-probing and starting layouts come next. Draw the circuit first, then lay it out and
 let LVS check the layout against the drawing, which is how professional flows work.
 - Symbols for nmos/pmos (with W and L), supplies, ports, and every cell in My
   Library (a cell's symbol is generated from its ports).

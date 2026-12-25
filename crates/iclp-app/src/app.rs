@@ -13,7 +13,7 @@ use crate::probe::Probe;
 use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
 use crate::volts::Volts;
-use crate::{Args, bar, boxes, files, palette, problems, sims, what_happens};
+use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, StepKind, Update};
 use iclp_db::Library;
@@ -94,6 +94,7 @@ enum Command {
     ToggleBoxes,
     ToggleProbe,
     ToggleCompare,
+    ToggleSchematic,
     About,
 }
 
@@ -156,6 +157,7 @@ pub struct IclpApp {
     /// The voltages were on show in the last frame.
     volts_open: bool,
     compare: Compare,
+    schematic: schematic::View,
     generate: Generate,
     /// My Library.
     shelf: Shelf,
@@ -241,6 +243,7 @@ impl IclpApp {
             volts: Volts::default(),
             volts_open: false,
             compare: Compare::default(),
+            schematic: schematic::View::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
             placing_cells: false,
@@ -317,6 +320,7 @@ impl IclpApp {
         self.boxes = boxes::Choice::default();
         self.saved_revision = session.revision();
         self.session = session;
+        self.schematic.open(&self.session);
         self.path = path;
         self.name = name;
         self.hidden.clear();
@@ -479,6 +483,22 @@ impl IclpApp {
 
     /// Saves the circuit of the open cell for simulators.
     fn export_netlist(&mut self) {
+        if self.in_schematic() {
+            let lib = self.session.library();
+            let Some(cell) = lib.cell(self.session.cell()) else {
+                return;
+            };
+            let drawn = cell.schematic().ok_or_else(|| "this cell has none".into());
+            let made = drawn.and_then(|s| {
+                let wiring = iclp_schematic::Wiring::new(s, &self.tech);
+                wiring.netlist(s, cell.name(), &self.tech)
+            });
+            match made {
+                Ok(netlist) => self.save_netlist(&netlist.to_spice(&self.tech)),
+                Err(e) => self.error("Could not export the schematic".into(), format!("{e}.")),
+            }
+            return;
+        }
         let (lib, cell) = (self.session.library(), self.session.cell());
         let circuit = iclp_extract::circuit(lib, cell, &self.tech);
         if circuit.transistors.is_empty() {
@@ -491,6 +511,10 @@ impl IclpApp {
             return;
         }
         let text = iclp_extract::spice(&circuit, lib, cell, &self.tech);
+        self.save_netlist(&text);
+    }
+
+    fn save_netlist(&mut self, text: &str) {
         let picked = rfd::FileDialog::new()
             .set_title("Export SPICE netlist")
             .add_filter("SPICE netlist", &["sp", "spice", "cir"])
@@ -498,7 +522,7 @@ impl IclpApp {
             .save_file();
         let Some(path) = picked else { return };
         let path = files::with_extension(path, "sp");
-        if let Err(e) = std::fs::write(&path, &text) {
+        if let Err(e) = std::fs::write(&path, text) {
             self.error(
                 format!("Could not export {}", path.display()),
                 e.to_string(),
@@ -611,6 +635,7 @@ impl IclpApp {
             return;
         }
         match command {
+            _ if self.in_schematic() && self.run_in_schematic(command) => {}
             Command::New => self.request(Pending::New(self.tech.name.clone())),
             Command::NewIn(tech) => self.request(Pending::New(tech.into())),
             Command::Open => self.request(Pending::Open(None)),
@@ -691,9 +716,53 @@ impl IclpApp {
             Command::ToggleCompare => {
                 self.compare.on = !self.compare.on;
                 self.compare.unpick();
+                let cell = self.session.library().cell(self.session.cell());
+                let drawn = cell.is_some_and(|c| c.schematic().is_some());
+                if self.compare.on && drawn && !self.compare.is_set() {
+                    self.compare.set_own();
+                }
+            }
+            Command::ToggleSchematic => {
+                self.session.cancel();
+                self.schematic.on = !self.schematic.on;
             }
             Command::About => self.about = true,
         }
+    }
+
+    /// Whether the schematic is on show in place of the layout.
+    fn in_schematic(&self) -> bool {
+        self.schematic.on && !self.simulating()
+    }
+
+    /// What a command does to the schematic. Returns false if it is one that
+    /// has nothing to do with what is on show.
+    fn run_in_schematic(&mut self, command: Command) -> bool {
+        use iclp_schematic::Tool as Symbols;
+        let (view, session) = (&mut self.schematic, &mut self.session);
+        match command {
+            Command::Undo if view.is_wiring() => view.delete(session),
+            Command::Delete => view.delete(session),
+            Command::SelectAll => view.select_all(session),
+            Command::Turn(turn) => view.turn(session, &self.tech, turn),
+            Command::Finish => view.finish(session),
+            Command::Cancel => view.cancel(),
+            Command::Fit => view.fit(),
+            Command::ZoomIn => view.zoom_by(1.5),
+            Command::ZoomOut => view.zoom_by(1.0 / 1.5),
+            Command::Tool(Tool::Select) => view.set_tool(Symbols::Select),
+            Command::Tool(Tool::Wire) => view.set_tool(Symbols::Wire),
+            // These are about the layout.
+            Command::Tool(_)
+            | Command::EnterCell
+            | Command::LeaveCell
+            | Command::CheckNow
+            | Command::ToggleTransistors
+            | Command::ToggleBoxes
+            | Command::ToggleProbe => {}
+            _ => return false,
+        }
+        true
     }
 
     // ------------------------------------------------------- design rules
@@ -781,8 +850,9 @@ impl IclpApp {
         }
         if let Some(c) = self.nets.circuit() {
             let lib = self.session.library();
-            let name = lib.cell(key.cell).map_or("", |c| c.name());
-            self.compare.refresh(key, name, c, &self.tech);
+            let cell = lib.cell(key.cell);
+            let cell = cell.map_or(("", None), |c| (c.name(), c.schematic()));
+            self.compare.refresh(key, cell, c, &self.tech);
         }
         if let Some(p) = clicked {
             let hidden = |name: &str| self.hidden.contains(name);
@@ -1242,6 +1312,8 @@ impl IclpApp {
         }
         if let Some(area) = compared.reveal {
             self.nets.clear();
+            // What differs is shown in the layout.
+            self.schematic.on = false;
             self.canvas.reveal(area, self.tech.unit());
         }
     }
@@ -1406,7 +1478,7 @@ impl IclpApp {
             return out;
         }
         let typing = ctx.egui_wants_keyboard_input();
-        let tracing = self.session.is_tracing();
+        let tracing = self.session.is_tracing() || self.schematic.is_wiring();
         ctx.input_mut(|i| {
             // Shift variants first: Ctrl+Shift+Z also matches Ctrl+Z.
             for (shortcut, command) in [
@@ -1463,6 +1535,7 @@ impl IclpApp {
                     (Key::K, Command::ToggleBoxes),
                     (Key::P, Command::ToggleProbe),
                     (Key::C, Command::ToggleCompare),
+                    (Key::D, Command::ToggleSchematic),
                     (Key::F, Command::Fit),
                     (Key::F5, Command::CheckNow),
                     (Key::Plus, Command::ZoomIn),
@@ -1527,7 +1600,7 @@ impl IclpApp {
                 if item(ui, "Export CIF…", None, true) {
                     commands.push(Command::ExportCif);
                 }
-                if item(ui, "Export Picture…", None, true) {
+                if item(ui, "Export Picture…", None, !self.in_schematic()) {
                     commands.push(Command::ExportPicture);
                 }
                 if item(ui, "Export SPICE Netlist…", None, true) {
@@ -1553,7 +1626,10 @@ impl IclpApp {
                     commands.push(Command::Redo);
                 }
                 ui.separator();
-                let any = !self.session.selection().is_empty();
+                let any = match self.in_schematic() {
+                    true => self.schematic.has_selection(),
+                    false => !self.session.selection().is_empty(),
+                };
                 let del = ui
                     .add_enabled(any, egui::Button::new("Delete").shortcut_text("Del"))
                     .clicked();
@@ -1564,7 +1640,10 @@ impl IclpApp {
                     commands.push(Command::SelectAll);
                 }
                 ui.separator();
-                let placing = self.session.tool() == Tool::Place;
+                let placing = match self.in_schematic() {
+                    true => matches!(self.schematic.tool(), iclp_schematic::Tool::Place(_)),
+                    false => self.session.tool() == Tool::Place,
+                };
                 for (text, key, turn) in [
                     ("Rotate", "R", Turn::Left),
                     ("Mirror Left to Right", "H", Turn::MirrorX),
@@ -1576,18 +1655,28 @@ impl IclpApp {
                     }
                 }
                 ui.separator();
-                let cell = self.session.selected_cell().is_some();
+                let layout = !self.in_schematic();
+                let cell = layout && self.session.selected_cell().is_some();
                 let enter = egui::Button::new("Edit Placed Cell").shortcut_text("E");
                 if ui.add_enabled(cell, enter).clicked() {
                     commands.push(Command::EnterCell);
                 }
-                let inside = self.session.open_cells().len() > 1;
+                let inside = layout && self.session.open_cells().len() > 1;
                 let leave = egui::Button::new("Leave Placed Cell").shortcut_text("Shift+E");
                 if ui.add_enabled(inside, leave).clicked() {
                     commands.push(Command::LeaveCell);
                 }
             });
             ui.menu_button("View", |ui| {
+                let mut on = self.schematic.on;
+                if ui
+                    .checkbox(&mut on, "Schematic (D)")
+                    .on_hover_text("The circuit as symbols and wires, in place of the layout")
+                    .clicked()
+                {
+                    commands.push(Command::ToggleSchematic);
+                }
+                ui.separator();
                 if ui
                     .add(egui::Button::new("Zoom to Fit").shortcut_text("F"))
                     .clicked()
@@ -1605,6 +1694,9 @@ impl IclpApp {
                     .clicked()
                 {
                     commands.push(Command::ZoomOut);
+                }
+                if self.in_schematic() {
+                    return;
                 }
                 ui.separator();
                 let mut on = self.boxes.all;
@@ -1654,8 +1746,80 @@ impl IclpApp {
         });
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+    /// Chooses between the two drawings of a cell.
+    fn view_buttons(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        for (schematic, label, tip) in [
+            (false, "Layout", "D: the shapes that the chip is made of"),
+            (true, "Schematic", "D: the circuit as symbols and wires"),
+        ] {
+            let on = self.schematic.on == schematic;
+            let button = ui.selectable_label(on, label).on_hover_text(tip);
+            if button.clicked() && !on {
+                commands.push(Command::ToggleSchematic);
+            }
+        }
+        ui.separator();
+    }
+
+    fn academy_button(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .selectable_label(self.academy.open, "Academy")
+                .on_hover_text("Learn chip design from the beginning, by doing it.")
+                .clicked()
+            {
+                commands.push(Command::ToggleAcademy);
+            }
+        });
+    }
+
+    fn compare_button(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        if ui
+            .selectable_label(self.compare.on, "Compare")
+            .on_hover_text("C: check that this is the circuit you meant to draw")
+            .clicked()
+        {
+            commands.push(Command::ToggleCompare);
+        }
+    }
+
+    fn schematic_toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        use iclp_schematic::Tool as Symbols;
         ui.horizontal(|ui| {
+            self.view_buttons(ui, commands);
+            for (tool, label, on, tip) in [
+                (
+                    Tool::Select,
+                    "Select",
+                    *self.schematic.tool() == Symbols::Select,
+                    "S: click to select, Shift+click to add, and drag to move. Wires stay \
+                     joined to what you move",
+                ),
+                (
+                    Tool::Wire,
+                    "Wire",
+                    *self.schematic.tool() == Symbols::Wire,
+                    "W: click where a wire starts and where it turns. It ends on a pin or \
+                     another wire, or where you click twice",
+                ),
+            ] {
+                if ui.selectable_label(on, label).on_hover_text(tip).clicked() {
+                    commands.push(Command::Tool(tool));
+                }
+            }
+            ui.separator();
+            self.compare_button(ui, commands);
+            self.academy_button(ui, commands);
+        });
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        if self.in_schematic() {
+            self.schematic_toolbar(ui, commands);
+            return;
+        }
+        ui.horizontal(|ui| {
+            self.view_buttons(ui, commands);
             for (tool, label, tip) in [
                 (
                     Tool::Select,
@@ -1754,13 +1918,7 @@ impl IclpApp {
             {
                 commands.push(Command::ToggleProbe);
             }
-            if ui
-                .selectable_label(self.compare.on, "Compare")
-                .on_hover_text("C: check that this is the circuit you meant to draw")
-                .clicked()
-            {
-                commands.push(Command::ToggleCompare);
-            }
+            self.compare_button(ui, commands);
             ui.separator();
 
             let grid = self.session.grid_mut();
@@ -1800,15 +1958,7 @@ impl IclpApp {
                         }
                     }
                 });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .selectable_label(self.academy.open, "Academy")
-                    .on_hover_text("Learn chip design from the beginning, by doing it.")
-                    .clicked()
-                {
-                    commands.push(Command::ToggleAcademy);
-                }
-            });
+            self.academy_button(ui, commands);
         });
     }
 
@@ -2107,7 +2257,15 @@ impl eframe::App for IclpApp {
             egui::Panel::left("layers")
                 .resizable(true)
                 .default_size(190.0)
-                .show(ui, |ui| self.palette_panel(ui));
+                .min_size(170.0)
+                .show(ui, |ui| match self.in_schematic() {
+                    true => {
+                        let key = self.check_key();
+                        let session = &mut self.session;
+                        self.schematic.panel(ui, session, &self.tech, key);
+                    }
+                    false => self.palette_panel(ui),
+                });
         }
         if let Some(change) = self.session.take_view_change() {
             self.canvas.follow(&change);
@@ -2129,13 +2287,24 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(350.0)
                 .show(ui, |ui| self.academy_panel(ui));
+        } else if self.in_schematic() {
+            if self.compare.on {
+                egui::Panel::right("problems")
+                    .resizable(true)
+                    .default_size(280.0)
+                    .show(ui, |ui| {
+                        let too_big = self.shape_count() > FOLLOW_LIMIT;
+                        self.compare_panel(ui, too_big);
+                    });
+            }
         } else {
             egui::Panel::right("problems")
                 .resizable(true)
                 .default_size(280.0)
                 .show(ui, |ui| self.problems_panel(ui));
         }
-        if !simulating
+        let layout = !simulating && !self.in_schematic();
+        if layout
             && self.probe.shows_waves()
             && let Some(circuit) = self.nets.circuit()
         {
@@ -2145,7 +2314,7 @@ impl eframe::App for IclpApp {
                 .show(ui, |ui| self.probe.waves_panel(ui, circuit, &self.tech));
         }
         self.make_room_for_volts();
-        if !simulating
+        if layout
             && self.probe.shows_volts()
             && let Some(circuit) = self.nets.circuit()
         {
@@ -2156,7 +2325,7 @@ impl eframe::App for IclpApp {
                     self.volts.panel(ui, &self.probe, circuit, &self.tech)
                 });
         }
-        if !simulating && self.slice.is_on() {
+        if layout && self.slice.is_on() {
             egui::Panel::bottom("slice")
                 .resizable(true)
                 .default_size(230.0)
@@ -2167,6 +2336,10 @@ impl eframe::App for IclpApp {
             .show(ui, |ui| {
                 if simulating && let Some(player) = &mut self.academy.player {
                     sims::show(ui, player);
+                    return;
+                }
+                if self.in_schematic() {
+                    self.schematic.show(ui, &mut self.session, &self.tech);
                     return;
                 }
                 let key = self.check_key();
@@ -2226,7 +2399,13 @@ impl eframe::App for IclpApp {
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(status_rect.shrink2(egui::vec2(8.0, 2.0))),
             |ui| {
-                if !simulating {
+                if self.in_schematic() {
+                    ui.horizontal(|ui| {
+                        ui.label(self.session.message().unwrap_or("Ready"));
+                        let right = egui::Layout::right_to_left(egui::Align::Center);
+                        ui.with_layout(right, |ui| ui.label(self.schematic.status()));
+                    });
+                } else if !simulating {
                     self.status_bar(ui, &status);
                 }
             },
@@ -2558,6 +2737,51 @@ mod tests {
         assert_eq!(app.name, "my_inv");
         assert!(app.save());
         assert_eq!(app.path.as_deref(), Some(path.as_path()));
+    }
+
+    #[test]
+    fn a_schematic_is_drawn_undone_and_compared_with_the_layout() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        app.run(Command::ToggleSchematic, &ctx);
+        assert!(app.in_schematic());
+        // Keys for the layout do nothing here.
+        app.run(Command::ToggleProbe, &ctx);
+        app.run(Command::Tool(Tool::Box), &ctx);
+        assert!(!app.probe.is_on() && app.session.tool() == Tool::Select);
+        app.run(Command::Tool(Tool::Wire), &ctx);
+        assert_eq!(*app.schematic.tool(), iclp_schematic::Tool::Wire);
+        app.run(Command::ToggleSchematic, &ctx);
+        assert_eq!(app.session.tool(), Tool::Select);
+
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/nand2.iclp");
+        app.proceed(Pending::Open(Some(file.into())), None);
+        assert!(!app.in_schematic(), "it has a layout to show");
+        app.run(Command::ToggleCompare, &ctx);
+        let differences = |app: &mut IclpApp| {
+            app.follow_nets();
+            app.compare.count()
+        };
+        assert_eq!(differences(&mut app), Some(0));
+        app.run(Command::ToggleSchematic, &ctx);
+        app.run(Command::SelectAll, &ctx);
+        app.run(Command::Delete, &ctx);
+        assert_eq!(
+            differences(&mut app),
+            None,
+            "there is nothing to compare with"
+        );
+        app.run(Command::Undo, &ctx);
+        assert_eq!(differences(&mut app), Some(0));
+        assert!(app.in_schematic());
+
+        // Without a layout, the schematic is what there is to see.
+        app.run(Command::ToggleSchematic, &ctx);
+        app.run(Command::SelectAll, &ctx);
+        app.run(Command::Delete, &ctx);
+        let session = &app.session;
+        app.schematic.open(session);
+        assert!(app.in_schematic());
     }
 
     #[test]

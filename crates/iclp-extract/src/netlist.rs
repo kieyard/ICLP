@@ -23,6 +23,9 @@ pub struct Netlist {
     pub parts: Vec<Part>,
     /// What was left out, in sentences.
     pub notes: Vec<String>,
+    /// Whether it comes from a schematic rather than from text. Then the parts
+    /// have no line numbers.
+    pub drawn: bool,
 }
 
 /// One transistor of a [`Netlist`].
@@ -30,7 +33,7 @@ pub struct Netlist {
 pub struct Part {
     /// Its name. In a subcircuit, that comes first, as in `X1.M2`.
     pub name: String,
-    /// The line it is on, counting from 1.
+    /// The line it is on, counting from 1. 0 in a schematic.
     pub line: usize,
     /// What kind it is: a place in [`Technology::devices`].
     pub device: usize,

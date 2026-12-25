@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Copying cells between designs.
 
-use iclp_db::{CellId, Document, EditError, Instance, Label, Library, Shape};
+use iclp_db::{
+    CellId, Document, EditError, Instance, Label, Library, Schematic, SchematicPart, Shape, Symbol,
+};
 use iclp_geom::{Point, Rect, Transform};
 
 /// `gate` holds two of `switch`, `width` wide, and a label. `extra` is a layer
@@ -85,6 +87,40 @@ fn a_cell_can_become_a_design_of_its_own() {
         from.library().extract(gate, "switch").unwrap_err(),
         EditError::DuplicateCellName("switch".into())
     );
+}
+
+#[test]
+fn a_schematic_goes_along_with_its_cell() {
+    let (mut from, gate) = design(200, None);
+    let (mut to, old) = design(200, None);
+    let drawn = Schematic {
+        parts: vec![SchematicPart {
+            symbol: Symbol::Pin("A".into()),
+            place: Transform::translate(1, 2),
+        }],
+        wires: Vec::new(),
+    };
+    let mut ed = from.edit("Draw");
+    ed.set_schematic(gate, Some(drawn.clone())).unwrap();
+    ed.commit();
+    assert!(!to.library().same_cell(old, from.library(), gate));
+
+    let mut ed = to.edit("Keep");
+    let copy = ed.import(from.library(), gate).unwrap();
+    ed.commit();
+    assert_ne!(copy, old, "it isn't the same cell");
+    assert_eq!(to.library().cell(copy).unwrap().schematic(), Some(&drawn));
+    let mut ed = to.edit("Update");
+    ed.replace_contents(old, from.library(), gate).unwrap();
+    ed.commit();
+    assert_eq!(to.library().cell(old).unwrap().schematic(), Some(&drawn));
+
+    let mut ed = to.edit("Clear");
+    ed.clear_cell(old).unwrap();
+    ed.commit();
+    assert_eq!(to.library().cell(old).unwrap().schematic(), None);
+    to.undo();
+    assert_eq!(to.library().cell(old).unwrap().schematic(), Some(&drawn));
 }
 
 #[test]

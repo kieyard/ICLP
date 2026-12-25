@@ -238,4 +238,19 @@ fn a_layout_can_be_compared_with_a_netlist() {
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("difference"), "{text}");
     assert_eq!(lvs("README.md").0, Some(2));
+
+    // With its own schematic, if it has one.
+    let own = |file: &str| {
+        let mut run = cli();
+        let out = run.arg("lvs").arg(repo(file)).output().unwrap();
+        let text = [out.stdout, out.stderr].concat();
+        (out.status.code(), String::from_utf8(text).unwrap())
+    };
+    for file in ["examples/nand2.iclp", "examples/inverter.iclp"] {
+        let (code, text) = own(file);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("in the schematic"), "{text}");
+    }
+    let (code, text) = own("examples/nor2.iclp");
+    assert!(code == Some(2) && text.contains("no schematic"), "{text}");
 }

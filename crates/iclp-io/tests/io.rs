@@ -598,6 +598,60 @@ fn how_a_cell_was_generated_survives_and_needs_version_3() {
 }
 
 #[test]
+fn a_schematic_survives_and_needs_version_5() {
+    use iclp_db::{Schematic, SchematicPart, Segment, Symbol};
+    let mut doc = Document::new(sample());
+    let id = doc.library().top_cells()[0];
+    let part = |symbol, x, y| SchematicPart {
+        symbol,
+        place: Transform::new(Orientation::MXR90, Point::new(x, y)),
+    };
+    let device = Symbol::Transistor {
+        device: "nmos".into(),
+        width: 800,
+        length: 200,
+    };
+    let drawn = Schematic {
+        parts: vec![
+            part(device, 0, 0),
+            part(Symbol::Supply("GND".into()), 0, -2),
+            part(Symbol::Pin("A".into()), -4, 0),
+            part(Symbol::Name("carry".into()), 0, 3),
+        ],
+        wires: vec![Segment::new(Point::new(-4, 0), Point::new(-2, 0)).unwrap()],
+    };
+    let mut ed = doc.edit("draw");
+    ed.set_schematic(id, Some(drawn.clone())).unwrap();
+    ed.commit();
+    let text = native::to_string(doc.library());
+    assert!(text.contains("format_version: 5,"));
+    assert!(
+        text.contains("\n                ((-4, 0), (-2, 0)),\n"),
+        "{text}"
+    );
+    let back = native::from_str(&text).unwrap().library;
+    let cell = back.cell(back.top_cells()[0]).unwrap();
+    assert_eq!(cell.schematic(), Some(&drawn));
+    assert_eq!(native::to_string(&back), text);
+    for (from, to) in [
+        ("((-4, 0), (-2, 0))", "((-4, 0), (-2, 1))"),
+        ("((-4, 0), (-2, 0))", "((-4, 0), (-4, 0))"),
+        ("((-4, 0), (-2, 0))", "((-4, 0), (-2000000, 0))"),
+        ("Pin(\"A\")", "Pin(\"a b\")"),
+        ("width: 800", "width: 0"),
+    ] {
+        let bad = text.replace(from, to);
+        assert_ne!(bad, text);
+        assert!(native::from_str(&bad).is_err(), "{to}");
+    }
+    doc.undo();
+    assert_eq!(
+        native::to_string(doc.library()),
+        native::to_string(&sample())
+    );
+}
+
+#[test]
 fn arrays_survive_in_every_format_and_need_version_4() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/arrays.iclp");
     let lib = native::load(path.as_ref()).unwrap().library;
