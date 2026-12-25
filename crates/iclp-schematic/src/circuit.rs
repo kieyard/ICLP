@@ -3,7 +3,7 @@
 
 use crate::wiring::Wiring;
 use iclp_db::{CellId, Library, Schematic, Symbol};
-use iclp_extract::{Netlist, Part};
+use iclp_extract::{Circuit, Netlist, Part};
 use iclp_tech::Technology;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -185,6 +185,37 @@ pub fn circuit(lib: &Library, cell: CellId, tech: &Technology) -> Result<Drawn, 
         true => Err("there are no transistors in it".into()),
         false => Ok(out),
     }
+}
+
+/// The circuit of a cell's layout. If the cell has a schematic too, then the
+/// transistors that are in both have the same number.
+pub fn laid_out(lib: &Library, cell: CellId, tech: &Technology) -> Circuit {
+    let mut out = iclp_extract::circuit(lib, cell, tech);
+    let has = |s: &Schematic| {
+        let mut parts = s.parts.iter();
+        parts.any(|p| matches!(p.symbol, Symbol::Transistor { .. }))
+    };
+    if !schematic(lib, cell).is_some_and(has) {
+        return out;
+    }
+    let Ok(drawn) = circuit(lib, cell, tech) else {
+        return out;
+    };
+    // Those inside other cells have longer names.
+    let number = |part: &usize| {
+        let name = &drawn.netlist.parts[*part].name;
+        name.strip_prefix('M')?.parse::<usize>().ok()
+    };
+    let pairs = iclp_extract::compare(&out, &drawn.netlist, tech).pairs;
+    let mut wanted = Vec::new();
+    for (mine, theirs) in &pairs.transistors {
+        for (m, t) in mine.iter().zip(theirs) {
+            wanted.extend(number(t).map(|n| (*m, n)));
+        }
+    }
+    let last = (0..drawn.netlist.parts.len()).filter_map(|i| number(&i));
+    out.renumber(&wanted, last.max().unwrap_or(0));
+    out
 }
 
 /// Puts A2 before A10.

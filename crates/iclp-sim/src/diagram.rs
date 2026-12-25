@@ -158,7 +158,13 @@ pub fn diagram(
             area(&b)
         );
         let (x, y) = at(Point::new((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2));
-        tag(&mut out, x, y, &[&format!("M{}", i + 1), text], color);
+        tag(
+            &mut out,
+            x,
+            y,
+            &[&format!("M{}", circuit.transistors[i].number), text],
+            color,
+        );
     }
     for net in 0..nets.len() {
         let level = sim.level(net);

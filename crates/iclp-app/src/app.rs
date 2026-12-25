@@ -16,7 +16,7 @@ use crate::slice::{Clicked, Look, Slice};
 use crate::volts::Volts;
 use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
-use iclp_academy::{Design, Layout, Player, StepKind, Update};
+use iclp_academy::{Design, Layout, Player, StepKind, Update, View};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Item, Tool, Turn};
 use iclp_io::picture::Picture;
@@ -165,6 +165,8 @@ pub struct IclpApp {
     schematic: schematic::View,
     /// The layout and the schematic are both on show.
     both: bool,
+    /// With both on show, the schematic is above the layout, not beside it.
+    stacked: bool,
     cross: Cross,
     generate: Generate,
     /// My Library.
@@ -253,6 +255,7 @@ impl IclpApp {
             compare: Compare::default(),
             schematic: schematic::View::default(),
             both: false,
+            stacked: false,
             cross: Cross::default(),
             generate: Generate::default(),
             shelf: Shelf::default(),
@@ -503,7 +506,7 @@ impl IclpApp {
             return;
         }
         let (lib, cell) = (self.session.library(), self.session.cell());
-        let circuit = iclp_extract::circuit(lib, cell, &self.tech);
+        let circuit = iclp_schematic::laid_out(lib, cell, &self.tech);
         if circuit.transistors.is_empty() {
             self.error(
                 "Nothing to export".into(),
@@ -731,6 +734,7 @@ impl IclpApp {
             }
             Command::ToggleBoth => {
                 self.both = !self.both;
+                self.arrange();
                 self.canvas.fit_next_frame();
                 self.schematic.fit();
             }
@@ -773,8 +777,17 @@ impl IclpApp {
         true
     }
 
-    /// What is picked in the drawing in use, to light up in the other one.
+    /// What to light up in the two drawings, and the levels of a simulation.
     fn cross_light(&self) -> (Option<Highlight>, Lit) {
+        let (light, mut lit) = self.cross_picked();
+        if let (true, Some(sim)) = (self.both, self.probe.view()) {
+            lit.levels = self.cross.levels(|net| sim.level(net));
+        }
+        (light, lit)
+    }
+
+    /// What is picked in the drawing in use, to light up in the other one.
+    fn cross_picked(&self) -> (Option<Highlight>, Lit) {
         let nothing = (None, Lit::default());
         let (true, Some(circuit)) = (self.both, self.nets.circuit()) else {
             return nothing;
@@ -821,7 +834,7 @@ impl IclpApp {
         (None, lit)
     }
 
-    /// Shows the schematic: all of it, or on the left with the layout beside it.
+    /// Shows the schematic: all of it, or with the layout beside or below it.
     fn show_schematic(&mut self, ui: &mut egui::Ui, lit: &Lit) {
         let key = self.check_key();
         if !self.both {
@@ -829,11 +842,19 @@ impl IclpApp {
             self.schematic.show(ui, session, &self.tech, key, lit);
             return;
         }
-        let half = ui.available_width() / 2.0;
-        egui::Panel::left("schematic beside the layout")
+        let panel = match self.stacked {
+            true => {
+                let half = ui.available_height() / 2.0;
+                egui::Panel::top("schematic above the layout").default_size(half)
+            }
+            false => {
+                let half = ui.available_width() / 2.0;
+                egui::Panel::left("schematic beside the layout").default_size(half)
+            }
+        };
+        panel
             .frame(egui::Frame::NONE)
             .resizable(true)
-            .default_size(half)
             .show(ui, |ui| {
                 self.take_focus(ui, true);
                 let session = &mut self.session;
@@ -1050,6 +1071,15 @@ impl IclpApp {
         self.fit_view();
     }
 
+    /// Chooses how to share the window between the two drawings. A long row of
+    /// cells needs all of its width.
+    fn arrange(&mut self) {
+        let player = self.academy.player.as_ref();
+        let lesson = player.and_then(|p| p.lesson().extent(p.step()));
+        let drawn = self.session.extent().or(lesson);
+        self.stacked = drawn.is_some_and(|r| r.width() > 4 * r.height());
+    }
+
     /// Zooms to show the whole design and, in a lesson, everything there is
     /// to draw.
     fn fit_view(&mut self) {
@@ -1096,6 +1126,9 @@ impl IclpApp {
         self.design += 1;
         self.checker.reset();
         self.canvas.redraw();
+        let on = self.schematic.on;
+        self.schematic.open(&self.session);
+        self.schematic.on = on;
     }
 
     /// Marks the learner's work once the latest change has been checked.
@@ -1156,6 +1189,19 @@ impl IclpApp {
             return;
         };
         let step = &player.lesson().steps[player.step()];
+        // When both are on show, the tools are for the layout at first.
+        let view = (step.view == View::Schematic, step.view == View::Both);
+        let before = (self.schematic.on, self.both, self.stacked);
+        (self.schematic.on, self.both) = view;
+        self.arrange();
+        if (self.schematic.on, self.both, self.stacked) != before {
+            self.fit_view();
+            self.schematic.fit();
+        }
+        let Some(player) = &self.academy.player else {
+            return;
+        };
+        let step = &player.lesson().steps[player.step()];
         let kind = &step.kind;
         if let Some(circuit) = step.compared_with() {
             self.compare.on = true;
@@ -1172,6 +1218,8 @@ impl IclpApp {
         self.compare.unpick();
         if matches!(kind, StepKind::Draw { generator, .. } if *generator) {
             self.placing_cells = false;
+        } else if player.lesson().has_cells(player.step()) {
+            self.placing_cells = true;
         }
         if matches!(kind, StepKind::Draw { .. } | StepKind::Mistake { .. }) {
             self.probe.stop();
@@ -3028,5 +3076,46 @@ mod tests {
         assert_eq!(count(&app), 2);
         app.session.undo();
         assert_eq!(count(&app), 1);
+    }
+
+    #[test]
+    fn a_step_opens_the_drawing_that_it_is_about() {
+        let mut app = app();
+        let lesson = app.academy.find("D09.2").unwrap();
+        app.start_lesson(lesson, 1);
+        assert_eq!((app.schematic.on, app.both), (true, false));
+        // Placing is open here even to those who haven't been given it yet.
+        app.start_lesson(lesson, 2);
+        assert_eq!((app.schematic.on, app.both), (false, false));
+        assert!(app.can_generate() && app.placing_cells);
+        app.start_lesson(lesson, 4);
+        assert_eq!((app.schematic.on, app.both), (false, true));
+        // The two half adders of a full adder make a long row.
+        assert!(!app.stacked);
+        let wide = app.academy.find("D09.3").unwrap();
+        app.start_lesson(wide, 3);
+        assert!(app.stacked);
+        // Leaving for a lesson about shapes puts the schematic away.
+        let shapes = app.academy.find("B04.6").unwrap();
+        app.start_lesson(shapes, 1);
+        assert_eq!((app.schematic.on, app.both), (false, false));
+    }
+
+    #[test]
+    fn the_schematic_shows_the_levels_of_a_simulation() {
+        let mut app = app();
+        let lesson = app.academy.find("D09.2").unwrap();
+        app.start_lesson(lesson, 4);
+        app.follow_nets();
+        assert!(app.cross_light().1.levels.is_empty());
+        for _ in 0..4 {
+            app.show_me();
+            app.follow_nets();
+            app.mark_tools();
+        }
+        // A and B are 1 by now, so S is 0 and C is 1.
+        let levels: Vec<_> = app.cross_light().1.levels.into_values().collect();
+        let ones = levels.iter().filter(|l| **l == iclp_sim::Level::One);
+        assert_eq!((levels.len(), ones.count()), (4, 3));
     }
 }

@@ -211,8 +211,8 @@ fn look_up(
         }
         Some(Material::Channel(l)) => {
             let found = look.circuit.and_then(|c| transistor(place, c));
-            found.and_then(|(i, t)| {
-                let title = format!("The channel of M{}", i + 1);
+            found.and_then(|(_, t)| {
+                let title = format!("The channel of M{}", t.number);
                 lit(look.tech.layer_name(l), title, &t.channel, place)
             })
         }
@@ -454,7 +454,7 @@ fn describe(hit: Option<&Block>, height: f32, place: Point, look: &Look<'_>) -> 
                 Some(Switch::Unknown) => "There's no telling whether it's on.",
                 None => "Current flows here when the gate turns the transistor on.",
             };
-            let which = found.map_or(String::new(), |(i, _)| format!(" of M{}", i + 1));
+            let which = found.map_or(String::new(), |(_, t)| format!(" of M{}", t.number));
             format!("The channel{which}, under the gate. {state}")
         }
         Material::Layer(l) => {

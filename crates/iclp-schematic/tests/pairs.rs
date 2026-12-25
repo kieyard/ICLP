@@ -73,3 +73,41 @@ fn a_mistake_leaves_the_rest_in_pairs() {
         |d: &iclp_extract::Difference| !d.wanted.parts.is_empty() || !d.wanted.nets.is_empty();
     assert!(c.differences.iter().any(named));
 }
+
+#[test]
+fn a_transistor_has_the_same_number_in_both_drawings() {
+    let tech = iclp_tech::bundled("iclp-edu").unwrap();
+    let (lib, _) = example("nand2", &tech);
+    let cell = lib.top_cells()[0];
+    let drawn = iclp_schematic::circuit(&lib, cell, &tech).unwrap().netlist;
+    let number = |p: &iclp_extract::Part| p.name[1..].parse::<usize>().unwrap();
+    let matches = |c: &Circuit| {
+        let result = compare(c, &drawn, &tech);
+        for (mine, theirs) in &result.pairs.transistors {
+            assert_eq!(
+                c.transistors[mine[0]].number,
+                number(&drawn.parts[theirs[0]])
+            );
+        }
+        let mut all: Vec<usize> = c.transistors.iter().map(|t| t.number).collect();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), c.transistors.len(), "each has its own");
+        result.pairs.transistors.len()
+    };
+    let laid = iclp_schematic::laid_out(&lib, cell, &tech);
+    assert_eq!(matches(&laid), 4);
+    assert_eq!(laid.in_order()[0].1.number, 1);
+
+    // Also when one is missing, so that the others keep theirs.
+    let mut doc = iclp_db::Document::new(lib);
+    let c = doc.library().cell(cell).unwrap();
+    let pdiff = doc.library().find_layer("pdiff").unwrap();
+    let (gone, _, _) = c.shapes().find(|s| s.1 == pdiff).unwrap();
+    let mut ed = doc.edit("no PMOS");
+    ed.remove_shape(cell, gone).unwrap();
+    ed.commit();
+    let laid = iclp_schematic::laid_out(doc.library(), cell, &tech);
+    let numbers: Vec<usize> = laid.in_order().iter().map(|t| t.1.number).collect();
+    assert_eq!(numbers, [3, 4]);
+}

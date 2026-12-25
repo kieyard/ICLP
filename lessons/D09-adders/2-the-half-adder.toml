@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.2"
+title = "The half adder"
+module = "Building adders"
+minutes = 25
+technology = "sky130"
+cpu = """
+Two of these and one more gate make a full adder. You need 32 full adders for the adder in your CPU.
+"""
+
+[[step]]
+kind = "read"
+title = "A circuit without transistors"
+text = """
+Until now you began with shapes. From here on, you begin with a **schematic**: a drawing of the circuit, with symbols and wires.
+
+Each box is a cell. Its inputs are on the left and its output on the right. This one is `xor2`, an XOR from the library for this module. What's inside doesn't matter here.
+
+The small arrows are **pins**: A and B go in, and S and C come out. The XOR already makes the sum S.
+
+VDD and GND aren't drawn. Every cell gets them from its rails.
+"""
+view = "schematic"
+start = [
+    { spare = "xor2" }, { spare = "and2" }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "S", at = [10, 4], flip = true }, { pin = "C", at = [10, -2], flip = true },
+    { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] }, { wire = [[-6, 3], [1, 3]] },
+    { wire = [[7, 4], [10, 4]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Add the carry"
+text = """
+The carry C is A AND B, so it needs an `and2`.
+
+1. On the left, under **Cells**, choose **and2**. Click below the XOR to place it.
+2. At the top, press **Wire**. Click a pin of the AND, and then the wire or pin that it should join.
+
+Join its inputs to A and B, and its output to C. A wire that ends on another one gets a **dot**: they're joined. Where two wires only cross, there's no dot, and they don't touch.
+"""
+view = "schematic"
+check = ["drawn(circuit='half_adder')"]
+hint = "A wire can start on the pin of the AND and end anywhere on the wire from A. Do the same for B. If a wire went wrong, press S, click it, and press Delete."
+solution = [
+    { spare = "xor2" }, { spare = "and2" }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "S", at = [10, 4], flip = true }, { pin = "C", at = [10, -2], flip = true },
+    { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] }, { wire = [[-6, 3], [1, 3]] },
+    { wire = [[7, 4], [10, 4]] }, { symbol = "and2", at = [4, -2] }, { wire = [[-2, 5], [-2, -1], [1, -1]] },
+    { wire = [[-4, 3], [-4, -3], [1, -3]] }, { wire = [[7, -2], [10, -2]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Place the cells"
+text = """
+Now for the real thing. The tap cell is in place, and the AND and the XOR go beside it.
+
+Press **G** and choose the cell. Put `xor2` so that it touches the tap cell on its right. Then put `and2` on its left. Before you place that one, press **H** to turn it round, so that its inputs are next to the XOR.
+
+Set **Grid** to **0.46 µm** first, and everything falls into place.
+"""
+view = "layout"
+start = [
+    { spare = "xor2" }, { spare = "and2" }, { cell = "tap", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.91, 2.72] }, { label = "GND", on = "met1", at = [3.91, 0] },
+    { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] }, { pin = "S", at = [10, 4], flip = true },
+    { pin = "C", at = [10, -2], flip = true }, { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] },
+    { wire = [[-6, 3], [1, 3]] }, { wire = [[7, 4], [10, 4]] }, { symbol = "and2", at = [4, -2] },
+    { wire = [[-2, 5], [-2, -1], [1, -1]] }, { wire = [[-4, 3], [-4, -3], [1, -3]] }, { wire = [[7, -2], [10, -2]] },
+]
+check = ["placed(cell='and2', count=1)", "placed(cell='xor2', count=1)", "fits(w='9.58 um', h='3.2 um')", "pieces(layer='nwell', count=1)", "no_violations()"]
+hint = "The rails of all three cells have to line up and touch. If a cell is in the wrong place, press S and drag it."
+solution = [
+    { cell = "and2", at = [3.68, 0], turn = "left_to_right" }, { cell = "tap", at = [3.68, 0] },
+    { cell = "xor2", at = [4.14, 0] }, { label = "VDD", on = "met1", at = [3.91, 2.72] },
+    { label = "GND", on = "met1", at = [3.91, 0] }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "S", at = [10, 4], flip = true }, { pin = "C", at = [10, -2], flip = true },
+    { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] }, { wire = [[-6, 3], [1, 3]] },
+    { wire = [[7, 4], [10, 4]] }, { symbol = "and2", at = [4, -2] }, { wire = [[-2, 5], [-2, -1], [1, -1]] },
+    { wire = [[-4, 3], [-4, -3], [1, -3]] }, { wire = [[7, -2], [10, -2]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Wire them up"
+text = """
+On the left is your schematic, and on the right the layout. Click a wire in one, and it lights up in the other.
+
+Trace the wires: squares of `mcon` on the pins, and `met1` over them. The short one joins the two A inputs. The long one joins the two B inputs, and goes round below the others.
+
+Then label the pins on `li1`: **A** and **B** on the inputs of the AND, **C** on its output at the far left, and **S** on the output of the XOR at the far right.
+"""
+view = "both"
+start = [
+    { cell = "and2", at = [3.68, 0], turn = "left_to_right" }, { cell = "tap", at = [3.68, 0] },
+    { cell = "xor2", at = [4.14, 0] }, { label = "VDD", on = "met1", at = [3.91, 2.72] },
+    { label = "GND", on = "met1", at = [3.91, 0] }, { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] },
+    { pin = "S", at = [10, 4], flip = true }, { pin = "C", at = [10, -2], flip = true },
+    { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] }, { wire = [[-6, 3], [1, 3]] },
+    { wire = [[7, 4], [10, 4]] }, { symbol = "and2", at = [4, -2] }, { wire = [[-2, 5], [-2, -1], [1, -1]] },
+    { wire = [[-4, 3], [-4, -3], [1, -3]] }, { wire = [[7, -2], [10, -2]] },
+]
+ghost = [
+    ["mcon", 3.365, 1.075, 3.535, 1.245], ["mcon", 4.285, 1.075, 4.455, 1.245], ["met1", 3.305, 1.045, 4.515, 1.275],
+    ["mcon", 1.985, 1.075, 2.155, 1.245], ["mcon", 5.665, 1.075, 5.835, 1.245], ["met1", 1.955, 0.435, 2.185, 1.305],
+    ["met1", 5.635, 0.435, 5.865, 1.305], ["met1", 1.955, 0.435, 5.865, 0.665],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "The AND is turned round, so its pin A is the one next to the tap cell, and B is further left. Choose li1 before you place the labels."
+solution = [
+    { cell = "and2", at = [3.68, 0], turn = "left_to_right" }, { cell = "tap", at = [3.68, 0] },
+    { cell = "xor2", at = [4.14, 0] }, ["mcon", 3.365, 1.075, 3.535, 1.245], ["mcon", 4.285, 1.075, 4.455, 1.245],
+    ["met1", 3.305, 1.045, 4.515, 1.275], ["mcon", 1.985, 1.075, 2.155, 1.245], ["mcon", 5.665, 1.075, 5.835, 1.245],
+    ["met1", 1.955, 0.435, 2.185, 1.305], ["met1", 5.635, 0.435, 5.865, 1.305], ["met1", 1.955, 0.435, 5.865, 0.665],
+    { label = "A", on = "li1", at = [3.45, 1.16] }, { label = "B", on = "li1", at = [2.07, 1.16] },
+    { label = "C", on = "li1", at = [0.23, 1.16] }, { label = "S", on = "li1", at = [8.97, 1.16] },
+    { label = "VDD", on = "met1", at = [3.91, 2.72] }, { label = "GND", on = "met1", at = [3.91, 0] },
+    { pin = "A", at = [-6, 5] }, { pin = "B", at = [-6, 3] }, { pin = "S", at = [10, 4], flip = true },
+    { pin = "C", at = [10, -2], flip = true }, { symbol = "xor2", at = [4, 4] }, { wire = [[-6, 5], [1, 5]] },
+    { wire = [[-6, 3], [1, 3]] }, { wire = [[7, 4], [10, 4]] }, { symbol = "and2", at = [4, -2] },
+    { wire = [[-2, 5], [-2, -1], [1, -1]] }, { wire = [[-4, 3], [-4, -3], [1, -3]] }, { wire = [[7, -2], [10, -2]] },
+]
+keep = "my_half_adder"
+
+[[step]]
+kind = "probe"
+title = "Watch it add"
+text = """
+Simulate your half adder: click **Simulate**, then the wire **C**. Try all four sums.
+
+The levels also show on the schematic, where they're easier to follow: orange is 1 and blue is 0.
+"""
+view = "both"
+rows = ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"]
+wire = "C"
+gives = ["0", "0", "0", "1"]
+hint = "C is the output of the AND, at the far left of the layout. Switch A and B in the panel on the right."
+
+[[step]]
+kind = "quiz"
+title = "Why only half?"
+text = """
+What can this circuit not do?
+"""
+
+[[step.choice]]
+text = "Add 1 and 1"
+reply = "It can: S is 0 and C is 1, which is binary 10."
+
+[[step.choice]]
+text = "Take a carry from the column on its right"
+right = true
+reply = "Right. It has only two inputs. That is fine for the first column, but all the others have three bits to add."
+
+[[step.choice]]
+text = "Give a carry to the column on its left"
+reply = "It does: that is what C is for."

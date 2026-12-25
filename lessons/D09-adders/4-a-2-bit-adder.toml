@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.4"
+title = "A 2-bit adder"
+module = "Building adders"
+minutes = 20
+technology = "sky130"
+cpu = """
+The carry that goes from one full adder to the next is the longest path in your CPU's adder. It limits how fast the clock can run.
+"""
+
+[[step]]
+kind = "read"
+title = "Bit 0 and bit 1"
+text = """
+With one full adder for each column, you can add longer numbers. Start with two bits.
+
+The column on the right is **bit 0**, and its pins are A0, B0 and S0. The next one is **bit 1**.
+
+In the schematic, bit 0 is ready. Its carry in is a pin, CIN. You'll find a good use for that when you build a subtractor.
+"""
+view = "schematic"
+start = [
+    { spare = "full_adder" }, { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] },
+    { pin = "CIN", at = [-7, -2] }, { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] },
+    { pin = "B1", at = [7, 3] }, { pin = "S1", at = [21, 2], flip = true },
+    { pin = "COUT", at = [21, 4], flip = true }, { symbol = "full_adder", at = [0, 0] },
+    { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] }, { wire = [[-7, -2], [-4, -2]] },
+    { wire = [[4, -1], [21, -1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "The second column"
+text = """
+Place another `full_adder` for bit 1, and wire it up. Its **CIN** is the **COUT** of bit 0.
+"""
+view = "schematic"
+check = ["drawn(circuit='adder2_ha')"]
+hint = "Put it in the space between A1 and S1, a little higher than bit 0. Then the carry is one straight line."
+solution = [
+    { spare = "full_adder" }, { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] },
+    { pin = "CIN", at = [-7, -2] }, { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] },
+    { pin = "B1", at = [7, 3] }, { pin = "S1", at = [21, 2], flip = true },
+    { pin = "COUT", at = [21, 4], flip = true }, { symbol = "full_adder", at = [0, 0] },
+    { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] }, { wire = [[-7, -2], [-4, -2]] },
+    { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] }, { wire = [[7, 5], [10, 5]] },
+    { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] }, { wire = [[18, 2], [21, 2]] },
+    { wire = [[18, 4], [21, 4]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Place bit 1"
+text = """
+In the layout, bit 0 is on the right, just as you write a number.
+
+Set **Grid** to **0.46 µm**, press **G**, and place a `full_adder` for bit 1. It has to touch the one that's there, on its left.
+"""
+view = "both"
+start = [
+    { spare = "full_adder" }, { cell = "full_adder", at = [22.08, 0] },
+    { label = "A0", on = "li1", at = [29.21, 1.16] }, { label = "B0", on = "li1", at = [27.83, 1.16] },
+    { label = "S0", on = "li1", at = [43.93, 1.16] }, { label = "CIN", on = "li1", at = [37.03, 1.16] },
+    { label = "VDD", on = "met1", at = [25.76, 2.72] }, { label = "GND", on = "met1", at = [25.76, 0] },
+    { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] }, { pin = "CIN", at = [-7, -2] },
+    { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] }, { pin = "B1", at = [7, 3] },
+    { pin = "S1", at = [21, 2], flip = true }, { pin = "COUT", at = [21, 4], flip = true },
+    { symbol = "full_adder", at = [0, 0] }, { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] },
+    { wire = [[-7, -2], [-4, -2]] }, { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] },
+    { wire = [[7, 5], [10, 5]] }, { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] },
+    { wire = [[18, 2], [21, 2]] }, { wire = [[18, 4], [21, 4]] },
+]
+check = ["placed(cell='full_adder', count=2)", "fits(w='44.54 um', h='3.2 um')", "pieces(layer='nwell', count=1)", "no_violations()"]
+hint = "Zoom out if there is no room on the left. The rails of the two cells have to line up and touch."
+solution = [
+    { cell = "full_adder", at = [0, 0] }, { cell = "full_adder", at = [22.08, 0] },
+    { label = "A0", on = "li1", at = [29.21, 1.16] }, { label = "B0", on = "li1", at = [27.83, 1.16] },
+    { label = "S0", on = "li1", at = [43.93, 1.16] }, { label = "CIN", on = "li1", at = [37.03, 1.16] },
+    { label = "VDD", on = "met1", at = [25.76, 2.72] }, { label = "GND", on = "met1", at = [25.76, 0] },
+    { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] }, { pin = "CIN", at = [-7, -2] },
+    { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] }, { pin = "B1", at = [7, 3] },
+    { pin = "S1", at = [21, 2], flip = true }, { pin = "COUT", at = [21, 4], flip = true },
+    { symbol = "full_adder", at = [0, 0] }, { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] },
+    { wire = [[-7, -2], [-4, -2]] }, { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] },
+    { wire = [[7, 5], [10, 5]] }, { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] },
+    { wire = [[18, 2], [21, 2]] }, { wire = [[18, 4], [21, 4]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Pass the carry on"
+text = """
+Now the only wire that's missing. Trace the carry: from the COUT of bit 0, down and round to the CIN of bit 1.
+
+Then label **A1**, **B1**, **S1** and **COUT**, on `li1`. They're in the same places as in bit 0, and COUT is at the far left.
+"""
+view = "both"
+ghost = [
+    ["mcon", 22.225, 1.075, 22.395, 1.245], ["met1", 22.195, 0.435, 22.425, 1.305],
+    ["met1", 18.745, 0.435, 22.195, 0.665],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "The squares of mcon first. In each full adder, the pins from left to right are: carry out, B, A, carry in, sum."
+solution = [
+    { cell = "full_adder", at = [0, 0] }, { cell = "full_adder", at = [22.08, 0] },
+    ["mcon", 22.225, 1.075, 22.395, 1.245], ["met1", 22.195, 0.435, 22.425, 1.305],
+    ["met1", 18.745, 0.435, 22.195, 0.665], { label = "A0", on = "li1", at = [29.21, 1.16] },
+    { label = "B0", on = "li1", at = [27.83, 1.16] }, { label = "S0", on = "li1", at = [43.93, 1.16] },
+    { label = "CIN", on = "li1", at = [37.03, 1.16] }, { label = "A1", on = "li1", at = [7.13, 1.16] },
+    { label = "B1", on = "li1", at = [5.75, 1.16] }, { label = "S1", on = "li1", at = [21.85, 1.16] },
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "VDD", on = "met1", at = [25.76, 2.72] },
+    { label = "GND", on = "met1", at = [25.76, 0] }, { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] },
+    { pin = "CIN", at = [-7, -2] }, { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] },
+    { pin = "B1", at = [7, 3] }, { pin = "S1", at = [21, 2], flip = true },
+    { pin = "COUT", at = [21, 4], flip = true }, { symbol = "full_adder", at = [0, 0] },
+    { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] }, { wire = [[-7, -2], [-4, -2]] },
+    { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] }, { wire = [[7, 5], [10, 5]] },
+    { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] }, { wire = [[18, 2], [21, 2]] },
+    { wire = [[18, 4], [21, 4]] },
+]
+keep = "my_add2"
+
+[[step]]
+kind = "probe"
+title = "Send a carry along"
+text = """
+Add 1 + 3 step by step. Click **Simulate**, then **COUT**. CIN stays 0.
+
+1. First 1 + 2: A is `01` and B is `10`. No column has two ones, so nothing is carried.
+2. Then make B0 1 as well, for 1 + 3. Bit 0 generates a carry, and bit 1 passes it on. One bit changed at the right end, and everything changes, all the way to COUT.
+"""
+view = "both"
+rows = ["A1=0, A0=1, B1=1, B0=0, CIN=0", "A1=0, A0=1, B1=1, B0=1, CIN=0"]
+wire = "COUT"
+gives = ["0", "1"]
+hint = "A0 = 1 and B1 = 1 in both. Only B0 changes. COUT is at the far left of the layout."
+
+[[step]]
+kind = "draw"
+title = "Test it all"
+text = """
+Someone has mixed up two labels: this adder gives wrong answers. ICLP tries all 32 combinations of the five inputs, and three goals show what is wrong.
+
+Find the two labels, and swap their names.
+"""
+view = "both"
+start = [
+    { cell = "full_adder", at = [0, 0] }, { cell = "full_adder", at = [22.08, 0] },
+    ["mcon", 22.225, 1.075, 22.395, 1.245], ["met1", 22.195, 0.435, 22.425, 1.305],
+    ["met1", 18.745, 0.435, 22.195, 0.665], { label = "A0", on = "li1", at = [29.21, 1.16] },
+    { label = "B0", on = "li1", at = [27.83, 1.16] }, { label = "S0", on = "li1", at = [43.93, 1.16] },
+    { label = "CIN", on = "li1", at = [37.03, 1.16] }, { label = "A1", on = "li1", at = [7.13, 1.16] },
+    { label = "B1", on = "li1", at = [5.75, 1.16] }, { label = "COUT", on = "li1", at = [21.85, 1.16] },
+    { label = "S1", on = "li1", at = [0.23, 1.16] }, { label = "VDD", on = "met1", at = [25.76, 2.72] },
+    { label = "GND", on = "met1", at = [25.76, 0] }, { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] },
+    { pin = "CIN", at = [-7, -2] }, { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] },
+    { pin = "B1", at = [7, 3] }, { pin = "S1", at = [21, 2], flip = true },
+    { pin = "COUT", at = [21, 4], flip = true }, { symbol = "full_adder", at = [0, 0] },
+    { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] }, { wire = [[-7, -2], [-4, -2]] },
+    { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] }, { wire = [[7, 5], [10, 5]] },
+    { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] }, { wire = [[18, 2], [21, 2]] },
+    { wire = [[18, 4], [21, 4]] },
+]
+check = ["truth(wire='S0', is='A0 xor B0 xor CIN')", "truth(wire='S1', is='A1 xor B1 xor ((A0 and B0) or (CIN and (A0 xor B0)))')", "truth(wire='COUT', is='(A1 and B1) or (((A0 and B0) or (CIN and (A0 xor B0))) and (A1 xor B1))')", "agrees()"]
+hint = "S0 is right, so bit 0 is fine. In a full adder, the carry comes out on the left and the sum on the right. Click a label with Select to change its name."
+solution = [
+    { cell = "full_adder", at = [0, 0] }, { cell = "full_adder", at = [22.08, 0] },
+    ["mcon", 22.225, 1.075, 22.395, 1.245], ["met1", 22.195, 0.435, 22.425, 1.305],
+    ["met1", 18.745, 0.435, 22.195, 0.665], { label = "A0", on = "li1", at = [29.21, 1.16] },
+    { label = "B0", on = "li1", at = [27.83, 1.16] }, { label = "S0", on = "li1", at = [43.93, 1.16] },
+    { label = "CIN", on = "li1", at = [37.03, 1.16] }, { label = "A1", on = "li1", at = [7.13, 1.16] },
+    { label = "B1", on = "li1", at = [5.75, 1.16] }, { label = "S1", on = "li1", at = [21.85, 1.16] },
+    { label = "COUT", on = "li1", at = [0.23, 1.16] }, { label = "VDD", on = "met1", at = [25.76, 2.72] },
+    { label = "GND", on = "met1", at = [25.76, 0] }, { pin = "A0", at = [-7, 2] }, { pin = "B0", at = [-7, 0] },
+    { pin = "CIN", at = [-7, -2] }, { pin = "S0", at = [21, -1], flip = true }, { pin = "A1", at = [7, 5] },
+    { pin = "B1", at = [7, 3] }, { pin = "S1", at = [21, 2], flip = true },
+    { pin = "COUT", at = [21, 4], flip = true }, { symbol = "full_adder", at = [0, 0] },
+    { wire = [[-7, 2], [-4, 2]] }, { wire = [[-7, 0], [-4, 0]] }, { wire = [[-7, -2], [-4, -2]] },
+    { wire = [[4, -1], [21, -1]] }, { symbol = "full_adder", at = [14, 3] }, { wire = [[7, 5], [10, 5]] },
+    { wire = [[7, 3], [10, 3]] }, { wire = [[4, 1], [10, 1]] }, { wire = [[18, 2], [21, 2]] },
+    { wire = [[18, 4], [21, 4]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "How many transistors?"
+text = """
+How many transistors did you think about in this lesson?
+"""
+
+[[step.choice]]
+text = "76, all of them"
+reply = "That is about how many there are. But you did not have to think about one."
+
+[[step.choice]]
+text = "None"
+right = true
+reply = "Right. You placed two cells and drew one wire. That is what abstraction is for, and it is how a chip with billions of transistors can be designed at all."
+
+[[step.choice]]
+text = "Only those along the carry"
+reply = "You followed a carry, but only from cell to cell."

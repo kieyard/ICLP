@@ -134,7 +134,9 @@ fn wired(nets: usize, fets: &[(char, usize, usize, usize)]) -> Circuit {
     assert_eq!(c.nets.len(), nets);
     c.transistors = fets
         .iter()
-        .map(|&(kind, gate, source, drain)| Transistor {
+        .enumerate()
+        .map(|(i, &(kind, gate, source, drain))| Transistor {
+            number: i + 1,
             device: usize::from(kind == 'p'),
             channel: Region::new(),
             gate,

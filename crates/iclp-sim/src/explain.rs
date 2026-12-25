@@ -30,7 +30,7 @@ pub fn explain(sim: &Simulator, net: usize, circuit: &Circuit, tech: &Technology
             let d = &tech.devices[t.device];
             out.push(format!(
                 "M{} is on, because it is {} and its gate, {}, is {}. That leads to {}.",
-                s.transistor + 1,
+                t.number,
                 kind(&d.name),
                 name(t.gate),
                 u8::from(d.channel == Channel::N),
@@ -48,7 +48,7 @@ pub fn explain(sim: &Simulator, net: usize, circuit: &Circuit, tech: &Technology
             let off: Vec<String> = sim
                 .blockers(net, other)
                 .iter()
-                .map(|t| format!("M{}", t + 1))
+                .map(|t| format!("M{}", circuit.transistors[*t].number))
                 .collect();
             if !off.is_empty() {
                 out.push(format!(
@@ -82,7 +82,7 @@ pub fn explain(sim: &Simulator, net: usize, circuit: &Circuit, tech: &Technology
                 let t = &circuit.transistors[i];
                 out.push(format!(
                     "M{} is off, because it is {} and its gate, {}, is {}.",
-                    i + 1,
+                    t.number,
                     kind(&tech.devices[t.device].name),
                     name(t.gate),
                     sim.level(t.gate).symbol()
@@ -96,11 +96,12 @@ pub fn explain(sim: &Simulator, net: usize, circuit: &Circuit, tech: &Technology
         Level::Unknown => {
             for &i in sim.ends_on(net) {
                 if sim.switch(i) == Switch::Unknown {
-                    let gate = circuit.transistors[i].gate;
+                    let t = &circuit.transistors[i];
+                    let gate = t.gate;
                     let level = sim.level(gate).symbol();
                     out.push(format!(
                         "M{} could be on or off, because its gate, {}, is {level}.",
-                        i + 1,
+                        t.number,
                         name(gate)
                     ));
                 }

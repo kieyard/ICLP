@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 /// One transistor.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transistor {
+    /// What it is called: M and this number. Each has its own.
+    pub number: usize,
     /// What kind it is: a place in [`Technology::devices`].
     pub device: usize,
     /// Its channel: where the gate covers the diffusion.
@@ -207,6 +209,7 @@ impl Circuit {
         // The two sides can differ in width, so take the average.
         let width = (a.edge + b.edge) as f64 / 2.0;
         self.transistors.push(Transistor {
+            number: self.transistors.len() + 1,
             device,
             gate,
             source: source.net,
@@ -217,6 +220,27 @@ impl Circuit {
             length: channel.area() as f64 / width,
             channel,
         });
+    }
+
+    /// The transistors and their places in the list, by number.
+    pub fn in_order(&self) -> Vec<(usize, &Transistor)> {
+        let mut all: Vec<_> = self.transistors.iter().enumerate().collect();
+        all.sort_by_key(|(_, t)| t.number);
+        all
+    }
+
+    /// Gives transistors the numbers that they should have: `wanted` has places
+    /// in the list and numbers. The rest get numbers after `last`, which has to
+    /// be at least the highest of those.
+    pub fn renumber(&mut self, wanted: &[(usize, usize)], last: usize) {
+        let mut next = last;
+        let wanted: BTreeMap<usize, usize> = wanted.iter().copied().collect();
+        for (i, t) in self.transistors.iter_mut().enumerate() {
+            t.number = wanted.get(&i).copied().unwrap_or_else(|| {
+                next += 1;
+                next
+            });
+        }
     }
 
     /// How many transistors there are of each kind, in the technology's order.

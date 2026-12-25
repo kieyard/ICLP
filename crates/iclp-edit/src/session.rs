@@ -6,7 +6,7 @@ use iclp_db::{
     LabelId, LayerId, Library, Schematic, Shape, Symbol,
 };
 use iclp_geom::{Coord, Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The editing tools.
@@ -113,8 +113,9 @@ impl PartialEq for Copied {
 #[derive(Debug, Clone, PartialEq)]
 enum Placing {
     Part(Stamp),
-    /// A cell, and the state of the design its outline was made from.
-    Cell(Copied, u64),
+    /// A cell, with the state of the design that its outline was made from, and
+    /// the grid that its handle is on.
+    Cell(Copied, (u64, Coord)),
 }
 
 /// An outline with more shapes than this shows only how big the cell is.
@@ -673,7 +674,8 @@ impl EditSession {
 
     /// Replaces everything in the cell with what is in a cell of another
     /// design, as one undoable step. Cells placed in it are brought along,
-    /// and take the place of cells that already have their names.
+    /// and take the place of cells that already have their names. The design's
+    /// other cells come too, unless there are cells with their names.
     pub fn replace_with(&mut self, label: &str, from: &Library, source: CellId) {
         let cell = self.cell;
         let made = self.generated_cells();
@@ -681,6 +683,14 @@ impl EditSession {
         // The open cell always exists.
         let _ = ed.clear_cell(cell);
         copy_into(&mut ed, cell, from, source);
+        for other in from.top_cells() {
+            let name = from.cell(other).map(|c| c.name());
+            let new = name.is_some_and(|n| ed.library().find_cell(n).is_none());
+            if other != source && new {
+                // If it can't be copied, it is only not there to be placed.
+                let _ = ed.import(from, other);
+            }
+        }
         tidy(&mut ed, &made);
         ed.commit();
         self.selection.clear();
@@ -791,13 +801,13 @@ impl EditSession {
         } else {
             0
         };
-        let stamp = Some(Placing::Cell(copied.clone(), state));
+        let pitch = self.grid.pitch().max(1);
+        let stamp = Some(Placing::Cell(copied.clone(), (state, pitch)));
         if self.stamp == stamp {
             return;
         }
         let from = copied.from.as_deref().unwrap_or(self.doc.library());
         let area = from.bbox(copied.cell).unwrap_or(Rect::new(0, 0, 0, 0));
-        let pitch = self.grid.pitch().max(1);
         let floor = |v: Coord| v.div_euclid(pitch) * pitch;
         self.handle = Point::new(floor(area.x0), floor(area.y0));
         let mut ghost: Vec<(String, Rect)> = Vec::new();
@@ -1921,26 +1931,39 @@ fn copy_into(ed: &mut Editor<'_>, cell: CellId, from: &Library, source: CellId) 
         let layer = ed.layer(from.layer_name(l.layer).unwrap_or_default());
         let _ = ed.add_label(cell, Label { layer, ..l.clone() });
     }
-    let mut done: Vec<CellId> = Vec::new();
-    for (_, i) in c.instances() {
-        let Some(inside) = from.cell(i.cell) else {
+    let mut done: HashMap<CellId, CellId> = HashMap::new();
+    for used in c.uses() {
+        let Some(inside) = from.cell(used).filter(|_| !done.contains_key(&used)) else {
             continue;
         };
         let known = ed.library().find_cell(inside.name());
         let Some(copy) = known.or_else(|| ed.create_cell(inside.name()).ok()) else {
             continue;
         };
-        if !done.contains(&copy) && copy != cell {
-            done.push(copy);
+        done.insert(used, copy);
+        if copy != cell {
             let _ = ed.clear_cell(copy);
-            copy_into(ed, copy, from, i.cell);
+            copy_into(ed, copy, from, used);
         }
-        let there = Instance {
-            cell: copy,
-            ..i.clone()
-        };
-        let _ = ed.add_instance(cell, there);
     }
+    for (_, i) in c.instances() {
+        if let Some(copy) = done.get(&i.cell) {
+            let there = Instance {
+                cell: *copy,
+                ..i.clone()
+            };
+            let _ = ed.add_instance(cell, there);
+        }
+    }
+    let mut schematic = c.schematic().cloned();
+    for part in schematic.iter_mut().flat_map(|s| &mut s.parts) {
+        if let Symbol::Cell { cell, .. } = &mut part.symbol
+            && let Some(copy) = done.get(cell)
+        {
+            *cell = *copy;
+        }
+    }
+    let _ = ed.set_schematic(cell, schematic);
 }
 
 fn flatten(lib: &Library, cell: CellId, t: &Transform, out: &mut Vec<(LayerId, Shape)>) {

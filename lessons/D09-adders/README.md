@@ -8,36 +8,37 @@
 
 ---
 
-### D09.1: Binary addition revisited
+### D09.1: Adding in binary ✅
 - **Duration:** ~15 min
 - **Learning objectives:** Add binary numbers by hand, column by column, with carry;
   derive sum = A ⊕ B and carry = A·B for one column.
-- **Hands-on:** Binary addition visualiser (from A01.6).
-- **Check:** puzzle
+- **Check:** number puzzles and quizzes
 
-### D09.2: The half adder
+### D09.2: The half adder ✅
 - **Duration:** ~25 min
-- **Hands-on:** Build from `my_xor2` + `my_and2` instances.
-- **Check:** truth table; LVS; saved `my_half_adder`
+- **Hands-on:** Draw the schematic first, with `xor2` and `and2` symbols. Then place the cells
+  and wire them up in the layout, with both on show.
+- **Live probe:** all four sums, with the levels on the schematic as well.
+- **Check:** the schematic is a half adder; the layout agrees with it; kept as `my_half_adder`
 - **Where this goes in the CPU:** used in incrementers; a stepping stone to the full adder.
 
-### D09.3: The full adder
+### D09.3: The full adder ✅
 - **Duration:** ~35 min
 - **Learning objectives:** Handle a carry-in: sum = A⊕B⊕Cin; Cout = A·B + Cin·(A⊕B).
-- **Hands-on:** Version 1: two half adders + an OR (hierarchical). Version 2
-  (optional challenge): the 28-transistor "mirror adder" at transistor level.
-  Compare area and delay.
+- **Hands-on:** Two half adders and an OR. The second carry crosses the first half adder on
+  `met2`, the learner's first wire there.
 - **State-flow diagrams:** the carry-out for A = 1, B = 1, Cin = 0 (generate: the
   carry comes from A·B) and for A = 1, B = 0, Cin = 1 (propagate: the carry-in passes
-  through), drawn at the gate level with each cell's output level shown.
-- **Check:** truth table (8 rows), LVS; saved `my_full_adder`
+  through), at the gate level, on the schematic.
+- **Check:** truth table (8 rows); the layout agrees with the schematic; kept as `my_full_adder`
+- **Later:** an optional challenge with the 28-transistor "mirror adder", to compare area and delay.
 
-### D09.4: A 2-bit adder
+### D09.4: A 2-bit adder ✅
 - **Duration:** ~20 min
-- **Hands-on:** Two `my_full_adder` instances with carry chained.
-- **Live probe:** set 01 + 11 and step through the carry rippling from bit 0 to bit 1.
-- **Check:** exhaustive test of 2-bit inputs (32 cases including carry-in)
-- **Reflection:** "You didn't think about a single transistor in this lesson. That's abstraction."
+- **Hands-on:** Two full adders, with the carry from one to the next.
+- **Live probe:** 01 + 10, and then 01 + 11, where the carry goes from bit 0 through bit 1.
+- **Check:** all 32 combinations, in a step where the learner finds two mixed-up labels; kept as `my_add2`
+- **Reflection:** "How many transistors did you think about?" None. That's abstraction.
 
 ### D09.5: An 8-bit ripple-carry adder
 - **Duration:** ~25 min

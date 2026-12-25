@@ -1073,7 +1073,10 @@ impl Texts<'_> {
     }
 
     fn numbers(&self, parts: &[usize]) -> String {
-        let names: Vec<String> = parts.iter().map(|p| format!("M{}", p + 1)).collect();
+        let numbers = parts.iter().map(|p| self.circuit.transistors[*p].number);
+        let mut numbers: Vec<usize> = numbers.collect();
+        numbers.sort_unstable();
+        let names: Vec<String> = numbers.iter().map(|n| format!("M{n}")).collect();
         list(&names)
     }
 

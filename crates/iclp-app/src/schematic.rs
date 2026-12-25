@@ -4,6 +4,7 @@
 use crate::checker::Key;
 use crate::cross::{Lit, Picked};
 use crate::generate;
+use crate::probe;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Shape, Stroke, Vec2};
 use iclp_db::{Label, Schematic, Symbol};
 use iclp_edit::{Copied, EditSession, Pointer, Turn};
@@ -647,7 +648,10 @@ impl View {
         // Room for the names around the edge.
         let boxes = s.parts.iter().map(|p| {
             let [l, b, r, t] = iclp_schematic::area(p, tech).map(f64::from);
-            [l - 2.5, b - 2.0, r + 2.5, t + 2.0]
+            // A pin also shows its level in a simulation: "COUT = 0".
+            let name = p.symbol.name().map_or(0, |n| n.chars().count() + 4);
+            let side = (0.6 * name as f64).max(2.5);
+            [l - side, b - 2.0, r + side, t + 2.0]
         });
         let wires = s.wires.iter().map(|w| {
             let [a, b] = w.ends();
@@ -720,12 +724,16 @@ impl View {
             let ends = ends.map(|p| self.to_screen(rect, [p.x as f64, p.y as f64]));
             painter.line_segment(ends, Stroke::new(width, color));
         };
+        // They are of the wires as they are now, not as they may become.
+        let level = |net| lit.levels.get(&net).copied().filter(|_| moving.is_none());
         for (i, w) in shown.wires.iter().enumerate() {
             let net = self.wiring.wires[i];
             let lit = pointed == Some(net) || lit.nets.contains(&net);
-            match (selected(Item::Wire(i)), lit) {
-                (true, _) => seg(w, colors.chosen, thick * 1.6),
-                (_, true) => seg(w, colors.pointed, thick * 1.8),
+            match (selected(Item::Wire(i)), level(net), lit) {
+                (true, _, _) => seg(w, colors.chosen, thick * 1.6),
+                (_, Some(l), true) => seg(w, probe::color(l), thick * 3.0),
+                (_, Some(l), _) => seg(w, probe::color(l), thick * 1.6),
+                (_, _, true) => seg(w, colors.pointed, thick * 1.8),
                 _ => seg(w, colors.wire, thick),
             }
         }
@@ -743,7 +751,12 @@ impl View {
                 _ => colors.symbol,
             };
             self.symbol(&painter, rect, tech, part, (color, thick));
-            let title = self.title(session, i, part);
+            let mut title = self.title(session, i, part);
+            if part.symbol.name().is_some()
+                && let Some(l) = level(self.wiring.parts[i][0])
+            {
+                title = format!(" = {}", l.symbol());
+            }
             self.text(&painter, rect, tech, part, (color, &title));
         }
         for p in self.wiring.problems.iter().flat_map(|p| &p.at) {
@@ -936,7 +949,10 @@ impl View {
                 }
             }
             Symbol::Cell { .. } => title.to_owned(),
-            other => other.name().unwrap_or_default().to_owned(),
+            other => match title.strip_prefix(" = ") {
+                Some(level) => format!("{} = {level}", other.name().unwrap_or_default()),
+                None => other.name().unwrap_or_default().to_owned(),
+            },
         };
         let size = (self.zoom as f32 * 0.6).clamp(9.0, 18.0);
         let (at, way) = iclp_schematic::name_at(part, tech);

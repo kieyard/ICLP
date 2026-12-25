@@ -1435,6 +1435,7 @@ dependencies = [
  "iclp-drc",
  "iclp-extract",
  "iclp-geom",
+ "iclp-schematic",
  "iclp-sim",
  "iclp-tech",
  "serde",

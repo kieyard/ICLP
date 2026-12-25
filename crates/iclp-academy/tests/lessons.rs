@@ -2,8 +2,8 @@
 #![allow(missing_docs)]
 
 use iclp_academy::{
-    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, Setup, StepKind, Tracing,
-    Update, Voltages, bundled, markdown, rehearse,
+    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, Setup, Sign, StepKind,
+    Tracing, Update, Voltages, bundled, markdown, rehearse,
 };
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
@@ -813,7 +813,7 @@ fn cells_worth_keeping_are_finished() {
             let Some(name) = &step.keep else { continue };
             let at = format!("{} step {}", lesson.id, i + 1);
             let layout = match &step.kind {
-                StepKind::Draw { solution, .. } => solution.clone(),
+                StepKind::Draw { solution, .. } => (**solution).clone(),
                 _ => lesson.layout_at(i),
             };
             let (lib, cell) = layout.to_library(&tech);
@@ -831,9 +831,11 @@ fn cells_worth_keeping_are_finished() {
                 .labels()
                 .map(|(_, l)| l.text.as_str())
                 .collect();
-            for pin in ["VDD", "GND", "Y"] {
+            for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
+            let out = ["Y", "S", "S1"].iter().any(|p| pins.contains(p));
+            assert!(out, "{at}: no output");
             assert!(name.starts_with("my_"), "{at}: {name}");
             names.push(name.clone());
         }
@@ -955,6 +957,9 @@ fn ready_made_cells_for_later_lessons_work() {
         ("inv_wide", &edu, 2, "not A"),
         ("inv", &sky, 2, "not A"),
         ("nand2", &sky, 4, "not (A and B)"),
+        ("and2", &sky, 6, "A and B"),
+        ("or2", &sky, 6, "A or B"),
+        ("xor2", &sky, 10, "A xor B"),
     ] {
         let (count, table) = table_of(cell, tech);
         assert_eq!(count, transistors);
@@ -964,15 +969,88 @@ fn ready_made_cells_for_later_lessons_work() {
             assert_eq!(row.outputs[0].bit(), Some(want), "{cell}");
         }
     }
-    let (_, table) = table_of("full_adder", &edu);
-    let names: Vec<&str> = table.pins.outputs.iter().map(|p| p.name.as_str()).collect();
-    for row in &table.rows {
-        let ones = row.inputs.iter().filter(|i| **i).count();
-        let bit = |name: &str| {
-            let place = names.iter().position(|n| *n == name).unwrap();
-            usize::from(row.outputs[place].bit().unwrap())
-        };
-        assert_eq!(2 * bit("COUT") + bit("S"), ones);
+    for (cell, tech, carry) in [
+        ("full_adder", &edu, "COUT"),
+        ("half_adder", &sky, "C"),
+        ("full_adder", &sky, "COUT"),
+    ] {
+        let (_, table) = table_of(cell, tech);
+        let outputs = table.pins.outputs.iter();
+        let names: Vec<&str> = outputs.map(|p| p.name.as_str()).collect();
+        for row in &table.rows {
+            let ones = row.inputs.iter().filter(|i| **i).count();
+            let bit = |name: &str| {
+                let place = names.iter().position(|n| *n == name).unwrap();
+                usize::from(row.outputs[place].bit().unwrap())
+            };
+            assert_eq!(2 * bit(carry) + bit("S"), ones);
+        }
+    }
+}
+
+/// In D09, learners draw the circuit first. One that is only nearly right
+/// doesn't pass.
+#[test]
+fn only_the_right_schematic_passes() {
+    let (lesson, tech) = lessons().find(|(l, _)| l.id == "D09.2").unwrap();
+    let step = &lesson.steps[1];
+    let StepKind::Draw { solution, .. } = &step.kind else {
+        panic!("it is a drawing step");
+    };
+    let passes = |layout: &Layout| {
+        let (lib, cell) = layout.to_library(&tech);
+        let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+        let mut player = Player::new(lesson.clone(), 1);
+        player.update(&Design::new(&lib, cell, &tech, &report));
+        player.done()
+    };
+    assert!(passes(solution));
+    let mut names_swapped = (**solution).clone();
+    for s in &mut names_swapped.signs {
+        if let Sign::Plain(p) = s
+            && let Some(name @ ("S" | "C")) = p.symbol.name()
+        {
+            let other = if name == "S" { "C" } else { "S" };
+            p.symbol = iclp_db::Symbol::Pin(other.into());
+        }
+    }
+    assert!(!passes(&names_swapped));
+    let mut cut = (**solution).clone();
+    cut.wires.pop();
+    assert!(!passes(&cut));
+    let mut other_gate = (**solution).clone();
+    for s in &mut other_gate.signs {
+        if let Sign::Cell(name, _) = s
+            && name == "and2"
+        {
+            *name = "xor2".into();
+        }
+    }
+    assert!(!passes(&other_gate));
+}
+
+#[test]
+fn mistakes_in_a_schematic_are_found_when_a_lesson_is_read() {
+    let read = |items: &str| {
+        let text = format!(
+            "[lesson]\nid = \"X\"\ntitle = \"t\"\nmodule = \"m\"\nminutes = 1\n\
+             technology = \"sky130\"\n[[step]]\nkind = \"read\"\ntitle = \"t\"\n\
+             text = \"t\"\nstart = [{items}]\n"
+        );
+        Lesson::read(&text).map(|_| ()).map_err(|e| e.to_string())
+    };
+    read(r#"{ spare = "and2" }, { symbol = "and2", at = [0, 0] }"#).unwrap();
+    for (items, problem) in [
+        (r#"{ symbol = "and2", at = [0, 0] }"#, "placed or spare"),
+        (r#"{ spare = "nothing" }"#, "unknown cell"),
+        (
+            r#"{ spare = "tap" }, { symbol = "tap", at = [0, 0] }"#,
+            "no pins",
+        ),
+        ("{ wire = [[0, 0], [3, 2]] }", "level or upright"),
+    ] {
+        let found = read(items).unwrap_err();
+        assert!(found.contains(problem), "{items}: {found}");
     }
 }
 
