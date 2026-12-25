@@ -5,10 +5,10 @@
 //! check, extract, compare, simulate and save. `python/iclp` is the other half,
 //! which gives everything here its public name.
 //!
-//! - A [`design::Design`] is shared by the handles that came from it, such as
-//!   [`cell::Cell`]. They hold an id, and look things up when they are asked.
+//! - A `design::Design` is shared by the handles that came from it, such as
+//!   `cell::Cell`. They hold an id, and look things up when they are asked.
 //! - Numbers are in lambda if the technology has one and otherwise in
-//!   micrometres, as in lessons and rules: see [`units::Unit`].
+//!   micrometres, as in lessons and rules: see `units::Unit`.
 //! - The design is behind a lock. Code that holds the lock never calls into
 //!   Python, so it can't wait for a thread that is waiting for it.
 
