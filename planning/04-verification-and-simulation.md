@@ -70,6 +70,13 @@ let LVS check the layout against the drawing, which is how professional flows wo
   Library (a cell's symbol is generated from its ports).
 - Wires with net names, and a SPICE netlist written from the schematic for LVS
   and ngspice.
+- ✅ **Buses (M5):** a pin or wire name such as `A[31:0]` makes one line stand for 32
+  wires, drawn thicker with the number beside it. Names can be put together, highest bit
+  first: `A[30:0],GND` is A moved up by one bit, and `GND*31` is GND 31 times. One symbol
+  can stand for many copies of a cell. Each copy gets its own wires from a line that has
+  enough of them, and they all share a line that has only as many as one copy takes. Any
+  other number is reported as a mistake. The wires inside are called A0 to A31, like the
+  labels of a layout, so LVS, cross-probing and simulation work bit by bit.
 - **Cross-probing:** select a net or device in the schematic and it is highlighted in
   the layout, and the other way round. LVS mismatches are shown in both views.
 - A cell can have a schematic, a layout, or both. **Start the layout**

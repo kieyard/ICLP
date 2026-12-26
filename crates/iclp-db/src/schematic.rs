@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{CellId, EditError, Label};
+use crate::{CellId, EditError, MOST_WIRES, is_wire_name};
 use iclp_geom::{Coord, Point, Transform};
 
 /// A drawing of a circuit with symbols and wires. Positions are in steps of its
@@ -36,6 +36,9 @@ pub enum Symbol {
     /// Another cell, with pins on the left and on the right, each from the top
     /// down. The pins are written down here, so that wires stay on them when
     /// the cell changes. Supplies are left out, as they are joined by name.
+    ///
+    /// A pin such as `A[7:0]` stands for eight, as in
+    /// [`wire_names`](crate::wire_names).
     Cell {
         /// The cell.
         cell: CellId,
@@ -43,12 +46,17 @@ pub enum Symbol {
         left: Vec<String>,
         /// The names of the pins on the right, usually the outputs.
         right: Vec<String>,
+        /// How many cells this one symbol stands for: at least 1. A pin takes
+        /// a wire for each of them, or one that all of them share.
+        copies: u32,
     },
     /// A supply. Everything on one of the same name is joined.
     Supply(String),
-    /// A pin of the cell, by its name.
+    /// A pin of the cell, by its name. Like a [`Name`](Self::Name), it can stand
+    /// for several.
     Pin(String),
-    /// A name for a wire inside the cell. Wires with the same name are joined.
+    /// A name for a wire inside the cell, or for several as in
+    /// [`wire_names`](crate::wire_names). Wires with the same name are joined.
     Name(String),
 }
 
@@ -121,14 +129,17 @@ impl Schematic {
                 Symbol::Transistor { width, length, .. } if *width <= 0 || *length <= 0 => {
                     return bad("a transistor needs a width and a length");
                 }
+                Symbol::Cell { copies, .. } if !(1..=MOST_WIRES as u32).contains(copies) => {
+                    return bad("there are too many copies of a cell, or none");
+                }
                 Symbol::Cell { left, right, .. } => {
-                    let bad = left.iter().chain(right).find(|n| !Label::is_valid(n));
+                    let bad = left.iter().chain(right).find(|n| !is_wire_name(n));
                     if let Some(n) = bad {
                         return Err(EditError::InvalidLabel(n.clone()));
                     }
                 }
                 s => {
-                    if let Some(n) = s.name().filter(|n| !Label::is_valid(n)) {
+                    if let Some(n) = s.name().filter(|n| !is_wire_name(n)) {
                         return Err(EditError::InvalidLabel(n.to_owned()));
                     }
                 }

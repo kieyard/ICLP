@@ -66,11 +66,15 @@
 //! ],
 //! ```
 //!
+//! Version 6 added names that stand for several wires, as in `Pin("A[7:0]")`,
+//! and symbols that stand for several cells, as in `Cell(cell: "inv", left:
+//! ["A"], right: ["Y"], copies: 8)`.
+//!
 //! A design is saved as the oldest version that can hold it.
 
 use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, RawSymbol, build};
 use crate::{Error, Loaded};
-use iclp_db::{Array, Generated, Library, SchematicPart, Segment, Shape, Symbol};
+use iclp_db::{Array, Generated, Library, SchematicPart, Segment, Shape, Symbol, wire_names};
 use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Rect, Transform};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -80,7 +84,7 @@ pub const FORMAT_NAME: &str = "iclp-layout";
 
 /// The newest `format_version` this build reads. It writes the oldest one that
 /// can hold the design.
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,10 +148,37 @@ enum FileSymbol {
         cell: String,
         left: Vec<String>,
         right: Vec<String>,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        copies: u32,
     },
     Supply(String),
     Pin(String),
     Name(String),
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+impl FileSymbol {
+    /// Whether one name or symbol in it stands for several.
+    fn is_many(&self) -> bool {
+        let many = |n: &String| wire_names(n).as_slice() != std::slice::from_ref(n);
+        match self {
+            FileSymbol::Transistor { .. } => false,
+            FileSymbol::Cell {
+                left,
+                right,
+                copies,
+                ..
+            } => *copies > 1 || left.iter().chain(right).any(many),
+            FileSymbol::Supply(n) | FileSymbol::Pin(n) | FileSymbol::Name(n) => many(n),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -280,7 +311,13 @@ fn write_symbol(lib: &Library, p: &SchematicPart) -> FilePart {
                 width,
                 length,
             },
-            Symbol::Cell { cell, left, right } => FileSymbol::Cell {
+            Symbol::Cell {
+                cell,
+                left,
+                right,
+                copies,
+            } => FileSymbol::Cell {
+                copies,
                 cell: lib.cell(cell).map_or("", |c| c.name()).to_owned(),
                 left,
                 right,
@@ -305,7 +342,17 @@ fn read_symbol(p: FilePart) -> (RawSymbol, Transform) {
             width,
             length,
         }),
-        FileSymbol::Cell { cell, left, right } => RawSymbol::Cell { cell, left, right },
+        FileSymbol::Cell {
+            cell,
+            left,
+            right,
+            copies,
+        } => RawSymbol::Cell {
+            cell,
+            left,
+            right,
+            copies,
+        },
         FileSymbol::Supply(n) => RawSymbol::Other(Symbol::Supply(n)),
         FileSymbol::Pin(n) => RawSymbol::Other(Symbol::Pin(n)),
         FileSymbol::Name(n) => RawSymbol::Other(Symbol::Name(n)),
@@ -386,6 +433,12 @@ pub fn to_string(lib: &Library) -> String {
     let file = NativeFile {
         format: FORMAT_NAME.to_owned(),
         format_version: if cells
+            .iter()
+            .flat_map(|c| &c.symbols)
+            .any(|p| p.symbol.is_many())
+        {
+            6
+        } else if cells
             .iter()
             .any(|c| !(c.symbols.is_empty() && c.wires.is_empty()))
         {

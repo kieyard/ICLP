@@ -1089,6 +1089,7 @@ fn replacing_brings_the_schematic_and_the_other_cells() {
         cell: gate,
         left: vec!["A".into()],
         right: vec!["Y".into()],
+        copies: 1,
     };
     let part = SchematicPart {
         symbol,
@@ -1272,6 +1273,7 @@ fn a_cell_of_another_design_comes_along_with_its_symbol_and_goes_with_undo() {
                 cell,
                 left: vec!["A".into(), "B".into()],
                 right: vec!["Y".into()],
+                copies: 1,
             },
             place: Transform::translate(x, 0),
         });

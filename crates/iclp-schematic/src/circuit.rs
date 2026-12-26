@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The circuit of a schematic, with everything that is inside its cells.
 
-use crate::wiring::Wiring;
-use iclp_db::{CellId, Library, Schematic, Symbol};
+use crate::wiring::{Wiring, share};
+use iclp_db::{CellId, Library, Schematic, Symbol, short_name, wire_key, wire_names};
 use iclp_extract::{Circuit, Netlist, Part};
 use iclp_tech::Technology;
 use std::collections::{BTreeSet, HashMap};
@@ -92,16 +92,39 @@ fn expand(
                     name: title.clone(),
                     line: 0,
                     device: place,
-                    gate: joins[0],
-                    ends: [joins[1], joins[2]],
+                    gate: joins[0][0],
+                    ends: [joins[1][0], joins[2][0]],
                     width: Some(*width as f64),
                     length: Some(*length as f64),
                 });
             }
-            Symbol::Cell { cell, left, right } => {
+            Symbol::Cell {
+                cell,
+                left,
+                right,
+                copies,
+            } => {
                 let sub = inside(lib, *cell, tech, known)?;
-                let pins: Vec<&String> = left.iter().chain(right).collect();
-                add(&mut out, &sub, title, (&pins, joins), tech)?;
+                let copies = *copies as usize;
+                for copy in 0..copies {
+                    let mut pins = Vec::new();
+                    for (pin, wires) in left.iter().chain(right).zip(joins) {
+                        // From the lowest bit, like the wires.
+                        let names = wire_names(pin).into_iter().rev();
+                        let own = share(wires, names.len(), copies, copy).ok_or_else(|| {
+                            format!("the line on pin {pin} of {title} has {} wires", wires.len())
+                        })?;
+                        pins.extend(names.zip(own.iter().copied()));
+                    }
+                    let title = match copies {
+                        1 => title.clone(),
+                        _ => format!("{title}[{copy}]"),
+                    };
+                    add(&mut out, &sub, &title, &pins, tech)?;
+                    if out.parts.len() > MOST {
+                        break;
+                    }
+                }
             }
             _ => {}
         }
@@ -123,15 +146,15 @@ fn add(
     out: &mut Netlist,
     sub: &Netlist,
     title: &str,
-    (pins, joins): (&[&String], &[usize]),
+    pins: &[(String, usize)],
     tech: &Technology,
 ) -> Result<(), String> {
     let mut place: Vec<Option<usize>> = vec![None; sub.nets.len()];
     let find = |name: &str| {
         let mut on = sub.pins.iter();
-        on.find(|n| sub.nets[**n].eq_ignore_ascii_case(name))
+        on.find(|n| wire_key(&sub.nets[**n]) == wire_key(name))
     };
-    for (pin, wire) in pins.iter().zip(joins) {
+    for (pin, wire) in pins {
         let net = find(pin).ok_or_else(|| {
             format!(
                 "{title} has a pin {pin}, but {} doesn't any more, so its symbol needs an update",
@@ -225,8 +248,17 @@ fn in_order(name: &str) -> (String, u64, String) {
     (stem.to_ascii_lowercase(), number, name.to_owned())
 }
 
-/// A symbol for a cell. Its inputs go on the left, and
-/// the others on the right.
+/// Four or more wires that count on become one pin, as in `A[7:0]`. Two or three
+/// are often easier to use one by one.
+fn grouped(names: Vec<String>) -> Vec<String> {
+    let down: Vec<&str> = names.iter().rev().map(String::as_str).collect();
+    let mut out: Vec<String> = short_name(&down, 4).split(',').map(str::to_owned).collect();
+    out.reverse();
+    out
+}
+
+/// A symbol for a cell. Its inputs go on the left, and the others on the right.
+/// Pins like A0 to A7 become one, called `A[7:0]`.
 pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbol, String> {
     let sub = inside(lib, cell, tech, &mut Known::new())?;
     let mut pins: Vec<usize> = sub.pins.clone();
@@ -243,17 +275,24 @@ pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbo
         .collect();
     let is_input = iclp_extract::inputs(&supply, &parts);
     let (left, right): (Vec<usize>, Vec<usize>) = pins.into_iter().partition(|n| is_input[*n]);
-    let names = |nets: Vec<usize>| nets.into_iter().map(|n| sub.nets[n].clone()).collect();
+    let names = |nets: Vec<usize>| match nets.is_empty() {
+        true => Vec::new(),
+        false => grouped(nets.into_iter().map(|n| sub.nets[n].clone()).collect()),
+    };
     Ok(Symbol::Cell {
         cell,
         left: names(left),
         right: names(right),
+        copies: 1,
     })
 }
 
 /// Whether a cell's pins aren't the ones on its symbol any more.
 pub fn outdated(lib: &Library, symbol: &Symbol, tech: &Technology) -> bool {
-    let Symbol::Cell { cell, left, right } = symbol else {
+    let Symbol::Cell {
+        cell, left, right, ..
+    } = symbol
+    else {
         return false;
     };
     let Some(c) = lib.cell(*cell) else {
@@ -263,18 +302,19 @@ pub fn outdated(lib: &Library, symbol: &Symbol, tech: &Technology) -> bool {
         Some(s) => s
             .parts
             .iter()
-            .filter_map(|p| match &p.symbol {
-                Symbol::Pin(n) => Some(n.to_ascii_lowercase()),
-                _ => None,
+            .flat_map(|p| match &p.symbol {
+                Symbol::Pin(n) => wire_names(n),
+                _ => Vec::new(),
             })
+            .map(|n| wire_key(&n))
             .collect(),
         None => c
             .labels()
             .filter(|(_, l)| l.pin)
-            .map(|(_, l)| l.text.to_ascii_lowercase())
+            .map(|(_, l)| wire_key(&l.text))
             .collect(),
     };
     now.retain(|n| !is_supply(n, tech));
-    let shown = left.iter().chain(right).map(|n| n.to_ascii_lowercase());
-    now != shown.collect()
+    let shown = left.iter().chain(right).flat_map(|n| wire_names(n));
+    now != shown.map(|n| wire_key(&n)).collect()
 }

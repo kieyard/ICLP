@@ -3,7 +3,7 @@ use crate::check::{Check, known, rule_index};
 use crate::layout::{Layout, Name, Placed, Sign};
 use crate::sim::{Sim, SimKind};
 use crate::task::{RuleTask, Trial, Written};
-use iclp_db::{Array, Label, SchematicPart, Segment, Symbol};
+use iclp_db::{Array, Label, MOST_WIRES, SchematicPart, Segment, Symbol, is_wire_name};
 use iclp_extract::Known;
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
@@ -279,6 +279,7 @@ enum RawItem {
     Spare(RawSpare),
     Symbol(RawSymbol),
     Pin(RawPin),
+    Name(RawName),
     Wire(RawWire),
 }
 
@@ -294,12 +295,27 @@ struct RawSpare {
     spare: String,
 }
 
+fn one_copy() -> u32 {
+    1
+}
+
+/// A name for a wire of the schematic.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawName {
+    name: String,
+    at: (i64, i64),
+}
+
 /// The symbol of a cell in the schematic, which has a grid of its own.
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct RawSymbol {
     symbol: String,
     at: (i64, i64),
+    /// How many cells it stands for.
+    #[serde(default = "one_copy")]
+    copies: u32,
 }
 
 /// A pin of the schematic, with its tip on the right, or on the left if it is
@@ -687,10 +703,13 @@ impl Loader<'_> {
                 },
                 RawItem::Symbol(s) => {
                     let place = Transform::translate(s.at.0, s.at.1);
-                    out.signs.push(Sign::Cell(s.symbol, place));
+                    if !(1..=MOST_WIRES as u32).contains(&s.copies) {
+                        self.problem(format!("{} can't have {} copies", s.symbol, s.copies));
+                    }
+                    out.signs.push(Sign::Cell(s.symbol, place, s.copies));
                 }
                 RawItem::Pin(p) => {
-                    if !Label::is_valid(&p.pin) {
+                    if !is_wire_name(&p.pin) {
                         self.problem(format!("{:?} can't be a pin", p.pin));
                     }
                     let turn = if p.flip {
@@ -701,6 +720,15 @@ impl Loader<'_> {
                     out.signs.push(Sign::Plain(SchematicPart {
                         symbol: Symbol::Pin(p.pin),
                         place: Transform::new(turn, Point::new(p.at.0, p.at.1)),
+                    }));
+                }
+                RawItem::Name(n) => {
+                    if !is_wire_name(&n.name) {
+                        self.problem(format!("{:?} can't be the name of a wire", n.name));
+                    }
+                    out.signs.push(Sign::Plain(SchematicPart {
+                        symbol: Symbol::Name(n.name),
+                        place: Transform::translate(n.at.0, n.at.1),
                     }));
                 }
                 RawItem::Wire(w) => {
@@ -750,7 +778,7 @@ impl Loader<'_> {
             }
         }
         for s in &out.signs {
-            if let Sign::Cell(name, _) = s
+            if let Sign::Cell(name, ..) = s
                 && !out.spare.iter().any(|c| c.0 == *name)
                 && !out.placed.iter().any(|c| c.cell == *name)
             {
@@ -758,7 +786,7 @@ impl Loader<'_> {
                     "{name:?} has a symbol, so it should be placed or spare"
                 ));
             }
-            if let Sign::Cell(name, _) = s
+            if let Sign::Cell(name, ..) = s
                 && self.cells.get(name).is_some_and(|c| !c.iter().any(is_pin))
             {
                 self.problem(format!("{name:?} has no pins for a symbol"));

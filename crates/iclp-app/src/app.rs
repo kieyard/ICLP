@@ -3432,7 +3432,7 @@ mod tests {
             assert_eq!(light.layers.len(), 1, "their gates");
         }
         for i in 0..4 {
-            assert!(there(Picked::Net(i)).is_some(), "wire {i}");
+            assert!(there(Picked::Nets(vec![i])).is_some(), "wire {i}");
         }
 
         // Without a schematic there is nothing to light up.

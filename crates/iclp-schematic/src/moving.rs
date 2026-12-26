@@ -84,7 +84,9 @@ pub(crate) fn corner(a: Point, b: Point, level_first: bool) -> Vec<Segment> {
 /// Which pins are joined, to tell whether two drawings are the same circuit.
 fn joined(s: &Schematic, tech: &Technology) -> Vec<Vec<usize>> {
     let mut seen = HashMap::new();
-    let mut parts = Wiring::new(s, tech).parts;
+    // Lines that stand for several wires count bit by bit.
+    let parts = Wiring::new(s, tech).parts.into_iter();
+    let mut parts: Vec<Vec<usize>> = parts.map(|p| p.concat()).collect();
     for net in parts.iter_mut().flatten() {
         let next = seen.len();
         *net = *seen.entry(*net).or_insert(next);
