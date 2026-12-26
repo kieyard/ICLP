@@ -1544,14 +1544,18 @@ impl IclpApp {
             // What is said about a circuit takes more room.
             let only_netlist = netlist
                 && !(self.probe.is_on() || self.nets.transistors || self.compare.on || generating);
-            let (id, size) = match tools {
+            let (id, size): (_, f32) = match tools {
                 true if only_netlist => ("lesson netlist", 125.0),
+                true if self.probe.shows_speed() => ("lesson speed", 550.0),
                 true => ("lesson tools", 300.0),
                 false => ("lesson wires", 130.0),
             };
+            // Whatever there is to say, the lesson has to stay in view.
+            let most = (ui.available_height() * 0.6).max(size.min(300.0));
             egui::Panel::bottom(id)
                 .resizable(true)
                 .default_size(size)
+                .max_size(most)
                 .show(ui, |ui| {
                     ui.add_space(6.0);
                     let too_big = self.shape_count() > FOLLOW_LIMIT;

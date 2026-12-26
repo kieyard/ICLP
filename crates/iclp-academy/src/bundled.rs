@@ -103,6 +103,11 @@ lessons![
     "E10-sequential-logic/2-the-sr-latch.toml",
     "E10-sequential-logic/3-the-d-latch.toml",
     "E10-sequential-logic/4-the-d-flip-flop.toml",
+    "E10-sequential-logic/5-how-fast-can-it-tick.toml",
+    "E10-sequential-logic/6-registers.toml",
+    "E10-sequential-logic/7-the-program-counter.toml",
+    "E10-sequential-logic/8-state-machines.toml",
+    "E10-sequential-logic/9-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.

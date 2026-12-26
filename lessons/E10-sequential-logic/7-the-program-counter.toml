@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.7"
+title = "The program counter"
+module = "Circuits that remember"
+minutes = 40
+technology = "sky130"
+cpu = """
+This is the first part of your CPU that runs by itself. At every tick, it gives the address of the next instruction.
+"""
+
+[[step]]
+kind = "read"
+title = "Where am I?"
+text = """
+A program is a list of instructions in memory. The CPU takes one after the other, and it has to remember which one is next. That's the job of the **program counter**, or **PC**.
+
+It's a register of 32 bits with an address in it. After each instruction, it goes on to the next one.
+"""
+
+[[step]]
+kind = "quiz"
+title = "By how much?"
+text = """
+Memory is counted in **bytes** of 8 bits, and a RISC-V instruction has 32 bits. So by how much does the PC go up each time?
+"""
+
+[[step.choice]]
+text = "By 1"
+reply = "Then the next address would be in the middle of the same instruction."
+
+[[step.choice]]
+text = "By 32"
+reply = "There are 32 bits in an instruction. But addresses count bytes, not bits."
+
+[[step.choice]]
+text = "By 4"
+right = true
+reply = "Right. An instruction takes 4 bytes, so they are at 0, 4, 8, 12 and so on."
+
+[[step]]
+kind = "draw"
+title = "Add 4"
+text = """
+These are the tiles from E10.5: an adder and a flip-flop with a reset, eight times. A program counter writes at every tick, so it needs no enable.
+
+In binary, 4 is `100`. So on the B inputs:
+
+- **bit 2** is 1: tie it to VDD, the rail between the two rows
+- **bits 0 and 1** are 0: tie them to GND, the rail at the bottom
+- the carry into bit 0 is 0 too: tie it to GND at the right edge
+
+Bits 3 to 7 are done.
+"""
+view = "layout"
+start = [
+    { cell = "count_bit", at = [0, 0], columns = 8, pitch = 22.08 }, ["prbndry", 0, 0, 176.64, 5.44],
+    ["met1", 93.955, 0.1, 94.185, 0.55], ["met1", 71.875, 0.1, 72.105, 0.55], ["met1", 49.795, 0.1, 50.025, 0.55],
+    ["met1", 27.715, 0.1, 27.945, 0.55], ["met1", 5.635, 0.1, 5.865, 0.55],
+    { label = "PC0", on = "li1", at = [155.25, 4.28] }, { label = "PC1", on = "li1", at = [133.17, 4.28] },
+    { label = "PC2", on = "li1", at = [111.09, 4.28] }, { label = "PC3", on = "li1", at = [89.01, 4.28] },
+    { label = "PC4", on = "li1", at = [66.93, 4.28] }, { label = "PC5", on = "li1", at = [44.85, 4.28] },
+    { label = "PC6", on = "li1", at = [22.77, 4.28] }, { label = "PC7", on = "li1", at = [0.69, 4.28] },
+    { label = "CLK", on = "met3", at = [0.5, 4.28] }, { label = "RST", on = "met3", at = [0.5, 5] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] },
+]
+ghost = [
+    ["met1", 160.195, 0.1, 160.425, 0.55], ["met1", 138.115, 0.1, 138.345, 0.55],
+    ["met1", 116.035, 1.2, 116.265, 2.6], ["met1", 176.39, 0, 176.64, 0.665],
+]
+check = ["matches_ghost()", "no_violations()", "counts(wire='PC', bits=8, by=4, reset='RST')"]
+hint = "Bit 0 is the tile at the far right. All four pieces are on met1, and three of them go down to the bottom rail."
+solution = [
+    { cell = "count_bit", at = [0, 0], columns = 8, pitch = 22.08 }, ["prbndry", 0, 0, 176.64, 5.44],
+    ["met1", 93.955, 0.1, 94.185, 0.55], ["met1", 71.875, 0.1, 72.105, 0.55], ["met1", 49.795, 0.1, 50.025, 0.55],
+    ["met1", 27.715, 0.1, 27.945, 0.55], ["met1", 5.635, 0.1, 5.865, 0.55],
+    { label = "PC0", on = "li1", at = [155.25, 4.28] }, { label = "PC1", on = "li1", at = [133.17, 4.28] },
+    { label = "PC2", on = "li1", at = [111.09, 4.28] }, { label = "PC3", on = "li1", at = [89.01, 4.28] },
+    { label = "PC4", on = "li1", at = [66.93, 4.28] }, { label = "PC5", on = "li1", at = [44.85, 4.28] },
+    { label = "PC6", on = "li1", at = [22.77, 4.28] }, { label = "PC7", on = "li1", at = [0.69, 4.28] },
+    { label = "CLK", on = "met3", at = [0.5, 4.28] }, { label = "RST", on = "met3", at = [0.5, 5] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, ["met1", 160.195, 0.1, 160.425, 0.55],
+    ["met1", 138.115, 0.1, 138.345, 0.55], ["met1", 116.035, 1.2, 116.265, 2.6], ["met1", 176.39, 0, 176.64, 0.665],
+]
+
+[[step]]
+kind = "quiz"
+title = "Two idle bits"
+text = """
+Bits 0 and 1 of the PC are always 0. Why are they there at all?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "To give the carry a good start"
+reply = "No carry ever comes out of them."
+
+[[step.choice]]
+text = "An address has 32 bits, and an adder of equal tiles is easy to lay out"
+right = true
+reply = "Right. You could leave the two adders out and save some room. Many CPUs do just that."
+
+[[step.choice]]
+text = "They change at the highest addresses"
+reply = "Adding 4 never changes the last two bits, wherever you are."
+
+[[step]]
+kind = "draw"
+title = "32 bits"
+text = """
+Four rows again, like a snake. The first one adds 4. The others add 0, and the carry that comes in from the row before. The clock and the reset are joined on the left.
+
+Trace the three links for the **carry**, on `met1`:
+
+- on the left, from the first row to the second
+- on the right, from the second to the third
+- on the left, from the third to the fourth
+"""
+view = "layout"
+start = [
+    { cell = "pc8", at = [0, 0] }, { cell = "count8", at = [176.64, 10.88], turn = "around" },
+    { cell = "count8", at = [0, 10.88] }, { cell = "count8", at = [176.64, 21.76], turn = "around" },
+    ["met2", -1.485, 4.14, -1.115, 4.42], ["via2", -1.4, 4.18, -1.2, 4.38], ["met3", -1.47, 4.11, 0, 4.45],
+    ["met2", -1.485, 6.46, -1.115, 6.74], ["via2", -1.4, 6.5, -1.2, 6.7], ["met3", -1.47, 6.43, 0, 6.77],
+    ["met2", -1.485, 15.02, -1.115, 15.3], ["via2", -1.4, 15.06, -1.2, 15.26], ["met3", -1.47, 14.99, 0, 15.33],
+    ["met2", -1.485, 17.34, -1.115, 17.62], ["via2", -1.4, 17.38, -1.2, 17.58], ["met3", -1.47, 17.31, 0, 17.65],
+    ["met2", -1.44, 4.14, -1.16, 17.62], ["met2", -2.185, 4.86, -1.815, 5.14], ["via2", -2.1, 4.9, -1.9, 5.1],
+    ["met3", -2.17, 4.83, 0, 5.17], ["met2", -2.185, 5.74, -1.815, 6.02], ["via2", -2.1, 5.78, -1.9, 5.98],
+    ["met3", -2.17, 5.71, 0, 6.05], ["met2", -2.185, 15.74, -1.815, 16.02], ["via2", -2.1, 15.78, -1.9, 15.98],
+    ["met3", -2.17, 15.71, 0, 16.05], ["met2", -2.185, 16.62, -1.815, 16.9], ["via2", -2.1, 16.66, -1.9, 16.86],
+    ["met3", -2.17, 16.59, 0, 16.93], ["met2", -2.14, 4.86, -1.86, 16.9],
+    { label = "PC0", on = "li1", at = [155.25, 4.28] }, { label = "PC1", on = "li1", at = [133.17, 4.28] },
+    { label = "PC2", on = "li1", at = [111.09, 4.28] }, { label = "PC3", on = "li1", at = [89.01, 4.28] },
+    { label = "PC4", on = "li1", at = [66.93, 4.28] }, { label = "PC5", on = "li1", at = [44.85, 4.28] },
+    { label = "PC6", on = "li1", at = [22.77, 4.28] }, { label = "PC7", on = "li1", at = [0.69, 4.28] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "PC8", on = "li1", at = [21.39, 6.6] },
+    { label = "PC9", on = "li1", at = [43.47, 6.6] }, { label = "PC10", on = "li1", at = [65.55, 6.6] },
+    { label = "PC11", on = "li1", at = [87.63, 6.6] }, { label = "PC12", on = "li1", at = [109.71, 6.6] },
+    { label = "PC13", on = "li1", at = [131.79, 6.6] }, { label = "PC14", on = "li1", at = [153.87, 6.6] },
+    { label = "PC15", on = "li1", at = [175.95, 6.6] }, { label = "GND", on = "met1", at = [172.96, 10.88] },
+    { label = "VDD", on = "met1", at = [172.96, 8.16] }, { label = "GND", on = "met1", at = [172.96, 5.44] },
+    { label = "PC16", on = "li1", at = [155.25, 15.16] }, { label = "PC17", on = "li1", at = [133.17, 15.16] },
+    { label = "PC18", on = "li1", at = [111.09, 15.16] }, { label = "PC19", on = "li1", at = [89.01, 15.16] },
+    { label = "PC20", on = "li1", at = [66.93, 15.16] }, { label = "PC21", on = "li1", at = [44.85, 15.16] },
+    { label = "PC22", on = "li1", at = [22.77, 15.16] }, { label = "PC23", on = "li1", at = [0.69, 15.16] },
+    { label = "GND", on = "met1", at = [3.68, 10.88] }, { label = "VDD", on = "met1", at = [3.68, 13.6] },
+    { label = "GND", on = "met1", at = [3.68, 16.32] }, { label = "PC24", on = "li1", at = [21.39, 17.48] },
+    { label = "PC25", on = "li1", at = [43.47, 17.48] }, { label = "PC26", on = "li1", at = [65.55, 17.48] },
+    { label = "PC27", on = "li1", at = [87.63, 17.48] }, { label = "PC28", on = "li1", at = [109.71, 17.48] },
+    { label = "PC29", on = "li1", at = [131.79, 17.48] }, { label = "PC30", on = "li1", at = [153.87, 17.48] },
+    { label = "PC31", on = "li1", at = [175.95, 17.48] }, { label = "GND", on = "met1", at = [172.96, 21.76] },
+    { label = "VDD", on = "met1", at = [172.96, 19.04] }, { label = "GND", on = "met1", at = [172.96, 16.32] },
+    { label = "CLK", on = "met2", at = [-1.3, 4.28] }, { label = "RST", on = "met2", at = [-2, 5] },
+]
+ghost = [
+    ["met1", -0.565, 0.435, -0.335, 10.445], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 10.215, 0, 10.445],
+    ["met1", 176.975, 10.215, 177.205, 11.545], ["met1", 176.64, 10.215, 176.975, 10.445],
+    ["met1", 176.64, 11.315, 176.975, 11.545], ["met1", -0.565, 11.315, -0.335, 21.325],
+    ["met1", -0.335, 11.315, 0, 11.545], ["met1", -0.335, 21.095, 0, 21.325],
+]
+check = ["matches_ghost()", "no_violations()", "counts(wire='PC', bits=32, by=4, reset='RST')"]
+hint = "The first and the last link are long, as they go round the flip-flops of both rows. The one on the right is short."
+solution = [
+    { cell = "pc8", at = [0, 0] }, { cell = "count8", at = [176.64, 10.88], turn = "around" },
+    { cell = "count8", at = [0, 10.88] }, { cell = "count8", at = [176.64, 21.76], turn = "around" },
+    ["met2", -1.485, 4.14, -1.115, 4.42], ["via2", -1.4, 4.18, -1.2, 4.38], ["met3", -1.47, 4.11, 0, 4.45],
+    ["met2", -1.485, 6.46, -1.115, 6.74], ["via2", -1.4, 6.5, -1.2, 6.7], ["met3", -1.47, 6.43, 0, 6.77],
+    ["met2", -1.485, 15.02, -1.115, 15.3], ["via2", -1.4, 15.06, -1.2, 15.26], ["met3", -1.47, 14.99, 0, 15.33],
+    ["met2", -1.485, 17.34, -1.115, 17.62], ["via2", -1.4, 17.38, -1.2, 17.58], ["met3", -1.47, 17.31, 0, 17.65],
+    ["met2", -1.44, 4.14, -1.16, 17.62], ["met2", -2.185, 4.86, -1.815, 5.14], ["via2", -2.1, 4.9, -1.9, 5.1],
+    ["met3", -2.17, 4.83, 0, 5.17], ["met2", -2.185, 5.74, -1.815, 6.02], ["via2", -2.1, 5.78, -1.9, 5.98],
+    ["met3", -2.17, 5.71, 0, 6.05], ["met2", -2.185, 15.74, -1.815, 16.02], ["via2", -2.1, 15.78, -1.9, 15.98],
+    ["met3", -2.17, 15.71, 0, 16.05], ["met2", -2.185, 16.62, -1.815, 16.9], ["via2", -2.1, 16.66, -1.9, 16.86],
+    ["met3", -2.17, 16.59, 0, 16.93], ["met2", -2.14, 4.86, -1.86, 16.9],
+    { label = "PC0", on = "li1", at = [155.25, 4.28] }, { label = "PC1", on = "li1", at = [133.17, 4.28] },
+    { label = "PC2", on = "li1", at = [111.09, 4.28] }, { label = "PC3", on = "li1", at = [89.01, 4.28] },
+    { label = "PC4", on = "li1", at = [66.93, 4.28] }, { label = "PC5", on = "li1", at = [44.85, 4.28] },
+    { label = "PC6", on = "li1", at = [22.77, 4.28] }, { label = "PC7", on = "li1", at = [0.69, 4.28] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "PC8", on = "li1", at = [21.39, 6.6] },
+    { label = "PC9", on = "li1", at = [43.47, 6.6] }, { label = "PC10", on = "li1", at = [65.55, 6.6] },
+    { label = "PC11", on = "li1", at = [87.63, 6.6] }, { label = "PC12", on = "li1", at = [109.71, 6.6] },
+    { label = "PC13", on = "li1", at = [131.79, 6.6] }, { label = "PC14", on = "li1", at = [153.87, 6.6] },
+    { label = "PC15", on = "li1", at = [175.95, 6.6] }, { label = "GND", on = "met1", at = [172.96, 10.88] },
+    { label = "VDD", on = "met1", at = [172.96, 8.16] }, { label = "GND", on = "met1", at = [172.96, 5.44] },
+    { label = "PC16", on = "li1", at = [155.25, 15.16] }, { label = "PC17", on = "li1", at = [133.17, 15.16] },
+    { label = "PC18", on = "li1", at = [111.09, 15.16] }, { label = "PC19", on = "li1", at = [89.01, 15.16] },
+    { label = "PC20", on = "li1", at = [66.93, 15.16] }, { label = "PC21", on = "li1", at = [44.85, 15.16] },
+    { label = "PC22", on = "li1", at = [22.77, 15.16] }, { label = "PC23", on = "li1", at = [0.69, 15.16] },
+    { label = "GND", on = "met1", at = [3.68, 10.88] }, { label = "VDD", on = "met1", at = [3.68, 13.6] },
+    { label = "GND", on = "met1", at = [3.68, 16.32] }, { label = "PC24", on = "li1", at = [21.39, 17.48] },
+    { label = "PC25", on = "li1", at = [43.47, 17.48] }, { label = "PC26", on = "li1", at = [65.55, 17.48] },
+    { label = "PC27", on = "li1", at = [87.63, 17.48] }, { label = "PC28", on = "li1", at = [109.71, 17.48] },
+    { label = "PC29", on = "li1", at = [131.79, 17.48] }, { label = "PC30", on = "li1", at = [153.87, 17.48] },
+    { label = "PC31", on = "li1", at = [175.95, 17.48] }, { label = "GND", on = "met1", at = [172.96, 21.76] },
+    { label = "VDD", on = "met1", at = [172.96, 19.04] }, { label = "GND", on = "met1", at = [172.96, 16.32] },
+    { label = "CLK", on = "met2", at = [-1.3, 4.28] }, { label = "RST", on = "met2", at = [-2, 5] },
+    ["met1", -0.565, 0.435, -0.335, 10.445], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 10.215, 0, 10.445],
+    ["met1", 176.975, 10.215, 177.205, 11.545], ["met1", 176.64, 10.215, 176.975, 10.445],
+    ["met1", 176.64, 11.315, 176.975, 11.545], ["met1", -0.565, 11.315, -0.335, 21.325],
+    ["met1", -0.335, 11.315, 0, 11.545], ["met1", -0.335, 21.095, 0, 21.325],
+]
+keep = "my_pc32"
+
+[[step]]
+kind = "number"
+title = "Let it run"
+text = """
+Click **Simulate**. Set RST to 1, press **Tick**, and set it back to 0. Now PC is 0. Open **Waveforms**, and press **10 ticks**.
+
+Which address is in the PC after 10 ticks? The waveforms write it in hexadecimal, so give it that way.
+"""
+answer = 40
+base = 16
+reply = "Yes, `0x28`. That is 40: ten instructions of 4 bytes."
+hint = "Ten times 4 is 40. In hexadecimal, that is two 16s and 8."
+
+[[step]]
+kind = "number"
+title = "How fast?"
+text = """
+Now click **Speed**. How often can the clock tick, in ns?
+"""
+answer = 6.76
+tolerance = 0.15
+unit = "ns"
+reply = "Yes, so about 150 MHz. The purple path goes from bit 2 through every single adder."
+hint = "It is the first line under Speed. It takes a moment to measure all of this."
+
+[[step]]
+kind = "quiz"
+title = "Make it faster"
+text = """
+What would help the most?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "The carry-select adder from D09.7"
+right = true
+reply = "Right. Nearly all of the time goes into the carry. For 32 bits, ICLP gives about 4 ns for that adder, and 7 ns for this kind."
+
+[[step.choice]]
+text = "Faster flip-flops"
+reply = "They take about 0.3 ns out of nearly 7. Even a perfect one would hardly help."
+
+[[step.choice]]
+text = "A stronger clock"
+reply = "It would not make the carry any quicker."
+
+[[step]]
+kind = "read"
+title = "It fetches!"
+text = """
+Reset, and then 0, 4, 8, 12… That's how every computer starts. In your phone and in a data centre, there's a circuit like this one that began at a fixed address, and went on from there.
+
+> **The full story:** This one can only go straight on. For a loop or an *if*, a program has to **jump**: the PC then takes a new address instead of PC + 4. All that takes is another multiplexer, and you'll add it in F14.
+
+`my_pc32` is in **My Library**. It has 2176 transistors, and you know what each one of them does.
+"""

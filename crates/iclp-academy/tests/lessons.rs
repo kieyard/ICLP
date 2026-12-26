@@ -918,7 +918,9 @@ fn cells_worth_keeping_are_finished() {
             for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
-            let out = ["Y", "S", "S0", "Q"].iter().any(|p| pins.contains(p));
+            let out = ["Y", "S", "S0", "Q", "Q0", "PC0"]
+                .iter()
+                .any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
             assert!(name.starts_with("my_"), "{at}: {name}");
             names.push(name.clone());
@@ -1094,6 +1096,25 @@ fn ready_made_cells_that_remember_work() {
         ("d_latch_nands", 16, "follows(wire='Q', is='D', when='EN')"),
         ("d_latch", 10, "follows(wire='Q', is='D', when='EN')"),
         ("dff", 22, "clocked(wire='Q', next='D')"),
+        (
+            "reg_bit",
+            44,
+            "clocked(wire='Q', next='(not RST) and ((EN and D) or ((not EN) and Q))')",
+        ),
+        (
+            "reg32",
+            1408,
+            "clocked(wire='Q', bits=32, next='(not RST) and ((EN and D) or ((not EN) and Q))')",
+        ),
+        ("count_bit", 68, "whole(name='Q')"),
+        ("count4", 272, "counts(wire='Q', bits=4, by=1, reset='RST')"),
+        ("pc8", 544, "counts(wire='PC', bits=8, by=4, reset='RST')"),
+        (
+            "pc32",
+            2176,
+            "counts(wire='PC', bits=32, by=4, reset='RST')",
+        ),
+        ("traffic_lights", 78, "clocked(wire='S1', next='S0')"),
     ] {
         let (lib, top) = cell_of(cell, &sky);
         let report = iclp_drc::check(&lib, top, &sky).unwrap();
@@ -1107,6 +1128,26 @@ fn ready_made_cells_that_remember_work() {
             "{cell}: {:?}",
             check.trouble(&design)
         );
+    }
+}
+
+/// E10.5 and E10.7 ask for the time between two ticks that ICLP gives.
+#[test]
+fn lessons_know_how_fast_the_counters_are() {
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    for (id, cell) in [("E10.5", "count4"), ("E10.7", "pc32")] {
+        let (lib, top) = cell_of(cell, &sky);
+        let circuit = iclp_extract::circuit(&lib, top, &sky);
+        let speed = iclp_sim::Speed::new(&circuit, &sky).unwrap();
+        let period = speed.clocked.unwrap().period * 1e9;
+        let (lesson, _) = lessons().into_iter().find(|(l, _)| l.id == id).unwrap();
+        let asked = lesson.steps.iter().any(|s| match &s.kind {
+            StepKind::Number {
+                answer, tolerance, ..
+            } => (answer - period).abs() <= tolerance / 2.0,
+            _ => false,
+        });
+        assert!(asked, "{id}: {cell} takes {period} ns");
     }
 }
 

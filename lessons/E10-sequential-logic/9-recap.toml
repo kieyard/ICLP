@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.9"
+title = "Recap"
+module = "Circuits that remember"
+minutes = 10
+technology = "sky130"
+cpu = """
+You have a program counter that works, and the parts for every register in your CPU.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Latch or flip-flop?"
+text = """
+What does a flip-flop do that a latch can't?
+"""
+
+[[step.choice]]
+text = "Take a new bit at one moment only"
+right = true
+reply = "Right. It takes D when the clock rises. A latch is open for as long as its enable is 1."
+
+[[step.choice]]
+text = "Remember a bit without power"
+reply = "Neither of them can. When the power goes, so does the bit."
+
+[[step.choice]]
+text = "Hold more than one bit"
+reply = "Each of them holds one."
+
+[[step]]
+kind = "number"
+title = "The sum"
+text = """
+From the clock to Q takes 0.3 ns, the slowest logic 4.5 ns, and the setup 0.2 ns. What's the fastest clock, in **MHz**?
+"""
+answer = 200
+unit = "MHz"
+reply = "Yes. The three make 5 ns, and 1000 ÷ 5 is 200."
+hint = "Add them up to get the time between ticks. Then divide 1000 by it."
+
+[[step]]
+kind = "quiz"
+title = "At any speed"
+text = """
+A chip goes wrong at 100 MHz, and it still goes wrong at 1 MHz. What do you suspect?
+"""
+
+[[step.choice]]
+text = "A setup violation"
+reply = "A slower clock would have fixed that."
+
+[[step.choice]]
+text = "The critical path is too long"
+reply = "Then 1 MHz would give it a hundred times as long."
+
+[[step.choice]]
+text = "A hold violation"
+right = true
+reply = "Right. A signal gets somewhere too early, and a slower clock does not change that."
+
+[[step]]
+kind = "quiz"
+title = "Keep it"
+text = """
+How does a register keep its number for a million ticks?
+"""
+
+[[step.choice]]
+text = "Its clock is switched off"
+reply = "That can be done to save power, but it takes a special cell."
+
+[[step.choice]]
+text = "It takes its own output again at every tick"
+right = true
+reply = "Right. While EN is 0, the multiplexer gives it Q in place of D."
+
+[[step.choice]]
+text = "Its latches stay shut"
+reply = "They go on taking turns at every tick."
+
+[[step]]
+kind = "quiz"
+title = "Three parts"
+text = """
+Which three parts does every state machine have?
+"""
+
+[[step.choice]]
+text = "A clock, a reset and an enable"
+reply = "Many have those, but they are not what makes it a state machine."
+
+[[step.choice]]
+text = "An adder, a register and a multiplexer"
+reply = "That is a program counter that can jump. It is one example."
+
+[[step.choice]]
+text = "Gates for the next state, flip-flops for the state, and gates for the outputs"
+right = true
+reply = "Right. A traffic light and a whole CPU both look like that."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- hold a bit in a loop of two gates, and take a new one only at a tick
+- work out how fast a clock can be, and find the path that limits it
+- build a register that can keep, write and reset its number
+- design a small state machine, from its states to its layout
+
+In **My Library**, you have `my_dff`, `my_reg32` and `my_pc32`. Your CPU knows where it is, and where to go next.
+
+But it can't do anything there yet. In the next module, you'll build the part that does the work: the **ALU**.
+"""
