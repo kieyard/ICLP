@@ -17,17 +17,86 @@ pub struct Pin {
     pub nets: Vec<usize>,
 }
 
+impl Pin {
+    /// The name and the number at its end, if it has one.
+    fn split(&self) -> (&str, Option<u32>) {
+        let name = self.name.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = &self.name[name.len()..];
+        // A01 isn't another way to write A1.
+        let plain = digits == "0" || !digits.starts_with('0');
+        match digits.parse() {
+            Ok(n) if plain && !name.is_empty() => (name, Some(n)),
+            _ => (&self.name, None),
+        }
+    }
+
+    fn order(&self) -> (&str, Option<u32>, &str) {
+        let (name, number) = self.split();
+        (name, number, &self.name)
+    }
+}
+
+/// Wires that make up a number together, such as A0 to A7.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bus {
+    /// The name that they share.
+    pub name: String,
+    /// Their places in the list of pins, from the lowest bit.
+    pub pins: Vec<usize>,
+}
+
+impl Bus {
+    /// The fewest and the most wires that are worth writing as a number.
+    const BITS: std::ops::RangeInclusive<usize> = 4..=48;
+
+    /// Finds the numbers in a list of pins, which is in the order of [`Pins`].
+    pub fn all(pins: &[Pin]) -> Vec<Bus> {
+        let mut out: Vec<Bus> = Vec::new();
+        let mut start = 0;
+        for group in pins.chunk_by(|a, b| a.split().0 == b.split().0) {
+            let here = start..start + group.len();
+            start = here.end;
+            // A wire called just A isn't one of the bits.
+            let first = usize::from(group[0].split().1.is_none());
+            let bits = group.len() - first;
+            let numbers = group[first..].iter().map(|p| p.split().1);
+            if numbers.eq((0..).map(Some).take(bits)) && Bus::BITS.contains(&bits) {
+                out.push(Bus {
+                    name: group[0].split().0.to_owned(),
+                    pins: here.skip(first).collect(),
+                });
+            }
+        }
+        out
+    }
+
+    /// The number that is on it, if every wire is 0 or 1.
+    pub fn number(&self, level: impl Fn(usize) -> Option<bool>) -> Option<u64> {
+        let bits = self.pins.iter().enumerate();
+        bits.map(|(i, p)| Some(u64::from(level(*p)?) << i)).sum()
+    }
+
+    /// Writes a number the way it is easiest to read: in hexadecimal if there
+    /// are many wires.
+    pub fn text(&self, number: u64) -> String {
+        match self.pins.len() {
+            0..=8 => number.to_string(),
+            bits => format!("0x{number:0w$X}", w = bits.div_ceil(4)),
+        }
+    }
+}
+
 /// The pins of a cell, without its supplies.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pins {
-    /// Named wires that only go to gates.
+    /// Named wires that nothing in the cell drives.
     pub inputs: Vec<Pin>,
     /// The other pins.
     pub outputs: Vec<Pin>,
 }
 
 impl Pins {
-    /// Finds the pins, in alphabetical order.
+    /// Finds the pins, in alphabetical order, and with A2 before A10.
     pub fn new(circuit: &Circuit, sim: &Simulator) -> Pins {
         let mut out = Pins::default();
         for (i, net) in circuit.nets.iter().enumerate() {
@@ -56,9 +125,19 @@ impl Pins {
             let twin = outputs.iter_mut().find(|o| o.name == p.name);
             twin.map(|o| o.nets.extend(&p.nets)).is_none()
         });
-        out.inputs.sort_by(|a, b| a.name.cmp(&b.name));
-        out.outputs.sort_by(|a, b| a.name.cmp(&b.name));
+        out.inputs.sort_by(|a, b| a.order().cmp(&b.order()));
+        out.outputs.sort_by(|a, b| a.order().cmp(&b.order()));
         out
+    }
+
+    /// The place in [`inputs`](Self::inputs) of the clock: the one called CLK,
+    /// CK, CP or CLOCK.
+    pub fn clock(&self) -> Option<usize> {
+        let is = |p: &Pin| {
+            let names = ["CLK", "CK", "CP", "CLOCK"];
+            names.iter().any(|n| p.name.eq_ignore_ascii_case(n))
+        };
+        self.inputs.iter().position(is)
     }
 }
 

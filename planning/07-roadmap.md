@@ -156,13 +156,36 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
     around any shape).
 
 ## M5: Computing blocks + logic sim + RISC-V tooling
-- Event-driven logic simulator on extracted gate netlists and structural Verilog.
-- RV32I reference ISA simulator; RISC-V assembler for lesson programs; program runner.
-- LEF/DEF and structural Verilog I/O; OASIS support (moved from M4 to make room).
-- GF180MCU tech.
-- **Lessons shippable:** E10–E13 (sequential logic, ALU, memory, RISC-V ISA).
+Split in two, like M4. Each chunk is one pull request, or two for the bigger ones.
+
+**M5a: a CPU's parts, built by hand**
+1. ✅ **Clocks and state:** a clock for the simulator, wires grouped into buses and shown as
+   numbers, and lesson checks that run over many clock cycles.
+2. **Lessons E10.1–E10.4:** latches and the flip-flop.
+3. **Timing:** setup time, hold time and the fastest clock, with lessons E10.5–E10.9, up to a
+   working program counter.
+4. **Buses in the schematic:** draw 32 wires as one, and place 32 copies of a cell as one symbol.
+5. **Lessons E11:** multiplexers, comparators, the shifter and the 32-bit ALU.
+6. **Lessons E12:** the SRAM cell, memory arrays and the register file.
+
+**M5b: speaking RISC-V**
+
+7. **RISC-V tools:** an assembler, a reference RV32I simulator, and a screen for stepping through
+   a program.
+8. **Lessons E13:** instructions, their encoding, and real programs.
+9. **Structural Verilog**, read and written, with an event-driven gate-level simulator that has
+   delays.
+10. **GF180MCU** technology, and lesson B04.13, which waits for it.
+11. **OASIS** files.
+
+Two choices behind this order:
+- The lessons come before the gate-level simulator, as the switch-level one looks fast enough. A
+  clock cycle takes 1.2 ms with 4,000 transistors and 25 ms with 65,000, if they are all counters
+  that switch every time. To be measured again on the ALU.
+- In the big blocks, the learner lays out one bit by hand, and joins the copies in the schematic.
 
 ## M6: The CPU capstone
+- LEF/DEF I/O (moved from M5, as place-and-route tools need it first).
 - Integration with Yosys/OpenLane (optional, detected); view/explain their results.
 - Mixed hand-made + automated blocks.
 - Cycle-by-cycle CPU debugger linked to layout (click a signal in the waveform → highlight the net).

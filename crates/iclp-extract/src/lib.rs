@@ -36,6 +36,7 @@
 //! ```
 
 mod devices;
+mod inputs;
 mod known;
 mod lvs;
 mod netlist;
@@ -44,6 +45,7 @@ mod section;
 mod spice;
 
 pub use devices::{BadGate, Circuit, Transistor, circuit};
+pub use inputs::{Joins, inputs};
 pub use known::{KNOWN, Known};
 pub use lvs::{Comparison, Difference, Kind, Pairs, Wanted, compare};
 pub use netlist::{Netlist, Part};

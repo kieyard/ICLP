@@ -151,7 +151,7 @@ pub struct Simulator {
     fets: Vec<Fet>,
     /// The transistors with an end on each wire.
     ends_on: Vec<Vec<usize>>,
-    has_gate: Vec<bool>,
+    inputs: Vec<bool>,
     drives: Vec<Option<Drive>>,
     supply: Vec<bool>,
     levels: Vec<Level>,
@@ -164,7 +164,7 @@ impl Simulator {
     pub fn new(circuit: &Circuit, tech: &Technology) -> Simulator {
         let count = circuit.nets.len();
         let mut ends_on = vec![Vec::new(); count];
-        let mut has_gate = vec![false; count];
+        let mut joins = Vec::new();
         let mut fets = Vec::new();
         for (i, t) in circuit.transistors.iter().enumerate() {
             let ends = [t.source, t.drain];
@@ -172,7 +172,7 @@ impl Simulator {
             if t.drain != t.source {
                 ends_on[t.drain].push(i);
             }
-            has_gate[t.gate] = true;
+            joins.push((tech.devices[t.device].channel, t.gate, ends));
             fets.push(Fet {
                 on_when: tech.devices[t.device].channel == Channel::N,
                 gate: t.gate,
@@ -193,13 +193,21 @@ impl Simulator {
         let supply: Vec<bool> = drives.iter().map(Option::is_some).collect();
         let mut out = Simulator {
             groups: Arc::new(Groups::new(&fets, &ends_on, &supply)),
+            inputs: iclp_extract::inputs(&supply, &joins),
             supply,
             fets,
             ends_on,
-            has_gate,
             drives,
             levels: vec![Level::Unknown; count],
         };
+        for (level, drive) in out.levels.iter_mut().zip(&out.drives) {
+            *level = match drive {
+                Some(d) if d.one && d.zero => Level::Fight,
+                Some(d) if d.one => Level::One,
+                Some(_) => Level::Zero,
+                None => Level::Unknown,
+            };
+        }
         out.settle();
         out
     }
@@ -209,10 +217,10 @@ impl Simulator {
         self.supply[net]
     }
 
-    /// True for a wire that only goes to gates, so it needs to be told its
-    /// level.
+    /// True for a wire that nothing here drives, so it needs to be told its level:
+    /// see [`iclp_extract::inputs`].
     pub fn is_input(&self, net: usize) -> bool {
-        !self.supply[net] && self.has_gate[net] && self.ends_on[net].is_empty()
+        self.inputs[net]
     }
 
     /// Holds a wire at 0 or 1, or lets it go. Supplies stay as they are. Call
@@ -315,26 +323,76 @@ impl Simulator {
     /// Works out every wire's level, starting from the levels before, so that
     /// loops such as latches keep what they hold.
     ///
+    /// Where the answer doesn't depend on which transistor is quicker, it is
+    /// certain. Where it does, all of them are taken to be equally quick. That is
+    /// what a row of flip-flops relies on: each has let go of its input by the
+    /// time the one before it changes. Wires that never settle are unknown.
+    pub fn settle(&mut self) {
+        let before = self.levels.clone();
+        self.settle_in_any_order();
+        if self.levels.contains(&Level::Unknown) {
+            self.levels = before;
+            for net in self.settle_in_time() {
+                self.levels[net] = Level::Unknown;
+            }
+            // This changes only what is let go or pulled both ways for good.
+            self.settle_in_any_order();
+        }
+    }
+
+    /// Lets every group of wires follow its switches after the same short time,
+    /// again and again until nothing changes. One set of switches may let go a
+    /// moment before or after another takes over, and in between a wire keeps
+    /// its level. Returns the wires that never stop changing.
+    fn settle_in_time(&mut self) -> Vec<usize> {
+        let groups = self.groups.clone();
+        let mut marks = vec![0; self.levels.len()];
+        let mut next = self.levels.clone();
+        let mut changed_at = vec![0; self.levels.len()];
+        let mut todo: Vec<usize> = (0..groups.all.len()).collect();
+        // A signal could go through every group, one after the other.
+        let most = 2 * groups.all.len() + 64;
+        let mut work = 40 * groups.all.len() + 10_000;
+        for time in 1..=most {
+            for &g in &todo {
+                self.group_levels(&groups.all[g], &mut marks, &mut next, true);
+            }
+            work = work.saturating_sub(todo.len());
+            let mut switched = Vec::new();
+            for net in todo.drain(..).flat_map(|g| &groups.all[g].nets) {
+                if self.levels[*net] != next[*net] {
+                    self.levels[*net] = next[*net];
+                    changed_at[*net] = time;
+                    switched.extend(&groups.switched_by[*net]);
+                }
+            }
+            if switched.is_empty() {
+                break;
+            }
+            switched.sort_unstable();
+            switched.dedup();
+            todo = switched;
+            if work == 0 || time == most {
+                let nets = 0..self.levels.len();
+                return nets.filter(|n| changed_at[*n] > time / 2).collect();
+            }
+        }
+        Vec::new()
+    }
+
+    /// Works out what is certain, however quick each transistor is.
+    ///
     /// This is ternary simulation (Brzozowski and Yoeli). First every wire that
     /// could change becomes unknown, until nothing else could. Then they are
     /// worked out again from what is certain. What stays unknown is what
-    /// depends on which transistor is quicker, or what never settles.
-    pub fn settle(&mut self) {
+    /// depends on which transistor is quicker, or never settles at all.
+    fn settle_in_any_order(&mut self) {
         let groups = self.groups.clone();
         let mut marks = vec![0; self.levels.len()];
         // Where the switches, as they are now, would lead.
         let mut next = self.levels.clone();
-        for (net, level) in next.iter_mut().enumerate() {
-            if let (true, Some(d)) = (self.supply[net], self.drives[net]) {
-                *level = match (d.one, d.zero) {
-                    (true, true) => Level::Fight,
-                    (true, false) => Level::One,
-                    _ => Level::Zero,
-                };
-            }
-        }
         for g in &groups.all {
-            self.group_levels(g, &mut marks, &mut next);
+            self.group_levels(g, &mut marks, &mut next, false);
         }
         // Only the groups that a wire that has just changed switches can lead
         // anywhere else now.
@@ -357,7 +415,7 @@ impl Simulator {
             }
             for g in todo {
                 queued[g] = false;
-                sim.group_levels(&groups.all[g], &mut marks, next);
+                sim.group_levels(&groups.all[g], &mut marks, next, false);
             }
             changed
         };
@@ -367,8 +425,10 @@ impl Simulator {
     }
 
     /// The levels in one group that the switches, as they are now, would lead
-    /// to. `marks` is for keeping notes: it starts and ends as all zeros.
-    fn group_levels(&self, group: &Group, marks: &mut [u8], next: &mut [Level]) {
+    /// to. `marks` is for keeping notes: it starts and ends as all zeros. If this is
+    /// only for a `moment`, a wire keeps its level until it is certain where it
+    /// goes.
+    fn group_levels(&self, group: &Group, marks: &mut [u8], next: &mut [Level], moment: bool) {
         const ONE: u8 = 1;
         const ZERO: u8 = 2;
         const MAYBE_ONE: u8 = 4;
@@ -422,9 +482,10 @@ impl Simulator {
         for &net in &group.nets {
             let has = |mark| marks[net] & mark != 0;
             next[net] = match (has(ONE), has(ZERO)) {
-                (true, true) => Level::Fight,
                 (true, false) if !has(MAYBE_ZERO) => Level::One,
                 (false, true) if !has(MAYBE_ONE) => Level::Zero,
+                _ if moment => self.levels[net],
+                (true, true) => Level::Fight,
                 (false, false) if !has(MAYBE_ONE) && !has(MAYBE_ZERO) => Level::Floating,
                 _ => Level::Unknown,
             };
@@ -603,8 +664,11 @@ mod tests {
             let supply: Vec<bool> = drives.iter().map(Option::is_some).collect();
             Simulator {
                 groups: Arc::new(Groups::new(&fets, &ends_on, &supply)),
-                has_gate: vec![true; NETS],
-                levels: vec![Level::Unknown; NETS],
+                inputs: vec![false; NETS],
+                levels: [Level::Zero, Level::One]
+                    .into_iter()
+                    .chain([Level::Unknown; NETS - 2])
+                    .collect(),
                 fets,
                 ends_on,
                 drives,
@@ -625,15 +689,36 @@ mod tests {
             ),
         ) {
             let mut slow = sim.clone();
-            sim.settle();
+            sim.settle_in_any_order();
             slow.settle_slowly();
             prop_assert_eq!(&sim.levels, &slow.levels);
             for (net, level) in changes {
                 sim.set(net, level);
                 slow.set(net, level);
-                sim.settle();
+                sim.settle_in_any_order();
                 slow.settle_slowly();
                 prop_assert_eq!(&sim.levels, &slow.levels);
+            }
+        }
+
+        /// What is certain, however quick each transistor is, is so if they are
+        /// all as quick as each other.
+        #[test]
+        fn time_agrees_with_what_is_certain(
+            mut sim in circuits(),
+            changes in proptest::collection::vec((2..NETS, any::<bool>()), 1..8),
+        ) {
+            sim.settle();
+            for (net, level) in changes {
+                sim.set(net, Some(level));
+                let mut timed = sim.clone();
+                sim.settle_in_any_order();
+                if !sim.levels.contains(&Level::Unknown) {
+                    prop_assert_eq!(timed.settle_in_time(), Vec::<usize>::new());
+                    timed.settle_in_any_order();
+                    prop_assert_eq!(&timed.levels, &sim.levels);
+                }
+                sim.settle();
             }
         }
     }

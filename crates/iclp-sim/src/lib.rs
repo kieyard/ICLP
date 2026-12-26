@@ -9,14 +9,16 @@
 //! For those, [`spice`] hands the circuit to ngspice.
 //!
 //! What it leaves out: every switch is perfect, whatever its size, so an NMOS
-//! passes a 1 as well as a PMOS does. A wire that nothing drives is floating
-//! at once, although a real one would hold its charge for a while.
+//! passes a 1 as well as a PMOS does. A wire that nothing drives is floating,
+//! although a real one would hold its charge for a while. All transistors are
+//! taken to be equally quick, where that matters.
 
 mod adder;
 mod diagram;
 mod explain;
 mod flow;
 mod logic;
+mod memory;
 mod simulator;
 pub mod spice;
 mod table;
@@ -26,5 +28,6 @@ pub use diagram::{diagram, flow_diagram};
 pub use explain::explain;
 pub use flow::{Part, Route, crosses, routes};
 pub use logic::Formula;
+pub use memory::{Memory, Next, When};
 pub use simulator::{Level, Path, Simulator, Step, Switch};
-pub use table::{MOST_INPUTS, Pin, Pins, Row, TruthTable, join_levels};
+pub use table::{Bus, MOST_INPUTS, Pin, Pins, Row, TruthTable, join_levels};

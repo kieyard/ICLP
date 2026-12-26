@@ -97,6 +97,17 @@ by ternary simulation (Brzozowski and Yoeli), which keeps what a latch holds and
 the answer depends on which transistor is quicker. Not modelled yet: weaker levels through
 the "wrong" kind of transistor, transistor strength, and charge left on a floating wire.
 
+**Clocks (M5).** In a row of flip-flops the answer always depends on what is quicker: the clock has
+to shut each one before the one in front of it changes. So where ternary simulation gives X, the
+circuit is simulated again with every group of wires equally quick. A wire that is let go or pulled
+both ways for a moment keeps its level meanwhile. Wires that never settle, such as those of a latch
+whose set and reset are let go together, stay X. This can't find hold violations, where one path
+really is too quick: that is for the timing chunk. A pin at the far end of a transmission gate is an
+input if gates meet there that nothing else drives, as in a multiplexer.
+
+An input called CLK, CK, CP or CLOCK is the clock, and has a **Tick** button. Four or more pins such
+as Q0 to Q3 are shown as one number, in the panel and in the waveforms.
+
 **SPICE, implemented (M4).** ICLP writes a circuit for ngspice, runs it as a separate program in a
 temporary folder and reads its result. Inputs either go through steps (all combinations, one
 change at a time, or the learner's own) or one of them is raised slowly. Delays are from

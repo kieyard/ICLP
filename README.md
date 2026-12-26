@@ -77,7 +77,7 @@ to draw on it.
 | [`iclp-python`](crates/iclp-python) | The `iclp` Python package, for scripts that draw, check and simulate designs |
 
 Technology files live in [`technologies/`](technologies/); example designs,
-from a single transistor to an 8-bit adder, in [`examples/`](examples/README.md).
+from a single transistor to an 8-bit adder and a counter, in [`examples/`](examples/README.md).
 
 For example, to bring a design from the original Python version into
 KLayout:

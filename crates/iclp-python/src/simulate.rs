@@ -209,7 +209,7 @@ impl Simulator {
 
 #[pymethods]
 impl Simulator {
-    /// The names of the inputs: pins that only go to gates.
+    /// The names of the inputs: pins that nothing in the cell drives.
     #[getter]
     fn inputs(&self) -> Vec<String> {
         self.with(|s| s.pins.inputs.iter().map(|p| p.name.clone()).collect())
@@ -256,6 +256,57 @@ impl Simulator {
                 s.sim.settle();
                 Ok(())
             })
+        })
+    }
+
+    /// Takes a clock to 1 and back to 0, as often as `times` says. Without a name, it
+    /// is the input called CLK, CK, CP or CLOCK.
+    #[pyo3(signature = (times=1, *, clock=None))]
+    fn tick(&self, py: Python<'_>, times: usize, clock: Option<&str>) -> PyResult<()> {
+        py.detach(|| {
+            self.with(|s| {
+                let nets = match clock {
+                    Some(name) => s.nets(name)?,
+                    None => {
+                        let clock = s.pins.clock().ok_or_else(|| {
+                            PyValueError::new_err(
+                                "there is no input called CLK; say which one is the clock",
+                            )
+                        })?;
+                        s.pins.inputs[clock].nets.clone()
+                    }
+                };
+                if nets.iter().any(|n| s.sim.is_supply(*n)) {
+                    return Err(PyValueError::new_err("a supply can't be a clock"));
+                }
+                // It can only rise from 0.
+                let first = nets.iter().any(|n| s.sim.held(*n).is_none());
+                let levels = [true, false].repeat(times);
+                for level in first.then_some(false).into_iter().chain(levels) {
+                    nets.iter().for_each(|n| s.sim.set(*n, Some(level)));
+                    s.sim.settle();
+                }
+                Ok(())
+            })
+        })
+    }
+
+    /// The number on wires such as S0 to S7: `sim.number("S")`. None if one of them
+    /// isn't 0 or 1.
+    fn number(&self, name: &str) -> PyResult<Option<u64>> {
+        self.with(|s| {
+            let bit = |i: usize| s.nets(&format!("{name}{i}"));
+            let bits: Vec<Vec<usize>> = (0..64).map_while(|i| bit(i).ok()).collect();
+            if bits.is_empty() {
+                return Err(PyKeyError::new_err(format!(
+                    "there is no wire called {name}0"
+                )));
+            }
+            let level = |nets: &Vec<usize>| {
+                iclp_sim::join_levels(nets.iter().map(|n| s.sim.level(*n))).bit()
+            };
+            let ones = bits.iter().enumerate();
+            Ok(ones.map(|(i, b)| Some(u64::from(level(b)?) << i)).sum())
         })
     }
 
