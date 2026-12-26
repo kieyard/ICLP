@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E11.1"
+title = "What an ALU is"
+module = "The ALU"
+minutes = 15
+technology = "sky130"
+cpu = """
+Nearly every instruction goes through the ALU. By the end of this module you will have built all of it, for 32 bits.
+"""
+
+[[step]]
+kind = "read"
+title = "The part that calculates"
+text = """
+A CPU is mostly there to fetch numbers, do something to them, and put the result away. The *do something* happens in one place: the **ALU**, for *arithmetic logic unit*.
+
+Two numbers of 32 bits go in, and one comes out. A few more wires tell it what to do.
+
+You have a big part of it already: your adder, which can also subtract.
+"""
+
+[[step]]
+kind = "read"
+title = "Ten things to do"
+text = """
+For RISC-V, the ALU has to do these ten:
+
+- **ADD** and **SUB**
+- **AND**, **OR** and **XOR**, for each pair of bits
+- **SLL**: move all bits to the left. **SRL** and **SRA**: move them to the right
+- **SLT**: is A less than B? The result is 1 or 0. **SLTU** is the same for numbers without a sign
+
+That's all. There's no multiplying here: a program can do that with adding and moving.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What does a load need?"
+text = """
+The instruction `lw x5, 8(x10)` reads a number from memory. Its address is 8 more than what is in register x10.
+
+Which of the ten does that take?
+"""
+
+[[step.choice]]
+text = "None, as it only reads memory"
+reply = "Something has to work out the address first."
+
+[[step.choice]]
+text = "ADD"
+right = true
+reply = "Right. The address is x10 + 8. So reading and writing memory use the ALU too."
+
+[[step.choice]]
+text = "SLL"
+reply = "That moves the bits. The address is a sum."
+
+[[step]]
+kind = "quiz"
+title = "And a decision?"
+text = """
+`blt x5, x6, loop` jumps back to the start of a loop if x5 is less than x6.
+
+Which of these helps with that?
+"""
+
+[[step.choice]]
+text = "SLT"
+right = true
+reply = "Right. It is the same question: is the first number less than the second?"
+
+[[step.choice]]
+text = "SLL"
+reply = "That one moves bits to the left. The names are easy to mix up."
+
+[[step.choice]]
+text = "OR"
+reply = "OR looks at one pair of bits at a time. It cannot tell which number is larger."
+
+[[step]]
+kind = "read"
+title = "Do it all, then choose"
+text = """
+How does one circuit do ten things? It doesn't choose what to work out. It works out **everything, all the time**, and then chooses which result to let through.
+
+Here are the first parts. Both get the same A and B. Your adder makes the sum, and at the same moment three gates for each bit make AND, OR and XOR.
+
+What chooses in the end is a **multiplexer**.
+"""
+view = "schematic"
+start = [
+    { spare = "addsub32" }, { spare = "logic_bit" }, { pin = "A[31:0]", at = [-12, 2] },
+    { pin = "B[31:0]", at = [-12, 0] }, { pin = "SUB", at = [-12, -2] }, { symbol = "addsub32", at = [0, 0] },
+    { symbol = "logic_bit", at = [0, -9], copies = 32 }, { wire = [[-12, 2], [-5, 2]] },
+    { wire = [[-12, 0], [-5, 0]] }, { wire = [[-12, -2], [-5, -2]] }, { wire = [[-7, 2], [-7, -8], [-3, -8]] },
+    { wire = [[-9, 0], [-9, -10], [-3, -10]] }, { pin = "SUM[31:0]", at = [12, -1], flip = true },
+    { wire = [[5, -1], [12, -1]] }, { pin = "AND[31:0]", at = [12, -7], flip = true }, { wire = [[3, -7], [12, -7]] },
+    { pin = "OR[31:0]", at = [12, -9], flip = true }, { wire = [[3, -9], [12, -9]] },
+    { pin = "XOR[31:0]", at = [12, -11], flip = true }, { wire = [[3, -11], [12, -11]] },
+]
+
+[[step]]
+kind = "read"
+title = "Thick lines"
+text = """
+Look at the lines in the drawing. The thick ones aren't one wire. They are 32, drawn as one. That's called a **bus**, and the number next to it says how many wires it has.
+
+**A[31:0]** means the wires A31, A30, and so on down to A0.
+
+The symbol below has **×32** on it: it's 32 copies of a cell. Copy 0 gets A0 and B0, copy 1 gets A1 and B1, and so on.
+"""
+view = "schematic"
+
+[[step]]
+kind = "number"
+title = "How many bits to choose?"
+text = """
+The multiplexer needs to be told which result to take. One wire can choose between 2 things, and two wires between 4.
+
+How many wires does it take to choose between **8**?
+"""
+answer = 3
+reply = "Yes. Every wire doubles it: 2, 4, 8."
+hint = "2 × 2 × 2 = 8."
+
+[[step]]
+kind = "read"
+title = "Three bits of the instruction"
+text = """
+In RISC-V, those three bits come with the instruction. The number they make is called **funct3**:
+
+- `000` ADD, or SUB
+- `001` SLL
+- `010` SLT
+- `011` SLTU
+- `100` XOR
+- `101` SRL, or SRA
+- `110` OR
+- `111` AND
+
+Two of them have two meanings. One more bit of the instruction tells those apart. For the first one, you know that bit: it's **SUB** on your adder.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Read it yourself"
+text = """
+An instruction for the ALU has `110` as its funct3. What will it do?
+"""
+
+[[step.choice]]
+text = "ADD"
+reply = "That is `000`."
+
+[[step.choice]]
+text = "OR"
+right = true
+reply = "Right. So those three wires can go from the instruction straight to the multiplexer."
+
+[[step.choice]]
+text = "SRL"
+reply = "That is `101`."
+
+[[step]]
+kind = "read"
+title = "The plan"
+text = """
+You'll build the parts one by one:
+
+1. The **multiplexer** that chooses, from 8 to 1.
+2. **AND, OR and XOR** for 32 bits.
+3. The **comparison**, which your adder does most of.
+4. The **shifter**, which moves the bits.
+5. All of it together.
+
+First, the multiplexer. It gets used more than any other part in the CPU.
+"""

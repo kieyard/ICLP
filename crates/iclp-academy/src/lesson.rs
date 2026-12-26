@@ -356,6 +356,9 @@ struct RawPlaced {
     /// How many next to each other, `pitch` apart.
     #[serde(default = "one")]
     columns: u32,
+    /// How many above each other instead, `pitch` apart.
+    #[serde(default = "one")]
+    rows: u32,
     #[serde(default)]
     pitch: f64,
     /// Put what is in it on the canvas, not the cell. Only at the origin.
@@ -757,10 +760,15 @@ impl Loader<'_> {
                         out.placed.append(&mut inside.placed);
                         continue;
                     }
-                    let pitch = self.place(c.pitch, 0.0);
-                    let array = Array::new(c.columns, 1, pitch);
-                    if (c.columns != 1) != array.is_some() || (array.is_some() && pitch.x <= 0) {
-                        self.problem("an array has two or more `columns`, and a `pitch`");
+                    let pitch = match c.rows {
+                        1 => self.place(c.pitch, 0.0),
+                        _ => self.place(0.0, c.pitch),
+                    };
+                    let many = c.columns != 1 || c.rows != 1;
+                    let one_way = c.columns == 1 || c.rows == 1;
+                    let array = Array::new(c.columns, c.rows, pitch).filter(|_| one_way);
+                    if many != array.is_some() || (many && c.pitch <= 0.0) {
+                        self.problem("an array has two or more `columns` or `rows`, and a `pitch`");
                     }
                     out.placed.push(Placed {
                         inside: self.layout(inside),

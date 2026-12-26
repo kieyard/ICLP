@@ -159,7 +159,7 @@ The schematic has a grid of its own, in whole steps. A symbol with two pins on i
 to the left of its middle, 1 above it and 1 below.
 
 A cell can also have `turn = "upside_down"`, `"left_to_right"` or `"around"` (both), which turns it
-around its own origin, `columns = 8` with `pitch = 22.08` for a row of copies, `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
+around its own origin, `columns = 8` with `pitch = 22.08` for a row of copies (or `rows = 16` for a column), `called = "inv"` for another name on the canvas, and `open = true` to put down what is in it
 instead of the cell.
 
 Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, and may have a

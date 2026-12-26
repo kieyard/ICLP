@@ -108,6 +108,10 @@ lessons![
     "E10-sequential-logic/7-the-program-counter.toml",
     "E10-sequential-logic/8-state-machines.toml",
     "E10-sequential-logic/9-recap.toml",
+    "E11-datapath-and-alu/1-what-an-alu-is.toml",
+    "E11-datapath-and-alu/2-choosing-one-of-eight.toml",
+    "E11-datapath-and-alu/3-32-at-a-time.toml",
+    "E11-datapath-and-alu/4-which-one-is-less.toml",
 ];
 
 /// Loads the lessons built into ICLP.
