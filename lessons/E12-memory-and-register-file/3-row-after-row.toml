@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.3"
+title = "Row after row"
+module = "Memory and the register file"
+minutes = 30
+technology = "sky130"
+cpu = """
+The memory for programs and data will be a large array like this one, made by a program instead of by hand.
+"""
+
+[[step]]
+kind = "read"
+title = "A table of bits"
+text = """
+One cell alone isn't of much use. Memory is a table:
+
+- Each **row** is a *word*. All its cells share one word line, so they open together.
+- Each **column** is one bit of the words. All its cells share the two bit lines.
+
+This is why the word line goes across your cell, and the bit lines go from bottom to top. Put the cells side by side, and the wires join by themselves.
+"""
+start = [
+    { cell = "sram_bit", at = [0, 0] }, { label = "GND", on = "met1", at = [0.3, 0] },
+    { label = "VDD", on = "met1", at = [0.3, 2.72] }, { label = "WL", on = "met1", at = [0.6, 0.93] },
+    { label = "BL", on = "met2", at = [0.28, 1.5] }, { label = "BLB", on = "met2", at = [2.02, 1.5] },
+]
+
+[[step]]
+kind = "draw"
+title = "A pair"
+text = """
+You know this from your adders: two rows can share a rail if every other one is upside down.
+
+Place a second `sram_bit` **above** the first, upside down. So the two share **VDD**.
+"""
+start = [
+    { spare = "sram_bit" }, { cell = "sram_bit", at = [0, 0] }, { label = "GND", on = "met1", at = [0.3, 0] },
+    { label = "VDD", on = "met1", at = [0.3, 2.72] }, { label = "WL", on = "met1", at = [0.6, 0.93] },
+    { label = "BL", on = "met2", at = [0.28, 1.5] }, { label = "BLB", on = "met2", at = [2.02, 1.5] },
+]
+check = ["placed(cell='sram_bit', count=2)", "fits(w='2.68 um', h='5.72 um')", "no_violations()", "whole(name='VDD')", "apart(a='VDD', b='GND')"]
+hint = "Press V to mirror the cell from top to bottom before you place it. The two boundaries touch, and the four bit lines become two."
+solution = [
+    { cell = "sram_bit", at = [0, 0] }, { cell = "sram_bit", at = [0, 5.44], turn = "upside_down" },
+    { label = "GND", on = "met1", at = [0.3, 0] }, { label = "VDD", on = "met1", at = [0.3, 2.72] },
+    { label = "WL", on = "met1", at = [0.6, 0.93] }, { label = "BL", on = "met2", at = [0.28, 1.5] },
+    { label = "BLB", on = "met2", at = [2.02, 1.5] },
+]
+
+[[step]]
+kind = "quiz"
+title = "What do they share?"
+text = """
+Which of these do the two cells of the pair **not** share?
+"""
+
+[[step.choice]]
+text = "VDD"
+reply = "It is the rail in the middle."
+
+[[step.choice]]
+text = "The bit lines"
+reply = "They go through both cells."
+
+[[step.choice]]
+text = "The word line"
+right = true
+reply = "Right. Each one has its own. If they shared it, both would open at once, and pull on the same bit lines."
+
+[[step]]
+kind = "draw"
+title = "Eight by eight"
+text = """
+Two cells like that are the tile `sram_pair`. Now make a memory of **8 words with 8 bits**.
+
+Place one at 0, 0. With it selected, set **Columns** to 8 and **Rows** to 4.
+"""
+start = [
+    { spare = "sram_pair" },
+]
+check = ["placed(cell='sram_pair', count=32)", "fits(w='18.78 um', h='22.04 um')", "transistors(device='nfet_01v8', count=256)", "no_violations()"]
+hint = "Each tile has two rows, so four of them make eight. ICLP puts them edge to edge."
+solution = [
+    { cell = "sram_pair", at = [0, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [2.3, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [4.6, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [6.9, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [9.2, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [11.5, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [13.8, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [16.1, 0], rows = 4, pitch = 5.44 },
+]
+
+[[step]]
+kind = "number"
+title = "Fewer wires"
+text = """
+This is why memory is a table. Alone, 64 cells would need three wires each, or 192.
+
+How many wires go into **this** array, for all word lines and bit lines together?
+"""
+answer = 24
+reply = "Yes: 8 word lines, and 2 bit lines for each of the 8 columns. The larger the table, the better it gets: a million bits need only about 3,000 wires."
+hint = "One for each row, and two for each column."
+
+[[step]]
+kind = "quiz"
+title = "Two rows at once"
+text = """
+Word 2 has a 0 in some column, and word 5 has a 1 there. The bit lines are filled up, and then **both** rows open.
+
+What happens in that column?
+"""
+
+[[step.choice]]
+text = "The two bits are added"
+reply = "There is no adder here."
+
+[[step.choice]]
+text = "Both bit lines go down"
+right = true
+reply = "Right. One cell pulls on BL, and the other on BLB. Nobody can read that, and the cells might even overwrite each other. So exactly one row may be open."
+
+[[step.choice]]
+text = "Only the lower row counts"
+reply = "The bit lines do not know which row is nearer."
+
+[[step]]
+kind = "read"
+title = "Made by a program"
+text = """
+Real memories are made this way, only with more rows and columns. Nothing on a chip is as regular, and nothing is packed as tightly.
+
+Nobody draws them, either. A **memory compiler** is a program that asks for the number of words and bits, and then puts the tiles together. **OpenRAM** is a free one, and it works with SKY130.
+
+But the array alone can't do much. Something has to open the right row.
+"""

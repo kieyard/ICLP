@@ -11,7 +11,8 @@
 //! big for ngspice.
 //!
 //! What it leaves out: every switch is perfect, whatever its size, so an NMOS
-//! passes a 1 as well as a PMOS does. A wire that nothing drives is floating,
+//! passes a 1 as well as a PMOS does. Only in a memory cell, the stronger one of
+//! two that pull a wire both ways wins. A wire that nothing drives is floating,
 //! although a real one would hold its charge for a while. All transistors are
 //! taken to be equally quick, where that matters.
 
@@ -23,6 +24,7 @@ mod flow;
 mod load;
 mod logic;
 mod memory;
+mod ram;
 mod simulator;
 mod speed;
 pub mod spice;
@@ -35,6 +37,7 @@ pub use explain::explain;
 pub use flow::{Part, Route, crosses, routes};
 pub use logic::Formula;
 pub use memory::{Memory, Next, When};
+pub use ram::{Ram, Stored};
 pub use simulator::{Level, Path, Simulator, Step, Switch, Timed};
 pub use speed::{Clocked, Speed, Stop};
 pub use table::{Bus, MOST_INPUTS, Pin, Pins, Row, TruthTable, join_levels};

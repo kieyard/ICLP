@@ -2,7 +2,7 @@
 use crate::{Design, Fault, Layout, Lesson, Player, Setup, StepKind, Update, Voltages};
 use iclp_extract::{Cut, Material, Section};
 use iclp_sim::spice::{Bench, changes, thresholds};
-use iclp_sim::{Pins, Simulator};
+use iclp_sim::{Pins, Ram, Simulator};
 use iclp_tech::Technology;
 
 /// The names of the layers in a picture of a cut.
@@ -27,13 +27,15 @@ pub fn spice_deck(
 ) -> Result<(Bench, String), String> {
     let (lib, cell) = canvas.to_library(tech);
     let circuit = iclp_extract::circuit(&lib, cell, tech);
-    let pins = Pins::new(&circuit, &Simulator::new(&circuit, tech));
+    let sim = Simulator::new(&circuit, tech);
+    let pins = Pins::new(&circuit, &sim);
     let mut bench = match &setup.what {
         Voltages::All => Bench::usual(&pins, None),
         Voltages::Raise(input) => Bench::usual(&pins, Some(input)),
         Voltages::Rest => Some(Bench::at_rest(&pins)),
+        Voltages::Memory => Ram::new(&pins, &sim).and_then(|r| Bench::write_and_read(&pins, &r)),
     }
-    .ok_or("there is no input with that name")?;
+    .ok_or("there is no input with that name, or it isn't a memory cell")?;
     if let Some(load) = setup.load {
         bench.load = load * 1e-15;
     }
@@ -53,7 +55,8 @@ fn try_rows(player: &mut Player, canvas: &Layout, tech: &Technology) -> Vec<Stri
     let (lib, cell) = canvas.to_library(tech);
     let circuit = iclp_extract::circuit(&lib, cell, tech);
     let mut sim = Simulator::new(&circuit, tech);
-    let inputs = Pins::new(&circuit, &sim).inputs;
+    let pins = Pins::new(&circuit, &sim);
+    let inputs: Vec<_> = pins.from_outside(&sim).into_iter().cloned().collect();
     let mut asked = None;
     if let Some(w) = &wire {
         let mut nets = circuit.nets.iter();
@@ -74,7 +77,7 @@ fn try_rows(player: &mut Player, canvas: &Layout, tech: &Technology) -> Vec<Stri
         }
         for (name, level) in row {
             for pin in inputs.iter().filter(|p| p.name == *name) {
-                pin.nets.iter().for_each(|n| sim.set(*n, Some(*level)));
+                pin.nets.iter().for_each(|n| sim.set(*n, *level));
             }
         }
         sim.settle();

@@ -151,6 +151,7 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 | `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) or, for SKY130, [`cells-sky130.toml`](cells-sky130.toml) |
 | `{ spare = "and2" }` | nothing, but the learner can place this cell |
 | `{ symbol = "and2", at = [4, -2] }` | the symbol of a cell that is placed or spare, in the schematic; `copies = 32` if it stands for many |
+| `{ transistor = "nfet_01v8", at = [4, 0], size = [0.42, 0.15] }` | a transistor in the schematic, with its width and length; `gate = "right"`, `"up"` or `"down"` if its gate isn't on the left |
 | `{ pin = "A", at = [-6, 5] }` | a pin of the schematic, with its tip there; `flip = true` for one on the right. `A[7:0]` is eight pins |
 | `{ name = "A[6:0],GND", at = [-6, 5] }` | a name for a wire of the schematic, or for several |
 | `{ wire = [[-6, 5], [1, 5]] }` | a wire of the schematic, through these corners |
@@ -170,8 +171,8 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `read` | reads | nothing |
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
-| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`, or `?` if any will do); `in_order = true` wants the rows one after the other, for a circuit that remembers |
-| `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination; `rest = true` shows what leaks when nothing changes; `load` is what each output has to fill, in fF. The result comes with ICLP, for learners without ngspice: see below |
+| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7, and `BL=Z` lets go of the bit line of a memory cell), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`, or `?` if any will do); `in_order = true` wants the rows one after the other, for a circuit that remembers |
+| `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination; `rest = true` shows what leaks when nothing changes, and `memory = true` writes to a memory cell and reads it; `load` is what each output has to fill, in fF. The result comes with ICLP, for learners without ngspice: see below |
 | `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
@@ -254,6 +255,7 @@ on the canvas, and keeps it up to date.
 | `clocked(wire='Q', next='D')` | the wire takes on the formula each time CLK rises, and keeps it until then; add `clock='CK'` for another clock. The formula can use other pins, and the wire itself: `(EN and D) or ((not EN) and Q)` |
 | `follows(wire='Q', is='D', when='EN')` | the wire follows the first formula while the second is 1, and keeps what it had otherwise |
 | `counts(wire='PC', bits=32, by=4, reset='RST')` | the number on PC0 to PC31 goes up by this much each time CLK rises, and is 0 after a reset |
+| `stores(words=8, bits=8)` | with pins A0 to A2, D0 to D7, WE, CLK and Q0 to Q7, it gives back what was written last to each address. A single memory cell, with BL, BLB and WL, is `stores(words=1, bits=1)` |
 | `runs_at(ns=2.5)` | the clock can tick this often, by ICLP's own estimate of the delays |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |

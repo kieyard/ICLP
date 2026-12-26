@@ -1,0 +1,401 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.4"
+title = "Finding the right row"
+module = "Memory and the register file"
+minutes = 45
+technology = "sky130"
+cpu = """
+An address goes in, and the word comes out. That is what your CPU will do with every instruction it fetches.
+"""
+
+[[step]]
+kind = "read"
+title = "An address"
+text = """
+Which row should open? The **address** says so. For 8 rows, it's a number from 0 to 7, so it has three bits: **A2**, **A1** and **A0**.
+
+For each row, there's a small circuit that asks: *is that me?* Row 5 is `101`. So it looks for A2 = 1, A1 = 0 and A0 = 1.
+
+All of those circuits together are called the **decoder**.
+"""
+
+[[step]]
+kind = "number"
+title = "A larger one"
+text = """
+How many address bits does it take for a memory with **1,024** words?
+"""
+answer = 10
+reply = "Yes. One more bit always doubles it. The 32 bits of a RISC-V address can choose from 4 billion bytes."
+hint = "2, 4, 8, 16, … Count how often you double until you get to 1,024."
+
+[[step]]
+kind = "draw"
+title = "Is that me?"
+text = """
+Row 7 is the easiest: it opens if A2, A1 and A0 are all 1. **CLK** has to be 1 as well, for a reason that you'll see next.
+
+So it's an AND of four things. Two NANDs are there. Add a `nor2`, which gives a 1 only if both of them give a 0.
+"""
+view = "schematic"
+start = [
+    { spare = "nand2" }, { spare = "nor2" }, { pin = "A2", at = [-10, 5] }, { pin = "A1", at = [-10, 3] },
+    { pin = "A0", at = [-10, -3] }, { pin = "CLK", at = [-10, -5] }, { pin = "WL", at = [20, 0], flip = true },
+    { symbol = "nand2", at = [0, 4] }, { symbol = "nand2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] },
+]
+check = ["drawn(circuit='row_select')"]
+hint = "The output of each NAND goes to one input of the nor2. The output of the nor2 is WL."
+solution = [
+    { spare = "nand2" }, { spare = "nor2" }, { pin = "A2", at = [-10, 5] }, { pin = "A1", at = [-10, 3] },
+    { pin = "A0", at = [-10, -3] }, { pin = "CLK", at = [-10, -5] }, { pin = "WL", at = [20, 0], flip = true },
+    { symbol = "nand2", at = [0, 4] }, { symbol = "nand2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] },
+    { symbol = "nor2", at = [12, 0] }, { wire = [[3, 4], [6, 4], [6, 1], [9, 1]] },
+    { wire = [[3, -4], [6, -4], [6, -1], [9, -1]] }, { wire = [[15, 0], [20, 0]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "The other rows"
+text = """
+Row 5 wants A1 to be **0**. How can it use the same circuit?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "With another gate in place of a NAND"
+reply = "That would work, but then every row needs a different layout."
+
+[[step.choice]]
+text = "It gets the opposite of A1 in place of A1"
+right = true
+reply = "Right. One inverter makes the opposite, for all the rows. So every row has the same gates, and only its wires differ."
+
+[[step.choice]]
+text = "It cannot, only row 7 can"
+reply = "All it needs is a different input."
+
+[[step]]
+kind = "read"
+title = "At the end of a column"
+text = """
+The bit lines need some help too. This is at the end of each column.
+
+**The PMOS at the top** fill both lines up while CLK is 0. That's the precharge.
+
+**The NMOS at the bottom** are for writing. If **W0** is 1, it pulls BL down, and that writes a 0. **W1** does the same for a 1. To read, both stay off.
+
+So every tick has two halves. While CLK is 0, all rows are closed and the lines are filled up. While it's 1, one row is open.
+"""
+view = "schematic"
+start = [
+    { transistor = "pfet_01v8", at = [-4, 6], size = [0.65, 0.15], gate = "right" },
+    { transistor = "pfet_01v8", at = [4, 6], size = [0.65, 0.15] },
+    { transistor = "nfet_01v8", at = [-4, -6], size = [0.45, 0.15] },
+    { transistor = "nfet_01v8", at = [4, -6], size = [0.45, 0.15], gate = "right" }, { pin = "CLK", at = [-12, 12] },
+    { wire = [[-12, 12], [0, 12], [0, 6]] }, { wire = [[-2, 6], [2, 6]] }, { wire = [[-4, 4], [-4, -4]] },
+    { wire = [[4, 4], [4, -4]] }, { pin = "W0", at = [-12, -6] }, { wire = [[-12, -6], [-6, -6]] },
+    { pin = "W1", at = [12, -6], flip = true }, { wire = [[12, -6], [6, -6]] }, { pin = "BL", at = [-12, 0] },
+    { wire = [[-12, 0], [-4, 0]] }, { pin = "BLB", at = [12, 0], flip = true }, { wire = [[12, 0], [4, 0]] },
+    { name = "VDD", at = [-4, 9] }, { wire = [[-4, 8], [-4, 9]] }, { name = "VDD", at = [4, 9] },
+    { wire = [[4, 8], [4, 9]] }, { name = "GND", at = [-4, -9] }, { wire = [[-4, -8], [-4, -9]] },
+    { name = "GND", at = [4, -9] }, { wire = [[4, -8], [4, -9]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Why CLK?"
+text = """
+What would go wrong if a row were open while CLK is 0?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "It would work against the precharge"
+right = true
+reply = "Right. The cell would pull a line down while the PMOS pulls it up. That wastes power, and the lines never get full."
+
+[[step.choice]]
+text = "The address would change"
+reply = "The address comes from outside. It does not care which rows are open."
+
+[[step.choice]]
+text = "Nothing, but it would be slower"
+reply = "The lines have to be full before the next reading. That could not happen."
+
+[[step]]
+kind = "read"
+title = "A whole memory"
+text = """
+Here it all comes together:
+
+- On the right are your 64 cells.
+- To their left is the decoder, with the same three gates for each row.
+- Below each column are its precharge, its writing, and an inverter that gives **Q**. It all fits into the 2.30 µm that a cell is wide.
+
+Look at the lines on the far left. They go up past all the rows: **A2** and its opposite, **A1** and its opposite, **A0** and its opposite, and then **CLK**.
+"""
+start = [
+    { cell = "row_select", at = [0, 0], rows = 4, pitch = 5.44 },
+    { cell = "row_select", at = [0, 5.44], turn = "upside_down", rows = 4, pitch = 5.44 },
+    { cell = "sram_foot", at = [7.82, 0], columns = 8, pitch = 2.3 },
+    { cell = "tap", at = [26.68, -10.88], rows = 6, pitch = 5.44 },
+    { cell = "tap", at = [26.68, -5.44], turn = "upside_down", rows = 6, pitch = 5.44 },
+    { cell = "inv", at = [0, 0], turn = "upside_down" },
+    { cell = "space", at = [1.38, 0], turn = "upside_down", columns = 2, pitch = 0.46 },
+    { cell = "inv", at = [2.3, 0], turn = "upside_down" },
+    { cell = "space", at = [3.68, 0], turn = "upside_down", columns = 7, pitch = 0.46 },
+    { cell = "tap", at = [6.9, 0], turn = "upside_down" }, { cell = "space", at = [7.36, 0], turn = "upside_down" },
+    { cell = "space", at = [0, -5.44], columns = 3, pitch = 0.46 }, { cell = "inv", at = [1.38, -5.44] },
+    { cell = "nand2", at = [2.76, -5.44] }, { cell = "space", at = [5.06, -5.44], columns = 4, pitch = 0.46 },
+    { cell = "tap", at = [6.9, -5.44] }, { cell = "tap", at = [6.9, -5.44], turn = "upside_down" },
+    { cell = "tap", at = [6.9, -10.88] }, { cell = "space", at = [7.36, -5.44] },
+    { cell = "space", at = [7.36, -5.44], turn = "upside_down" }, { cell = "space", at = [7.36, -10.88] },
+    { cell = "space", at = [26.22, -10.88], rows = 6, pitch = 5.44 },
+    { cell = "space", at = [26.22, -5.44], turn = "upside_down", rows = 6, pitch = 5.44 },
+    { cell = "joint", at = [6.9, -5.44], rows = 5, pitch = 5.44 },
+    { cell = "joint", at = [26.68, -5.44], rows = 5, pitch = 5.44 },
+    { cell = "sram_pair", at = [7.82, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [10.12, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [12.42, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [14.72, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [17.02, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [19.32, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [21.62, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [23.92, 0], rows = 4, pitch = 5.44 }, ["mcon", 0.145, -1.245, 0.315, -1.075],
+    ["met1", 0.07, -1.29, 0.39, -1.03], ["via", 0.155, -1.235, 0.305, -1.085], ["met2", 0.1, -1.32, 0.36, -1],
+    ["mcon", 0.845, -1.885, 1.015, -1.715], ["met1", 0.53, -1.93, 1.09, -1.67], ["via", 0.615, -1.875, 0.765, -1.725],
+    ["met2", 0.56, -1.96, 0.82, -1.64], ["met2", 0.16, -1.3, 0.3, 21.76], ["met2", 0.62, -1.94, 0.76, 21.76],
+    ["mcon", 2.445, -1.245, 2.615, -1.075], ["met1", 2.37, -1.29, 2.69, -1.03], ["via", 2.455, -1.235, 2.605, -1.085],
+    ["met2", 2.4, -1.32, 2.66, -1], ["mcon", 3.145, -1.885, 3.315, -1.715], ["met1", 2.83, -1.93, 3.39, -1.67],
+    ["via", 2.915, -1.875, 3.065, -1.725], ["met2", 2.86, -1.96, 3.12, -1.64], ["met2", 2.46, -1.3, 2.6, 21.76],
+    ["met2", 2.92, -1.94, 3.06, 21.76], ["mcon", 1.525, -4.365, 1.695, -4.195], ["met1", 1.45, -4.41, 1.77, -4.15],
+    ["via", 1.535, -4.355, 1.685, -4.205], ["met2", 1.48, -4.44, 1.74, -4.12], ["mcon", 2.225, -3.725, 2.395, -3.555],
+    ["met1", 1.91, -3.77, 2.47, -3.51], ["via", 1.995, -3.715, 2.145, -3.565], ["met2", 1.94, -3.8, 2.2, -3.48],
+    ["met2", 1.54, -4.42, 1.68, 21.76], ["met2", 2, -3.78, 2.14, 21.76], ["mcon", 2.905, -4.365, 3.075, -4.195],
+    ["met1", 2.83, -4.41, 3.15, -4.15], ["via", 2.915, -4.355, 3.065, -4.205], ["met2", 2.86, -4.44, 3.12, -4.12],
+    ["met2", 2.92, -10.88, 3.06, -4.14], ["mcon", 4.285, -4.365, 4.455, -4.195], ["met1", 3.75, -4.41, 4.53, -4.15],
+    ["via", 3.835, -4.355, 3.985, -4.205], ["met2", 3.78, -4.44, 4.04, -4.12], ["met2", 3.84, -4.42, 3.98, 21.76],
+    ["via", 3.835, 1.085, 3.985, 1.235], ["met2", 3.78, 1, 4.04, 1.32], ["via", 3.835, 4.205, 3.985, 4.355],
+    ["met2", 3.78, 4.12, 4.04, 4.44], ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.78, 6.44, 4.04, 6.76],
+    ["via", 3.835, 9.645, 3.985, 9.795], ["met2", 3.78, 9.56, 4.04, 9.88], ["via", 3.835, 11.965, 3.985, 12.115],
+    ["met2", 3.78, 11.88, 4.04, 12.2], ["via", 3.835, 15.085, 3.985, 15.235], ["met2", 3.78, 15, 4.04, 15.32],
+    ["via", 3.835, 17.405, 3.985, 17.555], ["met2", 3.78, 17.32, 4.04, 17.64], ["via", 3.835, 20.525, 3.985, 20.675],
+    ["met2", 3.78, 20.44, 4.04, 20.76], ["met1", 3.75, -1.63, 7.82, -1.4], ["met1", 3.75, -1.645, 4.07, -1.385],
+    ["via", 3.835, -1.59, 3.985, -1.44], ["met2", 3.78, -1.675, 4.04, -1.355], ["mcon", 3.605, -3.675, 3.775, -3.505],
+    ["met1", 3.53, -3.72, 3.85, -3.46], ["met1", 3.62, -3.66, 5.37, -3.52], ["met1", 5.23, -4.96, 5.37, -3.52],
+    ["met1", 5.23, -4.96, 7.89, -4.82], ["met1", 5.14, -5.02, 5.46, -4.76], ["via", 5.225, -4.965, 5.375, -4.815],
+    ["met2", 5.17, -5.05, 5.43, -4.73], ["met2", 5.23, -5.99, 5.37, -4.89], ["via", 5.225, -6.065, 5.375, -5.915],
+    ["met2", 5.17, -6.15, 5.43, -5.83], ["met1", 5.14, -6.12, 5.46, -5.86], ["met1", 5.23, -6.06, 7.89, -5.92],
+    ["met1", 27.14, -11.02, 28.64, -10.74], ["via", 27.505, -10.955, 27.655, -10.805],
+    ["met2", 27.45, -11.04, 27.71, -10.72], ["met1", 27.14, -8.3, 28.64, -8.02],
+    ["via", 28.205, -8.235, 28.355, -8.085], ["met2", 28.15, -8.32, 28.41, -8], ["met1", 27.14, -5.58, 28.64, -5.3],
+    ["via", 27.505, -5.515, 27.655, -5.365], ["met2", 27.45, -5.6, 27.71, -5.28],
+    ["met1", 27.14, -2.86, 28.64, -2.58], ["via", 28.205, -2.795, 28.355, -2.645],
+    ["met2", 28.15, -2.88, 28.41, -2.56], ["met1", 27.14, -0.14, 28.64, 0.14], ["via", 27.505, -0.075, 27.655, 0.075],
+    ["met2", 27.45, -0.16, 27.71, 0.16], ["met1", 27.14, 2.58, 28.64, 2.86], ["via", 28.205, 2.645, 28.355, 2.795],
+    ["met2", 28.15, 2.56, 28.41, 2.88], ["met1", 27.14, 5.3, 28.64, 5.58], ["via", 27.505, 5.365, 27.655, 5.515],
+    ["met2", 27.45, 5.28, 27.71, 5.6], ["met1", 27.14, 8.02, 28.64, 8.3], ["via", 28.205, 8.085, 28.355, 8.235],
+    ["met2", 28.15, 8, 28.41, 8.32], ["met1", 27.14, 10.74, 28.64, 11.02], ["via", 27.505, 10.805, 27.655, 10.955],
+    ["met2", 27.45, 10.72, 27.71, 11.04], ["met1", 27.14, 13.46, 28.64, 13.74],
+    ["via", 28.205, 13.525, 28.355, 13.675], ["met2", 28.15, 13.44, 28.41, 13.76],
+    ["met1", 27.14, 16.18, 28.64, 16.46], ["via", 27.505, 16.245, 27.655, 16.395],
+    ["met2", 27.45, 16.16, 27.71, 16.48], ["met1", 27.14, 18.9, 28.64, 19.18],
+    ["via", 28.205, 18.965, 28.355, 19.115], ["met2", 28.15, 18.88, 28.41, 19.2], ["met1", 27.14, 21.62, 28.64, 21.9],
+    ["via", 27.505, 21.685, 27.655, 21.835], ["met2", 27.45, 21.6, 27.71, 21.92],
+    ["met2", 27.38, -11.04, 27.78, 21.92], ["met2", 28.08, -11.04, 28.48, 21.92],
+    { cell = "pick", at = [0.69, 1.16] }, { cell = "pick", at = [2.07, 1.16] }, { cell = "pick", at = [2.99, 1.16] },
+    { cell = "pick", at = [0.69, 4.28] }, { cell = "pick", at = [2.07, 4.28] }, { cell = "pick", at = [2.53, 4.28] },
+    { cell = "pick", at = [0.69, 6.6] }, { cell = "pick", at = [1.61, 6.6] }, { cell = "pick", at = [2.99, 6.6] },
+    { cell = "pick", at = [0.69, 9.72] }, { cell = "pick", at = [1.61, 9.72] }, { cell = "pick", at = [2.53, 9.72] },
+    { cell = "pick", at = [0.23, 12.04] }, { cell = "pick", at = [2.07, 12.04] },
+    { cell = "pick", at = [2.99, 12.04] }, { cell = "pick", at = [0.23, 17.48] },
+    { cell = "pick", at = [1.61, 17.48] }, { cell = "pick", at = [2.99, 17.48] },
+    { cell = "pick", at = [0.23, 20.6] }, { cell = "pick", at = [1.61, 20.6] }, { cell = "pick", at = [2.53, 20.6] },
+    { label = "A2", on = "met2", at = [0.23, 21.76] }, { label = "A1", on = "met2", at = [1.61, 21.76] },
+    { label = "A0", on = "met2", at = [2.53, 21.76] }, { label = "CLK", on = "met2", at = [3.91, 21.76] },
+    { label = "WE", on = "met2", at = [2.99, -10.88] }, { label = "GND", on = "met2", at = [27.58, 0] },
+    { label = "VDD", on = "met2", at = [28.28, 2.72] }, { label = "D7", on = "met2", at = [8.05, -10.78] },
+    { label = "D6", on = "met2", at = [10.35, -10.78] }, { label = "D5", on = "met2", at = [12.65, -10.78] },
+    { label = "D4", on = "met2", at = [14.95, -10.78] }, { label = "D3", on = "met2", at = [17.25, -10.78] },
+    { label = "D2", on = "met2", at = [19.55, -10.78] }, { label = "D1", on = "met2", at = [21.85, -10.78] },
+    { label = "D0", on = "met2", at = [24.15, -10.78] }, { label = "Q7", on = "met2", at = [9.19, -10.78] },
+    { label = "Q6", on = "met2", at = [11.49, -10.78] }, { label = "Q5", on = "met2", at = [13.79, -10.78] },
+    { label = "Q4", on = "met2", at = [16.09, -10.78] }, { label = "Q3", on = "met2", at = [18.39, -10.78] },
+    { label = "Q2", on = "met2", at = [20.69, -10.78] }, { label = "Q1", on = "met2", at = [22.99, -10.78] },
+    { label = "Q0", on = "met2", at = [25.29, -10.78] }, { spare = "pick" },
+]
+
+[[step]]
+kind = "draw"
+title = "Give row 5 its address"
+text = """
+In each row, three vias choose its address. Each of them joins a gate either to a line, or to its opposite just to the right of it. Look at the other rows, from row 0 at the bottom.
+
+Only row 5 has none yet. Place the cell `pick` three times, for the address `101`. The outlines show all six places. You need three of them.
+"""
+ghost = [
+    ["via", 0.155, 15.085, 0.305, 15.235], ["via", 0.615, 15.085, 0.765, 15.235],
+    ["via", 1.535, 15.085, 1.685, 15.235], ["via", 1.995, 15.085, 2.145, 15.235],
+    ["via", 2.455, 15.085, 2.605, 15.235], ["via", 2.915, 15.085, 3.065, 15.235],
+]
+check = ["placed(cell='pick', count=24)", "stores(words=8, bits=8)", "no_violations()"]
+hint = "A2 and A0 have to be 1, so take those lines themselves, on the left of each pair. A1 has to be 0, so take its opposite, on the right. Row 5 is the sixth from the bottom."
+solution = [
+    { cell = "row_select", at = [0, 0], rows = 4, pitch = 5.44 },
+    { cell = "row_select", at = [0, 5.44], turn = "upside_down", rows = 4, pitch = 5.44 },
+    { cell = "sram_foot", at = [7.82, 0], columns = 8, pitch = 2.3 },
+    { cell = "tap", at = [26.68, -10.88], rows = 6, pitch = 5.44 },
+    { cell = "tap", at = [26.68, -5.44], turn = "upside_down", rows = 6, pitch = 5.44 },
+    { cell = "inv", at = [0, 0], turn = "upside_down" },
+    { cell = "space", at = [1.38, 0], turn = "upside_down", columns = 2, pitch = 0.46 },
+    { cell = "inv", at = [2.3, 0], turn = "upside_down" },
+    { cell = "space", at = [3.68, 0], turn = "upside_down", columns = 7, pitch = 0.46 },
+    { cell = "tap", at = [6.9, 0], turn = "upside_down" }, { cell = "space", at = [7.36, 0], turn = "upside_down" },
+    { cell = "space", at = [0, -5.44], columns = 3, pitch = 0.46 }, { cell = "inv", at = [1.38, -5.44] },
+    { cell = "nand2", at = [2.76, -5.44] }, { cell = "space", at = [5.06, -5.44], columns = 4, pitch = 0.46 },
+    { cell = "tap", at = [6.9, -5.44] }, { cell = "tap", at = [6.9, -5.44], turn = "upside_down" },
+    { cell = "tap", at = [6.9, -10.88] }, { cell = "space", at = [7.36, -5.44] },
+    { cell = "space", at = [7.36, -5.44], turn = "upside_down" }, { cell = "space", at = [7.36, -10.88] },
+    { cell = "space", at = [26.22, -10.88], rows = 6, pitch = 5.44 },
+    { cell = "space", at = [26.22, -5.44], turn = "upside_down", rows = 6, pitch = 5.44 },
+    { cell = "joint", at = [6.9, -5.44], rows = 5, pitch = 5.44 },
+    { cell = "joint", at = [26.68, -5.44], rows = 5, pitch = 5.44 },
+    { cell = "sram_pair", at = [7.82, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [10.12, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [12.42, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [14.72, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [17.02, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [19.32, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [21.62, 0], rows = 4, pitch = 5.44 },
+    { cell = "sram_pair", at = [23.92, 0], rows = 4, pitch = 5.44 }, ["mcon", 0.145, -1.245, 0.315, -1.075],
+    ["met1", 0.07, -1.29, 0.39, -1.03], ["via", 0.155, -1.235, 0.305, -1.085], ["met2", 0.1, -1.32, 0.36, -1],
+    ["mcon", 0.845, -1.885, 1.015, -1.715], ["met1", 0.53, -1.93, 1.09, -1.67], ["via", 0.615, -1.875, 0.765, -1.725],
+    ["met2", 0.56, -1.96, 0.82, -1.64], ["met2", 0.16, -1.3, 0.3, 21.76], ["met2", 0.62, -1.94, 0.76, 21.76],
+    ["mcon", 2.445, -1.245, 2.615, -1.075], ["met1", 2.37, -1.29, 2.69, -1.03], ["via", 2.455, -1.235, 2.605, -1.085],
+    ["met2", 2.4, -1.32, 2.66, -1], ["mcon", 3.145, -1.885, 3.315, -1.715], ["met1", 2.83, -1.93, 3.39, -1.67],
+    ["via", 2.915, -1.875, 3.065, -1.725], ["met2", 2.86, -1.96, 3.12, -1.64], ["met2", 2.46, -1.3, 2.6, 21.76],
+    ["met2", 2.92, -1.94, 3.06, 21.76], ["mcon", 1.525, -4.365, 1.695, -4.195], ["met1", 1.45, -4.41, 1.77, -4.15],
+    ["via", 1.535, -4.355, 1.685, -4.205], ["met2", 1.48, -4.44, 1.74, -4.12], ["mcon", 2.225, -3.725, 2.395, -3.555],
+    ["met1", 1.91, -3.77, 2.47, -3.51], ["via", 1.995, -3.715, 2.145, -3.565], ["met2", 1.94, -3.8, 2.2, -3.48],
+    ["met2", 1.54, -4.42, 1.68, 21.76], ["met2", 2, -3.78, 2.14, 21.76], ["mcon", 2.905, -4.365, 3.075, -4.195],
+    ["met1", 2.83, -4.41, 3.15, -4.15], ["via", 2.915, -4.355, 3.065, -4.205], ["met2", 2.86, -4.44, 3.12, -4.12],
+    ["met2", 2.92, -10.88, 3.06, -4.14], ["mcon", 4.285, -4.365, 4.455, -4.195], ["met1", 3.75, -4.41, 4.53, -4.15],
+    ["via", 3.835, -4.355, 3.985, -4.205], ["met2", 3.78, -4.44, 4.04, -4.12], ["met2", 3.84, -4.42, 3.98, 21.76],
+    ["via", 3.835, 1.085, 3.985, 1.235], ["met2", 3.78, 1, 4.04, 1.32], ["via", 3.835, 4.205, 3.985, 4.355],
+    ["met2", 3.78, 4.12, 4.04, 4.44], ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.78, 6.44, 4.04, 6.76],
+    ["via", 3.835, 9.645, 3.985, 9.795], ["met2", 3.78, 9.56, 4.04, 9.88], ["via", 3.835, 11.965, 3.985, 12.115],
+    ["met2", 3.78, 11.88, 4.04, 12.2], ["via", 3.835, 15.085, 3.985, 15.235], ["met2", 3.78, 15, 4.04, 15.32],
+    ["via", 3.835, 17.405, 3.985, 17.555], ["met2", 3.78, 17.32, 4.04, 17.64], ["via", 3.835, 20.525, 3.985, 20.675],
+    ["met2", 3.78, 20.44, 4.04, 20.76], ["met1", 3.75, -1.63, 7.82, -1.4], ["met1", 3.75, -1.645, 4.07, -1.385],
+    ["via", 3.835, -1.59, 3.985, -1.44], ["met2", 3.78, -1.675, 4.04, -1.355], ["mcon", 3.605, -3.675, 3.775, -3.505],
+    ["met1", 3.53, -3.72, 3.85, -3.46], ["met1", 3.62, -3.66, 5.37, -3.52], ["met1", 5.23, -4.96, 5.37, -3.52],
+    ["met1", 5.23, -4.96, 7.89, -4.82], ["met1", 5.14, -5.02, 5.46, -4.76], ["via", 5.225, -4.965, 5.375, -4.815],
+    ["met2", 5.17, -5.05, 5.43, -4.73], ["met2", 5.23, -5.99, 5.37, -4.89], ["via", 5.225, -6.065, 5.375, -5.915],
+    ["met2", 5.17, -6.15, 5.43, -5.83], ["met1", 5.14, -6.12, 5.46, -5.86], ["met1", 5.23, -6.06, 7.89, -5.92],
+    ["met1", 27.14, -11.02, 28.64, -10.74], ["via", 27.505, -10.955, 27.655, -10.805],
+    ["met2", 27.45, -11.04, 27.71, -10.72], ["met1", 27.14, -8.3, 28.64, -8.02],
+    ["via", 28.205, -8.235, 28.355, -8.085], ["met2", 28.15, -8.32, 28.41, -8], ["met1", 27.14, -5.58, 28.64, -5.3],
+    ["via", 27.505, -5.515, 27.655, -5.365], ["met2", 27.45, -5.6, 27.71, -5.28],
+    ["met1", 27.14, -2.86, 28.64, -2.58], ["via", 28.205, -2.795, 28.355, -2.645],
+    ["met2", 28.15, -2.88, 28.41, -2.56], ["met1", 27.14, -0.14, 28.64, 0.14], ["via", 27.505, -0.075, 27.655, 0.075],
+    ["met2", 27.45, -0.16, 27.71, 0.16], ["met1", 27.14, 2.58, 28.64, 2.86], ["via", 28.205, 2.645, 28.355, 2.795],
+    ["met2", 28.15, 2.56, 28.41, 2.88], ["met1", 27.14, 5.3, 28.64, 5.58], ["via", 27.505, 5.365, 27.655, 5.515],
+    ["met2", 27.45, 5.28, 27.71, 5.6], ["met1", 27.14, 8.02, 28.64, 8.3], ["via", 28.205, 8.085, 28.355, 8.235],
+    ["met2", 28.15, 8, 28.41, 8.32], ["met1", 27.14, 10.74, 28.64, 11.02], ["via", 27.505, 10.805, 27.655, 10.955],
+    ["met2", 27.45, 10.72, 27.71, 11.04], ["met1", 27.14, 13.46, 28.64, 13.74],
+    ["via", 28.205, 13.525, 28.355, 13.675], ["met2", 28.15, 13.44, 28.41, 13.76],
+    ["met1", 27.14, 16.18, 28.64, 16.46], ["via", 27.505, 16.245, 27.655, 16.395],
+    ["met2", 27.45, 16.16, 27.71, 16.48], ["met1", 27.14, 18.9, 28.64, 19.18],
+    ["via", 28.205, 18.965, 28.355, 19.115], ["met2", 28.15, 18.88, 28.41, 19.2], ["met1", 27.14, 21.62, 28.64, 21.9],
+    ["via", 27.505, 21.685, 27.655, 21.835], ["met2", 27.45, 21.6, 27.71, 21.92],
+    ["met2", 27.38, -11.04, 27.78, 21.92], ["met2", 28.08, -11.04, 28.48, 21.92],
+    { cell = "pick", at = [0.69, 1.16] }, { cell = "pick", at = [2.07, 1.16] }, { cell = "pick", at = [2.99, 1.16] },
+    { cell = "pick", at = [0.69, 4.28] }, { cell = "pick", at = [2.07, 4.28] }, { cell = "pick", at = [2.53, 4.28] },
+    { cell = "pick", at = [0.69, 6.6] }, { cell = "pick", at = [1.61, 6.6] }, { cell = "pick", at = [2.99, 6.6] },
+    { cell = "pick", at = [0.69, 9.72] }, { cell = "pick", at = [1.61, 9.72] }, { cell = "pick", at = [2.53, 9.72] },
+    { cell = "pick", at = [0.23, 12.04] }, { cell = "pick", at = [2.07, 12.04] },
+    { cell = "pick", at = [2.99, 12.04] }, { cell = "pick", at = [0.23, 17.48] },
+    { cell = "pick", at = [1.61, 17.48] }, { cell = "pick", at = [2.99, 17.48] },
+    { cell = "pick", at = [0.23, 20.6] }, { cell = "pick", at = [1.61, 20.6] }, { cell = "pick", at = [2.53, 20.6] },
+    { label = "A2", on = "met2", at = [0.23, 21.76] }, { label = "A1", on = "met2", at = [1.61, 21.76] },
+    { label = "A0", on = "met2", at = [2.53, 21.76] }, { label = "CLK", on = "met2", at = [3.91, 21.76] },
+    { label = "WE", on = "met2", at = [2.99, -10.88] }, { label = "GND", on = "met2", at = [27.58, 0] },
+    { label = "VDD", on = "met2", at = [28.28, 2.72] }, { label = "D7", on = "met2", at = [8.05, -10.78] },
+    { label = "D6", on = "met2", at = [10.35, -10.78] }, { label = "D5", on = "met2", at = [12.65, -10.78] },
+    { label = "D4", on = "met2", at = [14.95, -10.78] }, { label = "D3", on = "met2", at = [17.25, -10.78] },
+    { label = "D2", on = "met2", at = [19.55, -10.78] }, { label = "D1", on = "met2", at = [21.85, -10.78] },
+    { label = "D0", on = "met2", at = [24.15, -10.78] }, { label = "Q7", on = "met2", at = [9.19, -10.78] },
+    { label = "Q6", on = "met2", at = [11.49, -10.78] }, { label = "Q5", on = "met2", at = [13.79, -10.78] },
+    { label = "Q4", on = "met2", at = [16.09, -10.78] }, { label = "Q3", on = "met2", at = [18.39, -10.78] },
+    { label = "Q2", on = "met2", at = [20.69, -10.78] }, { label = "Q1", on = "met2", at = [22.99, -10.78] },
+    { label = "Q0", on = "met2", at = [25.29, -10.78] }, { cell = "pick", at = [0.23, 15.16] },
+    { cell = "pick", at = [2.07, 15.16] }, { cell = "pick", at = [2.53, 15.16] },
+]
+
+[[step]]
+kind = "quiz"
+title = "The wrong address"
+text = """
+Suppose you had used the opposite of **A0** by mistake. Then row 5 would answer to `100`, just like row 4. What would you notice?
+"""
+
+[[step.choice]]
+text = "A design rule would be broken"
+reply = "All the vias are fine. DRC does not know about addresses."
+
+[[step.choice]]
+text = "Word 5 would be missing, and words 4 and 5 would open together"
+right = true
+reply = "Right. Address 5 opens no row at all. Address 4 writes to both rows and reads both. They have the same bits then, so word 4 even seems to work."
+
+[[step.choice]]
+text = "The whole memory would stop"
+reply = "The other six words would still be fine. That makes such a mistake hard to find, unless you test every address."
+
+[[step]]
+kind = "probe"
+title = "Store something"
+text = """
+Simulate it. Write 200 to address 5, then 7 to address 2, and then read address 5 again:
+
+1. Address 5 is `101`: A2 = 1, A1 = 0, A0 = 1. Then D = 200, WE = 1, CLK = 0.
+2. CLK = 1: it's written.
+3. CLK = 0, then address 2, which is `010`, and D = 7.
+4. CLK = 1
+5. CLK = 0, then address 5 again, and WE = 0.
+6. CLK = 1: look at **Q**. It's 200 again.
+"""
+view = "layout"
+rows = ["A[3]=5, D[8]=200, WE=1, CLK=0", "A[3]=5, D[8]=200, WE=1, CLK=1", "A[3]=2, D[8]=7, WE=1, CLK=0", "A[3]=2, D[8]=7, WE=1, CLK=1", "A[3]=5, D[8]=7, WE=0, CLK=0", "A[3]=5, D[8]=7, WE=0, CLK=1"]
+in_order = true
+wire = "Q7"
+gives = ["?", "1", "?", "0", "?", "1"]
+hint = "You can type the number for D. Make the panel taller if you cannot see all of the inputs. Always set CLK to 0 before you change the address."
+keep = "my_sram8x8"
+
+[[step]]
+kind = "number"
+title = "How fast is it?"
+text = """
+Press **Speed**. How long does it take from the tick until **Q** is ready, in ps?
+"""
+answer = 571
+tolerance = 30
+unit = "ps"
+reply = "Yes. It is quick because the bit lines are short. With 256 rows, each cell would have to pull down a line that is 32 times as long."
+hint = "It says when the outputs are ready after a tick."
+
+[[step]]
+kind = "read"
+title = "What larger ones do"
+text = """
+A large memory can't wait until a tiny cell has pulled a long line all the way down. So it doesn't. At the end of the lines is a **sense amplifier**, which compares BL with BLB. A tenth of a volt between them is enough for it.
+
+That's also why a cell has *two* bit lines. It's much easier to see which of two is lower than to say if one is low enough.
+
+You have built a real memory: 8 bytes, with 602 transistors. In the next lesson, you'll build one that can do **three** things at once.
+"""

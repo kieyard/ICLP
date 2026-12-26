@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+mod cells;
 mod timed;
 
 pub use timed::Timed;
 pub(crate) use timed::{Time, time};
+
+use cells::{Cells, NORMAL};
 
 use iclp_extract::Circuit;
 use iclp_tech::{Channel, Technology};
@@ -68,6 +71,8 @@ struct Fet {
     on_when: bool,
     gate: usize,
     ends: [usize; 2],
+    /// How hard it pulls against others.
+    strength: u8,
 }
 
 /// One switch along a path.
@@ -98,6 +103,8 @@ pub struct Path {
 struct Group {
     nets: Vec<usize>,
     fets: Vec<usize>,
+    /// The least that any of the transistors pulls.
+    least: u8,
 }
 
 /// The circuit cut up into groups, so that only what changes is worked out again.
@@ -138,6 +145,8 @@ impl Groups {
             }
             group.fets.sort_unstable();
             group.fets.dedup();
+            let strengths = group.fets.iter().map(|t| fets[*t].strength);
+            group.least = strengths.min().unwrap_or(NORMAL);
             for &t in &group.fets {
                 let list = &mut out.switched_by[fets[t].gate];
                 if list.last() != Some(&number) {
@@ -159,6 +168,7 @@ pub struct Simulator {
     inputs: Vec<bool>,
     drives: Vec<Option<Drive>>,
     supply: Vec<bool>,
+    bit_lines: Arc<Vec<bool>>,
     levels: Vec<Level>,
     groups: Arc<Groups>,
 }
@@ -182,6 +192,7 @@ impl Simulator {
                 on_when: tech.devices[t.device].channel == Channel::N,
                 gate: t.gate,
                 ends,
+                strength: NORMAL,
             });
         }
         let mut drives = vec![None; count];
@@ -196,7 +207,13 @@ impl Simulator {
             }
         }
         let supply: Vec<bool> = drives.iter().map(Option::is_some).collect();
+        let held: Vec<Option<bool>> = drives.iter().map(|d| d.map(|d: Drive| d.one)).collect();
+        let cells = Cells::new(circuit, tech, &held, &ends_on);
+        for (fet, strength) in fets.iter_mut().zip(cells.strengths) {
+            fet.strength = strength;
+        }
         let mut out = Simulator {
+            bit_lines: Arc::new(cells.bit_lines),
             groups: Arc::new(Groups::new(&fets, &ends_on, &supply)),
             inputs: iclp_extract::inputs(&supply, &joins),
             supply,
@@ -226,6 +243,12 @@ impl Simulator {
     /// see [`iclp_extract::inputs`].
     pub fn is_input(&self, net: usize) -> bool {
         self.inputs[net]
+    }
+
+    /// True for a wire that only goes to memory cells. To write, it is held at a
+    /// level. To read, it is let go, and then the cell decides.
+    pub fn is_bit_line(&self, net: usize) -> bool {
+        self.bit_lines[net]
     }
 
     /// Holds a wire at 0 or 1, or lets it go. Supplies stay as they are. Call
@@ -434,71 +457,84 @@ impl Simulator {
     /// only for a `moment`, a wire keeps its level until it is certain where it
     /// goes.
     fn group_levels(&self, group: &Group, marks: &mut [u8], next: &mut [Level], moment: bool) {
-        const ONE: u8 = 1;
-        const ZERO: u8 = 2;
-        const MAYBE_ONE: u8 = 4;
-        const MAYBE_ZERO: u8 = 8;
         let holds = |net: usize, level: bool| {
             let drive = self.drives[net].as_ref();
             drive.is_some_and(|d| if level { d.one } else { d.zero })
         };
+        // How hard a wire is pulled to a level. There are two bits for each of
+        // these: 1 and 0 for certain, and then 1 and 0 perhaps.
         let mut todo = Vec::new();
-        for (mark, level, certain) in [
-            (ONE, true, true),
-            (ZERO, false, true),
-            (MAYBE_ONE, true, false),
-            (MAYBE_ZERO, false, false),
+        for (shift, level, certain) in [
+            (0, true, true),
+            (2, false, true),
+            (4, true, false),
+            (6, false, false),
         ] {
-            let passes = |t: usize| match self.switch(t) {
-                Switch::On => true,
-                Switch::Off => false,
-                Switch::Unknown => !certain,
-            };
-            // A wire that is held stops there: what holds it is stronger than
-            // any transistor.
-            let free =
-                |net: usize, marks: &[u8]| self.drives[net].is_none() && marks[net] & mark == 0;
-            for &net in &group.nets {
-                if holds(net, level) {
-                    marks[net] |= mark;
-                    todo.push(net);
-                }
-            }
-            for &t in &group.fets {
-                let [a, b] = self.fets[t].ends;
-                for (from, to) in [(a, b), (b, a)] {
-                    let held = self.supply[from] && holds(from, level);
-                    if held && free(to, marks) && passes(t) {
-                        marks[to] |= mark;
-                        todo.push(to);
+            let pulled = |mark: u8| mark >> shift & 3;
+            // The strongest first. A path is as strong as its weakest transistor.
+            for strength in (group.least..=NORMAL).rev() {
+                let passes = |t: usize| {
+                    self.fets[t].strength >= strength
+                        && match self.switch(t) {
+                            Switch::On => true,
+                            Switch::Off => false,
+                            Switch::Unknown => !certain,
+                        }
+                };
+                // A wire that is held stops there: what holds it is stronger than
+                // any transistor.
+                let free = |net: usize, marks: &[u8]| {
+                    self.drives[net].is_none() && pulled(marks[net]) == 0
+                };
+                for &net in &group.nets {
+                    if strength == NORMAL && holds(net, level) {
+                        marks[net] |= strength << shift;
+                    }
+                    if pulled(marks[net]) != 0 {
+                        todo.push(net);
                     }
                 }
-            }
-            while let Some(net) = todo.pop() {
-                for &t in &self.ends_on[net] {
-                    let to = self.other_end(t, net);
-                    if free(to, marks) && passes(t) {
-                        marks[to] |= mark;
-                        todo.push(to);
+                for &t in &group.fets {
+                    let [a, b] = self.fets[t].ends;
+                    for (from, to) in [(a, b), (b, a)] {
+                        let held = self.supply[from] && holds(from, level);
+                        if held && free(to, marks) && passes(t) {
+                            marks[to] |= strength << shift;
+                            todo.push(to);
+                        }
+                    }
+                }
+                while let Some(net) = todo.pop() {
+                    for &t in &self.ends_on[net] {
+                        let to = self.other_end(t, net);
+                        if free(to, marks) && passes(t) {
+                            marks[to] |= strength << shift;
+                            todo.push(to);
+                        }
                     }
                 }
             }
         }
         for &net in &group.nets {
-            let has = |mark| marks[net] & mark != 0;
-            next[net] = match (has(ONE), has(ZERO)) {
-                (true, false) if !has(MAYBE_ZERO) => Level::One,
-                (false, true) if !has(MAYBE_ONE) => Level::Zero,
-                _ if moment => self.levels[net],
-                (true, true) => Level::Fight,
-                (false, false) if !has(MAYBE_ONE) && !has(MAYBE_ZERO) => Level::Floating,
-                _ => Level::Unknown,
+            let [one, zero, maybe_one, maybe_zero] = [0, 2, 4, 6].map(|s| marks[net] >> s & 3);
+            next[net] = if one > maybe_zero {
+                Level::One
+            } else if zero > maybe_one {
+                Level::Zero
+            } else if moment {
+                self.levels[net]
+            } else if maybe_one == 0 && maybe_zero == 0 {
+                Level::Floating
+            } else if one == maybe_one && zero == maybe_zero && one == zero {
+                Level::Fight
+            } else {
+                Level::Unknown
             };
             marks[net] = 0;
         }
     }
 
-    fn other_end(&self, transistor: usize, net: usize) -> usize {
+    pub(crate) fn other_end(&self, transistor: usize, net: usize) -> usize {
         let [a, b] = self.fets[transistor].ends;
         if a == net { b } else { a }
     }
@@ -655,6 +691,7 @@ mod tests {
                     on_when,
                     gate,
                     ends,
+                    strength: NORMAL,
                 });
             }
             let mut drives = vec![None; NETS];
@@ -670,6 +707,7 @@ mod tests {
             Simulator {
                 groups: Arc::new(Groups::new(&fets, &ends_on, &supply)),
                 inputs: vec![false; NETS],
+                bit_lines: Arc::new(vec![false; NETS]),
                 levels: [Level::Zero, Level::One]
                     .into_iter()
                     .chain([Level::Unknown; NETS - 2])

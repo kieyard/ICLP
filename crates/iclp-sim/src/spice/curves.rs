@@ -198,6 +198,54 @@ pub fn changes(curves: &Curves, bench: &Bench, nets: &[usize], supply: f64) -> V
     out
 }
 
+/// How it went when a memory cell was read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The word line went up here.
+    pub from: f64,
+    /// The bit line that the cell pulls to 0, and when it was halfway, if it got
+    /// there.
+    pub line: (usize, Option<f64>),
+    /// The wire inside the cell that holds the 0, when it was highest, and how
+    /// high that was.
+    pub lifted: (usize, f64, f64),
+}
+
+/// Finds the steps in which [`Bench::write_and_read`] reads the cell. `inside`
+/// has the wires that hold the bit, in the order of the bit lines.
+pub fn readings(curves: &Curves, bench: &Bench, inside: [usize; 2], supply: f64) -> Vec<Reading> {
+    let Kind::Steps(length) = bench.kind else {
+        return Vec::new();
+    };
+    let [a, b, word] = &bench.drives[..] else {
+        return Vec::new();
+    };
+    let half = supply / 2.0;
+    let reads = |s: &usize| word.levels[*s] && a.lets_go.get(*s) == Some(&true);
+    let one = |step: usize| {
+        let (start, end) = (step as f64 * length, (step + 1) as f64 * length);
+        let held = inside.map(|n| curves.net(n));
+        let low = usize::from(curves.value(held[0]?, start) > half);
+        let points = curves.at.iter().zip(held[low]?);
+        let inside_step = points.filter(|(x, _)| (start..=end).contains(*x));
+        let (at, most) = inside_step.max_by(|a, b| a.1.total_cmp(b.1))?;
+        let line = [a, b][low].nets[0];
+        let mut falls = curves.crossings(curves.net(line)?, half).into_iter();
+        Some(Reading {
+            from: start + EDGE / 2.0,
+            line: (
+                line,
+                falls
+                    .find(|c| !c.1 && (start..=end).contains(&c.0))
+                    .map(|c| c.0),
+            ),
+            lifted: (inside[low], *at, *most),
+        })
+    };
+    let steps = (0..bench.steps()).filter(reads);
+    steps.filter_map(one).collect()
+}
+
 /// Whether any of these wires was still moving when a step ended.
 pub fn unsettled(curves: &Curves, bench: &Bench, nets: &[usize], supply: f64) -> bool {
     let Kind::Steps(length) = bench.kind else {

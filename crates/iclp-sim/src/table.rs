@@ -130,6 +130,14 @@ impl Pins {
         out
     }
 
+    /// The pins that have a level from outside: the inputs, and bit lines, which
+    /// also give one when they are let go.
+    pub fn from_outside(&self, sim: &Simulator) -> Vec<&Pin> {
+        let both = |p: &&Pin| p.nets.iter().all(|n| sim.is_bit_line(*n));
+        let lines = self.outputs.iter().filter(both);
+        self.inputs.iter().chain(lines).collect()
+    }
+
     /// The place in [`inputs`](Self::inputs) of the clock: the one called CLK,
     /// CK, CP or CLOCK.
     pub fn clock(&self) -> Option<usize> {

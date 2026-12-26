@@ -6,7 +6,7 @@ use iclp_geom::Rect;
 use iclp_tech::Technology;
 
 /// The levels to put on the inputs, and the wire to click, if there is one.
-pub type RowToTry<'a> = (&'a [(String, bool)], Option<&'a str>);
+pub type RowToTry<'a> = (&'a [crate::Setting], Option<&'a str>);
 
 /// Something the learner has to achieve, and whether they have.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +140,7 @@ impl Player {
                 let text = match &setup.what {
                     Voltages::Raise(input) => format!("Raise {input} slowly, and see the voltages"),
                     Voltages::All => "See the voltages".into(),
+                    Voltages::Memory => "See the cell being written and read".into(),
                     Voltages::Rest => "See what leaks at rest".into(),
                 };
                 self.goals = vec![Goal {
@@ -349,7 +350,7 @@ impl Player {
 
     /// Marks what the probe shows. `held` has the level of every input, and
     /// `asked` the names of the wire that was clicked, with its level.
-    pub fn probed(&mut self, held: &[(String, bool)], asked: Option<(&[String], &str)>) {
+    pub fn probed(&mut self, held: &[crate::Setting], asked: Option<(&[String], &str)>) {
         let StepKind::Probe {
             rows,
             wire,
@@ -566,7 +567,7 @@ fn as_goals(goals: Vec<(String, bool)>) -> Vec<Goal> {
 }
 
 /// "A = 1, B = 0"
-fn in_words(row: &[(String, bool)]) -> String {
+fn in_words(row: &[crate::Setting]) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut rest = row;
     while let Some((name, level)) = rest.first() {
@@ -575,12 +576,15 @@ fn in_words(row: &[(String, bool)]) -> String {
         let bits = (0..rest.len()).take_while(|i| rest[*i].0 == format!("{bus}{i}"));
         let bits = if bus.is_empty() { 0 } else { bits.count() };
         if (4..=64).contains(&bits) {
-            let one = |(i, r): (usize, &(String, bool))| u64::from(r.1) << i;
+            let one = |(i, r): (usize, &crate::Setting)| u64::from(r.1 == Some(true)) << i;
             let number: u64 = rest[..bits].iter().enumerate().map(one).sum();
             out.push(format!("{bus} = {number}"));
             rest = &rest[bits..];
         } else {
-            out.push(format!("{name} = {}", u8::from(*level)));
+            out.push(match level {
+                Some(level) => format!("{name} = {}", u8::from(*level)),
+                None => format!("{name} let go"),
+            });
             rest = &rest[1..];
         }
     }

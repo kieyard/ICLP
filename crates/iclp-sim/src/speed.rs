@@ -146,11 +146,17 @@ impl Speed {
                 format!("The slowest signal goes {way}, through {gates}."),
             ];
         };
-        let mut out = vec![format!(
-            "The clock can tick every {}. That is {:.0} million times a second, or {1:.0} MHz.",
-            text(clocked.period),
-            1e-6 / clocked.period
-        )];
+        let mut out = vec![match clocked.period > 0.0 {
+            true => format!(
+                "The clock can tick every {}. That is {:.0} million times a second, or {1:.0} \
+                 MHz.",
+                text(clocked.period),
+                1e-6 / clocked.period
+            ),
+            false => "Nothing goes from one register to another, so only the outputs limit the \
+                      clock."
+                .into(),
+        }];
         if let (Some(first), Some(last)) = (self.path.first(), self.path.last()) {
             let clock = Pins::is_clock;
             let from_clock = name(first).is_some_and(|n| clock(n));

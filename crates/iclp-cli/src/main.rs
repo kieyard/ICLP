@@ -60,7 +60,8 @@ with the cell's name is used.
 `truth` tries every combination of a cell's inputs and prints its truth table.
 If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
 tries many sums instead, and exits with 1 if one is wrong. It does the same with
-a shifter or an ALU, with pins like those of the lessons E11.5 and E11.6.
+a shifter or an ALU, with pins like those of the lessons E11.5 and E11.6. To a
+memory, with pins like those of the lessons in E12, it writes, and reads it back.
 With --expect it exits with 1 if an output is wrong anywhere.
 
 `speed` tries many changes of the inputs, and estimates how long the slowest
@@ -782,12 +783,27 @@ fn truth(args: &Args) -> Result<bool, String> {
     let (loaded, tech) = read(file, args.tech.as_deref())?;
     let lib = &loaded.library;
     let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
+    let start = iclp_sim::Simulator::new(&circuit, &tech);
+    let pins = iclp_sim::Pins::new(&circuit, &start);
+    let transistors = circuit.transistors.len();
+    if let Some(ram) = iclp_sim::Ram::new(&pins, &start).filter(|_| args.expect.is_empty()) {
+        let stored = ram.test(&start, &pins, transistors);
+        println!(
+            "memory with {} x {} bits: written {} times, read {} times, {} wrong",
+            ram.words(),
+            ram.bits(),
+            stored.written,
+            stored.read,
+            stored.wrong
+        );
+        for text in &stored.examples {
+            println!("{text}");
+        }
+        return Ok(stored.wrong == 0);
+    }
     let table = match iclp_sim::TruthTable::new(&circuit, &tech) {
         Ok(table) => table,
         Err(problem) => {
-            let start = iclp_sim::Simulator::new(&circuit, &tech);
-            let pins = iclp_sim::Pins::new(&circuit, &start);
-            let transistors = circuit.transistors.len();
             if let Some(alu) = iclp_sim::Alu::new(&pins).filter(|_| args.expect.is_empty()) {
                 let tested = alu.test(&start, &pins, transistors);
                 println!(
@@ -921,6 +937,7 @@ fn spice(args: &Args) -> Result<(), String> {
                 name: p.name.clone(),
                 nets: p.nets.clone(),
                 levels: vec![high.contains(&p.name.as_str())],
+                lets_go: Vec::new(),
             });
             let mut names = pins.inputs.iter();
             let at = names.position(|p| p.name == *name);

@@ -54,6 +54,9 @@ pub const KNOWN: &[Known] = known![
     "Shifter to the right, 8 bits" "shift8",
     "Shifter, 32 bits" "shifter32",
     "ALU, 32 bits" "alu32",
+    "Memory cell" "sram_bit",
+    "Row selector of a memory" "row_select",
+    "Memory, 8 words of 8 bits" "sram8x8",
 ];
 
 impl Known {

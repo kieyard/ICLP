@@ -18,8 +18,10 @@
 - **Learning objectives:** Explain the 6-transistor SRAM cell: two cross-coupled
   inverters plus two access transistors; bit lines and word lines.
 - **Hands-on:** Lay out a 6T cell as compactly as possible while staying DRC clean.
-- **Planned mistake:** access transistors too strong relative to the pull-downs.
-  A read flips the stored value (read disturb), shown in SPICE.
+- **Planned mistake:** forgetting to precharge. Opening the word line while both bit
+  lines are at 0 destroys the bit. (Access transistors that are too strong don't flip
+  the bit in SKY130, even at six times the width: SPICE says so. The lesson shows how
+  far reading lifts the 0 instead, and why the margin matters.)
 - **Check:** SPICE read/write test; DRC/LVS clean
 - **Where this goes in the CPU:** caches and on-chip instruction/data memory.
 
@@ -33,9 +35,10 @@
 
 ### E12.4: Decoders and periphery
 - **Duration:** ~30 min
-- **Hands-on:** Build a 3→8 address decoder from your gates; discuss sense
-  amplifiers and precharge conceptually.
-- **Check:** decoder sim
+- **Hands-on:** Build the row selector from your gates and give a row its address with
+  three vias, in a complete 8×8 memory with precharge and write drivers; discuss sense
+  amplifiers conceptually.
+- **Check:** every word of the memory is written and read back
 
 ### E12.5: The register file
 - **Duration:** ~50 min

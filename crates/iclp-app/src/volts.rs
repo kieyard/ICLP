@@ -9,11 +9,11 @@ use crate::scope::{self, Lane, Line, MOST_CURVES, View};
 use eframe::egui::{self, RichText};
 use iclp_academy::{Setup, Voltages};
 use iclp_extract::Circuit;
-use iclp_sim::MOST_INPUTS;
 use iclp_sim::spice::{
-    Bench, Change, Curves, Drive, Kind, LOAD_FF, Ngspice, RunError, STEP_NS, Threshold, changes,
-    every_combination, supplied, thresholds, unsettled,
+    Bench, Change, Curves, Drive, Kind, LOAD_FF, Ngspice, Reading, RunError, STEP_NS, Threshold,
+    changes, every_combination, readings, supplied, thresholds, unsettled,
 };
+use iclp_sim::{MOST_INPUTS, Ram};
 use iclp_tech::Technology;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,6 +42,8 @@ enum Mode {
     Raise(String),
     /// Every combination, each held forever.
     Rest,
+    /// Writes to a memory cell, and reads it.
+    Memory,
 }
 
 /// Everything that the result depends on.
@@ -86,6 +88,7 @@ struct Shown {
     saved: bool,
     changes: Vec<Change>,
     thresholds: Vec<Threshold>,
+    readings: Vec<Reading>,
     restless: bool,
 }
 
@@ -116,6 +119,8 @@ pub struct Volts {
     picked: Option<usize>,
     /// The wire that was clicked last on the layout.
     watched: Option<String>,
+    /// The wires that hold the bit, if this is a memory cell.
+    inside: Option<[usize; 2]>,
 }
 
 impl Default for Volts {
@@ -138,6 +143,7 @@ impl Default for Volts {
             view: View::all(1.0),
             picked: None,
             watched: None,
+            inside: None,
         }
     }
 }
@@ -217,6 +223,7 @@ impl Volts {
             Voltages::All => Mode::All,
             Voltages::Raise(input) => Mode::Raise(input.clone()),
             Voltages::Rest => Mode::Rest,
+            Voltages::Memory => Mode::Memory,
         });
         self.load = setup.load.unwrap_or(LOAD_FF);
     }
@@ -225,13 +232,16 @@ impl Volts {
     fn mode(&self, probe: &Probe, circuit: &Circuit) -> Mode {
         let inputs = probe.signals(circuit).0.inputs;
         let known = |n: &String| inputs.iter().any(|p| p.name == *n);
+        let is_cell = matches!(probe.memory(circuit), Some(Ram::Cell { .. }));
         match &self.mode {
+            Some(Mode::Memory) if is_cell => Mode::Memory,
             Some(Mode::Raise(n)) if known(n) => Mode::Raise(n.clone()),
             Some(m @ (Mode::All | Mode::Rest)) if (1..=MOST_TRIED).contains(&inputs.len()) => {
                 m.clone()
             }
             Some(Mode::MySteps) => Mode::MySteps,
             _ if probe.steps().0 > 1 => Mode::MySteps,
+            _ if is_cell => Mode::Memory,
             _ if (1..=TRIED_AT_FIRST).contains(&inputs.len()) => Mode::All,
             _ => Mode::MySteps,
         }
@@ -303,8 +313,12 @@ impl Volts {
         let (pins, _) = probe.signals(circuit);
         let mut drives = probe.drives(circuit);
         let held = |d: &Drive| !pins.inputs.iter().any(|p| p.name == d.name);
+        self.inside = match probe.memory(circuit) {
+            Some(Ram::Cell { inside, .. }) => Some(inside),
+            _ => None,
+        };
         let kind = match &ask.mode {
-            Mode::MySteps => Kind::Steps(ask.step * 1e-9),
+            Mode::MySteps | Mode::Memory => Kind::Steps(ask.step * 1e-9),
             Mode::All | Mode::Rest => {
                 let rest = ask.mode == Mode::Rest;
                 let mut all = match rest {
@@ -331,11 +345,18 @@ impl Volts {
                 Kind::Sweep(at.unwrap_or(0))
             }
         };
-        let bench = Bench {
-            drives,
-            outputs: pins.outputs.iter().flat_map(|p| p.nets.clone()).collect(),
-            load: ask.load * 1e-15,
-            kind,
+        let cell = probe.memory(circuit);
+        let bench = cell.filter(|_| ask.mode == Mode::Memory);
+        let bench = bench.and_then(|ram| Bench::write_and_read(&pins, &ram));
+        let load = ask.load * 1e-15;
+        let bench = match bench {
+            Some(b) => Bench { load, kind, ..b },
+            None => Bench {
+                drives,
+                outputs: pins.outputs.iter().flat_map(|p| p.nets.clone()).collect(),
+                load,
+                kind,
+            },
         };
         let deck = bench.deck(circuit, tech).map(|deck| (bench, deck));
         // Which wire is explained makes no difference to the circuit.
@@ -355,6 +376,11 @@ impl Volts {
             let pins = pins.outputs.iter().chain(&pins.inputs).take(MOST_CURVES);
             let mut names: Vec<String> = pins.map(|p| p.name.clone()).collect();
             names.sort();
+            if let Some(Ram::Cell { inside, .. }) = probe.memory(circuit) {
+                let inside = inside.map(|n| circuit.nets.name(n));
+                names.retain(|n| !inside.contains(n));
+                names.extend(inside);
+            }
             for (slot, name) in self.slots.iter_mut().zip(names) {
                 *slot = Some(name);
             }
@@ -409,7 +435,10 @@ impl Volts {
             self.view = View::all(end);
             self.picked = None;
         }
+        let is_memory = self.asked.as_ref().filter(|a| a.mode == Mode::Memory);
+        let inside = is_memory.and(self.inside);
         self.shown = Some(Shown {
+            readings: inside.map_or(Vec::new(), |i| readings(&curves, bench, i, supply)),
             restless: unsettled(&curves, bench, &bench.outputs, supply),
             bench: bench.clone(),
             curves,
@@ -423,6 +452,7 @@ impl Volts {
     pub fn result(&self) -> Option<Setup> {
         let shown = self.shown.as_ref().filter(|_| self.is_done())?;
         let what = match shown.bench.kind {
+            Kind::Steps(_) if self.asked.as_ref()?.mode == Mode::Memory => Voltages::Memory,
             Kind::Steps(_) => Voltages::All,
             Kind::Sweep(i) => Voltages::Raise(shown.bench.drives.get(i)?.name.clone()),
             Kind::Rest => Voltages::Rest,
@@ -502,12 +532,16 @@ impl Volts {
                 Mode::All => "Every combination".to_owned(),
                 Mode::Raise(n) => format!("Raise {n} slowly"),
                 Mode::Rest => "At rest".to_owned(),
+                Mode::Memory => "Write and read".to_owned(),
             };
             let mut mode = now.clone();
             egui::ComboBox::from_id_salt("what to simulate")
                 .selected_text(text(&now))
                 .show_ui(ui, |ui| {
                     let mut all = vec![Mode::MySteps];
+                    if matches!(probe.memory(circuit), Some(Ram::Cell { .. })) {
+                        all.push(Mode::Memory);
+                    }
                     if (1..=MOST_TRIED).contains(&inputs.len()) {
                         all.extend([Mode::All, Mode::Rest]);
                     }
@@ -615,6 +649,16 @@ impl Volts {
         let (pins, watched) = probe.signals(circuit);
         let pins = pins.inputs.iter().chain(&pins.outputs);
         let mut out: Vec<(String, usize)> = pins.map(|p| (p.name.clone(), p.nets[0])).collect();
+        if let Some(Ram::Cell { inside, .. }) = probe.memory(circuit) {
+            // They may have names of their own.
+            for n in inside
+                .into_iter()
+                .filter(|n| out.iter().all(|s| s.1 != *n))
+                .collect::<Vec<_>>()
+            {
+                out.push((circuit.nets.name(n), n));
+            }
+        }
         // A supply has no curve.
         if let Some(net) = watched.filter(|n| curves.net(*n).is_some()) {
             let name = circuit.nets.name(net);
@@ -791,7 +835,20 @@ impl Volts {
         let end = shown.curves.at.last().copied().unwrap_or(1.0);
         let way = |rises: bool| if rises { "rises" } else { "falls" };
         let mut rows: Vec<(String, f64, f64)> = Vec::new();
-        for c in &shown.changes {
+        for r in &shown.readings {
+            let (inside, top, most) = r.lifted;
+            let name = circuit.nets.name(inside);
+            let text = format!("Reading lifts the 0 on {name} to {}.", volts(most));
+            rows.push((text, r.from, top));
+            let line = circuit.nets.name(r.line.0);
+            if let Some(at) = r.line.1 {
+                let after = seconds(at - r.from);
+                let text = format!("{line} is down to half {after} after the word line opens.");
+                rows.push((text, r.from, at));
+            }
+        }
+        let changes = shown.changes.iter();
+        for c in changes.filter(|_| shown.readings.is_empty()) {
             let cause = |i: &usize| {
                 let d = &shown.bench.drives[*i];
                 format!("{} {}", d.name, way(d.levels[c.step]))

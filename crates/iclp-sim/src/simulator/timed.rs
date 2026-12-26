@@ -389,6 +389,7 @@ mod tests {
                 }
             }
             let drives = pins.inputs.iter().zip(levels).map(|(p, levels)| Drive {
+                lets_go: Vec::new(),
                 name: p.name.clone(),
                 nets: p.nets.clone(),
                 levels,

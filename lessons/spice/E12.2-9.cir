@@ -1,0 +1,51 @@
+* Written by ICLP
+.model nfet_01v8_model nmos cgdo=2.5e-10 cgso=2.5e-10 eta=1.63e-3 gamma=3.21e-1 kappa=1.156e0 level=3e0 nfs=2.4e12 nsub=3e18 theta=3.55e-1 tox=4.1e-9 u0=4e2 vmax=1.457e5 vto=7.21e-1
+.model pfet_01v8_model pmos cgdo=7e-11 cgso=7e-11 eta=5.07e-3 gamma=3.05e-1 kappa=3e0 level=3e0 nfs=8.9e12 nsub=3e18 theta=1.72e-1 tox=4.1e-9 u0=6.51e1 vmax=2.7e5 vto=-7.73e-1
+.model pfet_01v8_hvt_model pmos cgdo=7e-11 cgso=7e-11 eta=3.45e-3 gamma=3.9e-1 kappa=3e0 level=3e0 nfs=5.2e12 nsub=3e18 theta=1.19e-1 tox=4.1e-9 u0=6e1 vmax=2.865e5 vto=-8.69e-1
+Vsupply high 0 1.8
+M0 n1 n6 n0 0 nfet_01v8_model W=0.4200u L=0.1500u
+M1 n1 n4 0 0 nfet_01v8_model W=0.4200u L=0.1500u
+M2 n1 n4 high high pfet_01v8_model W=0.4200u L=0.1500u
+M3 n4 n1 0 0 nfet_01v8_model W=0.4200u L=0.1500u
+M4 n4 n1 high high pfet_01v8_model W=0.4200u L=0.1500u
+M5 n5 n6 n4 0 nfet_01v8_model W=0.4200u L=0.1500u
+C0_0 n0 0 20.57440f
+C1_0 n1 0 1.10301f
+C4_0 n4 0 1.10301f
+C5_0 n5 0 20.57440f
+C6_0 n6 0 0.75644f
+Vin0 in0 0 pwl(0 0
++ 3.000000e-9 0 3.020000e-9 1.8)
+Vhold0 hold0 0 pwl(0 1
++ 4.000000e-9 1 4.010000e-9 0
++ 5.000000e-9 0 5.010000e-9 1
++ 9.000000e-9 1 9.010000e-9 0)
+S0_0 in0 n0 hold0 0 lets_go
+Vin1 in1 0 pwl(0 1.8
++ 5.000000e-9 1.8 5.020000e-9 0
++ 8.000000e-9 0 8.020000e-9 1.8)
+Vhold1 hold1 0 pwl(0 1
++ 4.000000e-9 1 4.010000e-9 0
++ 5.000000e-9 0 5.010000e-9 1
++ 9.000000e-9 1 9.010000e-9 0)
+S1_5 in1 n5 hold1 0 lets_go
+Vin2 in2 0 pwl(0 0
++ 1.000000e-9 0 1.020000e-9 1.8
++ 2.000000e-9 1.8 2.020000e-9 0
++ 4.000000e-9 0 4.020000e-9 1.8
++ 5.000000e-9 1.8 5.020000e-9 0
++ 6.000000e-9 0 6.020000e-9 1.8
++ 7.000000e-9 1.8 7.020000e-9 0
++ 9.000000e-9 0 9.020000e-9 1.8
++ 1.000000e-8 1.8 1.002000e-8 0)
+R2_6 in2 n6 1
+.model lets_go sw vt=0.5 vh=0.1 ron=1 roff=1e12
+.option rshunt=1e12 method=gear
+.save v(n0)
+.save v(n1)
+.save v(n4)
+.save v(n5)
+.save v(n6)
+.save i(Vsupply)
+.tran 5.0000e-12 1.100000e-8 0 5.0000e-12
+.end

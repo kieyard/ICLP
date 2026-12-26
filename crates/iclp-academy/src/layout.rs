@@ -27,7 +27,7 @@ pub struct Layout {
 /// A symbol in the schematic of a lesson.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Sign {
-    /// A pin or a name.
+    /// A transistor, a pin or a name.
     Plain(SchematicPart),
     /// A cell that is placed or spare, by name, and how many of them.
     Cell(String, Transform, u32),

@@ -1,0 +1,341 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.2"
+title = "Six transistors, one bit"
+module = "Memory and the register file"
+minutes = 45
+technology = "sky130"
+cpu = """
+Caches, and the memory for programs and data on a chip, are made of this cell, repeated millions of times.
+"""
+
+[[step]]
+kind = "read"
+title = "A ring with two doors"
+text = """
+In the middle are two inverters. The output of each goes to the input of the other: **Q** and **QB** are always opposites. That's the bit.
+
+The transistors on the left and right are the doors. **WL**, the *word line*, opens both.
+
+Behind the doors are the *bit lines*, **BL** and **BLB**. To write, you hold them at the value you want. To read, you look at them.
+"""
+view = "schematic"
+start = [
+    { pin = "WL", at = [-14, 11] }, { pin = "BL", at = [-14, -6] }, { pin = "BLB", at = [14, -6], flip = true },
+    { transistor = "pfet_01v8", at = [-4, 4], size = [0.42, 0.15], gate = "right" },
+    { transistor = "nfet_01v8", at = [-4, -4], size = [0.42, 0.15], gate = "right" },
+    { transistor = "pfet_01v8", at = [4, 4], size = [0.42, 0.15] },
+    { transistor = "nfet_01v8", at = [4, -4], size = [0.42, 0.15] },
+    { transistor = "nfet_01v8", at = [-8, 0], size = [0.42, 0.15], gate = "up" },
+    { transistor = "nfet_01v8", at = [8, 0], size = [0.42, 0.15], gate = "up" }, { name = "VDD", at = [-4, 7] },
+    { name = "VDD", at = [4, 7] }, { wire = [[-4, 6], [-4, 7]] }, { wire = [[4, 6], [4, 7]] },
+    { name = "GND", at = [-4, -7] }, { name = "GND", at = [4, -7] }, { wire = [[-4, -6], [-4, -7]] },
+    { wire = [[4, -6], [4, -7]] }, { wire = [[-4, 2], [-4, -2]] }, { wire = [[4, 2], [4, -2]] },
+    { wire = [[-2, 4], [-2, -4]] }, { wire = [[2, 4], [2, -4]] }, { wire = [[-4, 1], [2, 1]] },
+    { wire = [[4, -1], [-2, -1]] }, { wire = [[-6, 0], [-4, 0]] }, { wire = [[6, 0], [4, 0]] },
+    { wire = [[-10, 0], [-10, -6], [-14, -6]] }, { wire = [[10, 0], [10, -6], [14, -6]] },
+    { wire = [[-8, 2], [-8, 11]] }, { wire = [[-14, 11], [8, 11], [8, 2]] }, { name = "Q", at = [-5, 0] },
+    { name = "QB", at = [5, 0] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Who wins?"
+text = """
+The bit is a 1: Q is 1, and QB is 0. You want to write a 0, so you hold **BL** at 0 and open the doors.
+
+Now the door pulls Q down, while the PMOS of the inverter pulls it up. Who should win?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "The PMOS"
+reply = "Then nothing could ever be written."
+
+[[step.choice]]
+text = "The door"
+right = true
+reply = "Right. The door is an NMOS, and electrons move more easily than holes. So it is stronger than a PMOS of the same size, and Q goes to 0."
+
+[[step.choice]]
+text = "Nobody, it stays in the middle"
+reply = "Then QB would be in the middle too. The ring always tips to one side."
+
+[[step]]
+kind = "draw"
+title = "The silicon"
+text = """
+It should be small, so everything has the smallest size: 0.42 µm wide and 0.15 µm long.
+
+Trace the outlines:
+
+1. The lower piece of `diff` is for the four NMOS: door, inverter, inverter, door. The upper one is for the two PMOS.
+2. The two long gates in `poly` belong to the inverters. The short ones at the sides, with a wide end, belong to the doors.
+"""
+view = "layout"
+start = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91],
+]
+ghost = [
+    ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37], ["poly", 0.85, 0.105, 1, 2.5],
+    ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065], ["poly", 0.42, 0.105, 0.57, 0.795],
+    ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+]
+check = ["matches_ghost()", "transistors(device='nfet_01v8', count=4, w='0.42 um')", "transistors(device='pfet_01v8', count=2, w='0.42 um')"]
+hint = "The doors have two boxes of poly each: a wide one at the edge of the cell, and a narrow one that goes down across the diff."
+solution = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91], ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37],
+    ["poly", 0.85, 0.105, 1, 2.5], ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065],
+    ["poly", 0.42, 0.105, 0.57, 0.795], ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+]
+
+[[step]]
+kind = "draw"
+title = "The ring"
+text = """
+The contacts are there now. Close the ring, on `li1`:
+
+- **Q** joins the NMOS and PMOS on the left, and goes over to the gate on the *right*.
+- **QB** joins those on the right, and goes over to the gate on the *left*.
+
+They have to get past each other on one layer. So one goes across at the top, and the other below it.
+
+Then label them **Q** and **QB**.
+"""
+view = "layout"
+start = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91], ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37],
+    ["poly", 0.85, 0.105, 1, 2.5], ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065],
+    ["poly", 0.42, 0.105, 0.57, 0.795], ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+    ["npc", -0.185, 0.745, 0.185, 1.115], ["npc", 2.115, 0.745, 2.485, 1.115],
+    ["licon1", -0.085, 0.845, 0.085, 1.015], ["licon1", 2.215, 0.845, 2.385, 1.015],
+    ["poly", 0.79, 1.025, 1.06, 1.355], ["poly", 1.24, 1.465, 1.51, 1.795], ["npc", 0.74, 1.005, 1.56, 1.815],
+    ["licon1", 0.84, 1.105, 1.01, 1.275], ["licon1", 1.29, 1.545, 1.46, 1.715],
+    ["licon1", 0.195, 0.345, 0.365, 0.515], ["licon1", 0.625, 0.345, 0.795, 0.515],
+    ["licon1", 1.065, 0.345, 1.235, 0.515], ["licon1", 1.505, 0.345, 1.675, 0.515],
+    ["licon1", 1.935, 0.345, 2.105, 0.515], ["licon1", 0.625, 2.075, 0.795, 2.245],
+    ["licon1", 1.065, 2.075, 1.235, 2.245], ["licon1", 1.505, 2.075, 1.675, 2.245],
+    ["li1", 1.065, -0.085, 1.235, 0.6], ["li1", 1.065, 1.99, 1.235, 2.805], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["li1", -0.085, 0.765, 0.085, 1.095], ["li1", 2.215, 0.765, 2.385, 1.095],
+    ["li1", 0.195, 0.265, 0.365, 0.595], ["li1", 1.935, 0.265, 2.105, 0.595], ["met1", 0, -0.14, 2.3, 0.14],
+    ["met1", 0, 2.58, 2.3, 2.86], { label = "GND", on = "met1", at = [0.3, 0] },
+    { label = "VDD", on = "met1", at = [0.3, 2.72] },
+]
+ghost = [
+    ["li1", 0.625, 0.265, 0.795, 0.935], ["li1", 0.42, 0.765, 0.795, 0.935], ["li1", 0.42, 0.765, 0.59, 1.715],
+    ["li1", 0.42, 1.545, 1.54, 1.715], ["li1", 0.625, 1.545, 0.795, 2.33], ["li1", 1.505, 0.265, 1.675, 1.275],
+    ["li1", 0.76, 1.105, 1.88, 1.275], ["li1", 1.71, 1.105, 1.88, 2.055], ["li1", 1.505, 1.885, 1.88, 2.055],
+    ["li1", 1.505, 1.885, 1.675, 2.33],
+]
+check = ["matches_ghost()", "label(name='Q')", "label(name='QB')", "apart(a='Q', b='QB')", "no_violations()"]
+hint = "Each side has five boxes of li1. Choose li1 before you place the labels: Q on the left, QB on the right."
+solution = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91], ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37],
+    ["poly", 0.85, 0.105, 1, 2.5], ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065],
+    ["poly", 0.42, 0.105, 0.57, 0.795], ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+    ["npc", -0.185, 0.745, 0.185, 1.115], ["npc", 2.115, 0.745, 2.485, 1.115],
+    ["licon1", -0.085, 0.845, 0.085, 1.015], ["licon1", 2.215, 0.845, 2.385, 1.015],
+    ["poly", 0.79, 1.025, 1.06, 1.355], ["poly", 1.24, 1.465, 1.51, 1.795], ["npc", 0.74, 1.005, 1.56, 1.815],
+    ["licon1", 0.84, 1.105, 1.01, 1.275], ["licon1", 1.29, 1.545, 1.46, 1.715],
+    ["licon1", 0.195, 0.345, 0.365, 0.515], ["licon1", 0.625, 0.345, 0.795, 0.515],
+    ["licon1", 1.065, 0.345, 1.235, 0.515], ["licon1", 1.505, 0.345, 1.675, 0.515],
+    ["licon1", 1.935, 0.345, 2.105, 0.515], ["licon1", 0.625, 2.075, 0.795, 2.245],
+    ["licon1", 1.065, 2.075, 1.235, 2.245], ["licon1", 1.505, 2.075, 1.675, 2.245],
+    ["li1", 1.065, -0.085, 1.235, 0.6], ["li1", 1.065, 1.99, 1.235, 2.805], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["li1", -0.085, 0.765, 0.085, 1.095], ["li1", 2.215, 0.765, 2.385, 1.095],
+    ["li1", 0.195, 0.265, 0.365, 0.595], ["li1", 1.935, 0.265, 2.105, 0.595], ["met1", 0, -0.14, 2.3, 0.14],
+    ["met1", 0, 2.58, 2.3, 2.86], ["li1", 0.625, 0.265, 0.795, 0.935], ["li1", 0.42, 0.765, 0.795, 0.935],
+    ["li1", 0.42, 0.765, 0.59, 1.715], ["li1", 0.42, 1.545, 1.54, 1.715], ["li1", 0.625, 1.545, 0.795, 2.33],
+    ["li1", 1.505, 0.265, 1.675, 1.275], ["li1", 0.76, 1.105, 1.88, 1.275], ["li1", 1.71, 1.105, 1.88, 2.055],
+    ["li1", 1.505, 1.885, 1.88, 2.055], ["li1", 1.505, 1.885, 1.675, 2.33],
+    { label = "GND", on = "met1", at = [0.3, 0] }, { label = "VDD", on = "met1", at = [0.3, 2.72] },
+    { label = "Q", on = "li1", at = [0.71, 0.6] }, { label = "QB", on = "li1", at = [1.59, 0.6] },
+]
+
+[[step]]
+kind = "draw"
+title = "Word line and bit lines"
+text = """
+Only the long wires are missing:
+
+1. The word line goes from side to side, on `met1`. Label it **WL**.
+2. The two bit lines go from bottom to top, on `met2`. Label the left one **BL** and the right one **BLB**.
+
+They cross, so they need two layers.
+"""
+view = "layout"
+start = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91], ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37],
+    ["poly", 0.85, 0.105, 1, 2.5], ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065],
+    ["poly", 0.42, 0.105, 0.57, 0.795], ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+    ["npc", -0.185, 0.745, 0.185, 1.115], ["npc", 2.115, 0.745, 2.485, 1.115],
+    ["licon1", -0.085, 0.845, 0.085, 1.015], ["licon1", 2.215, 0.845, 2.385, 1.015],
+    ["poly", 0.79, 1.025, 1.06, 1.355], ["poly", 1.24, 1.465, 1.51, 1.795], ["npc", 0.74, 1.005, 1.56, 1.815],
+    ["licon1", 0.84, 1.105, 1.01, 1.275], ["licon1", 1.29, 1.545, 1.46, 1.715],
+    ["licon1", 0.195, 0.345, 0.365, 0.515], ["licon1", 0.625, 0.345, 0.795, 0.515],
+    ["licon1", 1.065, 0.345, 1.235, 0.515], ["licon1", 1.505, 0.345, 1.675, 0.515],
+    ["licon1", 1.935, 0.345, 2.105, 0.515], ["licon1", 0.625, 2.075, 0.795, 2.245],
+    ["licon1", 1.065, 2.075, 1.235, 2.245], ["licon1", 1.505, 2.075, 1.675, 2.245],
+    ["li1", 1.065, -0.085, 1.235, 0.6], ["li1", 1.065, 1.99, 1.235, 2.805], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["li1", -0.085, 0.765, 0.085, 1.095], ["li1", 2.215, 0.765, 2.385, 1.095],
+    ["li1", 0.195, 0.265, 0.365, 0.595], ["li1", 1.935, 0.265, 2.105, 0.595], ["met1", 0, -0.14, 2.3, 0.14],
+    ["met1", 0, 2.58, 2.3, 2.86], ["li1", 0.625, 0.265, 0.795, 0.935], ["li1", 0.42, 0.765, 0.795, 0.935],
+    ["li1", 0.42, 0.765, 0.59, 1.715], ["li1", 0.42, 1.545, 1.54, 1.715], ["li1", 0.625, 1.545, 0.795, 2.33],
+    ["li1", 1.505, 0.265, 1.675, 1.275], ["li1", 0.76, 1.105, 1.88, 1.275], ["li1", 1.71, 1.105, 1.88, 2.055],
+    ["li1", 1.505, 1.885, 1.88, 2.055], ["li1", 1.505, 1.885, 1.675, 2.33], ["mcon", 0.195, 0.345, 0.365, 0.515],
+    ["met1", 0.12, 0.315, 0.44, 0.575], ["via", 0.205, 0.37, 0.355, 0.52], ["mcon", 1.935, 0.345, 2.105, 0.515],
+    ["met1", 1.86, 0.315, 2.18, 0.575], ["via", 1.945, 0.37, 2.095, 0.52], ["mcon", -0.085, 0.845, 0.085, 1.015],
+    ["mcon", 2.215, 0.845, 2.385, 1.015], { label = "GND", on = "met1", at = [0.3, 0] },
+    { label = "VDD", on = "met1", at = [0.3, 2.72] }, { label = "Q", on = "li1", at = [0.71, 0.6] },
+    { label = "QB", on = "li1", at = [1.59, 0.6] },
+]
+ghost = [
+    ["met1", -0.145, 0.815, 2.445, 1.045], ["met2", 0.15, 0, 0.41, 2.72], ["met2", 1.89, 0, 2.15, 2.72],
+]
+check = ["matches_ghost()", "matches(circuit='sram_bit')", "no_violations()"]
+hint = "WL is the wide outline in the middle. BL and BLB are the two tall ones. Each label goes on the layer of its wire."
+solution = [
+    ["prbndry", 0, 0, 2.3, 2.72], ["nsdm", 0, 0, 2.3, 1.015], ["psdm", 0, 1.825, 2.3, 2.72],
+    ["nwell", -0.19, 1.305, 2.49, 2.91], ["diff", 0.135, 0.235, 2.165, 0.655], ["diff", 0.565, 1.95, 1.735, 2.37],
+    ["poly", 0.85, 0.105, 1, 2.5], ["poly", 1.3, 0.105, 1.45, 2.5], ["poly", -0.165, 0.795, 0.57, 1.065],
+    ["poly", 0.42, 0.105, 0.57, 0.795], ["poly", 1.73, 0.795, 2.465, 1.065], ["poly", 1.73, 0.105, 1.88, 0.795],
+    ["npc", -0.185, 0.745, 0.185, 1.115], ["npc", 2.115, 0.745, 2.485, 1.115],
+    ["licon1", -0.085, 0.845, 0.085, 1.015], ["licon1", 2.215, 0.845, 2.385, 1.015],
+    ["poly", 0.79, 1.025, 1.06, 1.355], ["poly", 1.24, 1.465, 1.51, 1.795], ["npc", 0.74, 1.005, 1.56, 1.815],
+    ["licon1", 0.84, 1.105, 1.01, 1.275], ["licon1", 1.29, 1.545, 1.46, 1.715],
+    ["licon1", 0.195, 0.345, 0.365, 0.515], ["licon1", 0.625, 0.345, 0.795, 0.515],
+    ["licon1", 1.065, 0.345, 1.235, 0.515], ["licon1", 1.505, 0.345, 1.675, 0.515],
+    ["licon1", 1.935, 0.345, 2.105, 0.515], ["licon1", 0.625, 2.075, 0.795, 2.245],
+    ["licon1", 1.065, 2.075, 1.235, 2.245], ["licon1", 1.505, 2.075, 1.675, 2.245],
+    ["li1", 1.065, -0.085, 1.235, 0.6], ["li1", 1.065, 1.99, 1.235, 2.805], ["mcon", 1.065, -0.085, 1.235, 0.085],
+    ["mcon", 1.065, 2.635, 1.235, 2.805], ["li1", -0.085, 0.765, 0.085, 1.095], ["li1", 2.215, 0.765, 2.385, 1.095],
+    ["li1", 0.195, 0.265, 0.365, 0.595], ["li1", 1.935, 0.265, 2.105, 0.595], ["met1", 0, -0.14, 2.3, 0.14],
+    ["met1", 0, 2.58, 2.3, 2.86], ["li1", 0.625, 0.265, 0.795, 0.935], ["li1", 0.42, 0.765, 0.795, 0.935],
+    ["li1", 0.42, 0.765, 0.59, 1.715], ["li1", 0.42, 1.545, 1.54, 1.715], ["li1", 0.625, 1.545, 0.795, 2.33],
+    ["li1", 1.505, 0.265, 1.675, 1.275], ["li1", 0.76, 1.105, 1.88, 1.275], ["li1", 1.71, 1.105, 1.88, 2.055],
+    ["li1", 1.505, 1.885, 1.88, 2.055], ["li1", 1.505, 1.885, 1.675, 2.33], ["mcon", 0.195, 0.345, 0.365, 0.515],
+    ["met1", 0.12, 0.315, 0.44, 0.575], ["via", 0.205, 0.37, 0.355, 0.52], ["mcon", 1.935, 0.345, 2.105, 0.515],
+    ["met1", 1.86, 0.315, 2.18, 0.575], ["via", 1.945, 0.37, 2.095, 0.52], ["mcon", -0.085, 0.845, 0.085, 1.015],
+    ["mcon", 2.215, 0.845, 2.385, 1.015], ["met1", -0.145, 0.815, 2.445, 1.045], ["met2", 0.15, 0, 0.41, 2.72],
+    ["met2", 1.89, 0, 2.15, 2.72], { label = "GND", on = "met1", at = [0.3, 0] },
+    { label = "VDD", on = "met1", at = [0.3, 2.72] }, { label = "Q", on = "li1", at = [0.71, 0.6] },
+    { label = "QB", on = "li1", at = [1.59, 0.6] }, { label = "WL", on = "met1", at = [0.6, 0.93] },
+    { label = "BL", on = "met2", at = [0.28, 1.5] }, { label = "BLB", on = "met2", at = [2.02, 1.5] },
+]
+
+[[step]]
+kind = "probe"
+title = "Write, then read"
+text = """
+Press **Simulate** and click **Q**. BL and BLB have three buttons: 0, 1 and **let go**. Go through these in order:
+
+1. BL = 0, BLB = 1, WL = 1: write a 0.
+2. WL = 0: close the doors.
+3. BL = 1, BLB = 1: fill both lines up. That's called **precharge**.
+4. Let go of both lines, then WL = 1: read.
+
+In the last one, look at BL and BLB. The cell pulls one of them down to 0, and that's how you know which bit it has.
+"""
+view = "layout"
+rows = ["BL=0, BLB=1, WL=1", "BL=0, BLB=1, WL=0", "BL=1, BLB=1, WL=0", "BL=Z, BLB=Z, WL=1"]
+in_order = true
+wire = "Q"
+gives = ["0", "0", "0", "0"]
+hint = "Set the lines first, and WL last. In the fourth one, press \"let go\" for BL and BLB while WL is still 0."
+keep = "my_sram_bit"
+
+[[step]]
+kind = "probe"
+title = "A line left at 0"
+text = """
+What if nobody fills the lines up, and both are still at 0? Try it:
+
+1. BL = 0, BLB = 0, WL = 1
+2. WL = 0
+
+Watch **Q**.
+"""
+view = "layout"
+rows = ["BL=0, BLB=0, WL=1", "BL=0, BLB=0, WL=0"]
+in_order = true
+wire = "Q"
+gives = ["0", "X"]
+hint = "Set BL and BLB to 0 first, then WL to 1, and then WL to 0."
+
+[[step]]
+kind = "quiz"
+title = "What happened?"
+text = """
+Q is **X** now: nobody can say if it is 0 or 1. Why?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "Both sides were pulled to 0"
+right = true
+reply = "Right. When the doors close, the ring starts from the middle and tips to one side, by chance. Your bit is gone, just because you tried to read it."
+
+[[step.choice]]
+text = "The cell has no power"
+reply = "VDD is still there."
+
+[[step.choice]]
+text = "WL was open for too short"
+reply = "It would be the same after an hour."
+
+[[step]]
+kind = "spice"
+title = "With real voltages"
+text = """
+In a real memory, a bit line passes many cells. So it's a long wire, and the small cell takes a while to pull it down.
+
+Press **Simulate**, then **Voltages**. Set the **load on each output** to **20 fF**, for a line with many rows. ICLP writes a 0 and reads it, then writes a 1 and reads that.
+
+Look at **Q** in the first reading, a little after 4 ns.
+"""
+memory = true
+load = 20
+hint = "Press Simulate, then Voltages. The load is the number after \"Load on each output\". If the plot shows something else, choose \"Write and read\"."
+
+[[step]]
+kind = "number"
+title = "A small bump"
+text = """
+Q should be 0, but it isn't quite. The line is full of charge, and all of it leaves through the cell. So Q goes up for a moment.
+
+How high does it get? It's in the list on the right.
+"""
+answer = 0.27
+tolerance = 0.05
+unit = "V"
+reply = "Yes. At about 0.8 V, the ring would tip over, and reading would change the bit. The distance between the two is the **margin**."
+hint = "Look for the line \"Reading lifts the 0 on Q to …\"."
+
+[[step]]
+kind = "read"
+title = "Why the margin matters"
+text = """
+There seems to be a lot of room. But no two transistors are the same: one has a little more doping, another is a little narrower.
+
+A memory of 1 MB has 8 million cells. Even if only one in a million is bad, that's 8 wrong bits. So the margin has to be large enough for the worst of them.
+
+It gets smaller with less voltage, too. In many chips, the memory decides how low VDD can go.
+"""
+
+[[step]]
+kind = "number"
+title = "How big is it?"
+text = """
+Your cell is 2.30 × 2.72 µm. That's 6.3 µm², as big as your NAND gate. The flip-flop takes 43.8 µm².
+
+How many cells fit into the space of one flip-flop? Round down.
+"""
+answer = 6
+reply = "Yes, nearly 7. SkyWater has a cell that is even smaller, with 1.20 × 1.58 µm. It breaks the usual design rules, on purpose: the factory has checked that one shape very carefully, and allows it only in memories."
+hint = "43.8 ÷ 6.3."
