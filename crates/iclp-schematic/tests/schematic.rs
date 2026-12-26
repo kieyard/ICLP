@@ -248,7 +248,7 @@ fn the_symbol_to_be_placed_can_be_turned() {
 
 fn joined(s: &Schematic) -> Vec<Vec<bool>> {
     let nets = Wiring::new(s, &tech()).parts.concat();
-    let row = |a: &usize| nets.iter().map(|b| a == b).collect();
+    let row = |a: &Vec<usize>| nets.iter().map(|b| a == b).collect();
     nets.iter().map(row).collect()
 }
 

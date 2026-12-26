@@ -18,6 +18,9 @@ pub fn is_high(name: &str, tech: &Technology) -> bool {
     devices.any(|d| d.channel == Channel::P && d.is_body(name))
 }
 
+/// How far the box behind it can be seen, if a symbol stands for several cells.
+const BEHIND: f32 = 0.3;
+
 /// Half the width and height of the box that stands for a cell.
 fn half(left: &[String], right: &[String]) -> (i64, i64) {
     let longest = |names: &[String]| names.iter().map(|n| n.chars().count()).max().unwrap_or(0);
@@ -80,6 +83,20 @@ pub fn pin_names(part: &SchematicPart) -> Vec<(String, [f32; 2], [i8; 2])> {
     at.collect()
 }
 
+/// The short lines from a cell's pins to its box, in the order of [`pins`].
+/// Other parts have none.
+pub fn stubs(part: &SchematicPart) -> Vec<[[f32; 2]; 2]> {
+    if !matches!(part.symbol, Symbol::Cell { .. }) {
+        return Vec::new();
+    }
+    let own = own_pins(&part.symbol).into_iter();
+    own.map(|p| {
+        let (x, y) = (p.x as f32, p.y as f32);
+        [put(part, [x, y]), put(part, [x - x.signum(), y])]
+    })
+    .collect()
+}
+
 /// A point of the symbol, on the drawing.
 fn put(part: &SchematicPart, [x, y]: [f32; 2]) -> [f32; 2] {
     // Only whole numbers can be turned exactly, so this turns the two axes.
@@ -112,10 +129,22 @@ pub fn strokes(part: &SchematicPart, tech: &Technology) -> Vec<Stroke> {
             }
             out
         }
-        Symbol::Cell { left, right, .. } => {
+        Symbol::Cell {
+            left,
+            right,
+            copies,
+            ..
+        } => {
             let (w, h) = half(left, right);
             let (w, h) = (w as f32, h as f32);
             let mut out = vec![line(&[[-w, -h], [w, -h], [w, h], [-w, h], [-w, -h]])];
+            if *copies > 1 {
+                // The edge of another one behind it.
+                let d = BEHIND;
+                let edge = [[d - w, h], [d - w, h + d], [w + d, h + d]];
+                out.push(line(&edge));
+                out.push(line(&[[w + d, h + d], [w + d, d - h], [w, d - h]]));
+            }
             for p in own_pins(&part.symbol) {
                 let (x, y) = (p.x as f32, p.y as f32);
                 out.push(line(&[[x, y], [x - x.signum(), y]]));
@@ -154,7 +183,15 @@ pub fn strokes(part: &SchematicPart, tech: &Technology) -> Vec<Stroke> {
 pub fn name_at(part: &SchematicPart, tech: &Technology) -> ([f32; 2], [i8; 2]) {
     let [x, y]: [f32; 2] = match &part.symbol {
         Symbol::Transistor { .. } => [0.5, 0.0],
-        Symbol::Cell { left, right, .. } => [0.0, half(left, right).1 as f32 + 0.2],
+        Symbol::Cell {
+            left,
+            right,
+            copies,
+            ..
+        } => {
+            let behind = if *copies > 1 { BEHIND } else { 0.0 };
+            [0.0, half(left, right).1 as f32 + 0.2 + behind]
+        }
         Symbol::Supply(n) if is_high(n, tech) => [0.0, 1.2],
         Symbol::Supply(_) => [0.0, -1.9],
         Symbol::Pin(_) => [-1.4, 0.0],

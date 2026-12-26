@@ -150,8 +150,9 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 | `{ label = "A", on = "metal1", at = [4, 18] }` | a label, to name a wire |
 | `{ cell = "nand2", at = [22, 0] }` | a ready-made gate, from [`cells.toml`](cells.toml) or, for SKY130, [`cells-sky130.toml`](cells-sky130.toml) |
 | `{ spare = "and2" }` | nothing, but the learner can place this cell |
-| `{ symbol = "and2", at = [4, -2] }` | the symbol of a cell that is placed or spare, in the schematic |
-| `{ pin = "A", at = [-6, 5] }` | a pin of the schematic, with its tip there; `flip = true` for one on the right |
+| `{ symbol = "and2", at = [4, -2] }` | the symbol of a cell that is placed or spare, in the schematic; `copies = 32` if it stands for many |
+| `{ pin = "A", at = [-6, 5] }` | a pin of the schematic, with its tip there; `flip = true` for one on the right. `A[7:0]` is eight pins |
+| `{ name = "A[6:0],GND", at = [-6, 5] }` | a name for a wire of the schematic, or for several |
 | `{ wire = [[-6, 5], [1, 5]] }` | a wire of the schematic, through these corners |
 
 The schematic has a grid of its own, in whole steps. A symbol with two pins on its left has them 3

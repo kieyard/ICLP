@@ -67,13 +67,19 @@ impl Comparison<'_> {
             && a.parts.iter().zip(&b.parts).all(|(x, y)| {
                 let same = match (&x.symbol, &y.symbol) {
                     (
-                        Symbol::Cell { cell, left, right },
+                        Symbol::Cell {
+                            cell,
+                            left,
+                            right,
+                            copies,
+                        },
                         Symbol::Cell {
                             cell: other,
                             left: l,
                             right: r,
+                            copies: c,
                         },
-                    ) => left == l && right == r && self.same(*cell, *other),
+                    ) => left == l && right == r && copies == c && self.same(*cell, *other),
                     (x, y) => x == y,
                 };
                 same && x.place == y.place

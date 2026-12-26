@@ -164,7 +164,7 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
 2. ✅ **Lessons E10.1–E10.4:** latches and the flip-flop.
 3. ✅ **Timing:** setup time, hold time and the fastest clock; then lessons E10.5–E10.9, up to a
    working program counter.
-4. **Buses in the schematic:** draw 32 wires as one, and place 32 copies of a cell as one symbol.
+4. ✅ **Buses in the schematic:** draw 32 wires as one, and place 32 copies of a cell as one symbol.
 5. **Lessons E11:** multiplexers, comparators, the shifter and the 32-bit ALU.
 6. **Lessons E12:** the SRAM cell, memory arrays and the register file.
 

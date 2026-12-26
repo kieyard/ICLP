@@ -29,6 +29,7 @@
 //! ```
 
 mod adopt;
+mod bus;
 mod cell;
 mod copy;
 mod edit;
@@ -38,6 +39,7 @@ mod pins;
 mod schematic;
 mod shape;
 
+pub use bus::{MOST_WIRES, clean_wire_name, is_wire_name, short_name, wire_key, wire_names};
 pub use cell::{Array, Cell, Generated, Instance};
 pub use edit::{Change, Document, EditError, Editor};
 pub use label::Label;

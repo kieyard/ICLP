@@ -60,12 +60,13 @@ pub fn starting_layout(
                     rows[row].push((Piece::Transistor(part), around));
                 }
             }
-            Symbol::Cell { cell, .. } => {
+            Symbol::Cell { cell, copies, .. } => {
                 let name = lib.cell(*cell).map_or("?", |c| c.name());
                 let around = lib.bbox(*cell).ok_or_else(|| {
                     format!("{} can't be placed, as {name} has no layout yet", names[i])
                 })?;
-                rows[2].push((Piece::Cell(*cell), around));
+                let all = std::iter::repeat_n((Piece::Cell(*cell), around), *copies as usize);
+                rows[2].extend(all);
             }
             _ => {}
         }

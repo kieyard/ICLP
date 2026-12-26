@@ -6,16 +6,61 @@ use crate::cross::{Lit, Picked};
 use crate::generate;
 use crate::probe;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Shape, Stroke, Vec2};
-use iclp_db::{Label, Schematic, Symbol};
+use iclp_db::{MOST_WIRES, Schematic, Symbol, clean_wire_name};
 use iclp_edit::{Copied, EditSession, Pointer, Turn};
 use iclp_gen::Part;
 use iclp_schematic::{Edit, Editor, Item, Piece, Stroke as Line, Tool, Wiring};
+use iclp_sim::{Bus, Level};
 use iclp_tech::Technology;
+use std::collections::BTreeMap;
 
 /// The fewest and most pixels that a step of the grid can take.
 const ZOOM: (f64, f64) = (3.0, 90.0);
 /// Below this, sizes and names would only be in the way.
 const READABLE: f64 = 8.0;
+
+/// How much thicker a line for several wires is.
+const BUS: f32 = 2.2;
+
+/// What is on a line in a simulation.
+struct Value {
+    /// The level, if all of its wires have the same.
+    level: Option<Level>,
+    /// The level, or the number that the wires are together.
+    text: String,
+}
+
+impl Value {
+    fn of(nets: &[usize], levels: &BTreeMap<usize, Level>) -> Option<Value> {
+        let all = nets.iter().map(|n| levels.get(n).copied());
+        let all: Vec<Level> = all.collect::<Option<_>>()?;
+        let first = *all.first()?;
+        if all.len() == 1 {
+            let text = first.symbol().to_string();
+            let level = Some(first);
+            return Some(Value { level, text });
+        }
+        let bus = Bus {
+            name: String::new(),
+            pins: (0..all.len()).collect(),
+        };
+        let number = match all.len() {
+            0..=64 => bus.number(|i| all[i].bit()),
+            _ => None,
+        };
+        Some(Value {
+            level: all.iter().all(|l| *l == first).then_some(first),
+            text: number.map_or_else(|| "?".into(), |n| bus.text(n)),
+        })
+    }
+}
+
+fn copies_of(symbol: &Symbol) -> u32 {
+    match symbol {
+        Symbol::Cell { copies, .. } => *copies,
+        _ => 1,
+    }
+}
 
 /// What is being typed about the selected symbol.
 struct Form {
@@ -47,8 +92,10 @@ pub struct View {
     /// The cell that is being placed, and its name.
     cell: Option<(String, Copied)>,
     wiring: Wiring,
+    /// The cells in the drawing, with every copy.
+    placed: usize,
     /// The wire under the pointer.
-    pointed: Option<usize>,
+    pointed: Option<Vec<usize>>,
 }
 
 impl Default for View {
@@ -67,6 +114,7 @@ impl Default for View {
             name: "n1".into(),
             cell: None,
             wiring: Wiring::default(),
+            placed: 0,
             pointed: None,
         }
     }
@@ -112,6 +160,24 @@ fn next_name(name: &str, s: &Schematic) -> String {
         let mut names = s.parts.iter().filter_map(|p| p.symbol.name());
         names.any(|m| m.eq_ignore_ascii_case(n))
     };
+    // B[7:0] comes after A[7:0].
+    if let Some((stem, wires)) = name.split_once('[').filter(|n| !n.0.is_empty()) {
+        let on = |p: &iclp_db::SchematicPart| {
+            let symbol = match p.symbol.name()?.strip_suffix(&format!("[{wires}")) {
+                Some(n) => Symbol::Pin(n.to_owned()),
+                None => return None,
+            };
+            Some(iclp_db::SchematicPart {
+                symbol,
+                place: p.place,
+            })
+        };
+        let alike = Schematic {
+            parts: s.parts.iter().filter_map(on).collect(),
+            wires: Vec::new(),
+        };
+        return format!("{}[{wires}", next_name(stem, &alike));
+    }
     let stem = name.trim_end_matches(|c: char| c.is_ascii_digit());
     if let Ok(n) = name[stem.len()..].parse::<u32>() {
         let mut later = (n..=n.saturating_add(10_000)).map(|n| format!("{stem}{n}"));
@@ -132,7 +198,15 @@ fn fields(ui: &mut egui::Ui, tech: &Technology, symbol: &mut Symbol) {
     egui::Grid::new("symbol fields")
         .num_columns(2)
         .show(ui, |ui| match symbol {
-            Symbol::Cell { .. } => {}
+            Symbol::Cell { copies, .. } => {
+                ui.label("Copies");
+                let most = MOST_WIRES as u32;
+                let drag = egui::DragValue::new(copies).range(1..=most).speed(0.1);
+                let tip = "How many cells this one symbol stands for. A pin takes a wire for \
+                           each of them, or one that they all share";
+                ui.add(drag).on_hover_text(tip);
+                ui.end_row();
+            }
             Symbol::Transistor {
                 width, length: l, ..
             } => {
@@ -143,7 +217,10 @@ fn fields(ui: &mut egui::Ui, tech: &Technology, symbol: &mut Symbol) {
             }
             Symbol::Supply(n) | Symbol::Pin(n) | Symbol::Name(n) => {
                 ui.label("Name");
-                ui.add(egui::TextEdit::singleline(n).desired_width(110.0));
+                let tip = "A[7:0] stands for eight wires, from A7 to A0. Several names can be \
+                           put together with commas, and GND*3 is GND three times";
+                let edit = egui::TextEdit::singleline(n).desired_width(110.0);
+                ui.add(edit).on_hover_text(tip);
                 ui.end_row();
             }
         });
@@ -156,9 +233,9 @@ fn usable(symbol: &Symbol) -> Option<Symbol> {
             (*width > 0 && *length > 0).then(|| symbol.clone())
         }
         Symbol::Cell { .. } => Some(symbol.clone()),
-        Symbol::Supply(n) => Label::clean(n).map(Symbol::Supply),
-        Symbol::Pin(n) => Label::clean(n).map(Symbol::Pin),
-        Symbol::Name(n) => Label::clean(n).map(Symbol::Name),
+        Symbol::Supply(n) => iclp_db::Label::clean(n).map(Symbol::Supply),
+        Symbol::Pin(n) => clean_wire_name(n).map(Symbol::Pin),
+        Symbol::Name(n) => clean_wire_name(n).map(Symbol::Name),
     }
 }
 
@@ -242,19 +319,19 @@ impl View {
     /// The transistors in the drawing, for the status bar, and the name of the
     /// wire that is pointed at.
     pub fn status(&self) -> String {
-        let count = |letter: char, one: &str| {
-            let names = self.wiring.names.iter();
-            match names.filter(|n| n.starts_with(letter)).count() {
-                1 => format!("1 {one}"),
-                n => format!("{n} {one}s"),
-            }
+        let count = |n: usize, one: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {one}s"),
         };
-        let mut text = count('M', "transistor");
-        if self.wiring.names.iter().any(|n| n.starts_with('X')) {
-            text = format!("{text}, {}", count('X', "cell"));
+        let names = self.wiring.names.iter();
+        let transistors = names.filter(|n| n.starts_with('M')).count();
+        let mut text = count(transistors, "transistor");
+        if self.placed > 0 {
+            text = format!("{text}, {}", count(self.placed, "cell"));
         }
-        if let Some(net) = self.pointed.and_then(|n| self.wiring.nets.get(n)) {
-            text = format!("Wire {}   {text}", net.name);
+        if let Some(nets) = &self.pointed {
+            let many = if nets.len() > 1 { "Wires" } else { "Wire" };
+            text = format!("{many} {}   {text}", self.wiring.title(nets));
         }
         text
     }
@@ -306,8 +383,8 @@ impl View {
     pub fn picked(&self, session: &EditSession) -> Option<(Picked, String)> {
         let chosen = self.editor.selection();
         let item = chosen.first().filter(|_| chosen.len() == 1)?;
-        let net = match item {
-            Item::Wire(i) => *self.wiring.wires.get(*i)?,
+        let net: &Vec<usize> = match item {
+            Item::Wire(i) => self.wiring.wires.get(*i)?,
             Item::Part(i) => {
                 let title = self.wiring.names.get(*i)?;
                 if !title.is_empty() {
@@ -319,16 +396,22 @@ impl View {
                     };
                     return Some((Picked::Part(*i), title));
                 }
-                *self.wiring.parts.get(*i)?.first()?
+                self.wiring.parts.get(*i)?.first()?
             }
         };
-        let name = &self.wiring.nets.get(net)?.name;
-        Some((Picked::Net(net), format!("Wire {name}")))
+        let name = self.wiring.title(net);
+        let many = if net.len() > 1 { "Wires" } else { "Wire" };
+        Some((Picked::Nets(net.clone()), format!("{many} {name}")))
     }
 
     /// Works out what is joined, and looks for symbols that need an update.
     fn look(&mut self, s: &Schematic, session: &EditSession, tech: &Technology) {
         self.wiring = Wiring::new(s, tech);
+        let copies = s.parts.iter().map(|p| match p.symbol {
+            Symbol::Cell { copies, .. } => copies as usize,
+            _ => 0,
+        });
+        self.placed = copies.sum();
         let lib = session.library();
         for (i, p) in s.parts.iter().enumerate() {
             if let Symbol::Cell { cell, .. } = &p.symbol
@@ -500,12 +583,16 @@ impl View {
             return;
         };
         let mut symbol = symbol.clone();
-        if matches!(symbol, Symbol::Supply(_) | Symbol::Cell { .. }) {
+        if matches!(symbol, Symbol::Supply(_)) {
             return;
         }
         ui.add_space(4.0);
         let before = symbol.clone();
         fields(ui, tech, &mut symbol);
+        if matches!(symbol, Symbol::Pin(_) | Symbol::Name(_)) {
+            let hint = "A[7:0] stands for eight wires, A7 to A0.";
+            ui.label(RichText::new(hint).small().weak());
+        }
         let hint = "R turns it, H and V mirror it. Esc when you're done.";
         ui.label(RichText::new(hint).small().weak());
         if symbol == before {
@@ -572,7 +659,13 @@ impl View {
                 let tip = "Gives the symbol the pins that the cell has now";
                 if ui.button("Update the symbol").on_hover_text(tip).clicked() {
                     match iclp_schematic::symbol_of(session.library(), cell, tech) {
-                        Ok(now) => form.symbol = now,
+                        Ok(now) => {
+                            let before = copies_of(&form.symbol);
+                            form.symbol = now;
+                            if let Symbol::Cell { copies, .. } = &mut form.symbol {
+                                *copies = before;
+                            }
+                        }
                         Err(e) => session.say(&format!("Could not update it: {e}")),
                     }
                 }
@@ -649,7 +742,10 @@ impl View {
         let boxes = s.parts.iter().map(|p| {
             let [l, b, r, t] = iclp_schematic::area(p, tech).map(f64::from);
             // A pin also shows its level in a simulation: "COUT = 0".
-            let name = p.symbol.name().map_or(0, |n| n.chars().count() + 4);
+            let name = p.symbol.name().map_or(0, |n| {
+                let value = if n.contains([':', ',']) { 13 } else { 4 };
+                n.chars().count() + value
+            });
             let side = (0.6 * name as f64).max(2.5);
             [l - side, b - 2.0, r + side, t + 2.0]
         });
@@ -705,14 +801,15 @@ impl View {
         let pointed = pointer.and_then(|p| {
             let at = self.to_world(rect, p);
             match Editor::pick(shown, tech, at, 5.0 / self.zoom)? {
-                Item::Wire(i) => self.wiring.wires.get(i).copied(),
+                Item::Wire(i) => self.wiring.wires.get(i).cloned(),
                 Item::Part(i) => shown.parts[i]
                     .symbol
                     .name()
-                    .map(|_| self.wiring.parts[i][0]),
+                    .map(|_| self.wiring.parts[i][0].clone()),
             }
         });
-        self.pointed = pointed;
+        self.pointed.clone_from(&pointed);
+        let pointed = pointed.unwrap_or_default();
 
         let colors = Colors::new(ui);
         let painter = ui.painter_at(rect);
@@ -725,11 +822,20 @@ impl View {
             painter.line_segment(ends, Stroke::new(width, color));
         };
         // They are of the wires as they are now, not as they may become.
-        let level = |net| lit.levels.get(&net).copied().filter(|_| moving.is_none());
+        let value = |nets: &[usize]| match moving {
+            None => Value::of(nets, &lit.levels),
+            Some(_) => None,
+        };
+        let is_lit = |nets: &[usize]| {
+            let mut nets = nets.iter();
+            nets.any(|n| pointed.contains(n) || lit.nets.contains(n))
+        };
         for (i, w) in shown.wires.iter().enumerate() {
-            let net = self.wiring.wires[i];
-            let lit = pointed == Some(net) || lit.nets.contains(&net);
-            match (selected(Item::Wire(i)), level(net), lit) {
+            let nets = &self.wiring.wires[i];
+            // A line for several wires is a thick one.
+            let thick = if nets.len() > 1 { thick * BUS } else { thick };
+            let level = value(nets).and_then(|v| v.level);
+            match (selected(Item::Wire(i)), level, is_lit(nets)) {
                 (true, _, _) => seg(w, colors.chosen, thick * 1.6),
                 (_, Some(l), true) => seg(w, probe::color(l), thick * 3.0),
                 (_, Some(l), _) => seg(w, probe::color(l), thick * 1.6),
@@ -741,21 +847,27 @@ impl View {
             let at = self.to_screen(rect, [p.x as f64, p.y as f64]);
             painter.circle_filled(at, thick * 2.2, colors.wire);
         }
+        self.counts(&painter, rect, shown, colors.wire);
         for (i, part) in shown.parts.iter().enumerate() {
-            let on = |n: &usize| Some(*n) == pointed || lit.nets.contains(n);
-            let lit = lit.parts.contains(&i)
-                || (part.symbol.name().is_some() && self.wiring.parts[i].iter().any(on));
+            let nets = &self.wiring.parts[i];
+            let lit = lit.parts.contains(&i) || (part.symbol.name().is_some() && is_lit(&nets[0]));
             let color = match (selected(Item::Part(i)), lit) {
                 (true, _) => colors.chosen,
                 (_, true) => colors.pointed,
                 _ => colors.symbol,
             };
             self.symbol(&painter, rect, tech, part, (color, thick));
+            for (line, nets) in iclp_schematic::stubs(part).iter().zip(nets) {
+                if nets.len() > 1 {
+                    let ends = line.map(|p| self.to_screen(rect, p.map(f64::from)));
+                    painter.line_segment(ends, Stroke::new(thick * BUS, color));
+                }
+            }
             let mut title = self.title(session, i, part);
             if part.symbol.name().is_some()
-                && let Some(l) = level(self.wiring.parts[i][0])
+                && let Some(v) = value(&nets[0])
             {
-                title = format!(" = {}", l.symbol());
+                title = format!(" = {}", v.text);
             }
             self.text(&painter, rect, tech, part, (color, &title));
         }
@@ -917,13 +1029,48 @@ impl View {
         }
     }
 
+    /// Writes on each bus how many wires it is, on its longest piece.
+    fn counts(&self, painter: &egui::Painter, rect: Rect, s: &Schematic, color: Color32) {
+        if self.zoom < READABLE {
+            return;
+        }
+        let mut longest: BTreeMap<usize, (i64, usize)> = BTreeMap::new();
+        for (i, w) in s.wires.iter().enumerate() {
+            if self.wiring.wires[i].len() > 1 {
+                let [a, b] = w.ends();
+                let size = (b.x - a.x) + (b.y - a.y);
+                let best = longest.entry(self.wiring.runs[i]).or_insert((size, i));
+                *best = (*best).max((size, i));
+            }
+        }
+        for (_, i) in longest.into_values() {
+            let [a, b] = s.wires[i].ends();
+            let middle = [(a.x + b.x) as f64 / 2.0, (a.y + b.y) as f64 / 2.0];
+            let at = self.to_screen(rect, middle);
+            let z = self.zoom as f32;
+            let slash = egui::vec2(z * 0.22, -z * 0.32);
+            painter.line_segment([at - slash, at + slash], Stroke::new(1.5, color));
+            let (beside, way) = match s.wires[i].is_level() {
+                // Names are written above their line.
+                true => (egui::vec2(0.0, z * 0.35), Align2::CENTER_TOP),
+                false => (egui::vec2(z * 0.4, 0.0), Align2::LEFT_CENTER),
+            };
+            let font = FontId::proportional((z * 0.5).clamp(9.0, 15.0));
+            let count = self.wiring.wires[i].len();
+            painter.text(at + beside, way, count, font, color);
+        }
+    }
+
     /// What a transistor or cell is called.
     fn title(&self, session: &EditSession, i: usize, part: &iclp_db::SchematicPart) -> String {
         let title = &self.wiring.names[i];
         match part.symbol {
-            Symbol::Cell { cell, .. } => {
+            Symbol::Cell { cell, copies, .. } => {
                 let name = session.library().cell(cell).map_or("?", |c| c.name());
-                format!("{title} {name}")
+                match copies {
+                    1 => format!("{title} {name}"),
+                    n => format!("{title} {name} \u{d7}{n}"),
+                }
             }
             _ => title.clone(),
         }
@@ -996,10 +1143,28 @@ mod tests {
             ("A0", &["A0"], "A1"),
             ("sum", &["sum"], "sum"),
             ("Z", &["Z"], "Z"),
+            ("A[7:0]", &["A[7:0]", "B[3:0]"], "B[7:0]"),
+            ("OP[7:0]", &["OP[7:0]"], "OP[7:0]"),
             ("", &[], ""),
         ] {
             assert_eq!(next_name(name, &with(used)), next);
         }
+    }
+
+    #[test]
+    fn a_bus_shows_its_wires_as_a_number() {
+        let levels = |all: &[Level]| all.iter().copied().enumerate().collect();
+        let (zero, one) = (Level::Zero, Level::One);
+        let value = |all: &[Level]| {
+            let nets: Vec<usize> = (0..all.len()).collect();
+            let v = Value::of(&nets, &levels(all)).unwrap();
+            (v.text, v.level)
+        };
+        assert_eq!(value(&[one]), ("1".into(), Some(one)));
+        assert_eq!(value(&[zero, one, one, zero]), ("6".into(), None));
+        assert_eq!(value(&[one; 12]), ("0xFFF".into(), Some(one)));
+        assert_eq!(value(&[zero, Level::Unknown]), ("?".into(), None));
+        assert!(Value::of(&[0, 1], &levels(&[one])).is_none());
     }
 
     #[test]

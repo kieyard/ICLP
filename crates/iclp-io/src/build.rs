@@ -30,6 +30,7 @@ pub(crate) enum RawSymbol {
         cell: String,
         left: Vec<String>,
         right: Vec<String>,
+        copies: u32,
     },
     Other(Symbol),
 }
@@ -109,10 +110,16 @@ pub(crate) fn build(raw: RawLibrary) -> Result<Library, Error> {
         for (symbol, place) in c.symbols {
             let symbol = match symbol {
                 RawSymbol::Other(s) => s,
-                RawSymbol::Cell { cell, left, right } => Symbol::Cell {
+                RawSymbol::Cell {
+                    cell,
+                    left,
+                    right,
+                    copies,
+                } => Symbol::Cell {
                     cell: *ids.get(&cell).ok_or_else(|| missing(&cell))?,
                     left,
                     right,
+                    copies,
                 },
             };
             parts.push(SchematicPart { symbol, place });

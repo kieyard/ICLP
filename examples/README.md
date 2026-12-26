@@ -1,7 +1,7 @@
 # Example designs
 
-Open any of these in the app with **File → Open**. All but the last use the `iclp-edu`
-teaching process. They go from a single transistor to an 8-bit adder and a counter, in this order:
+Open any of these in the app with **File → Open**. All but the last two use the `iclp-edu`
+teaching process. They go from a single transistor to an 8-bit adder, a counter and a program counter, in this order:
 
 | File | What it is | Transistors | Inputs → outputs |
 |------|------------|------------:|------------------|
@@ -17,6 +17,7 @@ teaching process. They go from a single transistor to an 8-bit adder and a count
 | [`adder2.iclp`](adder2.iclp) | Adds two 2-bit numbers and a carry: two full adders with the carry chained | 64 | A0, B0, A1, B1, CIN → S0, S1, COUT |
 | [`adder8.iclp`](adder8.iclp) | Adds two 8-bit numbers and a carry: eight `full_adder` cells. Press **K** to see them as black boxes | 256 | A0–A7, B0–B7, CIN → S0–S7, COUT |
 | [`counter4.iclp`](counter4.iclp) | A 4-bit counter, all of `nand2` cells: it goes up by one every time the clock rises. Press **Simulate**, set RST to 1, press **Tick**, set RST back to 0, and tick on | 256 | CLK, RST (back to 0) → Q0–Q3 |
+| [`sky130_pc32.iclp`](sky130_pc32.iclp) | The program counter of a 32-bit CPU, for `sky130`: it adds 4 every time the clock rises. Its schematic is one symbol that stands for 32 cells | 2176 | CLK, RST → PC0–PC31 |
 | [`sky130_inverter.iclp`](sky130_inverter.iclp) | The NOT gate again, drawn for SkyWater's real `sky130` process | 2 | A → Y |
 
 Each name is a label on the layout, on the wire it belongs to. In every gate, the metal1 rail along the top is VDD (logic 1) and the one along
@@ -30,10 +31,13 @@ The simple teaching process has no well or substrate taps yet, so these cells ha
 either; a real chip needs them. The `sky130` inverter does have them: they are the strips of
 `tap` under its rails.
 
-The inverter, the NAND gate, the AND gate and the full adder have a schematic as well. The last
-two are made of symbols for other cells. Press **D** to switch between the schematic and the
+The inverter, the NAND gate, the AND gate, the full adder and the program counter have a
+schematic as well. The last three are made of symbols for other cells. Press **D** to switch between the schematic and the
 layout, or **Shift+D** to see both: click a wire in one and it lights up in the other.
 **Compare** checks that they are the same circuit.
+
+In the program counter, thick lines stand for 32 wires. `C[31:1],GND` is a name for the wires
+C31 to C1 and then GND, so that each bit gets its carry from the one before.
 
 [`netlists/`](netlists) has the circuit of each gate and adder as a SPICE netlist, written by
 hand. ICLP's **Compare** button checks a layout against them.

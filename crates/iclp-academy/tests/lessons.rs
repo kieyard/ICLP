@@ -1151,6 +1151,53 @@ fn lessons_know_how_fast_the_counters_are() {
     }
 }
 
+/// One symbol for eight inverters, and a line for eight wires.
+#[test]
+fn a_lesson_can_have_buses_in_its_schematic() {
+    let text = r#"
+[lesson]
+id = "T1"
+title = "Buses"
+module = "Test"
+minutes = 1
+technology = "sky130"
+cpu = "None."
+
+[[step]]
+kind = "read"
+title = "Eight at once"
+text = "Look."
+view = "schematic"
+start = [
+  { spare = "inv" },
+  { pin = "A[7:0]", at = [-8, 0] },
+  { symbol = "inv", at = [0, 0], copies = 8 },
+  { name = "GND,Y[6:0]", at = [8, 0] },
+  { wire = [[-8, 0], [-3, 0]] },
+  { wire = [[3, 0], [8, 0]] },
+]
+"#;
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    let lesson = Lesson::from_toml(text, &sky).unwrap();
+    let (lib, top) = lesson.layout_at(0).to_library(&sky);
+    let drawn = iclp_schematic::circuit(&lib, top, &sky).unwrap().netlist;
+    assert_eq!(drawn.parts.len(), 16);
+    let drives_ground = drawn.parts.iter().filter(|p| {
+        let on = |n: &usize| drawn.nets[*n] == "GND";
+        p.ends.iter().all(on)
+    });
+    assert_eq!(drives_ground.count(), 1, "the highest bit");
+
+    for (from, to, about) in [
+        ("copies = 8", "copies = 0", "0 copies"),
+        ("GND,Y[6:0]", "GND,,Y", "can't be the name"),
+        ("A[7:0]", "A[9999:0]", "can't be a pin"),
+    ] {
+        let e = Lesson::from_toml(&text.replace(from, to), &sky).unwrap_err();
+        assert!(e.to_string().contains(about), "{e}");
+    }
+}
+
 /// The big adders have too many inputs for a truth table.
 #[test]
 fn ready_made_adders_add() {
@@ -1210,7 +1257,7 @@ fn only_the_right_schematic_passes() {
     assert!(!passes(&cut));
     let mut other_gate = (**solution).clone();
     for s in &mut other_gate.signs {
-        if let Sign::Cell(name, _) = s
+        if let Sign::Cell(name, ..) = s
             && name == "and2"
         {
             *name = "xor2".into();

@@ -598,6 +598,50 @@ fn how_a_cell_was_generated_survives_and_needs_version_3() {
 }
 
 #[test]
+fn a_schematic_with_buses_needs_version_6() {
+    use iclp_db::{Schematic, SchematicPart, Symbol};
+    let sample = sample();
+    let (top, inner) = {
+        let top = sample.top_cells()[0];
+        let mut cells = sample.cells().map(|(id, _)| id);
+        (top, cells.find(|c| *c != top).unwrap())
+    };
+    let cell = |copies| Symbol::Cell {
+        cell: inner,
+        left: vec!["A".into()],
+        right: vec!["Y".into()],
+        copies,
+    };
+    for (symbol, version) in [
+        (cell(1), 5),
+        (cell(8), 6),
+        (Symbol::Pin("A[7]".into()), 5),
+        (Symbol::Pin("A[7:0]".into()), 6),
+        (Symbol::Name("A,GND*2".into()), 6),
+    ] {
+        let mut doc = Document::new(sample.clone());
+        let drawn = Schematic {
+            parts: vec![SchematicPart {
+                symbol,
+                place: Transform::IDENTITY,
+            }],
+            wires: Vec::new(),
+        };
+        let mut ed = doc.edit("draw");
+        ed.set_schematic(top, Some(drawn.clone())).unwrap();
+        ed.commit();
+        let text = native::to_string(doc.library());
+        assert!(text.contains(&format!("format_version: {version},")));
+        assert_eq!(text.contains("copies"), text.contains("copies: 8"));
+        let back = native::from_str(&text).unwrap().library;
+        let there = back.cell(back.top_cells()[0]).unwrap();
+        let symbols = &there.schematic().unwrap().parts;
+        assert_eq!(symbols.len(), 1);
+        assert_eq!(native::to_string(&back), text);
+    }
+}
+
+#[test]
 fn a_schematic_survives_and_needs_version_5() {
     use iclp_db::{Schematic, SchematicPart, Segment, Symbol};
     let mut doc = Document::new(sample());

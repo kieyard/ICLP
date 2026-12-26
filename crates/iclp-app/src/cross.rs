@@ -24,10 +24,10 @@ pub struct Lit {
 }
 
 /// Something picked in the schematic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Picked {
-    /// A wire, or a symbol that names one.
-    Net(usize),
+    /// A line, or a symbol that names one: the wires that it stands for.
+    Nets(Vec<usize>),
     /// A transistor or a cell.
     Part(usize),
 }
@@ -114,8 +114,8 @@ impl Cross {
         let (drawn, pairs) = self.known()?;
         let mut layers: BTreeMap<_, Vec<Rect>> = BTreeMap::new();
         match picked {
-            Picked::Net(n) => {
-                for (mine, _) in pairs.nets.iter().filter(|p| p.1 == n) {
+            Picked::Nets(n) => {
+                for (mine, _) in pairs.nets.iter().filter(|p| n.contains(&p.1)) {
                     for (l, region) in circuit.nets.regions(*mine) {
                         layers.entry(l).or_default().extend(region.rects());
                     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use iclp_db::{
     Array, CellId, Document, Instance, Label, Library, Schematic, SchematicPart, Segment, Shape,
+    Symbol,
 };
 use iclp_geom::{Coord, Orientation, Point, Rect, Transform};
 use iclp_tech::Technology;
@@ -28,8 +29,8 @@ pub struct Layout {
 pub enum Sign {
     /// A pin or a name.
     Plain(SchematicPart),
-    /// A cell that is placed or spare, by name.
-    Cell(String, Transform),
+    /// A cell that is placed or spare, by name, and how many of them.
+    Cell(String, Transform, u32),
 }
 
 /// The name of a wire.
@@ -126,10 +127,14 @@ impl Layout {
         let parts = self.signs.iter().filter_map(|s| match s {
             Sign::Plain(p) => Some(p.clone()),
             // Lessons are only read if there is such a cell with pins.
-            Sign::Cell(name, place) => {
+            Sign::Cell(name, place, count) => {
                 let symbol = iclp_schematic::symbol_of(lib, lib.find_cell(name)?, tech);
+                let mut symbol = symbol.ok()?;
+                if let Symbol::Cell { copies, .. } = &mut symbol {
+                    *copies = *count;
+                }
                 Some(SchematicPart {
-                    symbol: symbol.ok()?,
+                    symbol,
                     place: *place,
                 })
             }
