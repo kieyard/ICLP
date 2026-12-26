@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.1"
+title = "Kinds of memory"
+module = "Memory and the register file"
+minutes = 15
+technology = "sky130"
+cpu = """
+A CPU has registers for the numbers it works with right now, and memory for its program and everything else.
+"""
+
+[[step]]
+kind = "read"
+title = "So many bits"
+text = """
+Your flip-flop remembers one bit. It's quick, and it can be read and written with every tick. But it takes 22 transistors.
+
+Think of how much a computer remembers. A single photo has millions of bits, and a program has millions too.
+
+So there are other kinds of memory. Each one gives something up to get smaller.
+"""
+
+[[step]]
+kind = "read"
+title = "Static memory"
+text = """
+**SRAM** stores a bit in two inverters in a ring. Each keeps the other one going, for as long as there is power. Two more transistors are there to reach the bit. That makes **6**.
+
+It's nearly as quick as a flip-flop. But you can't see all the bits at once: they are in rows, and you only get to one row at a time.
+
+It's on the same chip as the CPU. The **cache** of a processor is SRAM, and often more than half of the chip is just that.
+"""
+
+[[step]]
+kind = "read"
+title = "Dynamic memory"
+text = """
+**DRAM** has just **one** transistor for each bit, and a tiny capacitor. Charge in it is a 1, and no charge is a 0.
+
+The charge leaks away. So every bit has to be read and written again many times each second, even if nobody needs it. That's what *dynamic* means.
+
+It takes a special factory to make those capacitors, so DRAM is on chips of its own. It's the "8 GB of memory" in the description of a phone.
+"""
+
+[[step]]
+kind = "read"
+title = "Flash"
+text = """
+Pull the plug, and SRAM and DRAM forget everything. **Flash** doesn't.
+
+It has one transistor for each bit too, but with a second gate that isn't joined to anything. Electrons are pushed onto it, through the glass, and stay there for years.
+
+That push is slow, and it wears out the glass a little each time. So flash is for keeping files, not for working with them.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What is left?"
+text = """
+The power goes off for a moment. Which of these still has its bits?
+"""
+
+[[step.choice]]
+text = "SRAM"
+reply = "Its two inverters need power to keep each other going."
+
+[[step.choice]]
+text = "DRAM"
+reply = "It loses its charge in a fraction of a second."
+
+[[step.choice]]
+text = "Flash"
+right = true
+reply = "Right. That is why your files, and the program that starts a computer, are in flash."
+
+[[step]]
+kind = "quiz"
+title = "Which one for the CPU?"
+text = """
+Your CPU has to fetch an instruction with **every tick**, on the same chip. Which memory suits that best?
+"""
+
+[[step.choice]]
+text = "Flash"
+reply = "It takes thousands of ticks to find something there."
+
+[[step.choice]]
+text = "DRAM"
+reply = "That is on another chip. One trip there takes about a hundred ticks."
+
+[[step.choice]]
+text = "SRAM"
+right = true
+reply = "Right. It is quick enough, and it can be made of the same transistors as the CPU."
+
+[[step]]
+kind = "number"
+title = "What it takes"
+text = """
+A small program has 1,000 instructions, with 32 bits each.
+
+How many transistors does it take to store it in **SRAM**? Only count the ones that hold the bits.
+"""
+answer = 192000
+reply = "Yes. In flip-flops it would be 704,000. And your whole ALU has 7,308: most of a chip is memory."
+hint = "1,000 × 32 bits, with 6 transistors for each."
+
+[[step]]
+kind = "read"
+title = "What you will build"
+text = """
+In this module, you'll draw the SRAM cell, put 64 of them together, and add what it takes to read and write them.
+
+After that comes the memory that is right in the middle of the CPU: the 32 registers.
+"""

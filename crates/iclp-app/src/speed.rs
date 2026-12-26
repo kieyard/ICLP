@@ -111,6 +111,9 @@ impl Quick {
         );
         ui.label(RichText::new(note).small().weak());
         let least = speed.clocked.as_ref()?.period * 1e9;
+        if least <= 0.0 {
+            return None;
+        }
         // One that works, in tenths.
         let mut period = self.period.unwrap_or((least * 11.0).ceil() / 10.0);
         let mut run = false;

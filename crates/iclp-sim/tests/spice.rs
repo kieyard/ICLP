@@ -127,6 +127,7 @@ fn delays_and_energy_are_measured() {
             name: "A".into(),
             nets: vec![3],
             levels: vec![false, true],
+            lets_go: Vec::new(),
         }],
         outputs: vec![7],
         load: 0.0,

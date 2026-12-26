@@ -24,7 +24,9 @@ mod task;
 pub use bundled::{LESSON_FILES, bundled};
 pub use check::{Check, Design, Tracing};
 pub use layout::{Layout, Name, Placed, Sign};
-pub use lesson::{Aim, Choice, Fault, Lesson, LessonError, Setup, Step, StepKind, View, Voltages};
+pub use lesson::{
+    Aim, Choice, Fault, Lesson, LessonError, Setting, Setup, Step, StepKind, View, Voltages,
+};
 pub use player::{Goal, Player, RowToTry, Update};
 pub use progress::Progress;
 pub use rehearse::{cut_layers, rehearse, spice_deck};

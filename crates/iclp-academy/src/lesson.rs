@@ -75,6 +75,8 @@ pub enum Voltages {
     Raise(String),
     /// Every combination, each held forever.
     Rest,
+    /// Writes to a memory cell, and reads it.
+    Memory,
 }
 
 /// How to simulate the real voltages.
@@ -93,6 +95,10 @@ impl Setup {
         self.what == other.what && self.load.is_none_or(same)
     }
 }
+
+/// The name of a pin, and the level it is held at. A bit line of a memory can
+/// also be let go, and then there is none.
+pub type Setting = (String, Option<bool>);
 
 /// What a step asks the learner to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -150,7 +156,7 @@ pub enum StepKind {
     /// Switch the inputs of the circuit on the canvas with the probe.
     Probe {
         /// Levels for the inputs. All must be tried.
-        rows: Vec<Vec<(String, bool)>>,
+        rows: Vec<Vec<Setting>>,
         /// The wire to look at, if there is one.
         wire: Option<String>,
         /// Its level in each row, as the text says it is: 0, 1, X or Z, or ? for any.
@@ -269,7 +275,8 @@ pub enum LessonError {
     untagged,
     expecting = "each thing on the canvas should be [layer, left, bottom, right, top], \
                  { label = name, on = layer, at = [x, y] }, { cell = name, at = [x, y] }, \
-                 { spare = cell }, { symbol = cell, at = [x, y] }, { pin = name, at = [x, y] } \
+                 { spare = cell }, { symbol = cell, at = [x, y] }, \
+                 { transistor = kind, at = [x, y], size = [w, l] }, { pin = name, at = [x, y] } \
                  or { wire = [[x, y], [x, y]] }"
 )]
 enum RawItem {
@@ -278,6 +285,7 @@ enum RawItem {
     Cell(RawPlaced),
     Spare(RawSpare),
     Symbol(RawSymbol),
+    Transistor(RawTransistor),
     Pin(RawPin),
     Name(RawName),
     Wire(RawWire),
@@ -316,6 +324,29 @@ struct RawSymbol {
     /// How many cells it stands for.
     #[serde(default = "one_copy")]
     copies: u32,
+}
+
+/// Which way the gate of a transistor points in the schematic.
+#[derive(Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+enum GateSide {
+    #[default]
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+/// A transistor in the schematic.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct RawTransistor {
+    transistor: String,
+    at: (i64, i64),
+    /// Its width and length.
+    size: (f64, f64),
+    #[serde(default)]
+    gate: GateSide,
 }
 
 /// A pin of the schematic, with its tip on the right, or on the left if it is
@@ -498,6 +529,8 @@ enum RawStep {
         raise: Option<String>,
         #[serde(default)]
         rest: bool,
+        #[serde(default)]
+        memory: bool,
         load: Option<f64>,
         hint: String,
     },
@@ -711,6 +744,26 @@ impl Loader<'_> {
                     }
                     out.signs.push(Sign::Cell(s.symbol, place, s.copies));
                 }
+                RawItem::Transistor(t) => {
+                    if !self.tech.devices.iter().any(|d| d.name == t.transistor) {
+                        self.problem(format!("unknown transistor {:?}", t.transistor));
+                    }
+                    let size = self.place(t.size.0, t.size.1);
+                    let turn = match t.gate {
+                        GateSide::Left => Orientation::R0,
+                        GateSide::Right => Orientation::MY,
+                        GateSide::Up => Orientation::R270,
+                        GateSide::Down => Orientation::R90,
+                    };
+                    out.signs.push(Sign::Plain(SchematicPart {
+                        symbol: Symbol::Transistor {
+                            device: t.transistor,
+                            width: size.x,
+                            length: size.y,
+                        },
+                        place: Transform::new(turn, Point::new(t.at.0, t.at.1)),
+                    }));
+                }
                 RawItem::Pin(p) => {
                     if !is_wire_name(&p.pin) {
                         self.problem(format!("{:?} can't be a pin", p.pin));
@@ -841,7 +894,7 @@ impl Loader<'_> {
     }
 
     /// Reads levels such as `A=1, B=0`.
-    fn row(&mut self, text: &str) -> Vec<(String, bool)> {
+    fn row(&mut self, text: &str) -> Vec<Setting> {
         let mut out = Vec::new();
         for part in text.split(',') {
             match part.split_once('=').map(|(n, l)| (n.trim(), l.trim())) {
@@ -851,13 +904,16 @@ impl Loader<'_> {
                     let bus = bus.and_then(|(n, bits)| Some((n, bits.parse::<u32>().ok()?)));
                     match (bus, number.parse::<u64>()) {
                         (Some((name, bits @ 1..64)), Ok(n)) if n >> bits == 0 => {
-                            out.extend((0..bits).map(|i| (format!("{name}{i}"), n >> i & 1 == 1)));
+                            out.extend(
+                                (0..bits).map(|i| (format!("{name}{i}"), Some(n >> i & 1 == 1))),
+                            );
                         }
                         _ => self.problem(format!("{:?} should look like A[8]=200", part.trim())),
                     }
                 }
-                Some((name, "0")) => out.push((name.to_owned(), false)),
-                Some((name, "1")) => out.push((name.to_owned(), true)),
+                Some((name, "0")) => out.push((name.to_owned(), Some(false))),
+                Some((name, "1")) => out.push((name.to_owned(), Some(true))),
+                Some((name, "Z")) => out.push((name.to_owned(), None)),
                 _ => self.problem(format!("{:?} should look like A=1", part.trim())),
             }
         }
@@ -1092,16 +1148,18 @@ impl Loader<'_> {
                 start,
                 raise,
                 rest,
+                memory,
                 load,
                 hint,
             } => {
                 let what = match raise {
-                    Some(_) if rest => {
-                        self.problem("`raise` and `rest` can't go together");
+                    Some(_) if rest || memory => {
+                        self.problem("only one of `raise`, `rest` and `memory` can be there");
                         Voltages::Rest
                     }
                     Some(input) => Voltages::Raise(input),
                     None if rest => Voltages::Rest,
+                    None if memory => Voltages::Memory,
                     None => Voltages::All,
                 };
                 let setup = Setup { what, load };

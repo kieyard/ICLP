@@ -115,6 +115,10 @@ lessons![
     "E11-datapath-and-alu/5-moving-the-bits.toml",
     "E11-datapath-and-alu/6-putting-the-alu-together.toml",
     "E11-datapath-and-alu/7-recap.toml",
+    "E12-memory-and-register-file/1-kinds-of-memory.toml",
+    "E12-memory-and-register-file/2-six-transistors-one-bit.toml",
+    "E12-memory-and-register-file/3-row-after-row.toml",
+    "E12-memory-and-register-file/4-finding-the-right-row.toml",
 ];
 
 /// Loads the lessons built into ICLP.

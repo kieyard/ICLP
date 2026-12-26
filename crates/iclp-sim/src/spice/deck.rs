@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::Pins;
 use crate::load::{on_supply, wire_loads};
+use crate::{Pins, Ram};
 use iclp_extract::Circuit;
 use iclp_tech::{Channel, Technology};
 use std::fmt::Write as _;
@@ -24,6 +24,9 @@ pub struct Drive {
     pub nets: Vec<usize>,
     /// Its level in every step.
     pub levels: Vec<bool>,
+    /// Whether it is let go in each step, so that the circuit decides. Where this
+    /// ends before the levels do, it isn't.
+    pub lets_go: Vec<bool>,
 }
 
 /// What to simulate.
@@ -63,6 +66,7 @@ pub fn every_combination(pins: &Pins) -> Vec<Drive> {
             name: pin.name.clone(),
             nets: pin.nets.clone(),
             levels: gray.map(|r| r >> bit & 1 == 1).collect(),
+            lets_go: Vec::new(),
         }
     };
     pins.inputs.iter().enumerate().map(drive).collect()
@@ -107,6 +111,52 @@ impl Bench {
             load: LOAD_FF * 1e-15,
             kind: Kind::Rest,
         }
+    }
+
+    /// Writes a 0 to a memory cell and reads it, and then a 1. Before each time
+    /// that it is read, both bit lines are filled up to 1 and then let go. `None`
+    /// if it isn't a memory cell.
+    pub fn write_and_read(pins: &Pins, ram: &Ram) -> Option<Bench> {
+        let Ram::Cell {
+            bit_lines,
+            word_line,
+            ..
+        } = ram
+        else {
+            return None;
+        };
+        // BL, BLB, WL, and whether the lines are let go.
+        const STEPS: [[u8; 4]; 11] = [
+            [0, 1, 0, 0],
+            [0, 1, 1, 0],
+            [0, 1, 0, 0],
+            [1, 1, 0, 0],
+            [1, 1, 1, 1],
+            [1, 0, 0, 0],
+            [1, 0, 1, 0],
+            [1, 0, 0, 0],
+            [1, 1, 0, 0],
+            [1, 1, 1, 1],
+            [1, 1, 0, 1],
+        ];
+        let column = |i: usize| STEPS.iter().map(|s| s[i] == 1).collect::<Vec<bool>>();
+        let drive = |name: &str, nets: &[usize], i: usize| Drive {
+            name: name.to_owned(),
+            nets: nets.to_vec(),
+            levels: column(i),
+            lets_go: if i < 2 { column(3) } else { Vec::new() },
+        };
+        let word = &pins.inputs[*word_line];
+        Some(Bench {
+            drives: vec![
+                drive("BL", &bit_lines[0], 0),
+                drive("BLB", &bit_lines[1], 1),
+                drive(&word.name, &word.nets, 2),
+            ],
+            outputs: bit_lines.concat(),
+            load: LOAD_FF * 1e-15,
+            kind: Kind::Steps(STEP_NS * 1e-9),
+        })
     }
 
     /// How many steps there are.
@@ -230,10 +280,36 @@ impl Bench {
             };
             let letter = if self.kind == Kind::Rest { 'B' } else { 'V' };
             let _ = writeln!(out, "{letter}in{k} in{k} 0 {source}");
-            for net in d.nets.iter().filter(|n| on_supply[**n].is_none()) {
-                // A very small resistor, as a wire can be held in several places.
-                let _ = writeln!(out, "R{k}_{net} in{k} {} 1", node(*net));
+            let free = |i: usize| d.lets_go.get(i) == Some(&true);
+            let step = match self.kind {
+                Kind::Steps(step) if (0..self.steps()).any(free) => Some(step),
+                _ => None,
+            };
+            if let Some(step) = step {
+                // A switch that opens to let go.
+                let mut points = format!("0 {}", u8::from(!free(0)));
+                for i in (1..self.steps()).filter(|i| free(*i) != free(i - 1)) {
+                    let (at, was) = (i as f64 * step, u8::from(!free(i - 1)));
+                    let _ = write!(
+                        points,
+                        "\n+ {at:.6e} {was} {:.6e} {}",
+                        at + EDGE / 2.0,
+                        1 - was
+                    );
+                }
+                let _ = writeln!(out, "Vhold{k} hold{k} 0 pwl({points})");
             }
+            for net in d.nets.iter().filter(|n| on_supply[**n].is_none()) {
+                let to = node(*net);
+                // A very small resistor, as a wire can be held in several places.
+                let _ = match step {
+                    None => writeln!(out, "R{k}_{net} in{k} {to} 1"),
+                    Some(_) => writeln!(out, "S{k}_{net} in{k} {to} hold{k} 0 lets_go"),
+                };
+            }
+        }
+        if self.drives.iter().any(|d| d.lets_go.contains(&true)) {
+            out += ".model lets_go sw vt=0.5 vh=0.1 ron=1 roff=1e12\n";
         }
         // Lets a wire that nothing drives have a voltage at all. With its usual
         // method, ngspice makes currents jump up and down when nothing happens.

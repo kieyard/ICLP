@@ -166,7 +166,9 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
    working program counter.
 4. ✅ **Buses in the schematic:** draw 32 wires as one, and place 32 copies of a cell as one symbol.
 5. **Lessons E11:** multiplexers, comparators, the shifter and the 32-bit ALU. ✅ Done.
-6. **Lessons E12:** the SRAM cell, memory arrays and the register file.
+6. **Lessons E12:** the SRAM cell, memory arrays and the register file. The simulator
+   understands memory cells: bit lines can be let go, and ngspice can write to a cell and
+   read it. (E12.1–E12.4 are done; the register file comes next.)
 
 **M5b: speaking RISC-V**
 

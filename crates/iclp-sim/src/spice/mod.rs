@@ -13,6 +13,8 @@ mod curves;
 mod deck;
 mod run;
 
-pub use curves::{Change, Curves, Threshold, changes, supplied, thresholds, unsettled};
+pub use curves::{
+    Change, Curves, Reading, Threshold, changes, readings, supplied, thresholds, unsettled,
+};
 pub use deck::{Bench, Drive, EDGE, Kind, LOAD_FF, STEP_NS, every_combination};
 pub use run::{Ngspice, RunError};

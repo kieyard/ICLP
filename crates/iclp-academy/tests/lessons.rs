@@ -575,7 +575,7 @@ fn a_mistake_can_be_one_that_breaks_no_rule() {
 fn a_probe_step_wants_every_row_and_the_wire() {
     let tech = edu();
     let mut p = Player::new(Lesson::from_toml(CIRCUIT, &tech).unwrap(), 1);
-    let (a, y) = (|on| [("A".to_owned(), on)], ["Y".to_owned()]);
+    let (a, y) = (|on| [("A".to_owned(), Some(on))], ["Y".to_owned()]);
     p.probed(&a(false), None);
     p.probed(&a(false), Some((&["A".to_owned()], "0")));
     assert!(p.goals().iter().all(|g| !g.met), "Y wasn't clicked");
@@ -603,7 +603,10 @@ fn rows_can_have_to_be_tried_in_order() {
     assert_eq!(rehearse(&lesson, &tech), [""; 0]);
     let mut p = Player::new(lesson, 1);
     let mut met = |on, level| {
-        p.probed(&[("A".to_owned(), on)], Some((&["Y".to_owned()], level)));
+        p.probed(
+            &[("A".to_owned(), Some(on))],
+            Some((&["Y".to_owned()], level)),
+        );
         p.goals().iter().filter(|g| g.met).count()
     };
     assert_eq!(met(true, "0"), 0, "not the first row");
@@ -616,7 +619,10 @@ fn rows_can_have_to_be_tried_in_order() {
 
     let any = text.replace("[\"1\", \"0\", \"1\"]", "[\"?\", \"0\", \"1\"]");
     let mut p = Player::new(Lesson::from_toml(&any, &tech).unwrap(), 1);
-    p.probed(&[("A".to_owned(), false)], Some((&["Y".to_owned()], "X")));
+    p.probed(
+        &[("A".to_owned(), Some(false))],
+        Some((&["Y".to_owned()], "X")),
+    );
     assert!(p.goals()[0].met, "any level will do for the first row");
 
     let same = text.replace("\"A=1\", \"A=0\"]", "\"A=0\", \"A=0\"]");
@@ -1592,4 +1598,41 @@ fn the_rule_lessons_say_what_the_simulations_show() {
     assert!((45.0..60.0).contains(&of(2.0, 3.0, "yield")));
     assert!((98.0..99.0).contains(&of(2.0, 5.0, "yield")));
     assert_eq!(of(2.0, 5.0, "shorts"), 16.0);
+}
+
+/// E12.2 asks how far reading lifts the 0 in a memory cell.
+#[test]
+fn the_memory_is_as_the_lessons_say() {
+    use iclp_sim::spice::readings;
+    use iclp_sim::{Pins, Ram, Simulator};
+    let (l, tech) = lessons().find(|l| l.0.id == "E12.2").unwrap();
+    let tech = &tech;
+    let mut steps = l.steps.iter();
+    let at = steps.position(|s| matches!(s.kind, StepKind::Spice { .. }));
+    let at = at.unwrap();
+    let StepKind::Spice { setup, .. } = &l.steps[at].kind else {
+        unreachable!()
+    };
+    let canvas = l.layout_at(at);
+    let (bench, deck) = iclp_academy::spice_deck(&canvas, setup, tech).unwrap();
+    let curves = iclp_academy::saved_curves(&deck).unwrap();
+    let (lib, cell) = canvas.to_library(tech);
+    let circuit = iclp_extract::circuit(&lib, cell, tech);
+    let sim = Simulator::new(&circuit, tech);
+    let Some(Ram::Cell { inside, .. }) = Ram::new(&Pins::new(&circuit, &sim), &sim) else {
+        panic!("not a memory cell");
+    };
+    assert_eq!(inside.map(|n| circuit.nets.name(n)), ["Q", "QB"]);
+    let found = readings(&curves, &bench, inside, tech.supply.unwrap());
+    let [zero, one] = &found[..] else {
+        panic!("{found:?}")
+    };
+    assert_eq!((zero.lifted.0, one.lifted.0), (inside[0], inside[1]));
+    let StepKind::Number { answer, .. } = l.steps[at + 1].kind else {
+        panic!("the question comes next");
+    };
+    for r in [zero, one] {
+        assert!((r.lifted.2 - answer).abs() < 0.02, "{r:?}");
+        assert!(r.line.1.is_some(), "{r:?}");
+    }
 }

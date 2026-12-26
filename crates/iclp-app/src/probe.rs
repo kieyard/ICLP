@@ -12,8 +12,8 @@ use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
 use iclp_sim::spice::Drive;
 use iclp_sim::{
-    Adder, Alu, Bus, Calculated, Formula, Level, Pin, Pins, Route, Simulator, Stop, Sum, Switch,
-    Tested, Timed, TruthTable, diagram, explain, routes,
+    Adder, Alu, Bus, Calculated, Formula, Level, Pin, Pins, Ram, Route, Simulator, Stop, Stored,
+    Sum, Switch, Tested, Timed, TruthTable, diagram, explain, routes,
 };
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
@@ -121,19 +121,25 @@ enum Table {
     Sums(Pins, Adder, Tested),
     /// The same for a shifter or an ALU.
     Calculations(Pins, Alu, Calculated),
+    /// It is a memory, so much was written and read.
+    Memory(Ram, Stored),
     /// Why there is none.
     No(String),
 }
 
 impl Table {
     fn new(circuit: &Circuit, tech: &Technology) -> Table {
+        let start = Simulator::new(circuit, tech);
+        let pins = Pins::new(circuit, &start);
+        let transistors = circuit.transistors.len();
+        if let Some(ram) = Ram::new(&pins, &start) {
+            let stored = ram.test(&start, &pins, transistors);
+            return Table::Memory(ram, stored);
+        }
         let why = match TruthTable::new(circuit, tech) {
             Ok(table) => return Table::All(table),
             Err(why) => why,
         };
-        let start = Simulator::new(circuit, tech);
-        let pins = Pins::new(circuit, &start);
-        let transistors = circuit.transistors.len();
         if let Some(alu) = Alu::new(&pins) {
             let tested = alu.test(&start, &pins, transistors);
             return Table::Calculations(pins, alu, tested);
@@ -443,6 +449,12 @@ impl Probe {
         (pins.unwrap_or_default(), self.asked_net(circuit))
     }
 
+    /// The pins of a memory, if the circuit is one.
+    pub fn memory(&self, circuit: &Circuit) -> Option<Ram> {
+        let (_, sim) = self.sim.as_ref()?;
+        Ram::new(&Pins::new(circuit, sim), sim)
+    }
+
     /// Everything that is held, with its level in every step.
     pub fn drives(&self, circuit: &Circuit) -> Vec<Drive> {
         let Some((_, sim)) = &self.sim else {
@@ -460,6 +472,7 @@ impl Probe {
                         name,
                         nets: Vec::new(),
                         levels: Vec::new(),
+                        lets_go: Vec::new(),
                     });
                     out.len() - 1
                 });
@@ -467,15 +480,20 @@ impl Probe {
                 if !drive.nets.contains(&net) {
                     drive.nets.push(net);
                 }
-                // One that was let go for a while keeps its level.
-                let before = drive.levels.last().copied().unwrap_or(level);
-                drive.levels.resize(i, before);
+                if drive.levels.len() > i {
+                    continue;
+                }
+                // One that was let go for a while has the level that comes next.
+                drive.levels.resize(i, level);
+                drive.lets_go.resize(i, true);
                 drive.levels.push(level);
+                drive.lets_go.push(false);
             }
         }
         for d in &mut out {
             let last = d.levels.last().copied().unwrap_or(false);
             d.levels.resize(self.steps.len(), last);
+            d.lets_go.resize(self.steps.len(), true);
         }
         out
     }
@@ -554,6 +572,10 @@ impl Probe {
                 if let Some(row) = calculations(ui, alu, tested) {
                     self.try_row(&pins.clone(), &row, circuit, tech);
                 }
+                return;
+            }
+            Some((_, Table::Memory(ram, stored))) => {
+                memory(ui, ram, stored);
                 return;
             }
             Some((_, Table::No(why))) => {
@@ -669,13 +691,17 @@ impl Probe {
         }
     }
 
-    /// The level of every input, for marking a lesson.
-    pub fn inputs(&self, circuit: &Circuit) -> Vec<(String, bool)> {
+    /// The level that every input is held at, for marking a lesson.
+    pub fn inputs(&self, circuit: &Circuit) -> Vec<iclp_academy::Setting> {
         let Some((_, sim)) = &self.sim else {
             return Vec::new();
         };
-        let pins = Pins::new(circuit, sim).inputs.into_iter();
-        pins.filter_map(|p| Some((p.name, sim.held(*p.nets.first()?)?)))
+        let pins = Pins::new(circuit, sim);
+        let held = |p: &&Pin| Some((p.name.clone(), sim.held(*p.nets.first()?)));
+        let all = pins.from_outside(sim);
+        let known = all.iter().filter_map(held);
+        known
+            .filter(|(name, held)| held.is_some() || pins.outputs.iter().any(|p| p.name == *name))
             .collect()
     }
 
@@ -690,7 +716,7 @@ impl Probe {
     /// Returns false if the circuit doesn't have them.
     pub fn try_levels(
         &mut self,
-        levels: &[(String, bool)],
+        levels: &[iclp_academy::Setting],
         wire: Option<&str>,
         circuit: &Circuit,
         tech: &Technology,
@@ -706,7 +732,12 @@ impl Probe {
             return false;
         }
         let mut next = self.steps[self.at].clone();
-        next.named.extend(levels.iter().cloned());
+        for (name, level) in levels {
+            match level {
+                Some(level) => next.named.insert(name.clone(), *level),
+                None => next.named.remove(name),
+            };
+        }
         self.asked = place.or(self.asked);
         self.step(next, circuit, tech);
         self.trace(circuit, tech);
@@ -863,7 +894,21 @@ impl Probe {
                         let held = pin.nets.iter().any(|n| sim.held(*n).is_some());
                         let held = if held { " (held)" } else { "" };
                         ask(ui, pin, &mut asked);
-                        ui.label(format!("{}{held}", sim.pin_level(pin).symbol()));
+                        let level = format!("{}{held}", sim.pin_level(pin).symbol());
+                        let net = pin.nets[0];
+                        if sim.is_bit_line(net) {
+                            // It works both ways.
+                            ui.horizontal(|ui| {
+                                level_buttons(ui, sim, net, &mut change);
+                                let go = ui.selectable_label(sim.held(net).is_none(), "let go");
+                                if go.on_hover_text("The cell decides").clicked() {
+                                    change = Some((net, None));
+                                }
+                                ui.label(level);
+                            });
+                        } else {
+                            ui.label(level);
+                        }
                         ui.end_row();
                     }
                 };
@@ -987,6 +1032,31 @@ fn calculations(ui: &mut egui::Ui, alu: &Alu, tested: &Calculated) -> Option<Vec
     let examples = tested.examples.iter().map(|m| m.text.clone());
     let i = mistakes(ui, "answer", tested.wrong, examples)?;
     Some(tested.examples[i].inputs.clone())
+}
+
+/// How testing a memory went.
+fn memory(ui: &mut egui::Ui, ram: &Ram, stored: &Stored) {
+    let what = match ram {
+        Ram::Cell { .. } => "This is a memory cell".to_owned(),
+        Ram::Words { .. } => format!(
+            "This is a memory with {} words of {} bits",
+            ram.words(),
+            ram.bits()
+        ),
+    };
+    ui.label(format!(
+        "{what}. A table can't show what it remembers, so ICLP wrote to it {} times and read it {} \
+         times.",
+        stored.written, stored.read
+    ));
+    let (good, bad) = good_and_bad(ui);
+    match stored.wrong {
+        0 => ui.colored_label(good, "Everything came back as it was written."),
+        n => ui.colored_label(bad, format!("Wrong {n} times. These came first:")),
+    };
+    for text in &stored.examples {
+        ui.label(text);
+    }
 }
 
 /// How many were wrong, and a list of the first few. Returns the one that is

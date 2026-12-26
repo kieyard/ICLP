@@ -6,7 +6,7 @@ use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
 use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
 use iclp_geom::{Coord, Orientation, Rect, Region};
-use iclp_sim::{Adder, Alu, Formula, Memory, Next, Pins, Simulator, TruthTable, When};
+use iclp_sim::{Adder, Alu, Formula, Memory, Next, Pins, Ram, Simulator, TruthTable, When};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
 use std::cell::OnceCell;
@@ -232,6 +232,15 @@ pub enum Check {
         /// `calculates(bits=32)`: it is a whole ALU, and not only a shifter.
         all: bool,
     },
+    /// `stores(words=8, bits=8)`: it is a memory, going by the names of its pins,
+    /// and everything that is written can be read. A single cell has one word of
+    /// one bit.
+    Stores {
+        /// How many words.
+        words: usize,
+        /// How many bits each of them has.
+        bits: usize,
+    },
     /// `clocked(wire='Q', next='D')`, `follows(wire='Q', is='D', when='EN')` or
     /// `counts(wire='PC', bits=32, by=4, reset='RST')`: what the wire remembers,
     /// over many changes of the inputs. The clock is CLK, unless `clock` says so.
@@ -357,6 +366,10 @@ impl Check {
             "shifts" | "calculates" => Check::Calculates {
                 bits: args.number("bits")?.ok_or("needs `bits`")?,
                 all: name == "calculates",
+            },
+            "stores" => Check::Stores {
+                words: args.number("words")?.ok_or("needs `words`")?,
+                bits: args.number("bits")?.ok_or("needs `bits`")?,
             },
             "clocked" | "follows" | "counts" => {
                 let mut text = (String::new(), String::new());
@@ -530,6 +543,12 @@ impl Check {
                     count > 0 && a.test(start, pins, count).wrong == 0
                 })
             }
+            Check::Stores { words, bits } => {
+                let (start, pins) = d.simulator();
+                let ram = Ram::new(pins, start);
+                let ram = ram.filter(|r| r.words() == *words && r.bits() == *bits);
+                ram.is_some_and(|r| r.is_right(start, pins, d.circuit().transistors.len()))
+            }
             Check::Calculates { bits, all } => {
                 let (start, pins) = d.simulator();
                 let alu = Alu::new(pins);
@@ -664,6 +683,10 @@ impl Check {
                     "Adds"
                 };
                 format!("{what} numbers of {bits} bits correctly")
+            }
+            Check::Stores { words: 1, bits: 1 } => "Holds a bit, which can be read".into(),
+            Check::Stores { words, bits } => {
+                format!("Stores {words} words of {bits} bits, and reads them back")
             }
             Check::Calculates { bits, all: false } => {
                 format!("Moves numbers of {bits} bits by any distance, both ways")
