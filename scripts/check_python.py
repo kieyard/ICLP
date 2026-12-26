@@ -42,6 +42,7 @@ def main() -> int:
         runs = [
             ["-m", "unittest", "discover", "-s", str(ROOT / "crates/iclp-python/tests")],
             [str(examples / "python/inverter.py"), str(pathlib.Path(folder) / "inverter.iclp")],
+            [str(examples / "python/counter.py"), str(pathlib.Path(folder) / "counter4.iclp")],
             [str(examples / "python/own_check.py"), str(examples / "adder2.iclp")],
             [str(examples / "python/report.py"), *designs],
         ]

@@ -1,7 +1,7 @@
 # Example designs
 
 Open any of these in the app with **File → Open**. All but the last use the `iclp-edu`
-teaching process. They go from a single transistor to an 8-bit adder, in this order:
+teaching process. They go from a single transistor to an 8-bit adder and a counter, in this order:
 
 | File | What it is | Transistors | Inputs → outputs |
 |------|------------|------------:|------------------|
@@ -16,6 +16,7 @@ teaching process. They go from a single transistor to an 8-bit adder, in this or
 | [`full_adder.iclp`](full_adder.iclp) | Adds two bits and a carry: 2 XORs and 3 NANDs | 32 | A, B, CIN (carry in) → S (sum), COUT (carry out) |
 | [`adder2.iclp`](adder2.iclp) | Adds two 2-bit numbers and a carry: two full adders with the carry chained | 64 | A0, B0, A1, B1, CIN → S0, S1, COUT |
 | [`adder8.iclp`](adder8.iclp) | Adds two 8-bit numbers and a carry: eight `full_adder` cells. Press **K** to see them as black boxes | 256 | A0–A7, B0–B7, CIN → S0–S7, COUT |
+| [`counter4.iclp`](counter4.iclp) | A 4-bit counter, all of `nand2` cells: it goes up by one every time the clock rises. Press **Simulate**, set RST to 1, press **Tick**, set RST back to 0, and tick on | 256 | CLK, RST (back to 0) → Q0–Q3 |
 | [`sky130_inverter.iclp`](sky130_inverter.iclp) | The NOT gate again, drawn for SkyWater's real `sky130` process | 2 | A → Y |
 
 Each name is a label on the layout, on the wire it belongs to. In every gate, the metal1 rail along the top is VDD (logic 1) and the one along
@@ -42,6 +43,7 @@ hand. ICLP's **Compare** button checks a layout against them.
 | File | What it does |
 |------|--------------|
 | [`inverter.py`](python/inverter.py) | Draws a NOT gate, checks it in every way and saves it |
+| [`counter.py`](python/counter.py) | Builds [`counter4.iclp`](counter4.iclp) out of NAND gates, and draws all of its wires |
 | [`own_check.py`](python/own_check.py) | Two checks that a design rule can't do |
 | [`mark_lonely_contacts.py`](python/mark_lonely_contacts.py) | For **Script > Run Script** in the app: marks contacts that have no other close by |
 | [`generators/`](python/generators) | Cells from a few numbers: a ring oscillator with any number of stages, and a guard ring of any size |

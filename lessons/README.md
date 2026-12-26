@@ -169,7 +169,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `read` | reads | nothing |
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
-| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`) |
+| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`); `in_order = true` wants the rows one after the other, for a circuit that remembers |
 | `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination; `rest = true` shows what leaks when nothing changes; `load` is what each output has to fill, in fF. The result comes with ICLP, for learners without ngspice: see below |
 | `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
@@ -248,10 +248,17 @@ on the canvas, and keeps it up to date.
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
 | `adds(bits=8)` | with pins A0 to A7, B0 to B7 and S0 to S7, and CIN and COUT if it has them, it gets every sum right that ICLP tries: hundreds of them, if there are too many to try all |
 | `subtracts(bits=8)` | the same, for one with a pin SUB that also subtracts |
+| `clocked(wire='Q', next='D')` | the wire takes on the formula each time CLK rises, and keeps it until then; add `clock='CK'` for another clock. The formula can use other pins, and the wire itself: `(EN and D) or ((not EN) and Q)` |
+| `follows(wire='Q', is='D', when='EN')` | the wire follows the first formula while the second is 1, and keeps what it had otherwise |
+| `counts(wire='PC', bits=32, by=4, reset='RST')` | the number on PC0 to PC31 goes up by this much each time CLK rises, and is 0 after a reset |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |
 | `agrees()` | the layout is the same circuit as its own schematic |
 | `differs(circuit='nand2')` | it's a different circuit, for the `makes` of a mistake |
+
+`clocked` and `follows` can have `bits=8` too. Then the wire is Q0 to Q7, and a D in the formula is
+D0 to D7, unless there is a single wire called D. ICLP tries many changes, always the same
+ones, and tells the learner about the first that goes wrong.
 
 An experiment replaces the canvas with a simulation. `set` is how its controls begin,
 `controls` lists the ones to show (all, if left out), and each aim has a `text`, a `reading` (or

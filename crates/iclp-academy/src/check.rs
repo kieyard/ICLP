@@ -6,7 +6,7 @@ use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
 use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
 use iclp_geom::{Coord, Orientation, Rect, Region};
-use iclp_sim::{Adder, Formula, Pins, Simulator, TruthTable};
+use iclp_sim::{Adder, Formula, Memory, Next, Pins, Simulator, TruthTable, When};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
 use std::cell::OnceCell;
@@ -224,6 +224,15 @@ pub enum Check {
         /// `subtracts(bits=8)`: it can also subtract.
         subtracts: bool,
     },
+    /// `clocked(wire='Q', next='D')`, `follows(wire='Q', is='D', when='EN')` or
+    /// `counts(wire='PC', bits=32, by=4, reset='RST')`: what the wire remembers,
+    /// over many changes of the inputs. The clock is CLK, unless `clock` says so.
+    Remembers {
+        /// What it should do.
+        memory: Memory,
+        /// The formulas, as written: what it takes on, and when.
+        text: (String, String),
+    },
     /// `placed(cell='nand2', count=2)`: this many of a cell.
     Placed {
         /// The cell's name.
@@ -331,6 +340,40 @@ impl Check {
                 bits: args.number("bits")?.ok_or("needs `bits`")?,
                 subtracts: name == "subtracts",
             },
+            "clocked" | "follows" | "counts" => {
+                let mut text = (String::new(), String::new());
+                let when = match name {
+                    "follows" => {
+                        text.1 = args.need("when")?;
+                        When::While(Formula::parse(&text.1)?)
+                    }
+                    _ => {
+                        text.1 = args.take("clock").unwrap_or("CLK".into());
+                        When::Rises(text.1.clone())
+                    }
+                };
+                let next = if name == "counts" {
+                    Next::Count {
+                        by: args.number("by")?.ok_or("needs `by`")? as u64,
+                        reset: args.need("reset")?,
+                    }
+                } else {
+                    text.0 = args.need(if name == "clocked" { "next" } else { "is" })?;
+                    Next::Formula(Formula::parse(&text.0)?)
+                };
+                let bits = args.number("bits")?;
+                if bits.is_some_and(|b| !(1..=64).contains(&b)) {
+                    return Err("bits can be 1 to 64".into());
+                }
+                let wire = args.need("wire")?;
+                let memory = Memory {
+                    wire,
+                    bits,
+                    when,
+                    next,
+                };
+                Check::Remembers { memory, text }
+            }
             "placed" => Check::Placed {
                 cell: args.need("cell")?,
                 count: args.count()?.ok_or("needs `count`")?,
@@ -368,7 +411,8 @@ impl Check {
             _ => {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
-                     side_by_side, label, joined, apart, whole, split, truth, placed, fits, \
+                     side_by_side, label, joined, apart, whole, split, truth, adds, subtracts, \
+                     clocked, follows, counts, placed, fits, \
                      matches, differs, drawn, agrees, matches_ghost or no_violations"
                 ));
             }
@@ -460,6 +504,7 @@ impl Check {
                     count > 0 && a.test(start, pins, count).wrong == 0
                 })
             }
+            Check::Remembers { memory, .. } => remembers(d, memory).is_ok(),
             Check::Placed {
                 cell,
                 count,
@@ -494,6 +539,14 @@ impl Check {
                         .iter()
                         .any(|v| rule.is_none_or(|r| r == v.rule))
             }
+        }
+    }
+
+    /// What is wrong, for checks that can say more than that they don't pass.
+    pub fn trouble(&self, d: &Design) -> Option<String> {
+        match self {
+            Check::Remembers { memory, .. } => remembers(d, memory).err(),
+            _ => None,
         }
     }
 
@@ -575,6 +628,33 @@ impl Check {
                 };
                 format!("{what} numbers of {bits} bits correctly")
             }
+            Check::Remembers { memory, text } => {
+                let (next, when) = text;
+                let wire = match memory.bits {
+                    Some(bits) => format!("The {bits} bits of {}", memory.wire),
+                    None => memory.wire.clone(),
+                };
+                let one = memory.bits.is_none();
+                let (becomes, keeps) = match one {
+                    true => ("becomes", "keeps"),
+                    false => ("become", "keep"),
+                };
+                match (&memory.when, &memory.next) {
+                    (When::Rises(clock), Next::Formula(_)) => format!(
+                        "{wire} {becomes} {next} when {clock} rises, and {keeps} it until then"
+                    ),
+                    (When::While(_), Next::Formula(_)) => {
+                        format!(
+                            "{wire} {} {next} while {when}, and then {keeps} it",
+                            if one { "is" } else { "are" }
+                        )
+                    }
+                    (_, Next::Count { by, reset }) => format!(
+                        "{} goes up by {by} when {when} rises, and starts at 0 after {reset}",
+                        memory.wire
+                    ),
+                }
+            }
             Check::Placed {
                 cell,
                 count,
@@ -604,6 +684,12 @@ impl Check {
             }
         }
     }
+}
+
+/// Tries many changes of the inputs. The error says what went wrong.
+fn remembers(d: &Design, memory: &Memory) -> Result<(), String> {
+    let (start, pins) = d.simulator();
+    memory.test(start, pins, d.circuit().transistors.len())
 }
 
 /// The outlines that aren't traced yet, give or take that much. If too much is drawn on

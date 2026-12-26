@@ -494,6 +494,11 @@ fn lesson(
                                 .wrap(),
                         );
                     });
+                    if let Some(trouble) = &g.trouble {
+                        ui.indent("trouble", |ui| {
+                            ui.add(egui::Label::new(RichText::new(trouble).weak()).wrap())
+                        });
+                    }
                 }
             }
             if player.done() && !player.goals().is_empty() {

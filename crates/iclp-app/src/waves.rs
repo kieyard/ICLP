@@ -5,10 +5,25 @@ use crate::probe::color;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, vec2};
 use iclp_sim::Level;
 
-/// One signal, with its level at every step.
+/// One signal, with what it is at every step.
 pub struct Wave {
     pub name: String,
-    pub levels: Vec<Level>,
+    pub values: Values,
+}
+
+pub enum Values {
+    Levels(Vec<Level>),
+    /// Numbers, as text. `None` if a wire of it is neither 0 nor 1.
+    Numbers(Vec<Option<String>>),
+}
+
+impl Wave {
+    fn len(&self) -> usize {
+        match &self.values {
+            Values::Levels(all) => all.len(),
+            Values::Numbers(all) => all.len(),
+        }
+    }
 }
 
 const ROW: f32 = 26.0;
@@ -17,7 +32,7 @@ const NAMES: f32 = 90.0;
 
 /// Draws the waves. Returns a step that was clicked.
 pub fn show(ui: &mut egui::Ui, waves: &[Wave], at: usize) -> Option<usize> {
-    let steps = waves.iter().map(|w| w.levels.len()).max()?;
+    let steps = waves.iter().map(Wave::len).max()?;
     let height = ROW * (waves.len() + 1) as f32;
     let mut clicked = None;
     egui::ScrollArea::vertical()
@@ -78,8 +93,16 @@ fn plot(ui: &mut egui::Ui, waves: &[Wave], steps: usize, at: usize, height: f32)
             Level::Zero => top + ROW - 5.0,
             _ => top + ROW / 2.0,
         };
+        let levels = match &wave.values {
+            Values::Levels(all) => all,
+            Values::Numbers(all) => {
+                let row = Rect::from_x_y_ranges(area.x_range(), top + 5.0..=top + ROW - 5.0);
+                plot_numbers(ui, &painter, all, row);
+                continue;
+            }
+        };
         let mut before = None;
-        for (i, level) in wave.levels.iter().copied().enumerate() {
+        for (i, level) in levels.iter().copied().enumerate() {
             let (x, line) = (column(i), Stroke::new(2.0, ink(level)));
             if let Some(old) = before.filter(|old| *old != level) {
                 painter.line_segment([egui::pos2(x, y(old)), egui::pos2(x, y(level))], line);
@@ -116,4 +139,30 @@ fn plot(ui: &mut egui::Ui, waves: &[Wave], steps: usize, at: usize, height: f32)
         .interact_pointer_pos()
         .filter(|_| response.clicked())
         .map(step_at)
+}
+
+/// Draws a number as a box for as long as it stays the same.
+fn plot_numbers(ui: &egui::Ui, painter: &egui::Painter, all: &[Option<String>], row: Rect) {
+    let mut start = 0;
+    for run in all.chunk_by(|a, b| a == b) {
+        let (x0, x1) = (start, start + run.len());
+        start = x1;
+        let x = |i: usize| row.left() + STEP * i as f32;
+        let shape = Rect::from_x_y_ranges(x(x0) + 1.0..=x(x1) - 1.0, row.y_range());
+        let (text, ink) = match &run[0] {
+            Some(n) => (n.as_str(), ui.visuals().text_color()),
+            None => ("?", ui.visuals().warn_fg_color),
+        };
+        let line = Stroke::new(1.0, ui.visuals().weak_text_color());
+        painter.rect_stroke(shape, 3.0, line, egui::StrokeKind::Inside);
+        let place = shape.left_center() + vec2(4.0, 0.0);
+        let inside = painter.with_clip_rect(shape.shrink(2.0).intersect(painter.clip_rect()));
+        inside.text(
+            place,
+            Align2::LEFT_CENTER,
+            text,
+            FontId::proportional(11.0),
+            ink,
+        );
+    }
 }

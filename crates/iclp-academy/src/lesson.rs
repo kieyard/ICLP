@@ -149,12 +149,15 @@ pub enum StepKind {
     },
     /// Switch the inputs of the circuit on the canvas with the probe.
     Probe {
-        /// Levels for the inputs. All must be tried, in any order.
+        /// Levels for the inputs. All must be tried.
         rows: Vec<Vec<(String, bool)>>,
         /// The wire to look at, if there is one.
         wire: Option<String>,
         /// Its level in each row, as the text says it is: 0, 1, X or Z.
         gives: Vec<String>,
+        /// Whether the rows must be tried one after the other, for a circuit that
+        /// remembers. Then the wire must have the level in `gives`, too.
+        in_order: bool,
         /// Shown when the learner asks for help.
         hint: String,
     },
@@ -464,6 +467,8 @@ enum RawStep {
         wire: Option<String>,
         #[serde(default)]
         gives: Vec<String>,
+        #[serde(default)]
+        in_order: bool,
         hint: String,
         keep: Option<String>,
     },
@@ -1020,6 +1025,7 @@ impl Loader<'_> {
                 rows,
                 wire,
                 gives,
+                in_order,
                 hint,
                 keep,
             } => {
@@ -1031,10 +1037,15 @@ impl Loader<'_> {
                 if !gives.is_empty() && (wire.is_none() || gives.len() != rows.len()) {
                     self.problem("`gives` needs a `wire`, and one level for each row");
                 }
+                let rows: Vec<_> = rows.iter().map(|r| self.row(r)).collect();
+                if in_order && rows.windows(2).any(|w| w[0] == w[1]) {
+                    self.problem("two rows after each other are the same");
+                }
                 let kind = StepKind::Probe {
-                    rows: rows.iter().map(|r| self.row(r)).collect(),
+                    rows,
                     wire,
                     gives,
+                    in_order,
                     hint,
                 };
                 (title, text, start, kind)

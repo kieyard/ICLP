@@ -38,9 +38,9 @@ the first milestone.
 | Format | Read | Write | Notes |
 |--------|------|-------|-------|
 | **GDSII** (`.gds`) | M1 ✅ | M1 ✅ | The universal tape-out format. Our own reader/writer in `iclp-io`: the format is simple, and owning the code lets every error explain itself in plain English. CI checks every export against KLayout on all three OSes (see below). |
-| **OASIS** (`.oas`) | M4 | M4 | Compact modern successor to GDSII; used by KLayout and others. |
+| **OASIS** (`.oas`) | M5 | M5 | Compact modern successor to GDSII; used by KLayout and others. |
 | **CIF** (`.cif`) | M2 ✅ | M2 ✅ | Simple text format, good for teaching ("look, this is what a layout file is"). |
-| **LEF/DEF** | M5 | M5 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
+| **LEF/DEF** | M6 | M6 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
 | **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
 | **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
 | **SVG/PNG** | — | M2 ✅ | Export pictures for reports and lessons. |

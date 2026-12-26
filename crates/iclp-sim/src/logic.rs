@@ -48,6 +48,41 @@ impl Formula {
         Ok((name.to_owned(), Formula::parse(formula)?))
     }
 
+    /// Adds the names of its signals to a list.
+    pub(crate) fn names(&self, out: &mut Vec<String>) {
+        match self {
+            Formula::Constant(_) => {}
+            Formula::Signal(name) => out.push(name.clone()),
+            Formula::Not(inside) => inside.names(out),
+            Formula::And(parts) | Formula::Or(parts) | Formula::Xor(parts) => {
+                parts.iter().for_each(|p| p.names(out));
+            }
+        }
+    }
+
+    /// Works the formula out as far as it can be, from signals that may not be
+    /// known: `A and B` is 0 as soon as one of them is.
+    pub fn known(&self, signal: &dyn Fn(&str) -> Option<bool>) -> Option<bool> {
+        // `end` if any part is that, or the opposite if all are known.
+        let until = |parts: &[Formula], end: bool| {
+            let all: Vec<Option<bool>> = parts.iter().map(|p| p.known(signal)).collect();
+            match all.contains(&Some(end)) {
+                true => Some(end),
+                false => (!all.contains(&None)).then_some(!end),
+            }
+        };
+        match self {
+            Formula::Constant(v) => Some(*v),
+            Formula::Signal(name) => signal(name),
+            Formula::Not(inside) => inside.known(signal).map(|v| !v),
+            Formula::And(parts) => until(parts, false),
+            Formula::Or(parts) => until(parts, true),
+            Formula::Xor(parts) => parts
+                .iter()
+                .try_fold(false, |odd, p| Some(odd ^ p.known(signal)?)),
+        }
+    }
+
     /// Works the formula out. `signal` gives the value of each signal, and the
     /// error is the name of one that it doesn't know.
     pub fn value(&self, signal: &dyn Fn(&str) -> Option<bool>) -> Result<bool, String> {

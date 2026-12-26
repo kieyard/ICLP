@@ -21,5 +21,8 @@ serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true
 
+[dev-dependencies]
+iclp-io.workspace = true
+
 [lints]
 workspace = true

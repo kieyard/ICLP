@@ -4,15 +4,15 @@
 //! input is a step, which the waveform viewer can go back to.
 
 use crate::checker::Key;
-use crate::waves::{self, Wave};
+use crate::waves::{self, Values, Wave};
 use eframe::egui::{self, Color32, RichText};
 use iclp_db::LabelId;
 use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
 use iclp_sim::spice::Drive;
 use iclp_sim::{
-    Adder, Formula, Level, Pin, Pins, Route, Simulator, Sum, Switch, Tested, TruthTable, diagram,
-    explain, routes,
+    Adder, Bus, Formula, Level, Pin, Pins, Route, Simulator, Sum, Switch, Tested, TruthTable,
+    diagram, explain, routes,
 };
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
@@ -43,7 +43,7 @@ pub struct Shapes {
 }
 
 /// The most steps to remember.
-const MOST_STEPS: usize = 100;
+const MOST_STEPS: usize = 200;
 
 /// What is held, and what that led to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -276,6 +276,18 @@ impl Probe {
         self.at = 0;
     }
 
+    /// Takes the clock to 1 and back to 0. If it is 1 already, it only goes back.
+    fn tick(&mut self, times: usize, circuit: &Circuit, tech: &Technology) {
+        let Some((_, sim)) = &self.sim else { return };
+        let pins = Pins::new(circuit, sim);
+        let Some(clock) = pins.clock().map(|c| pins.inputs[c].nets[0]) else {
+            return;
+        };
+        for level in [true, false].repeat(times) {
+            self.hold(clock, Some(level), circuit, tech);
+        }
+    }
+
     /// Goes to a row of the truth table.
     fn try_row(&mut self, pins: &Pins, row: &[bool], circuit: &Circuit, tech: &Technology) {
         let mut next = self.steps[self.at].clone();
@@ -358,22 +370,37 @@ impl Probe {
     pub fn waves_panel(&mut self, ui: &mut egui::Ui, circuit: &Circuit, tech: &Technology) {
         let Some((_, sim)) = &self.sim else { return };
         let pins = Pins::new(circuit, sim);
-        let mut signals: Vec<(String, Vec<usize>)> = Vec::new();
-        for pin in pins.inputs.iter().chain(&pins.outputs) {
-            signals.push((pin.name.clone(), pin.nets.clone()));
+        let one = |name: String, nets: &[usize]| Wave {
+            name,
+            values: Values::Levels(self.steps.iter().map(|s| s.level(nets)).collect()),
+        };
+        let mut waves = Vec::new();
+        let asked = self.asked_net(circuit);
+        let mut wants = asked;
+        for list in [&pins.inputs, &pins.outputs] {
+            // Wires that are a number together share a row.
+            let buses = Bus::all(list);
+            for (i, pin) in list.iter().enumerate() {
+                match buses.iter().find(|b| b.pins.contains(&i)) {
+                    None => {
+                        waves.push(one(pin.name.clone(), &pin.nets));
+                        wants = wants.filter(|n| !pin.nets.contains(n));
+                    }
+                    Some(bus) if bus.pins[0] == i => {
+                        let number = |s: &Step| bus.number(|p| s.level(&list[p].nets).bit());
+                        let text = |s: &Step| number(s).map(|n| bus.text(n));
+                        waves.push(Wave {
+                            name: bus.name.clone(),
+                            values: Values::Numbers(self.steps.iter().map(text).collect()),
+                        });
+                    }
+                    Some(_) => {}
+                }
+            }
         }
-        if let Some(net) = self.asked_net(circuit)
-            && !signals.iter().any(|s| s.1.contains(&net))
-        {
-            signals.push((circuit.nets.name(net), vec![net]));
+        if let Some(net) = wants {
+            waves.push(one(circuit.nets.name(net), &[net]));
         }
-        let waves: Vec<Wave> = signals
-            .into_iter()
-            .map(|(name, nets)| Wave {
-                name,
-                levels: self.steps.iter().map(|s| s.level(&nets)).collect(),
-            })
-            .collect();
         let mut clear = false;
         ui.horizontal(|ui| {
             ui.strong("Waveforms");
@@ -435,6 +462,12 @@ impl Probe {
                     ui.label(RichText::new(format!("Not yet: {e}.")).small().weak());
                 }
             }
+        }
+        let mut levels = table.rows.iter().flat_map(|r| &r.outputs);
+        if table.pins.clock().is_some() || levels.any(|l| *l == Level::Unknown) {
+            let note = "X means that it can't be told from these inputs alone. A circuit that \
+                        remembers also depends on what came before: switch its inputs one by one.";
+            ui.label(RichText::new(note).small().weak());
         }
         let is_wrong = |row: usize, i: usize, want: &[bool]| {
             table.rows[row].outputs[i].bit() != Some(want[row])
@@ -648,6 +681,7 @@ impl Probe {
         let mut several = Vec::new();
         let mut asked = None;
         let mut wants_picture = false;
+        let mut ticks = 0;
         let pins = Pins::new(circuit, sim);
         let hint = match pins.inputs.is_empty() {
             false => "Click an input to switch it, or any other wire to see why it has its level.",
@@ -671,18 +705,28 @@ impl Probe {
             .id_salt("simulation")
             .max_height(ui.available_height() * if self.show_table { 0.45 } else { 0.6 })
             .show(ui, |ui| {
-                // Numbers are easier than many bits.
-                let adder = Adder::new(&pins).filter(|a| (4..=48).contains(&a.bits()));
-                if let Some(adder) = &adder {
-                    numbers(ui, sim, &pins, adder, (&mut several, &mut asked));
+                let clock = pins.clock();
+                if clock.is_some() {
+                    ui.horizontal(|ui| {
+                        let what = "The clock goes to 1 and back to 0";
+                        if ui.button("Tick").on_hover_text(what).clicked() {
+                            ticks = 1;
+                        }
+                        if ui.button("10 ticks").clicked() {
+                            ticks = 10;
+                        }
+                    });
                 }
-                let grid = |ui: &mut egui::Ui| {
-                    for pin in &pins.inputs {
+                let grid = |ui: &mut egui::Ui, skip: &dyn Fn(bool, usize) -> bool| {
+                    let rows = |pins: &[Pin], input| -> Vec<usize> {
+                        (0..pins.len()).filter(|i| !skip(input, *i)).collect()
+                    };
+                    for pin in rows(&pins.inputs, true).iter().map(|i| &pins.inputs[*i]) {
                         ui.label(&pin.name);
                         ui.horizontal(|ui| level_buttons(ui, sim, pin.nets[0], &mut change));
                         ui.end_row();
                     }
-                    for pin in &pins.outputs {
+                    for pin in rows(&pins.outputs, false).iter().map(|i| &pins.outputs[*i]) {
                         let held = pin.nets.iter().any(|n| sim.held(*n).is_some());
                         let held = if held { " (held)" } else { "" };
                         ask(ui, pin, &mut asked);
@@ -690,11 +734,26 @@ impl Probe {
                         ui.end_row();
                     }
                 };
-                let grid =
-                    |ui: &mut egui::Ui| egui::Grid::new("pins").num_columns(2).show(ui, grid);
-                match adder {
-                    Some(_) => drop(ui.collapsing("Each bit", grid)),
-                    None => drop(grid(ui)),
+                // Numbers are easier than many bits.
+                let buses = [Bus::all(&pins.inputs), Bus::all(&pins.outputs)];
+                let mut grid = grid;
+                if buses.iter().any(|b| !b.is_empty()) {
+                    let signed = Adder::new(&pins).is_some_and(|a| a.subtracts());
+                    egui::Grid::new("numbers").num_columns(2).show(ui, |ui| {
+                        numbers(ui, sim, &pins, &buses, signed, &mut several);
+                        let in_bus = |input: bool, i: usize| {
+                            let mut all = buses[usize::from(!input)].iter();
+                            all.any(|b| b.pins.contains(&i))
+                        };
+                        grid(ui, &in_bus);
+                    });
+                    ui.collapsing("Each bit", |ui| {
+                        let bits = egui::Grid::new("pins").num_columns(2);
+                        bits.show(ui, |ui| grid(ui, &|_, _| false))
+                    });
+                } else {
+                    let bits = egui::Grid::new("pins").num_columns(2);
+                    bits.show(ui, |ui| grid(ui, &|_, _| false));
                 }
                 let Some(net) = self.asked_net(circuit) else {
                     return;
@@ -734,6 +793,7 @@ impl Probe {
             self.asked = labels.iter().find_map(|l| circuit.nets.label_place(*l));
             self.trace(circuit, tech);
         }
+        self.tick(ticks, circuit, tech);
         if !several.is_empty() {
             let mut next = self.steps[self.at].clone();
             next.named.extend(several);
@@ -793,79 +853,54 @@ fn ask(ui: &mut egui::Ui, pin: &Pin, asked: &mut Option<usize>) {
     }
 }
 
-/// The numbers that go into an adder and come out. What is changed goes into
-/// `change`, bit by bit.
+/// The numbers that go in and come out, one row each. What is changed goes into
+/// `change`, bit by bit. `signed` is for an adder that subtracts.
 fn numbers(
     ui: &mut egui::Ui,
     sim: &Simulator,
     pins: &Pins,
-    adder: &Adder,
-    (change, asked): (&mut Vec<(String, bool)>, &mut Option<usize>),
+    [inputs, outputs]: &[Vec<Bus>; 2],
+    signed: bool,
+    change: &mut Vec<(String, bool)>,
 ) {
-    let bits = adder.bits();
-    let find = |all: &[Pin], name: &str| {
-        let pin = all.iter().find(|p| p.name.eq_ignore_ascii_case(name));
-        pin.cloned()
-    };
-    egui::Grid::new("numbers").num_columns(2).show(ui, |ui| {
-        for name in ["A", "B"] {
-            let each: Vec<Pin> = (0..bits)
-                .filter_map(|i| find(&pins.inputs, &format!("{name}{i}")))
-                .collect();
-            let held = each.iter().map(|p| sim.held(p.nets[0]));
-            let now: Option<Vec<bool>> = held.collect();
-            let now = now.map(|l| (0..).zip(l).map(|(i, l)| u64::from(l) << i).sum::<u64>());
-            let label = ui.label(name);
-            let mut next = now;
-            match &mut next {
-                Some(n) => {
-                    let field = egui::DragValue::new(n).range(0..=(1_u64 << bits) - 1);
-                    let field = ui.add(field.update_while_editing(false));
-                    field.labelled_by(label.id);
-                }
-                None => {
-                    if ui.button("Set to 0").clicked() {
-                        next = Some(0);
-                    }
+    for bus in inputs {
+        let now = bus.number(|p| sim.held(pins.inputs[p].nets[0]));
+        let most = (1_u64 << bus.pins.len()) - 1;
+        let label = ui.label(&bus.name);
+        let mut next = now;
+        match &mut next {
+            Some(n) => {
+                let field = egui::DragValue::new(n).range(0..=most);
+                let field = ui.add(field.update_while_editing(false));
+                field.labelled_by(label.id);
+            }
+            None => {
+                if ui.button("Set to 0").clicked() {
+                    next = Some(0);
                 }
             }
-            if let Some(n) = next.filter(|_| next != now) {
-                let levels = each.iter().enumerate();
-                change.extend(levels.map(|(i, p)| (p.name.clone(), n >> i & 1 == 1)));
-            }
-            ui.end_row();
         }
-        for name in ["CIN", "SUB"] {
-            if let Some(pin) = find(&pins.inputs, name) {
-                ui.label(name);
-                ui.horizontal(|ui| {
-                    let mut one = None;
-                    level_buttons(ui, sim, pin.nets[0], &mut one);
-                    change.extend(one.and_then(|(_, l)| Some((pin.name.clone(), l?))));
-                });
-                ui.end_row();
-            }
+        if let Some(n) = next.filter(|_| next != now) {
+            let levels = bus.pins.iter().enumerate();
+            change.extend(levels.map(|(i, p)| (pins.inputs[*p].name.clone(), n >> i & 1 == 1)));
         }
-        ui.label("S");
-        let each = (0..bits).filter_map(|i| find(&pins.outputs, &format!("S{i}")));
-        let sum: Option<u64> = (0..)
-            .zip(each)
-            .map(|(i, p)| Some(u64::from(sim.pin_level(&p).bit()?) << i))
-            .sum();
-        ui.label(match sum {
-            Some(s) if adder.subtracts() && s >> (bits - 1) == 1 => {
-                format!("{s}, or \u{2212}{} with a sign", (1_u64 << bits) - s)
-            }
-            Some(s) => s.to_string(),
-            None => "?".into(),
-        });
         ui.end_row();
-        if let Some(pin) = find(&pins.outputs, "COUT") {
-            ask(ui, &pin, asked);
-            ui.label(sim.pin_level(&pin).symbol());
-            ui.end_row();
-        }
-    });
+    }
+    for bus in outputs {
+        ui.label(&bus.name);
+        let bits = bus.pins.len();
+        ui.label(
+            match bus.number(|p| sim.pin_level(&pins.outputs[p]).bit()) {
+                Some(n) if signed && n >> (bits - 1) == 1 => {
+                    format!("{n}, or \u{2212}{} with a sign", (1_u64 << bits) - n)
+                }
+                Some(n) if bits > 8 => format!("{n}, or {}", bus.text(n)),
+                Some(n) => n.to_string(),
+                None => "?".into(),
+            },
+        );
+        ui.end_row();
+    }
 }
 
 fn level_buttons(
@@ -1147,6 +1182,33 @@ mod tests {
         p.clear_steps();
         assert_eq!((p.steps.len(), p.at), (1, 0));
         assert_eq!(level(&p, "B"), Level::One);
+    }
+
+    #[test]
+    fn a_clock_ticks() {
+        let (_, c, tech, key) = example("counter4");
+        let mut p = Probe::default();
+        p.start();
+        p.refresh(key, &c, &tech);
+        let net = |name: &str| c.nets.iter().position(|n| n.names == [name]).unwrap();
+        let count = |p: &Probe| {
+            let sim = p.view().unwrap().sim;
+            let pins = Pins::new(&c, sim);
+            Bus::all(&pins.outputs)[0].number(|i| sim.pin_level(&pins.outputs[i]).bit())
+        };
+        p.tick(1, &c, &tech);
+        assert_eq!(count(&p), None, "it hasn't been reset");
+        p.hold(net("RST"), Some(true), &c, &tech);
+        p.tick(1, &c, &tech);
+        p.hold(net("RST"), Some(false), &c, &tech);
+        assert_eq!(count(&p), Some(0));
+        p.tick(10, &c, &tech);
+        assert_eq!(count(&p), Some(10));
+        // Up only, and then back.
+        let before = p.steps.len();
+        p.hold(net("CLK"), Some(true), &c, &tech);
+        p.tick(1, &c, &tech);
+        assert_eq!((count(&p), p.steps.len()), (Some(11), before + 2));
     }
 
     #[test]

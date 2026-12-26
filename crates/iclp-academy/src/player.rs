@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::check::{Tracing, untraced};
+use crate::check::{Check, Tracing, untraced};
 use crate::sim::Sim;
 use crate::{Design, Fault, Layout, Lesson, RuleTask, Setup, StepKind, Tested, Voltages, Written};
 use iclp_geom::Rect;
@@ -15,6 +15,24 @@ pub struct Goal {
     pub text: String,
     /// Done.
     pub met: bool,
+    /// What is wrong, if there is more to say about it.
+    pub trouble: Option<String>,
+}
+
+impl Goal {
+    fn new(text: String, met: bool) -> Goal {
+        let trouble = None;
+        Goal { text, met, trouble }
+    }
+
+    /// Marks a design.
+    fn check(c: &Check, d: &Design, tracing: Tracing<'_>) -> Goal {
+        let met = c.passes(d, tracing);
+        Goal {
+            trouble: if met { None } else { c.trouble(d) },
+            ..Goal::new(c.goal(d.tech), met)
+        }
+    }
 }
 
 /// What a change to the design led to.
@@ -99,6 +117,7 @@ impl Player {
                             None => in_words(r),
                         },
                         met: false,
+                        trouble: None,
                     })
                     .collect();
                 self.sim = None;
@@ -113,6 +132,7 @@ impl Player {
                 self.goals = vec![Goal {
                     text: format!("A cut through {layers}"),
                     met: false,
+                    trouble: None,
                 }];
                 self.sim = None;
             }
@@ -128,6 +148,7 @@ impl Player {
                         None => text,
                     },
                     met: false,
+                    trouble: None,
                 }];
                 self.sim = None;
             }
@@ -143,6 +164,7 @@ impl Player {
                 self.goals = vec![Goal {
                     text: format!("Compare it with {}", circuit.title),
                     met: false,
+                    trouble: None,
                 }];
                 self.sim = None;
             }
@@ -179,6 +201,7 @@ impl Player {
                 .map(|a| Goal {
                     text: a.text.clone(),
                     met: a.met(sim),
+                    trouble: None,
                 })
                 .collect();
             self.done = self.goals.iter().all(|g| g.met);
@@ -327,12 +350,28 @@ impl Player {
     /// Marks what the probe shows. `held` has the level of every input, and
     /// `asked` the names of the wire that was clicked, with its level.
     pub fn probed(&mut self, held: &[(String, bool)], asked: Option<(&[String], &str)>) {
-        let StepKind::Probe { rows, wire, .. } = &self.lesson.steps[self.step].kind else {
+        let StepKind::Probe {
+            rows,
+            wire,
+            gives,
+            in_order,
+            ..
+        } = &self.lesson.steps[self.step].kind
+        else {
             return;
         };
-        for (row, goal) in rows.iter().zip(&mut self.goals) {
-            if goal.met || !row.iter().all(|r| held.contains(r)) {
+        for (i, (row, goal)) in rows.iter().zip(&mut self.goals).enumerate() {
+            if goal.met {
                 continue;
+            }
+            let given = row.iter().all(|r| held.contains(r));
+            // What a circuit remembers depends on how the learner got here.
+            let other = asked.zip(gives.get(i)).is_some_and(|(a, g)| a.1 != g);
+            if !given || (*in_order && other) {
+                match in_order {
+                    true => break,
+                    false => continue,
+                }
             }
             match (wire, asked) {
                 (None, _) => goal.met = true,
@@ -360,6 +399,7 @@ impl Player {
             self.goals = vec![Goal {
                 text: format!("Compared with {}: {result}", circuit.title),
                 met: true,
+                trouble: None,
             }];
             self.done = true;
         }
@@ -422,7 +462,6 @@ impl Player {
     /// checked.
     pub fn update(&mut self, d: &Design) -> Update {
         let mut result = Update::None;
-        let goal = |text: String, met| Goal { text, met };
         match &self.lesson.steps[self.step].kind {
             StepKind::Read
             | StepKind::Quiz { .. }
@@ -439,10 +478,7 @@ impl Player {
                     before: &self.before,
                 };
                 self.ghost = untraced(d, tracing);
-                self.goals = checks
-                    .iter()
-                    .map(|c| goal(c.goal(d.tech), c.passes(d, tracing)))
-                    .collect();
+                self.goals = checks.iter().map(|c| Goal::check(c, d, tracing)).collect();
                 self.done = self.goals.iter().all(|g| g.met);
             }
             StepKind::Mistake {
@@ -476,14 +512,14 @@ impl Player {
                     Fault::Rule(rule) => format!("Break {}", d.tech.rules[*rule].id),
                     Fault::Check(c) => c.goal(d.tech),
                 };
-                self.goals = vec![goal(make, self.broken)];
+                self.goals = vec![Goal::new(make, self.broken)];
                 // What a good fix is only means something once it's broken.
                 for c in checks.iter().filter(|_| self.broken) {
-                    self.goals.push(goal(c.goal(d.tech), c.passes(d, tracing)));
+                    self.goals.push(Goal::check(c, d, tracing));
                 }
                 let fixed = self.broken && !wrong && clean && !empty;
                 self.goals
-                    .push(goal("Fix it, with no rules broken".into(), fixed));
+                    .push(Goal::new("Fix it, with no rules broken".into(), fixed));
                 self.done = self.goals.iter().all(|g| g.met);
             }
         }
@@ -523,8 +559,8 @@ impl Player {
 }
 
 fn as_goals(goals: Vec<(String, bool)>) -> Vec<Goal> {
-    let goal = |(text, met)| Goal { text, met };
-    goals.into_iter().map(goal).collect()
+    let goals = goals.into_iter();
+    goals.map(|(text, met)| Goal::new(text, met)).collect()
 }
 
 /// "A = 1, B = 0"

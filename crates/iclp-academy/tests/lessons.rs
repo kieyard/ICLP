@@ -595,6 +595,75 @@ fn a_probe_step_wants_every_row_and_the_wire() {
 }
 
 #[test]
+fn rows_can_have_to_be_tried_in_order() {
+    let tech = edu();
+    let text = CIRCUIT.replace("[\"A=0\", \"A=1\"]", "[\"A=0\", \"A=1\", \"A=0\"]");
+    let text = text.replace("[\"1\", \"0\"]", "[\"1\", \"0\", \"1\"]\nin_order = true");
+    let lesson = Lesson::from_toml(&text, &tech).unwrap();
+    assert_eq!(rehearse(&lesson, &tech), [""; 0]);
+    let mut p = Player::new(lesson, 1);
+    let mut met = |on, level| {
+        p.probed(&[("A".to_owned(), on)], Some((&["Y".to_owned()], level)));
+        p.goals().iter().filter(|g| g.met).count()
+    };
+    assert_eq!(met(true, "0"), 0, "not the first row");
+    assert_eq!(met(false, "X"), 0, "not what the row gives");
+    assert_eq!(met(false, "1"), 1);
+    assert_eq!(met(false, "1"), 1);
+    assert_eq!(met(true, "0"), 2);
+    assert_eq!(met(false, "1"), 3);
+    assert!(p.done());
+
+    let same = text.replace("\"A=1\", \"A=0\"]", "\"A=0\", \"A=0\"]");
+    let e = Lesson::from_toml(&same, &tech).unwrap_err().to_string();
+    assert!(e.contains("two rows after each other are the same"), "{e}");
+}
+
+#[test]
+fn checks_follow_a_circuit_that_remembers() {
+    let tech = edu();
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/counter4.iclp");
+    let lib = iclp_io::native::load(path.as_ref()).unwrap().library;
+    let cell = lib.find_cell("counter4").unwrap();
+    let report = iclp_drc::check(&lib, cell, &tech).unwrap();
+    let d = Design::new(&lib, cell, &tech, &report);
+    let try_it = |text: &str| {
+        let check = Check::parse(text, &tech).unwrap();
+        let trouble = check.trouble(&d);
+        assert_eq!(
+            check.passes(&d, Tracing::default()),
+            trouble.is_none(),
+            "{text}"
+        );
+        (check.goal(&tech), trouble.unwrap_or_default())
+    };
+    let (goal, trouble) = try_it("counts(wire='Q', bits=4, by=1, reset='RST')");
+    assert_eq!(
+        goal,
+        "Q goes up by 1 when CLK rises, and starts at 0 after RST"
+    );
+    assert_eq!(trouble, "");
+    let (_, trouble) = try_it("counts(wire='Q', bits=4, by=2, reset='RST')");
+    assert!(trouble.contains("Q0 should be 0, but it is 1"), "{trouble}");
+    let (goal, trouble) = try_it("clocked(wire='Q1', next='(not RST) and (Q0 xor Q1)')");
+    assert!(goal.starts_with("Q1 becomes (not RST) and"), "{goal}");
+    assert_eq!(trouble, "");
+    let (goal, trouble) = try_it("follows(wire='Q0', is='CLK', when='RST')");
+    assert_eq!(goal, "Q0 is CLK while RST, and then keeps it");
+    assert!(trouble.starts_with("With CLK = "), "{trouble}");
+    let (_, trouble) = try_it("clocked(wire='Q', bits=5, next='D')");
+    assert_eq!(trouble, "There is no pin called Q yet.");
+    for (text, expected) in [
+        ("clocked(wire='Q')", "needs `next`"),
+        ("counts(wire='Q', reset='RST')", "needs `by`"),
+        ("clocked(wire='Q', next='D', bits=65)", "1 to 64"),
+    ] {
+        let e = Check::parse(text, &tech).unwrap_err();
+        assert!(e.contains(expected), "{e}");
+    }
+}
+
+#[test]
 fn circuit_steps_that_cannot_be_finished_are_caught() {
     let tech = edu();
     let rehearsed = |from: &str, to: &str| {

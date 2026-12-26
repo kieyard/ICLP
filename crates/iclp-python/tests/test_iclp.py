@@ -328,6 +328,23 @@ class Circuits(unittest.TestCase):
         sim.set(A=None)
         self.assertEqual(sim["A"], "Z")
 
+    def test_clock(self):
+        sim = iclp.open(EXAMPLES / "counter4.iclp")["counter4"].simulator()
+        self.assertEqual(sim.inputs, ["CLK", "RST"])
+        sim.tick()
+        self.assertIsNone(sim.number("Q"))
+        sim.set(RST=1)
+        sim.tick()
+        sim.set(RST=0)
+        sim.tick(13)
+        self.assertEqual((sim.number("Q"), sim["CLK"]), (13, 0))
+        sim.tick(5, clock="CLK")
+        self.assertEqual(sim.number("Q"), 2)
+        with self.assertRaisesRegex(KeyError, "no wire called S0"):
+            sim.number("S")
+        with self.assertRaisesRegex(ValueError, "no input called CLK"):
+            example("nand2").simulator().tick()
+
     @unittest.skipUnless(shutil.which("ngspice"), "ngspice isn't installed")
     def test_delays(self):
         delays = example("inverter").delays()

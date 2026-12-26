@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! What the example cells compute, and circuits that don't work.
 
-use iclp_extract::{Circuit, Transistor, circuit};
-use iclp_geom::{Point, Rect, Region};
-use iclp_sim::{Level, Simulator, Switch, explain};
-use iclp_tech::Technology;
+mod common;
 
-fn tech() -> Technology {
-    iclp_tech::bundled("iclp-edu").unwrap()
-}
+use common::{named, tech};
+use iclp_extract::{Circuit, circuit};
+use iclp_sim::{Level, Simulator, Switch, explain};
 
 fn example(name: &str) -> Circuit {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/");
@@ -105,50 +102,9 @@ fn the_adders_add() {
     });
 }
 
-/// A circuit from a list of transistors: kind, gate, source and drain. Wire 0
-/// is GND and wire 1 is VDD.
+/// The same as [`named`], where every wire has a name such as N2.
 fn wired(nets: usize, fets: &[(char, usize, usize, usize)]) -> Circuit {
-    let mut doc = iclp_db::Document::new(iclp_db::Library::new("t", 1000));
-    let mut ed = doc.edit("draw");
-    let cell = ed.create_cell("top").unwrap();
-    let layer = ed.layer("metal1");
-    for i in 0..nets as i64 {
-        let r = Rect::new(i * 1000, 0, i * 1000 + 300, 300);
-        ed.add_shape(cell, layer, iclp_db::Shape::Rect(r)).unwrap();
-        let text = match i {
-            0 => "GND".to_owned(),
-            1 => "VDD".to_owned(),
-            _ => format!("N{i}"),
-        };
-        let at = Point::new(i * 1000 + 100, 100);
-        let label = iclp_db::Label {
-            layer,
-            text,
-            at,
-            pin: true,
-        };
-        ed.add_label(cell, label).unwrap();
-    }
-    ed.commit();
-    let mut c = circuit(doc.library(), cell, &tech());
-    assert_eq!(c.nets.len(), nets);
-    c.transistors = fets
-        .iter()
-        .enumerate()
-        .map(|(i, &(kind, gate, source, drain))| Transistor {
-            number: i + 1,
-            device: usize::from(kind == 'p'),
-            channel: Region::new(),
-            gate,
-            source,
-            drain,
-            source_at: Point::new(0, 0),
-            drain_at: Point::new(0, 0),
-            width: 600.0,
-            length: 200.0,
-        })
-        .collect();
-    c
+    named(nets, fets, &|i| Some(format!("N{i}")))
 }
 
 #[test]

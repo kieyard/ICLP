@@ -225,8 +225,8 @@ fn in_order(name: &str) -> (String, u64, String) {
     (stem.to_ascii_lowercase(), number, name.to_owned())
 }
 
-/// A symbol for a cell. Pins that only go to gates are inputs, on the left, and
-/// the others go on the right.
+/// A symbol for a cell. Its inputs go on the left, and
+/// the others on the right.
 pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbol, String> {
     let sub = inside(lib, cell, tech, &mut Known::new())?;
     let mut pins: Vec<usize> = sub.pins.clone();
@@ -236,9 +236,13 @@ pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbo
         let what = "it has no pins to join it by. Give its inputs and outputs a name first";
         return Err(what.into());
     }
-    let driven: BTreeSet<usize> = sub.parts.iter().flat_map(|p| p.ends).collect();
-    let (right, left): (Vec<usize>, Vec<usize>) =
-        pins.into_iter().partition(|n| driven.contains(n));
+    let supply: Vec<bool> = sub.nets.iter().map(|n| is_supply(n, tech)).collect();
+    let parts = sub.parts.iter();
+    let parts: Vec<iclp_extract::Joins> = parts
+        .map(|p| (tech.devices[p.device].channel, p.gate, p.ends))
+        .collect();
+    let is_input = iclp_extract::inputs(&supply, &parts);
+    let (left, right): (Vec<usize>, Vec<usize>) = pins.into_iter().partition(|n| is_input[*n]);
     let names = |nets: Vec<usize>| nets.into_iter().map(|n| sub.nets[n].clone()).collect();
     Ok(Symbol::Cell {
         cell,
