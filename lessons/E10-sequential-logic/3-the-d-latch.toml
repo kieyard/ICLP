@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.3"
+title = "The D latch"
+module = "Circuits that remember"
+minutes = 30
+technology = "sky130"
+cpu = """
+One input for the bit, and one that says when to take it. Two of these make the flip-flop that every register is built from.
+"""
+
+[[step]]
+kind = "read"
+title = "One bit, one switch"
+text = """
+An SR latch wants to be told *set* or *reset*. But you mostly have a bit **D** on a wire, and want to say: take it now.
+
+So give the latch two gates, and a second input: **EN**, for *enable*.
+
+One gate is there already. If EN and D are both 1, it makes SN 0, and that sets the bit. If EN is 0, SN is 1, and nothing happens.
+"""
+view = "schematic"
+start = [
+    { spare = "nand2" }, { spare = "sr_latch" }, { pin = "EN", at = [-8, 4] }, { pin = "D", at = [-8, -2] },
+    { pin = "Q", at = [16, 1], flip = true }, { pin = "QN", at = [16, -1], flip = true },
+    { symbol = "sr_latch", at = [10, 0] }, { wire = [[13, 1], [16, 1]] }, { wire = [[13, -1], [16, -1]] },
+    { symbol = "nand2", at = [0, -3] }, { wire = [[-8, -2], [-3, -2]] },
+    { wire = [[-8, 4], [-6, 4], [-6, -4], [-3, -4]] }, { wire = [[3, -3], [5, -3], [5, -1], [7, -1]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "The other gate"
+text = """
+The second gate has to reset the bit, when EN is 1 and **D is 0**. A NAND of EN and *not D* would do it.
+
+But you don't need an inverter. Which wire is already the opposite of D while EN is 1?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "SN"
+right = true
+reply = "Right. It is NAND(D, 1), and that is *not D*."
+
+[[step.choice]]
+text = "Q"
+reply = "Q is what the latch holds. While it is being changed, that is still the old bit."
+
+[[step.choice]]
+text = "EN"
+reply = "EN is 1 then, whatever D is."
+
+[[step]]
+kind = "draw"
+title = "Add the reset"
+text = """
+Place one more `nand2`, in the space at the top left. Its inputs are **EN** and **SN**, and its output goes to **RN**.
+"""
+view = "schematic"
+check = ["drawn(circuit='d_latch_nands')"]
+hint = "RN is the upper pin on the left of the sr_latch. SN is the wire from the other NAND to the lower one."
+solution = [
+    { spare = "nand2" }, { spare = "sr_latch" }, { pin = "EN", at = [-8, 4] }, { pin = "D", at = [-8, -2] },
+    { pin = "Q", at = [16, 1], flip = true }, { pin = "QN", at = [16, -1], flip = true },
+    { symbol = "sr_latch", at = [10, 0] }, { wire = [[13, 1], [16, 1]] }, { wire = [[13, -1], [16, -1]] },
+    { symbol = "nand2", at = [0, -3] }, { wire = [[-8, -2], [-3, -2]] },
+    { wire = [[-8, 4], [-6, 4], [-6, -4], [-3, -4]] }, { wire = [[3, -3], [5, -3], [5, -1], [7, -1]] },
+    { symbol = "nand2", at = [0, 3] }, { wire = [[-6, 4], [-3, 4]] },
+    { wire = [[4, -3], [4, 0], [-4, 0], [-4, 2], [-3, 2]] }, { wire = [[3, 3], [5, 3], [5, 1], [7, 1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Wire it up"
+text = """
+The cells: a NAND, your latch, and another NAND that's turned round.
+
+Trace all the wires. Two short ones on `met1` bring **SN** and **RN** to the latch. Two long ones on `met2` go right across it. The upper one brings SN to the second NAND, and the lower one is **EN**, for both.
+
+Then label the pins on `li1`: **D** and **EN** on the first NAND, then **Q** and **QN**.
+"""
+view = "both"
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "sr_latch", at = [2.3, 0] },
+    { cell = "nand2", at = [9.66, 0], turn = "left_to_right" }, { label = "VDD", on = "met1", at = [4.83, 2.72] },
+    { label = "GND", on = "met1", at = [4.83, 0] }, { pin = "EN", at = [-8, 4] }, { pin = "D", at = [-8, -2] },
+    { pin = "Q", at = [16, 1], flip = true }, { pin = "QN", at = [16, -1], flip = true },
+    { symbol = "sr_latch", at = [10, 0] }, { wire = [[13, 1], [16, 1]] }, { wire = [[13, -1], [16, -1]] },
+    { symbol = "nand2", at = [0, -3] }, { wire = [[-8, -2], [-3, -2]] },
+    { wire = [[-8, 4], [-6, 4], [-6, -4], [-3, -4]] }, { wire = [[3, -3], [5, -3], [5, -1], [7, -1]] },
+    { symbol = "nand2", at = [0, 3] }, { wire = [[-6, 4], [-3, 4]] },
+    { wire = [[4, -3], [4, 0], [-4, 0], [-4, 2], [-3, 2]] }, { wire = [[3, 3], [5, 3], [5, 1], [7, 1]] },
+]
+ghost = [
+    ["mcon", 0.845, 1.875, 1.015, 2.045], ["met1", 0.785, 1.845, 1.075, 2.075], ["met1", 0.815, 1.845, 2.645, 2.075],
+    ["met1", 2.415, 1.045, 2.645, 2.075], ["mcon", 2.445, 1.075, 2.615, 1.245], ["met1", 2.37, 1.03, 2.69, 1.29],
+    ["via", 2.455, 1.085, 2.605, 1.235], ["mcon", 7.965, 1.075, 8.135, 1.245], ["met1", 7.89, 1.03, 8.21, 1.29],
+    ["via", 7.975, 1.085, 8.125, 1.235], ["met2", 2.37, 1.02, 8.21, 1.3], ["mcon", 8.645, 1.875, 8.815, 2.045],
+    ["met1", 8.585, 1.845, 8.875, 2.075], ["met1", 7.015, 1.845, 8.845, 2.075], ["met1", 7.015, 1.045, 7.245, 2.075],
+    ["mcon", 7.045, 1.075, 7.215, 1.245], ["met1", 7.015, 1.015, 7.245, 1.305], ["mcon", 1.525, 1.075, 1.695, 1.245],
+    ["met1", 1.495, 1.015, 1.725, 1.305], ["met1", 1.495, 0.435, 1.725, 1.275], ["met1", 1.45, 0.42, 1.77, 0.68],
+    ["via", 1.535, 0.475, 1.685, 0.625], ["mcon", 9.345, 1.075, 9.515, 1.245], ["met1", 9.315, 1.015, 9.545, 1.305],
+    ["met1", 9.315, 0.435, 9.545, 1.275], ["met1", 9.27, 0.42, 9.59, 0.68], ["via", 9.355, 0.475, 9.505, 0.625],
+    ["met2", 1.45, 0.41, 9.59, 0.69],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "follows(wire='Q', is='D', when='EN')"]
+hint = "Start with the squares of mcon, then met1 over them, then via, and met2 last. D is the pad at the far left, and EN is the next one."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "sr_latch", at = [2.3, 0] },
+    { cell = "nand2", at = [9.66, 0], turn = "left_to_right" }, ["mcon", 0.845, 1.875, 1.015, 2.045],
+    ["met1", 0.785, 1.845, 1.075, 2.075], ["met1", 0.815, 1.845, 2.645, 2.075], ["met1", 2.415, 1.045, 2.645, 2.075],
+    ["mcon", 2.445, 1.075, 2.615, 1.245], ["met1", 2.37, 1.03, 2.69, 1.29], ["via", 2.455, 1.085, 2.605, 1.235],
+    ["mcon", 7.965, 1.075, 8.135, 1.245], ["met1", 7.89, 1.03, 8.21, 1.29], ["via", 7.975, 1.085, 8.125, 1.235],
+    ["met2", 2.37, 1.02, 8.21, 1.3], ["mcon", 8.645, 1.875, 8.815, 2.045], ["met1", 8.585, 1.845, 8.875, 2.075],
+    ["met1", 7.015, 1.845, 8.845, 2.075], ["met1", 7.015, 1.045, 7.245, 2.075], ["mcon", 7.045, 1.075, 7.215, 1.245],
+    ["met1", 7.015, 1.015, 7.245, 1.305], ["mcon", 1.525, 1.075, 1.695, 1.245], ["met1", 1.495, 1.015, 1.725, 1.305],
+    ["met1", 1.495, 0.435, 1.725, 1.275], ["met1", 1.45, 0.42, 1.77, 0.68], ["via", 1.535, 0.475, 1.685, 0.625],
+    ["mcon", 9.345, 1.075, 9.515, 1.245], ["met1", 9.315, 1.015, 9.545, 1.305], ["met1", 9.315, 0.435, 9.545, 1.275],
+    ["met1", 9.27, 0.42, 9.59, 0.68], ["via", 9.355, 0.475, 9.505, 0.625], ["met2", 1.45, 0.41, 9.59, 0.69],
+    { label = "D", on = "li1", at = [0.23, 1.16] }, { label = "EN", on = "li1", at = [1.61, 1.16] },
+    { label = "Q", on = "li1", at = [3.45, 1.16] }, { label = "QN", on = "li1", at = [6.21, 1.16] },
+    { label = "VDD", on = "met1", at = [4.83, 2.72] }, { label = "GND", on = "met1", at = [4.83, 0] },
+    { pin = "EN", at = [-8, 4] }, { pin = "D", at = [-8, -2] }, { pin = "Q", at = [16, 1], flip = true },
+    { pin = "QN", at = [16, -1], flip = true }, { symbol = "sr_latch", at = [10, 0] }, { wire = [[13, 1], [16, 1]] },
+    { wire = [[13, -1], [16, -1]] }, { symbol = "nand2", at = [0, -3] }, { wire = [[-8, -2], [-3, -2]] },
+    { wire = [[-8, 4], [-6, 4], [-6, -4], [-3, -4]] }, { wire = [[3, -3], [5, -3], [5, -1], [7, -1]] },
+    { symbol = "nand2", at = [0, 3] }, { wire = [[-6, 4], [-3, 4]] },
+    { wire = [[4, -3], [4, 0], [-4, 0], [-4, 2], [-3, 2]] }, { wire = [[3, 3], [5, 3], [5, 1], [7, 1]] },
+]
+
+[[step]]
+kind = "probe"
+title = "Open and shut"
+text = """
+Simulate it, click **Q**, and go through these in order:
+
+1. EN = 1 and D = 1. Q is 1.
+2. D = 0. Q follows it at once: the latch is **transparent**.
+3. EN = 0. The latch **holds** Q.
+4. D = 1. Q doesn't notice.
+5. EN = 1. Now Q takes the new bit.
+"""
+view = "both"
+rows = ["D=1, EN=1", "D=0, EN=1", "D=0, EN=0", "D=1, EN=0", "D=1, EN=1"]
+in_order = true
+wire = "Q"
+gives = ["1", "0", "0", "0", "1"]
+hint = "Set EN to 1 and D to 1 first. Then change one input at a time."
+
+[[step]]
+kind = "read"
+title = "A smaller one"
+text = """
+That's 16 transistors for one bit. There's a way with 10.
+
+You know a loop of two inverters: it holds a bit, but nothing can change it. So put a **switch** in the loop. While EN is 1, it lets D in. While EN is 0, it closes the loop.
+
+The cell `switches` does that. Each half is a **transmission gate**: an NMOS and a PMOS side by side that pass a signal straight through. The NMOS is good at passing a 0, and the PMOS a 1, so together they pass both.
+
+If S is 1 and SN is 0, then **Y** is joined to **A**. The other way round, it's joined to **B**.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "switches" }, { pin = "D", at = [-8, 3] }, { pin = "EN", at = [-8, -1] },
+    { pin = "Q", at = [26, 0], flip = true }, { symbol = "switches", at = [6, 0] }, { symbol = "inv", at = [-1, -3] },
+    { wire = [[-8, 3], [3, 3]] }, { wire = [[-8, -1], [3, -1]] }, { wire = [[-5, -1], [-5, -3], [-4, -3]] },
+    { wire = [[2, -3], [3, -3]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Close the loop"
+text = """
+D comes in at A, EN is on S, and an inverter makes SN of it.
+
+Add the rest:
+
+1. Two inverters in a row, after **Y**. The output of the second one is **Q**.
+2. A wire from **Q** all the way back to **B**.
+"""
+view = "schematic"
+check = ["drawn(circuit='d_latch')"]
+hint = "B is the second pin on the left of the switches. Take the wire from Q up and over everything, then down between the pins and the symbol. It crosses the wire of D, without a dot."
+solution = [
+    { spare = "inv" }, { spare = "switches" }, { pin = "D", at = [-8, 3] }, { pin = "EN", at = [-8, -1] },
+    { pin = "Q", at = [26, 0], flip = true }, { symbol = "switches", at = [6, 0] }, { symbol = "inv", at = [-1, -3] },
+    { wire = [[-8, 3], [3, 3]] }, { wire = [[-8, -1], [3, -1]] }, { wire = [[-5, -1], [-5, -3], [-4, -3]] },
+    { wire = [[2, -3], [3, -3]] }, { symbol = "inv", at = [13, 0] }, { symbol = "inv", at = [20, 0] },
+    { wire = [[9, 0], [10, 0]] }, { wire = [[16, 0], [17, 0]] }, { wire = [[23, 0], [26, 0]] },
+    { wire = [[24, 0], [24, 5], [1, 5], [1, 1], [3, 1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "And in metal"
+text = """
+In this row are an inverter, the switches, two more inverters, and the tap cell.
+
+Trace the wires on `met1`. On the left, **EN** goes to S along the bottom, and its opposite to SN, further up. On the right is the loop: from Y to the first inverter, on to the second, and back to B along the bottom.
+
+Label **EN**, **D** and **Q** on `li1`. EN is the input of the first inverter, D is the pin on the left of the switches, and Q is the output of the last inverter.
+"""
+view = "both"
+start = [
+    { cell = "inv", at = [0, 0] }, { cell = "switches", at = [1.38, 0] }, { cell = "inv", at = [4.14, 0] },
+    { cell = "inv", at = [5.52, 0] }, { cell = "tap", at = [6.9, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { pin = "D", at = [-8, 3] }, { pin = "EN", at = [-8, -1] }, { pin = "Q", at = [26, 0], flip = true },
+    { symbol = "switches", at = [6, 0] }, { symbol = "inv", at = [-1, -3] }, { wire = [[-8, 3], [3, 3]] },
+    { wire = [[-8, -1], [3, -1]] }, { wire = [[-5, -1], [-5, -3], [-4, -3]] }, { wire = [[2, -3], [3, -3]] },
+    { symbol = "inv", at = [13, 0] }, { symbol = "inv", at = [20, 0] }, { wire = [[9, 0], [10, 0]] },
+    { wire = [[16, 0], [17, 0]] }, { wire = [[23, 0], [26, 0]] },
+    { wire = [[24, 0], [24, 5], [1, 5], [1, 1], [3, 1]] },
+]
+ghost = [
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.115, 1.015, 0.345, 1.305], ["met1", 0.115, 0.515, 0.345, 1.275],
+    ["met1", 0.16, 0.56, 2.51, 0.7], ["mcon", 0.845, 1.43, 1.015, 1.6], ["met1", 0.785, 1.4, 1.075, 1.63],
+    ["met1", 0.86, 1.445, 2.51, 1.585], ["mcon", 2.695, 1.965, 2.865, 2.135], ["met1", 2.635, 1.935, 2.925, 2.165],
+    ["met1", 2.665, 1.935, 4.485, 2.165], ["met1", 4.255, 1.045, 4.485, 2.165], ["mcon", 4.285, 1.075, 4.455, 1.245],
+    ["met1", 4.255, 1.015, 4.485, 1.305], ["mcon", 5.205, 1.075, 5.375, 1.245], ["mcon", 5.665, 1.075, 5.835, 1.245],
+    ["met1", 5.145, 1.045, 5.895, 1.275], ["mcon", 6.365, 0.545, 6.535, 0.715], ["met1", 6.305, 0.515, 6.595, 0.745],
+    ["met1", 3.795, 0.515, 6.565, 0.745], ["met1", 3.795, 0.515, 4.025, 1.275], ["mcon", 3.825, 1.075, 3.995, 1.245],
+    ["met1", 3.795, 1.015, 4.025, 1.305],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "follows(wire='Q', is='D', when='EN')"]
+hint = "Every wire has a square of mcon at each end, except where it meets the met1 inside the switches. If the design check asks for an area, a piece of the wire is still missing."
+solution = [
+    { cell = "inv", at = [0, 0] }, { cell = "switches", at = [1.38, 0] }, { cell = "inv", at = [4.14, 0] },
+    { cell = "inv", at = [5.52, 0] }, { cell = "tap", at = [6.9, 0] }, ["mcon", 0.145, 1.075, 0.315, 1.245],
+    ["met1", 0.115, 1.015, 0.345, 1.305], ["met1", 0.115, 0.515, 0.345, 1.275], ["met1", 0.16, 0.56, 2.51, 0.7],
+    ["mcon", 0.845, 1.43, 1.015, 1.6], ["met1", 0.785, 1.4, 1.075, 1.63], ["met1", 0.86, 1.445, 2.51, 1.585],
+    ["mcon", 2.695, 1.965, 2.865, 2.135], ["met1", 2.635, 1.935, 2.925, 2.165], ["met1", 2.665, 1.935, 4.485, 2.165],
+    ["met1", 4.255, 1.045, 4.485, 2.165], ["mcon", 4.285, 1.075, 4.455, 1.245], ["met1", 4.255, 1.015, 4.485, 1.305],
+    ["mcon", 5.205, 1.075, 5.375, 1.245], ["mcon", 5.665, 1.075, 5.835, 1.245], ["met1", 5.145, 1.045, 5.895, 1.275],
+    ["mcon", 6.365, 0.545, 6.535, 0.715], ["met1", 6.305, 0.515, 6.595, 0.745], ["met1", 3.795, 0.515, 6.565, 0.745],
+    ["met1", 3.795, 0.515, 4.025, 1.275], ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.795, 1.015, 4.025, 1.305],
+    { label = "D", on = "li1", at = [1.61, 1.16] }, { label = "EN", on = "li1", at = [0.23, 1.16] },
+    { label = "Q", on = "li1", at = [6.67, 1.16] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { pin = "D", at = [-8, 3] }, { pin = "EN", at = [-8, -1] },
+    { pin = "Q", at = [26, 0], flip = true }, { symbol = "switches", at = [6, 0] }, { symbol = "inv", at = [-1, -3] },
+    { wire = [[-8, 3], [3, 3]] }, { wire = [[-8, -1], [3, -1]] }, { wire = [[-5, -1], [-5, -3], [-4, -3]] },
+    { wire = [[2, -3], [3, -3]] }, { symbol = "inv", at = [13, 0] }, { symbol = "inv", at = [20, 0] },
+    { wire = [[9, 0], [10, 0]] }, { wire = [[16, 0], [17, 0]] }, { wire = [[23, 0], [26, 0]] },
+    { wire = [[24, 0], [24, 5], [1, 5], [1, 1], [3, 1]] },
+]
+keep = "my_d_latch"
+
+[[step]]
+kind = "probe"
+title = "See the switch"
+text = """
+Try the same five again. Each time, click **Q**, and look at the switches: with EN = 1, D's half is on. With EN = 0, the half in the loop is on.
+"""
+view = "both"
+rows = ["D=1, EN=1", "D=0, EN=1", "D=0, EN=0", "D=1, EN=0", "D=1, EN=1"]
+in_order = true
+wire = "Q"
+gives = ["1", "0", "0", "0", "1"]
+hint = "Set EN to 1 and D to 1 first. Then change one input at a time."
+
+[[step]]
+kind = "number"
+title = "Per bit"
+text = """
+The one of NANDs has 16 transistors, and this one has 10. How many does the smaller one save for a register of 32 bits?
+"""
+answer = 192
+reply = "Yes. And it is 7.36 µm wide, not 9.66. That is why nearly all latches on real chips have switches in them."
+hint = "It is 6 for each bit."
+
+[[step]]
+kind = "quiz"
+title = "Can it count?"
+text = """
+Back to the counter: an adder, and now a latch for each bit. While EN is 1, the latches take the new number. Does that work?
+"""
+
+[[step.choice]]
+text = "Yes, if EN is 1 for long enough"
+reply = "The longer it is 1, the worse it gets."
+
+[[step.choice]]
+text = "No, as a latch can't hold a number"
+reply = "One latch for each bit can."
+
+[[step.choice]]
+text = "No, while EN is 1 the loop is open and runs on"
+right = true
+reply = "Right. The new number goes through the latches, into the adder, and round again. You would have to shut them at just the right moment."
+
+[[step]]
+kind = "read"
+title = "One step at a time"
+text = """
+The latch is open for as long as EN is 1. For a counter, you need something that takes one bit at one **moment**, and is shut before and after it.
+
+You can make that out of two latches. That's the next lesson, and it's the most important cell in this module.
+"""

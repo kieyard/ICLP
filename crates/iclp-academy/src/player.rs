@@ -366,7 +366,9 @@ impl Player {
             }
             let given = row.iter().all(|r| held.contains(r));
             // What a circuit remembers depends on how the learner got here.
-            let other = asked.zip(gives.get(i)).is_some_and(|(a, g)| a.1 != g);
+            let other = asked
+                .zip(gives.get(i))
+                .is_some_and(|(a, g)| g != "?" && a.1 != g);
             if !given || (*in_order && other) {
                 match in_order {
                     true => break,

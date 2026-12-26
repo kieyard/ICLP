@@ -7,32 +7,40 @@
 
 ---
 
-### E10.1: Combinational vs sequential
+### E10.1: Circuits with a memory ✅
 - **Duration:** ~15 min
-- **Learning objectives:** Distinguish circuits whose output depends only on
-  current inputs from those with state.
-- **Hands-on:** A counter: why can't you build it from adders alone?
-- **Check:** quiz
+- **Learning objectives:** Tell circuits whose output depends only on their inputs
+  (combinational) from those with a state (sequential).
+- **Concepts:** Why a counter can't be an adder whose output goes back to its input: it needs a
+  memory, and a clock to say when.
+- **Check:** quizzes and a number
 
-### E10.2: Feedback: the SR latch
+### E10.2: Feedback: the SR latch ✅
 - **Duration:** ~25 min
-- **Hands-on:** Cross-coupled NANDs from My Library; switch-level sim shows it holding a bit.
-- **State-flow diagram:** the latch holding Q = 1 with both inputs inactive. The
-  path loops through the two NANDs and keeps itself going: that loop is the memory.
-- **Planned mistake:** assert S and R together. See the forbidden state and the race when they release.
-- **Check:** behaviour verified
+- **Hands-on:** Start from a ring of two inverters. Turn it into two NANDs that feed each other,
+  in the schematic and then in metal, and simulate it holding a bit.
+- **State-flow diagram:** the latch holding Q = 1 with both inputs inactive. Clicking Q and then
+  QN shows that each keeps the other where it is: that loop is the memory.
+- **Planned mistake:** set and reset together. Q and QN are both 1, and letting go of both at the
+  same moment is a race, which ends in X.
+- **Check:** traced wires, a layout that agrees with the schematic, and a simulation in order; saves `my_sr_latch`
 
-### E10.3: The D latch
-- **Duration:** ~25 min
-- **Hands-on:** Build a gated D latch (gate-based, then a transmission-gate version).
-- **Concepts:** transparent when enabled, holds when not.
-- **Check:** sim
+### E10.3: The D latch ✅
+- **Duration:** ~30 min
+- **Hands-on:** Build a D latch of NANDs around the SR latch, then a smaller one with
+  transmission gates. Both in the schematic and in metal.
+- **Concepts:** transparent while enabled, holds while not; 16 transistors or 10; why a counter
+  of latches would run on.
+- **Check:** as in E10.2, and ICLP tries many changes of D and EN; saves `my_d_latch`
 
-### E10.4: The edge-triggered D flip-flop
+### E10.4: The D flip-flop ✅
 - **Duration:** ~35 min
-- **Learning objectives:** Build a master–slave flip-flop from two latches; explain edge triggering.
-- **Hands-on:** Lay out `my_dff` as a standard cell (it's larger, so discuss why).
-- **Check:** DRC/LVS clean; sim on clock edges; saved `my_dff`
+- **Learning objectives:** Build a flip-flop from two latches that take turns; explain edge triggering.
+- **Hands-on:** Draw it, then lay out `my_dff` as a standard cell. Watch it over a few clock
+  ticks, also as waveforms.
+- **Concepts:** What the inverter is for; what a register of 32 bits costs, and why large
+  memories need a smaller cell.
+- **Check:** DRC clean, agrees with the schematic, takes D on every rising edge that ICLP tries; saves `my_dff`
 - **Where this goes in the CPU:** every register bit, the program counter and pipeline registers.
 
 ### E10.5: Clocks and timing

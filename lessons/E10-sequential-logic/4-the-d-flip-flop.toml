@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.4"
+title = "The D flip-flop"
+module = "Circuits that remember"
+minutes = 35
+technology = "sky130"
+cpu = """
+This cell holds every bit of the program counter and of the registers in your CPU. All of them take their new bit on the same tick.
+"""
+
+[[step]]
+kind = "read"
+title = "Two doors"
+text = """
+Some shops have two doors, one behind the other, and only one is open at a time. You can always get in, but the wind can never blow straight through.
+
+A **flip-flop** does that with two latches in a row. When the first one is open, the second one is shut. When the second one opens, the first one shuts.
+
+So a bit takes two moves to get from D to Q, and it can never run straight through.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "d_latch" }, { pin = "CLK", at = [-10, -1] }, { pin = "D", at = [-10, 3] },
+    { pin = "Q", at = [19, 0], flip = true }, { symbol = "d_latch", at = [4, 0] },
+    { symbol = "d_latch", at = [13, 0] }, { wire = [[-10, 3], [0, 3], [0, 1], [1, 1]] },
+    { wire = [[7, 0], [8, 0], [8, 1], [10, 1]] }, { wire = [[16, 0], [19, 0]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Who is open when?"
+text = """
+The clock, **CLK**, goes straight to EN of the second latch. The first latch gets the opposite, from an inverter.
+
+What happens while CLK is **0**?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "The first latch follows D, and the second one holds Q"
+right = true
+reply = "Right. The next bit is already waiting between the two."
+
+[[step.choice]]
+text = "The first latch holds, and the second one follows"
+reply = "That is what they do while CLK is 1."
+
+[[step.choice]]
+text = "Both of them hold"
+reply = "One of them is always open. That is what the inverter is for."
+
+[[step]]
+kind = "draw"
+title = "Join the clock"
+text = """
+Add an `inv` on the left, below D, and wire up the clock:
+
+- **CLK** goes to the inverter, and from there to **EN** of the first latch.
+- **CLK** also goes straight to **EN** of the second latch.
+"""
+view = "schematic"
+check = ["drawn(circuit='dff')"]
+hint = "EN is the lower pin on the left of a d_latch. Take the wire to the second latch along the bottom, below the first one."
+solution = [
+    { spare = "inv" }, { spare = "d_latch" }, { pin = "CLK", at = [-10, -1] }, { pin = "D", at = [-10, 3] },
+    { pin = "Q", at = [19, 0], flip = true }, { symbol = "d_latch", at = [4, 0] },
+    { symbol = "d_latch", at = [13, 0] }, { wire = [[-10, 3], [0, 3], [0, 1], [1, 1]] },
+    { wire = [[7, 0], [8, 0], [8, 1], [10, 1]] }, { wire = [[16, 0], [19, 0]] }, { symbol = "inv", at = [-3, -1] },
+    { wire = [[-10, -1], [-6, -1]] }, { wire = [[0, -1], [1, -1]] },
+    { wire = [[-8, -1], [-8, -4], [9, -4], [9, -1], [10, -1]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "No inverter?"
+text = """
+What if you left out the inverter, and joined CLK straight to both latches?
+"""
+
+[[step.choice]]
+text = "It would work, with two transistors less"
+reply = "Then both doors are open at the same time."
+
+[[step.choice]]
+text = "Q would follow D all the time that CLK is 1"
+right = true
+reply = "Right. Both would be open at once, so it is just a latch again, only slower."
+
+[[step.choice]]
+text = "Q would never change"
+reply = "While CLK is 1, both latches let the bit through."
+
+[[step]]
+kind = "draw"
+title = "Lay it out"
+text = """
+Now the layout. An inverter for the clock, and then the two latches. The latches are your D latch from the last lesson.
+
+Trace the wires:
+
+- a short one on `met1`, from the inverter to **EN** of the first latch
+- a long one on `met2`, from **CLK** to **EN** of the second latch
+- one from **Q** of the first latch to **D** of the second, also on `met2`
+
+Then label **CLK**, **D** and **Q** on `li1`.
+"""
+view = "both"
+start = [
+    { cell = "inv", at = [0, 0] }, { cell = "d_latch", at = [1.38, 0] }, { cell = "d_latch", at = [8.74, 0] },
+    { label = "VDD", on = "met1", at = [8.05, 2.72] }, { label = "GND", on = "met1", at = [8.05, 0] },
+    { pin = "CLK", at = [-10, -1] }, { pin = "D", at = [-10, 3] }, { pin = "Q", at = [19, 0], flip = true },
+    { symbol = "d_latch", at = [4, 0] }, { symbol = "d_latch", at = [13, 0] },
+    { wire = [[-10, 3], [0, 3], [0, 1], [1, 1]] }, { wire = [[7, 0], [8, 0], [8, 1], [10, 1]] },
+    { wire = [[16, 0], [19, 0]] }, { symbol = "inv", at = [-3, -1] }, { wire = [[-10, -1], [-6, -1]] },
+    { wire = [[0, -1], [1, -1]] }, { wire = [[-8, -1], [-8, -4], [9, -4], [9, -1], [10, -1]] },
+]
+ghost = [
+    ["mcon", 1.065, 1.075, 1.235, 1.245], ["mcon", 1.525, 1.075, 1.695, 1.245], ["met1", 1.005, 1.045, 1.755, 1.275],
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29], ["via", 0.155, 1.085, 0.305, 1.235],
+    ["mcon", 8.885, 1.075, 9.055, 1.245], ["met1", 8.81, 1.03, 9.13, 1.29], ["via", 8.895, 1.085, 9.045, 1.235],
+    ["met2", 0.07, 1.02, 9.13, 1.3], ["mcon", 7.745, 1.965, 7.915, 2.135], ["met1", 7.67, 1.92, 7.99, 2.18],
+    ["via", 7.755, 1.975, 7.905, 2.125], ["mcon", 10.265, 1.075, 10.435, 1.245], ["met1", 10.19, 1.03, 10.51, 1.29],
+    ["via", 10.275, 1.085, 10.425, 1.235], ["met2", 7.67, 1.91, 10.51, 2.19], ["met2", 10.19, 1.02, 10.51, 2.19],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "clocked(wire='Q', next='D')"]
+hint = "CLK is the pad at the far left, D is the second pin of the first latch, and Q is the output at the far right. On met2, the wire between the latches has a corner."
+solution = [
+    { cell = "inv", at = [0, 0] }, { cell = "d_latch", at = [1.38, 0] }, { cell = "d_latch", at = [8.74, 0] },
+    ["mcon", 1.065, 1.075, 1.235, 1.245], ["mcon", 1.525, 1.075, 1.695, 1.245], ["met1", 1.005, 1.045, 1.755, 1.275],
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29], ["via", 0.155, 1.085, 0.305, 1.235],
+    ["mcon", 8.885, 1.075, 9.055, 1.245], ["met1", 8.81, 1.03, 9.13, 1.29], ["via", 8.895, 1.085, 9.045, 1.235],
+    ["met2", 0.07, 1.02, 9.13, 1.3], ["mcon", 7.745, 1.965, 7.915, 2.135], ["met1", 7.67, 1.92, 7.99, 2.18],
+    ["via", 7.755, 1.975, 7.905, 2.125], ["mcon", 10.265, 1.075, 10.435, 1.245], ["met1", 10.19, 1.03, 10.51, 1.29],
+    ["via", 10.275, 1.085, 10.425, 1.235], ["met2", 7.67, 1.91, 10.51, 2.19], ["met2", 10.19, 1.02, 10.51, 2.19],
+    { label = "CLK", on = "li1", at = [0.23, 1.16] }, { label = "D", on = "li1", at = [2.99, 1.16] },
+    { label = "Q", on = "li1", at = [15.41, 1.16] }, { label = "VDD", on = "met1", at = [8.05, 2.72] },
+    { label = "GND", on = "met1", at = [8.05, 0] }, { pin = "CLK", at = [-10, -1] }, { pin = "D", at = [-10, 3] },
+    { pin = "Q", at = [19, 0], flip = true }, { symbol = "d_latch", at = [4, 0] },
+    { symbol = "d_latch", at = [13, 0] }, { wire = [[-10, 3], [0, 3], [0, 1], [1, 1]] },
+    { wire = [[7, 0], [8, 0], [8, 1], [10, 1]] }, { wire = [[16, 0], [19, 0]] }, { symbol = "inv", at = [-3, -1] },
+    { wire = [[-10, -1], [-6, -1]] }, { wire = [[0, -1], [1, -1]] },
+    { wire = [[-8, -1], [-8, -4], [9, -4], [9, -1], [10, -1]] },
+]
+keep = "my_dff"
+
+[[step]]
+kind = "probe"
+title = "Only when it rises"
+text = """
+Simulate it, and click **Q**. At first it's X: nothing has told it what to hold yet. Now go through these in order:
+
+1. CLK = 0 and D = 1. The bit waits in the first latch.
+2. CLK = 1. The clock **rises**, and Q takes the bit.
+3. D = 0. The clock is still 1, but Q doesn't follow.
+4. CLK = 0. When the clock falls, nothing happens.
+5. CLK = 1. It rises again, and now Q is 0.
+"""
+view = "both"
+rows = ["D=1, CLK=0", "D=1, CLK=1", "D=0, CLK=1", "D=0, CLK=0", "D=0, CLK=1"]
+in_order = true
+wire = "Q"
+gives = ["?", "1", "1", "1", "0"]
+hint = "Change one input at a time, in this order. If Q is not what it should be, start again from the first one."
+
+[[step]]
+kind = "read"
+title = "Edges"
+text = """
+Q only changes at the moment when CLK goes from 0 to 1. That moment is called the **rising edge** of the clock, and the flip-flop is **edge-triggered**.
+
+Click **Waveforms**, and press **Tick** a few times, changing D in between. A tick takes the clock to 1 and back to 0. However often D changes, Q moves once for each tick, at the edge.
+
+So the counter from the first lesson can work now. The new number waits at D, and at the next tick it moves to Q. The loop can't run on, because by then the first latch is shut.
+"""
+view = "both"
+
+[[step]]
+kind = "number"
+title = "What it costs"
+text = """
+Your flip-flop has 22 transistors: 10 in each latch, and 2 in the inverter. How many does a register of **32** bits take?
+"""
+answer = 704
+reply = "Yes. And that is before anything that chooses when to write to it."
+hint = "It is 22 × 32."
+
+[[step]]
+kind = "quiz"
+title = "A big cell"
+text = """
+At 16.1 µm, it's seven times as wide as a NAND. Your CPU has 32 registers of 32 bits, so 1024 bits. What does that tell you?
+"""
+
+[[step.choice]]
+text = "Registers can't be made on a chip"
+reply = "They can, and they often are. They just take a lot of room."
+
+[[step.choice]]
+text = "A NAND would do the same job"
+reply = "A NAND cannot remember anything."
+
+[[step.choice]]
+text = "Large memories need a smaller cell"
+right = true
+reply = "Right. In E12 you will build one with 6 transistors for each bit. Flip-flops are for the bits that everything has to read at once."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- tell which circuits need a memory
+- hold a bit with two gates that feed each other
+- explain why a latch is open for a while, and a flip-flop only for a moment
+
+`my_dff` is in **My Library**. You'll use it for registers and counters, in every part of the CPU that has a clock.
+
+Next: how fast can that clock tick?
+"""

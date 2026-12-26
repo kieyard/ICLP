@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.1"
+title = "Circuits with a memory"
+module = "Circuits that remember"
+minutes = 15
+technology = "sky130"
+cpu = """
+Your CPU has to remember which instruction it is at, and what is in its registers. Nothing you have built so far could do that.
+"""
+
+[[step]]
+kind = "read"
+title = "No past"
+text = """
+Take any circuit you've built: a NAND, a multiplexer, the 32-bit adder. Set its inputs, wait a moment, and the output is there.
+
+What the inputs were *before* that makes no difference. The same inputs always give the same output, so you can write it all down in a truth table.
+
+That kind of circuit is called **combinational**. It has no past.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Which one has a past?"
+text = """
+Only one of these has to remember something. Which one?
+"""
+
+[[step.choice]]
+text = "A light that is on while you hold a button"
+reply = "The button is all it needs to know. Let go, and the light is off."
+
+[[step.choice]]
+text = "A light that changes each time you press a button"
+right = true
+reply = "Right. The button alone does not tell it what to do. It also has to know if the light is on now."
+
+[[step.choice]]
+text = "A light that is on if both of two switches are on"
+reply = "That is an AND. You could write its truth table."
+
+[[step]]
+kind = "read"
+title = "A circuit that counts"
+text = """
+Your CPU has a counter in it. It says which instruction is next, and it goes up all the time: 0, 1, 2, 3…
+
+Going up by one is easy: that's an adder, with 1 on its second input. But 1 added to *what*? To the number it had before. So the counter has to keep that number somewhere.
+
+What a circuit keeps is called its **state**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Why not just a loop?"
+text = """
+You have an adder that adds 1. Someone has an idea: join its output straight back to its input, and it will count all by itself.
+
+What would happen?
+"""
+
+[[step.choice]]
+text = "It counts, once a second"
+reply = "What would tell it that a second is over? An adder does not wait for anything."
+
+[[step.choice]]
+text = "Nothing, as a wire can't go back to where it came from"
+reply = "It can. You will do just that in the next lesson."
+
+[[step.choice]]
+text = "It runs on as fast as it can, and the bits don't even stay in step"
+right = true
+reply = "Right. Each new result goes straight back in, before all of its bits are ready. You cannot read it, and you cannot stop it."
+
+[[step]]
+kind = "read"
+title = "Two things to add"
+text = """
+So a counter needs two more things:
+
+- **Memory**: something that holds a number still while the adder works on it.
+- A **clock**: a signal that goes 0, 1, 0, 1, always at the same pace. Every tick says: *now* take the next number.
+
+A circuit with a memory is called **sequential**, because it goes through a sequence: one state after another.
+"""
+
+[[step]]
+kind = "number"
+title = "How many states?"
+text = """
+A memory of 1 bit has two states: 0 and 1. How many states does a counter of **3** bits have?
+"""
+answer = 8
+reply = "Yes: `000` to `111`. After the last one it starts again at 0. A counter of 32 bits has over four billion states."
+hint = "Every bit doubles it: 2, then 4, and then…"
+
+[[step]]
+kind = "quiz"
+title = "In your CPU"
+text = """
+Which part of your CPU is sequential?
+"""
+
+[[step.choice]]
+text = "The registers"
+right = true
+reply = "Right. They hold the numbers that a program works with, until it changes them."
+
+[[step.choice]]
+text = "The adder"
+reply = "It gives the same sum for the same two numbers, every time. That is combinational."
+
+[[step.choice]]
+text = "The multiplexer that chooses what to add"
+reply = "What it gives depends only on its inputs now, so it is combinational."
+
+[[step]]
+kind = "read"
+title = "What comes next"
+text = """
+You'll build that memory yourself, out of parts you already have:
+
+1. A **latch**: two gates that hold one bit between them.
+2. A better latch, with an input for the bit, and one that says when to take it.
+3. A **flip-flop**: two latches that take a new bit only when the clock ticks.
+
+The flip-flop is the one that you'll use everywhere.
+"""

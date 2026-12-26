@@ -38,6 +38,10 @@ pub const KNOWN: &[Known] = known![
     "Adder, 2 bits" "adder2",
     "Adder, 2 bits, of half adders" "adder2_ha",
     "Adder, 8 bits" "adder8",
+    "SR latch" "sr_latch",
+    "D latch, of NANDs" "d_latch_nands",
+    "D latch, with transmission gates" "d_latch",
+    "D flip-flop" "dff",
 ];
 
 impl Known {

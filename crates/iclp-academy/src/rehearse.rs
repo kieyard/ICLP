@@ -80,6 +80,7 @@ fn try_rows(player: &mut Player, canvas: &Layout, tech: &Technology) -> Vec<Stri
         sim.settle();
         let level = asked.map(|net| sim.level(net).symbol());
         if let (Some(level), Some(want), Some(w)) = (level, gives.get(i), &wire)
+            && want != "?"
             && level != want
         {
             problems.push(format!("{w} is {level} in row {}, not {want}", i + 1));

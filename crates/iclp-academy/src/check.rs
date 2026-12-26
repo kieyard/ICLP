@@ -644,8 +644,12 @@ impl Check {
                         "{wire} {becomes} {next} when {clock} rises, and {keeps} it until then"
                     ),
                     (When::While(_), Next::Formula(_)) => {
+                        let is_1 = match when.contains(' ') {
+                            true => "",
+                            false => " is 1",
+                        };
                         format!(
-                            "{wire} {} {next} while {when}, and then {keeps} it",
+                            "{wire} {} {next} while {when}{is_1}, and then {keeps} it",
                             if one { "is" } else { "are" }
                         )
                     }
