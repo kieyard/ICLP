@@ -32,6 +32,7 @@ USAGE:
     iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lvs <FILE> [--netlist <NETLIST.sp>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
+    iclp-cli speed <FILE> [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
     iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>] [--rest]
@@ -60,6 +61,9 @@ with the cell's name is used.
 If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
 tries many sums instead, and exits with 1 if one is wrong.
 With --expect it exits with 1 if an output is wrong anywhere.
+
+`speed` tries many changes of the inputs, and estimates how long the slowest
+signal takes and how fast a clock can be. It doesn't need ngspice.
 
 `flow` draws a state-flow diagram: every wire in the colour of its level, every
 transistor marked ON or OFF, and how the level reaches one wire.
@@ -753,6 +757,22 @@ fn lvs(args: &Args) -> Result<bool, String> {
     Ok(same)
 }
 
+/// Prints how quick a cell is.
+fn speed(args: &Args) -> Result<(), String> {
+    let [file] = &args.files[..] else {
+        return Err("speed needs exactly one file".into());
+    };
+    let (loaded, tech) = read(file, args.tech.as_deref())?;
+    let lib = &loaded.library;
+    let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
+    let speed = iclp_sim::Speed::new(&circuit, &tech)?;
+    for line in speed.describe(&circuit) {
+        println!("{line}");
+    }
+    println!("{} changes tried", speed.tried);
+    Ok(())
+}
+
 /// Prints a cell's truth table. Returns true if it is as expected.
 fn truth(args: &Args) -> Result<bool, String> {
     let [file] = &args.files[..] else {
@@ -1046,6 +1066,7 @@ fn main() -> ExitCode {
         "drc" => Some(drc(&args)),
         "lvs" => Some(lvs(&args)),
         "truth" => Some(truth(&args)),
+        "speed" => Some(speed(&args).map(|()| true)),
         "rules" => Some(rules(&args)),
         _ => None,
     };

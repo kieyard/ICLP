@@ -102,11 +102,29 @@ to shut each one before the one in front of it changes. So where ternary simulat
 circuit is simulated again with every group of wires equally quick. A wire that is let go or pulled
 both ways for a moment keeps its level meanwhile. Wires that never settle, such as those of a latch
 whose set and reset are let go together, stay X. This can't find hold violations, where one path
-really is too quick: that is for the timing chunk. A pin at the far end of a transmission gate is an
+really is too quick: that needs delays, as below. A pin at the far end of a transmission gate is an
 input if gates meet there that nothing else drives, as in a multiplexer.
 
 An input called CLK, CK, CP or CLOCK is the clock, and has a **Tick** button. Four or more pins such
 as Q0 to Q3 are shown as one number, in the panel and in the waveforms.
+
+**Speed (M5).** SPICE is too slow for a CPU's parts, so ICLP makes an estimate of its own. A transistor
+that is on is a resistor, sized by the same model that ngspice gets, and a wire is a capacitor. A
+wire changes after Elmore's delay along the way with the least resistance, and later if what caused
+it was slow itself. If the cause goes away before that, nothing happens. In the seven examples that a test
+compares with ngspice, the middle delay is within about a quarter, and the worst is 45% off. A wire's own resistance isn't in it, nor in what
+ngspice gets, so long thin wires are slower than both say.
+
+**Speed** in the simulation panel tries up to 400 changes of the inputs, many of them with long
+carries, and starts from any number in the registers. It finds the shortest clock period by running
+two ticks closer and closer together until something else than after a slow tick is kept. That way
+no flip-flop has to be recognised as one. Inputs change as if they came from another flip-flop. It
+also finds setup and hold, says if a hold violation makes every clock too quick, and puts a purple
+edge on the slowest signal's wires. `examples/counter4` can tick every 1.87 ns by this; in ngspice it
+counts right from 1.8 ns. It is the slowest of what was tried, not a proof as from static timing
+analysis. **Run 10 ticks** runs the clock at any period, so that one that is too quick can be seen
+to go wrong. The same is in `iclp-cli speed`, `cell.speed()` in Python and the lesson check
+`runs_at`.
 
 **SPICE, implemented (M4).** ICLP writes a circuit for ngspice, runs it as a separate program in a
 temporary folder and reads its result. Inputs either go through steps (all combinations, one

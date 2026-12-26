@@ -41,6 +41,7 @@ mod scope;
 mod shelf;
 mod sims;
 mod slice;
+mod speed;
 mod techs;
 mod volts;
 mod waves;

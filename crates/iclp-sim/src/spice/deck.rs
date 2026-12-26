@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::Pins;
+use crate::load::{on_supply, wire_loads};
 use iclp_extract::Circuit;
-use iclp_geom::Area;
-use iclp_tech::{Channel, LayerIndex, Technology};
-use std::collections::HashMap;
+use iclp_tech::{Channel, Technology};
 use std::fmt::Write as _;
 
 /// How long an input takes to go from one level to the other, in seconds.
@@ -134,21 +133,7 @@ impl Bench {
         if circuit.transistors.is_empty() {
             return Err("There are no transistors to simulate.".into());
         }
-        // Which supply each wire is on: true for the high one.
-        let mut on_supply = vec![None; circuit.nets.len()];
-        for (i, net) in circuit.nets.iter().enumerate() {
-            for d in &tech.devices {
-                if net.names.iter().any(|n| d.is_body(n)) {
-                    let high = d.channel == Channel::P;
-                    if on_supply[i].is_some_and(|h| h != high) {
-                        return Err(
-                            "The supplies are joined together, which is a short circuit.".into(),
-                        );
-                    }
-                    on_supply[i] = Some(high);
-                }
-            }
-        }
+        let on_supply = on_supply(circuit, tech)?;
         for d in &tech.devices {
             let high = Some(d.channel == Channel::P);
             let used = |t: &iclp_extract::Transistor| tech.devices[t.device].name == d.name;
@@ -194,42 +179,15 @@ impl Bench {
                 t.length * um,
             );
         }
-        let mut gates: HashMap<(usize, LayerIndex), Area> = HashMap::new();
         let mut used = vec![false; circuit.nets.len()];
         for t in &circuit.transistors {
-            let layer = tech.devices[t.device].gate;
-            *gates.entry((t.gate, layer)).or_default() += t.channel.area();
             for net in [t.gate, t.source, t.drain] {
                 used[net] = true;
             }
         }
-        for (i, on) in on_supply.iter().enumerate() {
-            if on.is_some() {
+        for (i, (mut low, high)) in wire_loads(circuit, tech).into_iter().enumerate() {
+            if on_supply[i].is_some() {
                 continue;
-            }
-            // Against the bare wafer, and against a well on the high supply.
-            let (mut low, mut high) = (0.0, 0.0);
-            for (layer, region) in circuit.nets.regions(i) {
-                let Some(c) = tech.layers[layer.0].capacitance else {
-                    continue;
-                };
-                let edges = region.outline();
-                let edge: i64 = edges
-                    .iter()
-                    .map(|(a, b)| (a.x - b.x).abs() + (a.y - b.y).abs())
-                    .sum();
-                // The part of a gate over its channel is in the transistor's model.
-                let area = region.area() - gates.get(&(i, layer)).copied().unwrap_or(0);
-                let total = area as f64 * um * um * c.area + edge as f64 * um * c.edge;
-                // Diffusion that both kinds of transistor share could be in either.
-                // Which one hardly matters, as both supplies stay where they are.
-                let mut diffusion = tech.devices.iter().filter(|d| d.diffusion == layer);
-                let first = diffusion.next();
-                let in_well = |d: &iclp_tech::Device| d.channel == Channel::P;
-                match first.is_some_and(in_well) && diffusion.all(in_well) {
-                    true => high += total,
-                    false => low += total,
-                }
             }
             if self.outputs.contains(&i) {
                 low += self.load * 1e15;

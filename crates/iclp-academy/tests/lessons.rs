@@ -656,9 +656,15 @@ fn checks_follow_a_circuit_that_remembers() {
     let (goal, trouble) = try_it("follows(wire='Q0', is='CLK', when='RST')");
     assert_eq!(goal, "Q0 is CLK while RST is 1, and then keeps it");
     assert!(trouble.starts_with("With CLK = "), "{trouble}");
+    let (goal, trouble) = try_it("runs_at(ns=2.5)");
+    assert_eq!((&*goal, &*trouble), ("Its clock can tick every 2.5 ns", ""));
+    let (_, trouble) = try_it("runs_at(ns=1)");
+    assert!(trouble.contains("every 1.87 ns"));
     let (_, trouble) = try_it("clocked(wire='Q', bits=5, next='D')");
     assert_eq!(trouble, "There is no pin called Q yet.");
     for (text, expected) in [
+        ("runs_at(ns=0)", "more than 0"),
+        ("runs_at()", "needs `ns`"),
         ("clocked(wire='Q')", "needs `next`"),
         ("counts(wire='Q', reset='RST')", "needs `by`"),
         ("clocked(wire='Q', next='D', bits=65)", "1 to 64"),

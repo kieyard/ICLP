@@ -133,11 +133,12 @@ impl Pins {
     /// The place in [`inputs`](Self::inputs) of the clock: the one called CLK,
     /// CK, CP or CLOCK.
     pub fn clock(&self) -> Option<usize> {
-        let is = |p: &Pin| {
-            let names = ["CLK", "CK", "CP", "CLOCK"];
-            names.iter().any(|n| p.name.eq_ignore_ascii_case(n))
-        };
-        self.inputs.iter().position(is)
+        self.inputs.iter().position(|p| Pins::is_clock(&p.name))
+    }
+
+    pub(crate) fn is_clock(name: &str) -> bool {
+        let names = ["CLK", "CK", "CP", "CLOCK"];
+        names.iter().any(|n| name.eq_ignore_ascii_case(n))
     }
 }
 
