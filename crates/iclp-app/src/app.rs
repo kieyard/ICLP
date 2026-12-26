@@ -4,7 +4,7 @@
 
 use crate::academy::{self, Academy, Action};
 use crate::canvas::{self, Canvas};
-use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT};
+use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT, WATCH_LIMIT};
 use crate::compare::Compare;
 use crate::console::{self, Console};
 use crate::cross::{Cross, Lit};
@@ -1131,7 +1131,8 @@ impl IclpApp {
             || self.compare.on
             || self.both
             || self.slice.is_on();
-        let keep_up = (labelled || watching) && self.shape_count() <= FOLLOW_LIMIT;
+        let shapes = self.shape_count();
+        let keep_up = (labelled && shapes <= FOLLOW_LIMIT) || (watching && shapes <= WATCH_LIMIT);
         if clicked.is_some() || keep_up {
             self.nets.refresh(key, self.session.library(), &self.tech);
         } else {
@@ -1558,7 +1559,7 @@ impl IclpApp {
                 .max_size(most)
                 .show(ui, |ui| {
                     ui.add_space(6.0);
-                    let too_big = self.shape_count() > FOLLOW_LIMIT;
+                    let too_big = self.shape_count() > WATCH_LIMIT;
                     if generating {
                         self.generate_panel(ui);
                     }
@@ -1651,7 +1652,7 @@ impl IclpApp {
     fn problems_panel(&mut self, ui: &mut egui::Ui) {
         let shapes = self.shape_count();
         let now = self.check_key();
-        let too_big = shapes > FOLLOW_LIMIT;
+        let too_big = shapes > WATCH_LIMIT;
         self.generate_panel(ui);
         self.probe_panel(ui, too_big);
         self.compare_panel(ui, too_big);
@@ -2820,7 +2821,7 @@ impl eframe::App for IclpApp {
                     .resizable(true)
                     .default_size(280.0)
                     .show(ui, |ui| {
-                        let too_big = self.shape_count() > FOLLOW_LIMIT;
+                        let too_big = self.shape_count() > WATCH_LIMIT;
                         self.compare_panel(ui, too_big);
                     });
             }

@@ -249,6 +249,8 @@ on the canvas, and keeps it up to date.
 | `truth(wire='Y', is='not (A and B)')` | the wire follows the formula for every combination of inputs |
 | `adds(bits=8)` | with pins A0 to A7, B0 to B7 and S0 to S7, and CIN and COUT if it has them, it gets every sum right that ICLP tries: hundreds of them, if there are too many to try all |
 | `subtracts(bits=8)` | the same, for one with a pin SUB that also subtracts |
+| `shifts(bits=32)` | with pins A0 to A31, N0 to N4, RIGHT, ARITH and Y0 to Y31, it moves A by N places, for about 300 calculations: every distance, both ways, and random numbers |
+| `calculates(bits=32)` | with pins A0 to A31, B0 to B31, F0 to F2, ALT and Y0 to Y31, and ZERO and LT if it has them, it gets the ten operations of E11.6 right |
 | `clocked(wire='Q', next='D')` | the wire takes on the formula each time CLK rises, and keeps it until then; add `clock='CK'` for another clock. The formula can use other pins, and the wire itself: `(EN and D) or ((not EN) and Q)` |
 | `follows(wire='Q', is='D', when='EN')` | the wire follows the first formula while the second is 1, and keeps what it had otherwise |
 | `counts(wire='PC', bits=32, by=4, reset='RST')` | the number on PC0 to PC31 goes up by this much each time CLK rises, and is 0 after a reset |

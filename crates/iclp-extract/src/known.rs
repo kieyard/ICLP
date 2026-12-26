@@ -51,6 +51,9 @@ pub const KNOWN: &[Known] = known![
     "Is it zero? 4 bits" "zero4",
     "Is it zero? 32 bits" "zero32",
     "Less than, from the top bits" "less",
+    "Shifter to the right, 8 bits" "shift8",
+    "Shifter, 32 bits" "shifter32",
+    "ALU, 32 bits" "alu32",
 ];
 
 impl Known {

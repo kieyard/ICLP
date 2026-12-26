@@ -44,23 +44,27 @@ plus the comparisons used by branches (equal, less-than signed/unsigned).
   `my_zero4` and `my_less`
 - **Where this goes in the CPU:** `slt`, `sltu`, `slti`, `sltiu`, and the branches `beq`/`bne`/`blt`/`bge`/`bltu`/`bgeu`.
 
-### E11.5: Shifters
+### E11.5: Moving the bits ✅
 - **Duration:** ~40 min
-- **Learning objectives:** Build a 32-bit barrel shifter from 5 stages of muxes
-  (shift by 1, 2, 4, 8, 16); handle logical vs arithmetic right shift.
-- **Hands-on:** Build `my_shifter32` supporting SLL, SRL, SRA.
-- **Explore step:** area vs a naive design.
-- **Check:** random vectors
+- **Learning objectives:** Build a shifter for any distance from five rows of multiplexers
+  (1, 2, 4, 8, 16). Say why SRA copies the top bit. Use one shifter for both directions, by turning
+  the number round.
+- **Hands-on:** the schematic of a shifter for 8 bits, the wires of its first row in metal, and the
+  schematic for 32 bits; keeps `my_shifter32`, supporting SLL, SRL and SRA
+- **Explore step:** 160 multiplexers instead of 992, and wires that take more room than transistors
+- **Check:** `drawn()`, and `shifts(bits=32)`: every distance in both directions, and random numbers
 
-### E11.6: Putting the ALU together
+### E11.6: Putting the ALU together ✅
 - **Duration:** ~45 min
-- **Hands-on:** Combine add/sub, logic, compare and shift units behind a result
-  mux driven by an ALU-control code. Floorplan it: arrange the bit-slices in a
-  regular datapath layout (bit 0 at the bottom → bit 31 at the top) so wires stay short.
-- **Planned mistake:** a sprawling floorplan with long wires; compare the measured critical-path delay with a tidy bit-sliced one.
-- **Check:** passes an ALU test-vector file covering every RV32I operation; saved `my_alu32`
+- **Hands-on:** Join all the parts in a schematic with buses, with funct3 going straight to the
+  multiplexers and one OR gate as the only control. Then fill the floor plan with 16 tiles of two bits:
+  bit 0 at the bottom, bit 31 at the top.
+- **Planned mistake:** parts wherever there is room. Four bits of an adder half a millimetre apart
+  take 2.22 ns, and side by side 1.07 ns.
+- **Explore step:** the critical path of the whole ALU, which belongs to SLT
+- **Check:** `calculates(bits=32)`: all ten operations of RV32I, with numbers where they often go
+  wrong and random ones; saves `my_alu32`, with 7,308 transistors
 - **Where this goes in the CPU:** the core of the execute stage.
 
-### E11.7: Recap
+### E11.7: Recap ✅
 - **You can now:** build a complete RV32I ALU from your own cells and floorplan a datapath.
-  Transistor counter check: you're well into the thousands.

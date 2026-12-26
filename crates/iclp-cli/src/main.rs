@@ -59,7 +59,8 @@ with the cell's name is used.
 
 `truth` tries every combination of a cell's inputs and prints its truth table.
 If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
-tries many sums instead, and exits with 1 if one is wrong.
+tries many sums instead, and exits with 1 if one is wrong. It does the same with
+a shifter or an ALU, with pins like those of the lessons E11.5 and E11.6.
 With --expect it exits with 1 if an output is wrong anywhere.
 
 `speed` tries many changes of the inputs, and estimates how long the slowest
@@ -786,9 +787,21 @@ fn truth(args: &Args) -> Result<bool, String> {
         Err(problem) => {
             let start = iclp_sim::Simulator::new(&circuit, &tech);
             let pins = iclp_sim::Pins::new(&circuit, &start);
+            let transistors = circuit.transistors.len();
+            if let Some(alu) = iclp_sim::Alu::new(&pins).filter(|_| args.expect.is_empty()) {
+                let tested = alu.test(&start, &pins, transistors);
+                println!(
+                    "{} calculations tried, {} wrong",
+                    tested.tried, tested.wrong
+                );
+                for m in &tested.examples {
+                    println!("{}", m.text);
+                }
+                return Ok(tested.wrong == 0);
+            }
             return match iclp_sim::Adder::new(&pins) {
                 Some(adder) if args.expect.is_empty() => {
-                    let tested = adder.test(&start, &pins, circuit.transistors.len());
+                    let tested = adder.test(&start, &pins, transistors);
                     println!("{} sums tried, {} wrong", tested.tried, tested.wrong);
                     for s in &tested.examples {
                         println!("{}", adder.describe(s));
