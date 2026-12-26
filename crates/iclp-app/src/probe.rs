@@ -4,6 +4,7 @@
 //! input is a step, which the waveform viewer can go back to.
 
 use crate::checker::Key;
+use crate::speed::Quick;
 use crate::waves::{self, Values, Wave};
 use eframe::egui::{self, Color32, RichText};
 use iclp_db::LabelId;
@@ -11,8 +12,8 @@ use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
 use iclp_sim::spice::Drive;
 use iclp_sim::{
-    Adder, Bus, Formula, Level, Pin, Pins, Route, Simulator, Sum, Switch, Tested, TruthTable,
-    diagram, explain, routes,
+    Adder, Bus, Formula, Level, Pin, Pins, Route, Simulator, Stop, Sum, Switch, Tested, Timed,
+    TruthTable, diagram, explain, routes,
 };
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
@@ -27,6 +28,9 @@ pub fn color(level: Level) -> Color32 {
         Level::Floating => Color32::from_rgb(110, 110, 110),
     }
 }
+
+/// The edge of the wires that the slowest signal goes through.
+pub const SLOWEST: Color32 = Color32::from_rgb(140, 30, 190);
 
 /// Edges, as pairs of end points.
 type Outline = Vec<(Point, Point)>;
@@ -52,6 +56,8 @@ struct Step {
     named: BTreeMap<String, bool>,
     /// The same for wires without a name, by a place on each.
     places: Vec<(LayerIndex, Point, bool)>,
+    /// How long the circuit had, in seconds. Without it, it had time to settle.
+    after: Option<f64>,
     levels: Vec<Level>,
 }
 
@@ -73,6 +79,35 @@ impl Step {
 }
 
 impl Step {
+    /// Goes on from the step before this one. `timed` is for steps in a row that
+    /// don't wait for each other.
+    fn run(
+        &mut self,
+        sim: &mut Simulator,
+        timed: &mut Option<Timed>,
+        circuit: &Circuit,
+        tech: &Technology,
+    ) {
+        let before = sim.clone();
+        self.apply(sim, circuit);
+        *timed = self.after.and_then(|after| {
+            let old = timed.take();
+            let mut timed = old.or_else(|| Timed::new(&before, circuit, tech).ok())?;
+            for net in 0..circuit.nets.len() {
+                if let Some(level) = sim.held(net).filter(|l| before.held(net) != Some(*l)) {
+                    timed.set(net, level);
+                }
+            }
+            timed.pass(after);
+            Some(timed)
+        });
+        match timed {
+            Some(timed) => sim.restore(timed.now().levels()),
+            None => sim.settle(),
+        }
+        self.levels = sim.levels().to_vec();
+    }
+
     /// The level of a signal, from its wires.
     fn level(&self, nets: &[usize]) -> Level {
         iclp_sim::join_levels(nets.iter().filter_map(|n| self.levels.get(*n).copied()))
@@ -129,6 +164,8 @@ pub struct Probe {
     /// Goes up whenever a step or the step that is shown changes.
     edits: u64,
     show_table: bool,
+    /// How quick the circuit is.
+    quick: Quick,
     /// The table, and the state of the design it belongs to.
     table: Option<(Key, Table)>,
     /// What each output should be, as typed.
@@ -173,21 +210,22 @@ impl Probe {
         if old.is_some_and(|k| (k.design, k.cell) != (now.design, now.cell)) {
             // Panels that were open stay open.
             let (waves, volts) = (self.show_waves, self.show_volts);
+            let quick = self.quick.open;
             self.start();
             (self.show_waves, self.show_volts) = (waves, volts);
+            self.quick.open = quick;
         }
         // The same steps again, in the circuit as it is now.
         let mut sim = Simulator::new(circuit, tech);
         if self.steps.is_empty() {
             self.steps.push(Step::default());
         }
+        let mut timed = None;
         for step in &mut self.steps {
             let mut on_wire =
                 |p: &(LayerIndex, Point, bool)| circuit.nets.at_on(p.0, p.1).is_some();
             step.places.retain(&mut on_wire);
-            step.apply(&mut sim, circuit);
-            sim.settle();
-            step.levels = sim.levels().to_vec();
+            step.run(&mut sim, &mut timed, circuit, tech);
         }
         self.steps[self.at].apply(&mut sim, circuit);
         sim.restore(&self.steps[self.at].levels);
@@ -246,15 +284,79 @@ impl Probe {
             return;
         }
         sim.settle();
-        self.edits += 1;
+        next.after = None;
         next.levels = sim.levels().to_vec();
+        self.add(next);
+        self.trace(circuit, tech);
+    }
+
+    /// Adds a step after the one that is shown, and shows it.
+    fn add(&mut self, next: Step) {
+        self.edits += 1;
         self.steps.truncate(self.at + 1);
         self.steps.push(next);
         if self.steps.len() > MOST_STEPS {
             self.steps.remove(0);
         }
         self.at = self.steps.len() - 1;
+    }
+
+    /// Runs the clock for ten ticks, this many seconds apart, whether or not the
+    /// circuit is ready for the next one. Says whether it went as with a slow
+    /// clock.
+    fn run_clock(
+        &mut self,
+        period: f64,
+        circuit: &Circuit,
+        tech: &Technology,
+    ) -> Option<(bool, String)> {
+        const TICKS: usize = 10;
+        let pins = Pins::new(circuit, &self.sim.as_ref()?.1);
+        let clock = &pins.inputs[pins.clock()?];
+        self.hold(clock.nets[0], Some(false), circuit, tech);
+        let (_, sim) = self.sim.as_mut()?;
+        let mut slow = sim.clone();
+        let mut timed = None;
+        let mut next = self.steps[self.at].clone();
+        let mut steps = Vec::new();
+        for i in 0..2 * TICKS {
+            let level = i % 2 == 0;
+            clock.nets.iter().for_each(|n| slow.set(*n, Some(level)));
+            slow.settle();
+            next.named.insert(clock.name.clone(), level);
+            // After the last tick, there is time to look.
+            let last = i + 1 == 2 * TICKS;
+            next.after = Some(if last { f64::INFINITY } else { period / 2.0 });
+            next.run(sim, &mut timed, circuit, tech);
+            steps.push(next.clone());
+        }
+        let wrong = pins.outputs.iter();
+        let wrong = wrong.filter(|p| sim.pin_level(p) != slow.pin_level(p));
+        let wrong: Vec<&str> = wrong.map(|p| p.name.as_str()).collect();
+        // Something inside can be wrong without showing yet.
+        let mut inside = sim.levels().iter().zip(slow.levels());
+        let same = inside.all(|(a, b)| b.bit().is_none() || a == b);
+        steps.into_iter().for_each(|s| self.add(s));
         self.trace(circuit, tech);
+        Some(match &wrong[..] {
+            [] if same => (true, "It went the same as with a slow clock.".into()),
+            [] => (
+                false,
+                "Too quick: the outputs are right, but something inside isn't.".into(),
+            ),
+            [one] => (
+                false,
+                format!("Too quick: with a slow clock, {one} would be different."),
+            ),
+            [first, .., last] => (
+                false,
+                format!(
+                    "Too quick: with a slow clock, {} of the outputs would be different, from \
+                     {first} to {last}.",
+                    wrong.len()
+                ),
+            ),
+        })
     }
 
     /// Shows a step from before.
@@ -640,11 +742,12 @@ impl Probe {
 
     /// What the canvas needs, if there is something to show.
     pub fn view(&self) -> Option<View<'_>> {
-        let (_, sim) = self.sim.as_ref().filter(|_| self.on)?;
+        let (key, sim) = self.sim.as_ref().filter(|_| self.on)?;
         Some(View {
             probe: self,
             shapes: &self.shapes,
             sim,
+            slowest: self.quick.path(*key),
         })
     }
 
@@ -666,7 +769,7 @@ impl Probe {
             ui.separator();
             return;
         }
-        let (Some(circuit), Some((_, sim))) = (circuit, &self.sim) else {
+        let (Some(circuit), Some((key, sim))) = (circuit, &self.sim) else {
             return;
         };
         let missing = missing_supplies(circuit, tech);
@@ -682,13 +785,16 @@ impl Probe {
         let mut asked = None;
         let mut wants_picture = false;
         let mut ticks = 0;
+        let mut period = None;
+        self.quick.follow(ui.ctx(), *key, circuit, tech);
         let pins = Pins::new(circuit, sim);
+        let asked_now = self.asked_net(circuit);
         let hint = match pins.inputs.is_empty() {
             false => "Click an input to switch it, or any other wire to see why it has its level.",
             true => "Click a wire to see why it has its level.",
         };
         ui.label(RichText::new(hint).small().weak());
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.toggle_value(&mut self.show_table, "Truth table")
                 .on_hover_text("What comes out for every combination of the inputs");
             let waves = ui
@@ -697,6 +803,8 @@ impl Probe {
             let volts = ui
                 .toggle_value(&mut self.show_volts, "Voltages")
                 .on_hover_text("Real voltages, delays and currents, worked out with SPICE");
+            ui.toggle_value(&mut self.quick.open, "Speed")
+                .on_hover_text("How long the slowest signal takes, and how fast a clock can be");
             // There is room for one of them.
             self.show_volts &= !waves.clicked();
             self.show_waves &= !volts.clicked();
@@ -755,7 +863,13 @@ impl Probe {
                     let bits = egui::Grid::new("pins").num_columns(2);
                     bits.show(ui, |ui| grid(ui, &|_, _| false));
                 }
-                let Some(net) = self.asked_net(circuit) else {
+                if self.quick.open {
+                    ui.add_space(6.0);
+                    ui.strong("Speed");
+                    let (good, bad) = good_and_bad(ui);
+                    period = self.quick.panel(ui, *key, [good, bad]);
+                }
+                let Some(net) = asked_now else {
                     return;
                 };
                 ui.add_space(6.0);
@@ -794,6 +908,9 @@ impl Probe {
             self.trace(circuit, tech);
         }
         self.tick(ticks, circuit, tech);
+        if let Some(outcome) = period.and_then(|p| self.run_clock(p, circuit, tech)) {
+            self.quick.ran(outcome);
+        }
         if !several.is_empty() {
             let mut next = self.steps[self.at].clone();
             next.named.extend(several);
@@ -1001,6 +1118,7 @@ pub struct View<'a> {
     probe: &'a Probe,
     shapes: &'a Shapes,
     sim: &'a Simulator,
+    slowest: &'a [Stop],
 }
 
 impl<'a> View<'a> {
@@ -1024,6 +1142,14 @@ impl<'a> View<'a> {
     pub fn outlines(self) -> impl Iterator<Item = (Level, LayerIndex, &'a [(Point, Point)])> {
         let outlines = self.shapes.outlines.iter();
         outlines.map(move |(net, l, o)| (self.sim.level(*net), *l, &o[..]))
+    }
+
+    /// The edges of the wires that the slowest signal goes through.
+    pub fn slowest(self) -> impl Iterator<Item = (LayerIndex, &'a [(Point, Point)])> {
+        let on_the_way = move |net: usize| self.slowest.iter().any(|s| s.net == net);
+        let all = self.shapes.outlines.iter();
+        let all = all.filter(move |o| on_the_way(o.0));
+        all.map(|(_, l, o)| (*l, &o[..]))
     }
 
     /// Where to write the levels of the wires without a label.
@@ -1209,6 +1335,37 @@ mod tests {
         p.hold(net("CLK"), Some(true), &c, &tech);
         p.tick(1, &c, &tech);
         assert_eq!((count(&p), p.steps.len()), (Some(11), before + 2));
+    }
+
+    #[test]
+    fn a_clock_can_be_too_quick() {
+        let (_, c, tech, key) = example("counter4");
+        let mut p = Probe::default();
+        p.start();
+        p.refresh(key, &c, &tech);
+        let net = |name: &str| c.nets.iter().position(|n| n.names == [name]).unwrap();
+        p.hold(net("RST"), Some(true), &c, &tech);
+        p.tick(1, &c, &tech);
+        p.hold(net("RST"), Some(false), &c, &tech);
+        let least = iclp_sim::Speed::new(&c, &tech)
+            .unwrap()
+            .clocked
+            .unwrap()
+            .period;
+        let mut run = |period| {
+            let before = p.steps.len();
+            let (good, _) = p.run_clock(period, &c, &tech).unwrap();
+            assert_eq!(p.steps.len(), before + 20);
+            // An edit runs the same again.
+            let levels = |p: &Probe| p.steps.iter().map(|s| s.levels.clone()).collect::<Vec<_>>();
+            let first = levels(&p);
+            let revision = p.sim.as_ref().unwrap().0.revision + 1;
+            p.refresh(Key { revision, ..key }, &c, &tech);
+            assert!(first == levels(&p));
+            good
+        };
+        assert!(run(1.1 * least));
+        assert!(!run(0.3 * least));
     }
 
     #[test]

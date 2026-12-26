@@ -6,7 +6,9 @@
 //! enough to tell what a circuit computes, but not how fast it is or how much
 //! power it needs.
 //!
-//! For those, [`spice`] hands the circuit to ngspice.
+//! For those, [`spice`] hands the circuit to ngspice. [`Speed`] and [`Timed`] make
+//! a rougher estimate of delays by themselves, also for circuits that are too
+//! big for ngspice.
 //!
 //! What it leaves out: every switch is perfect, whatever its size, so an NMOS
 //! passes a 1 as well as a PMOS does. A wire that nothing drives is floating,
@@ -17,9 +19,11 @@ mod adder;
 mod diagram;
 mod explain;
 mod flow;
+mod load;
 mod logic;
 mod memory;
 mod simulator;
+mod speed;
 pub mod spice;
 mod table;
 
@@ -29,5 +33,6 @@ pub use explain::explain;
 pub use flow::{Part, Route, crosses, routes};
 pub use logic::Formula;
 pub use memory::{Memory, Next, When};
-pub use simulator::{Level, Path, Simulator, Step, Switch};
+pub use simulator::{Level, Path, Simulator, Step, Switch, Timed};
+pub use speed::{Clocked, Speed, Stop};
 pub use table::{Bus, MOST_INPUTS, Pin, Pins, Row, TruthTable, join_levels};

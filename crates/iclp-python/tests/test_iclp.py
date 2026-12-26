@@ -295,6 +295,16 @@ class Circuits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "neither"):
             cell.compare("nand3.sp")
 
+    def test_speed(self):
+        nand = example("nand2").speed()
+        self.assertIsNone(nand.period)
+        self.assertTrue(0 < nand.ready < 1)
+        self.assertEqual(nand.path[-1], "Y")
+        counter = example("counter4").speed()
+        self.assertTrue(counter.ready < counter.period < 5)
+        self.assertGreater(counter.setup + counter.hold, 0)
+        self.assertIn("MHz", str(counter))
+
     def test_truth_table(self):
         table = example("nand2").truth_table()
         self.assertEqual((table.inputs, table.outputs, len(table)), (["A", "B"], ["Y"], 4))

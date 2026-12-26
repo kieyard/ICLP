@@ -771,6 +771,18 @@ impl Canvas {
                 }
             }
         }
+        for (layer, outline) in view.slowest() {
+            if !shown(layer) {
+                continue;
+            }
+            for (from, to) in outline {
+                let a = self.to_screen(rect, [from.x as f64, from.y as f64]);
+                let b = self.to_screen(rect, [to.x as f64, to.y as f64]);
+                if Rect::from_two_pos(a, b).intersects(rect) {
+                    painter.line_segment([a, b], Stroke::new(3.0, probe::SLOWEST));
+                }
+            }
+        }
         for (level, area) in view.tags() {
             let r = self.screen_rect(rect, area);
             if r.width().min(r.height()) >= 14.0 && r.intersects(rect) {

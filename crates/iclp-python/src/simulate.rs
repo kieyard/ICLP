@@ -60,6 +60,72 @@ pub fn levels(
     Ok(out)
 }
 
+/// How quick a circuit is, by ICLP's own estimate. Times are in nanoseconds.
+#[pyclass(frozen, module = "iclp")]
+pub struct Speed {
+    speed: iclp_sim::Speed,
+    lines: Vec<String>,
+    path: Vec<String>,
+}
+
+impl Speed {
+    pub fn new(circuit: &Circuit, tech: &Technology) -> Result<Speed, String> {
+        let speed = iclp_sim::Speed::new(circuit, tech)?;
+        let path = speed.path.iter().map(|s| circuit.nets.name(s.net));
+        Ok(Speed {
+            lines: speed.describe(circuit),
+            path: path.collect(),
+            speed,
+        })
+    }
+}
+
+#[pymethods]
+impl Speed {
+    /// The shortest time from one tick of the clock to the next, or None if there
+    /// is no clock.
+    #[getter]
+    fn period(&self) -> Option<f64> {
+        Some(self.speed.clocked.as_ref()?.period * 1e9)
+    }
+
+    /// How long the outputs take, from a tick of the clock or without one from a
+    /// change of the inputs.
+    #[getter]
+    fn ready(&self) -> f64 {
+        self.speed.ready * 1e9
+    }
+
+    /// How long before a tick the inputs have to be still.
+    #[getter]
+    fn setup(&self) -> Option<f64> {
+        Some(self.speed.clocked.as_ref()?.setup.as_ref()?.1 * 1e9)
+    }
+
+    /// How long after a tick they have to stay so.
+    #[getter]
+    fn hold(&self) -> Option<f64> {
+        Some(self.speed.clocked.as_ref()?.hold.as_ref()?.1 * 1e9)
+    }
+
+    /// The wires that the slowest signal goes through.
+    #[getter]
+    fn path(&self) -> Vec<String> {
+        self.path.clone()
+    }
+
+    fn __str__(&self) -> String {
+        self.lines.join("\n")
+    }
+
+    fn __repr__(&self) -> String {
+        match self.period() {
+            Some(p) => format!("<Speed: a tick every {p:.3} ns>"),
+            None => format!("<Speed: ready after {:.3} ns>", self.ready()),
+        }
+    }
+}
+
 /// A truth table: what the outputs are for every combination of the inputs.
 /// `print(table)` shows it.
 #[pyclass(frozen, module = "iclp")]

@@ -6,7 +6,7 @@ use crate::design::{Design, Shared, gone};
 use crate::parts::{Label, Placed, Shape, orientation};
 use crate::problem::Problem;
 use crate::region::Region;
-use crate::simulate::{Delay, Levels, Simulator, State, TruthTable, delays, levels};
+use crate::simulate::{Delay, Levels, Simulator, Speed, State, TruthTable, delays, levels};
 use crate::units::Corners;
 use crate::{error, warn};
 use iclp_db::{Array, CellId, Generated, Instance};
@@ -618,6 +618,14 @@ impl Cell {
         py.detach(|| iclp_sim::TruthTable::new(&circuit, tech))
             .map(TruthTable)
             .map_err(error)
+    }
+
+    /// Estimates how quick it is, by trying many changes of the inputs. Needs no
+    /// ngspice, and works for big circuits.
+    fn speed(&self, py: Python<'_>) -> PyResult<Speed> {
+        let circuit = self.circuit(py)?;
+        let tech = &self.shared.tech;
+        py.detach(|| Speed::new(&circuit, tech)).map_err(error)
     }
 
     /// A simulator with switches for transistors, for trying inputs one after

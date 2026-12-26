@@ -62,6 +62,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<circuit::Transistor>()?;
     m.add_class::<circuit::Comparison>()?;
     m.add_class::<simulate::TruthTable>()?;
+    m.add_class::<simulate::Speed>()?;
     m.add_class::<simulate::Simulator>()?;
     m.add_class::<simulate::Delay>()
 }

@@ -128,6 +128,8 @@ sim = cell.simulator(A=1, B=0)                              # remembers, so it c
 sim.set(B=1)
 print(sim["Y"], sim.explain("Y"))
 
+print(cell.speed())                                         # how fast a clock can be, estimated
+
 for delay in cell.delays():                                 # needs ngspice
     print(delay)
 ```

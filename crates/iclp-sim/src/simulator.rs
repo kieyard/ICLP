@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+mod timed;
+
+pub use timed::Timed;
+pub(crate) use timed::{Time, time};
+
 use iclp_extract::Circuit;
 use iclp_tech::{Channel, Technology};
 use std::collections::VecDeque;

@@ -233,6 +233,12 @@ pub enum Check {
         /// The formulas, as written: what it takes on, and when.
         text: (String, String),
     },
+    /// `runs_at(ns=2.5)`: its clock can tick this often, in every change that is
+    /// tried.
+    RunsAt {
+        /// The time from one tick to the next, in nanoseconds.
+        ns: f64,
+    },
     /// `placed(cell='nand2', count=2)`: this many of a cell.
     Placed {
         /// The cell's name.
@@ -374,6 +380,14 @@ impl Check {
                 };
                 Check::Remembers { memory, text }
             }
+            "runs_at" => {
+                let ns = args.need("ns")?;
+                let ns: f64 = ns.parse().map_err(|_| format!("ns can't be {ns:?}"))?;
+                if !(ns.is_finite() && ns > 0.0) {
+                    return Err("ns has to be more than 0".into());
+                }
+                Check::RunsAt { ns }
+            }
             "placed" => Check::Placed {
                 cell: args.need("cell")?,
                 count: args.count()?.ok_or("needs `count`")?,
@@ -412,7 +426,7 @@ impl Check {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
                      side_by_side, label, joined, apart, whole, split, truth, adds, subtracts, \
-                     clocked, follows, counts, placed, fits, \
+                     clocked, follows, counts, runs_at, placed, fits, \
                      matches, differs, drawn, agrees, matches_ghost or no_violations"
                 ));
             }
@@ -505,6 +519,7 @@ impl Check {
                 })
             }
             Check::Remembers { memory, .. } => remembers(d, memory).is_ok(),
+            Check::RunsAt { ns } => runs_at(d, *ns).is_ok(),
             Check::Placed {
                 cell,
                 count,
@@ -546,6 +561,7 @@ impl Check {
     pub fn trouble(&self, d: &Design) -> Option<String> {
         match self {
             Check::Remembers { memory, .. } => remembers(d, memory).err(),
+            Check::RunsAt { ns } => runs_at(d, *ns).err(),
             _ => None,
         }
     }
@@ -628,6 +644,7 @@ impl Check {
                 };
                 format!("{what} numbers of {bits} bits correctly")
             }
+            Check::RunsAt { ns } => format!("Its clock can tick every {ns} ns"),
             Check::Remembers { memory, text } => {
                 let (next, when) = text;
                 let wire = match memory.bits {
@@ -694,6 +711,19 @@ impl Check {
 fn remembers(d: &Design, memory: &Memory) -> Result<(), String> {
     let (start, pins) = d.simulator();
     memory.test(start, pins, d.circuit().transistors.len())
+}
+
+/// Whether the clock can tick this often, or what is in the way.
+fn runs_at(d: &Design, ns: f64) -> Result<(), String> {
+    let speed = iclp_sim::Speed::new(d.circuit(), d.tech)?;
+    let clocked = speed.clocked.ok_or("There is no input called CLK.")?;
+    let least = clocked.period * 1e9;
+    match least <= ns {
+        true => Ok(()),
+        false => Err(format!(
+            "The clock can't tick more often than every {least:.2} ns yet."
+        )),
+    }
 }
 
 /// The outlines that aren't traced yet, give or take that much. If too much is drawn on

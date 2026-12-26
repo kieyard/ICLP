@@ -251,6 +251,7 @@ on the canvas, and keeps it up to date.
 | `clocked(wire='Q', next='D')` | the wire takes on the formula each time CLK rises, and keeps it until then; add `clock='CK'` for another clock. The formula can use other pins, and the wire itself: `(EN and D) or ((not EN) and Q)` |
 | `follows(wire='Q', is='D', when='EN')` | the wire follows the first formula while the second is 1, and keeps what it had otherwise |
 | `counts(wire='PC', bits=32, by=4, reset='RST')` | the number on PC0 to PC31 goes up by this much each time CLK rises, and is 0 after a reset |
+| `runs_at(ns=2.5)` | the clock can tick this often, by ICLP's own estimate of the delays |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |
 | `agrees()` | the layout is the same circuit as its own schematic |
