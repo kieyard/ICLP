@@ -404,6 +404,11 @@ impl Probe {
         self.on && self.show_waves && self.sim.is_some()
     }
 
+    /// Whether it is shown how quick the circuit is.
+    pub fn shows_speed(&self) -> bool {
+        self.on && self.quick.open
+    }
+
     /// Whether the voltages should be shown.
     pub fn shows_volts(&self) -> bool {
         self.on && self.show_volts && self.sim.is_some()
@@ -809,9 +814,16 @@ impl Probe {
             self.show_volts &= !waves.clicked();
             self.show_waves &= !volts.clicked();
         });
+        // The names of the wires need some room below it.
+        let room = ui.available_height();
+        let height = match (self.show_table, self.quick.open) {
+            (true, _) => room * 0.45,
+            (_, true) => (room - 75.0).max(room * 0.6),
+            _ => room * 0.6,
+        };
         egui::ScrollArea::vertical()
             .id_salt("simulation")
-            .max_height(ui.available_height() * if self.show_table { 0.45 } else { 0.6 })
+            .max_height(height)
             .show(ui, |ui| {
                 let clock = pins.clock();
                 if clock.is_some() {

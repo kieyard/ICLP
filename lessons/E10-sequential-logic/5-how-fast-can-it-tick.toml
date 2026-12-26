@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.5"
+title = "How fast can it tick?"
+module = "Circuits that remember"
+minutes = 35
+technology = "sky130"
+cpu = """
+The one sum in this lesson sets the clock speed of your CPU: how many instructions it can do in a second.
+"""
+
+[[step]]
+kind = "read"
+title = "Signals take time"
+text = """
+A counter goes round once for every tick: from the flip-flops through the adder, and back to the flip-flops.
+
+Between two ticks, three things have to happen, one after the other:
+
+- **Clock to Q**: the clock rises, and a moment later the new bit comes out at Q.
+- **Logic**: the adder works on it, and the carry goes from bit to bit.
+- **Setup**: the result has to be at D a moment *before* the next tick. The first latch needs that time to take it in.
+
+So the time from one tick to the next can't be shorter than those three together.
+"""
+
+[[step]]
+kind = "number"
+title = "Add them up"
+text = """
+A flip-flop takes **0.2 ns** from the clock to Q, and needs **0.1 ns** of setup. The logic between takes **1.7 ns**.
+
+How far apart do the ticks have to be, at least?
+"""
+answer = 2.0
+tolerance = 0.01
+unit = "ns"
+reply = "Yes. 0.2 + 1.7 + 0.1 = 2 ns. That is half a billion ticks in a second, or 500 MHz."
+hint = "Add all three."
+
+[[step]]
+kind = "draw"
+title = "A small counter"
+text = """
+Here's a counter of four bits, made of four tiles. Bit 0 is on the right.
+
+- In the lower row is a full adder for each bit.
+- Above it is your flip-flop, with an AND in front that makes the bit 0 while **RST** is 1. That's the reset.
+
+The sum goes up into the flip-flop, and Q comes back down to the adder. The other number to add is on the B inputs. Three of them are tied to GND already.
+
+Tie B of **bit 0** to VDD, the rail between the two rows. Then it adds 1.
+"""
+view = "layout"
+start = [
+    { cell = "count_bit", at = [0, 0], columns = 4, pitch = 22.08 }, ["prbndry", 0, 0, 88.32, 5.44],
+    ["met1", 88.07, 0, 88.32, 0.665], ["met1", 49.795, 0.1, 50.025, 0.55], ["met1", 27.715, 0.1, 27.945, 0.55],
+    ["met1", 5.635, 0.1, 5.865, 0.55], { label = "Q0", on = "li1", at = [66.93, 4.28] },
+    { label = "Q1", on = "li1", at = [44.85, 4.28] }, { label = "Q2", on = "li1", at = [22.77, 4.28] },
+    { label = "Q3", on = "li1", at = [0.69, 4.28] }, { label = "CLK", on = "met3", at = [0.5, 4.28] },
+    { label = "RST", on = "met3", at = [0.5, 5] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+]
+ghost = [
+    ["met1", 71.875, 1.2, 72.105, 2.6],
+]
+check = ["matches_ghost()", "no_violations()", "counts(wire='Q', bits=4, by=1, reset='RST')"]
+hint = "It is one short piece of met1, in the tile on the right. It goes from the B input up to the rail in the middle."
+solution = [
+    { cell = "count_bit", at = [0, 0], columns = 4, pitch = 22.08 }, ["prbndry", 0, 0, 88.32, 5.44],
+    ["met1", 88.07, 0, 88.32, 0.665], ["met1", 49.795, 0.1, 50.025, 0.55], ["met1", 27.715, 0.1, 27.945, 0.55],
+    ["met1", 5.635, 0.1, 5.865, 0.55], { label = "Q0", on = "li1", at = [66.93, 4.28] },
+    { label = "Q1", on = "li1", at = [44.85, 4.28] }, { label = "Q2", on = "li1", at = [22.77, 4.28] },
+    { label = "Q3", on = "li1", at = [0.69, 4.28] }, { label = "CLK", on = "met3", at = [0.5, 4.28] },
+    { label = "RST", on = "met3", at = [0.5, 5] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    ["met1", 71.875, 1.2, 72.105, 2.6],
+]
+
+[[step]]
+kind = "probe"
+title = "Watch it count"
+text = """
+Click **Simulate**, and then **Q0**. Reset it first:
+
+1. RST = 1 and CLK = 0.
+2. CLK = 1. The flip-flops take a 0.
+3. RST = 0 and CLK = 0.
+4. CLK = 1. The first tick that counts: Q0 is 1.
+
+Then press **10 ticks**, and look at the number Q in the panel. After 15, it starts again at 0.
+"""
+view = "layout"
+rows = ["RST=1, CLK=0", "RST=1, CLK=1", "RST=0, CLK=0", "RST=0, CLK=1"]
+in_order = true
+wire = "Q0"
+gives = ["?", "0", "0", "1"]
+hint = "Set RST to 1 first. Then change CLK, and only then set RST back to 0."
+
+[[step]]
+kind = "number"
+title = "Measure it"
+text = """
+Click **Simulate** again, and then **Speed**. ICLP tries many changes of the inputs, and follows every signal through the transistors.
+
+How often can the clock tick? Give the time from one tick to the next, in ns.
+"""
+answer = 1.15
+tolerance = 0.05
+unit = "ns"
+reply = "Yes. That is over 800 million ticks a second. It is an estimate: SPICE would give a slightly different number."
+hint = "It is in the first line under Speed."
+
+[[step]]
+kind = "read"
+title = "The critical path"
+text = """
+The wires with a **purple** edge are the way of the slowest signal. It starts at the clock, comes out at Q0, and goes through the adder of every bit, up to the last flip-flop.
+
+That's called the **critical path**. All the other signals are ready earlier, and then they wait. If you want a faster clock, this is the only path that's worth working on.
+"""
+view = "layout"
+
+[[step]]
+kind = "quiz"
+title = "The slowest tick"
+text = """
+Not every tick needs the whole time. Which of these takes the longest?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "From 0000 to 0001"
+reply = "Only bit 0 changes, and no carry goes anywhere."
+
+[[step.choice]]
+text = "From 0101 to 0110"
+reply = "The carry goes on by one bit, and stops there."
+
+[[step.choice]]
+text = "From 0111 to 1000"
+right = true
+reply = "Right. The carry has to go through every bit. The clock has to be slow enough for the slowest tick, even if it is a rare one."
+
+[[step]]
+kind = "read"
+title = "Now break it"
+text = """
+Reset the counter once more, with RST and a **Tick**, and set RST back to 0. Open **Waveforms** too.
+
+1. Under Speed, press **Run 10 ticks**. It counts to 10.
+2. Drag the time down to about **0.5 ns**, and run it again.
+
+Now it jumps about, and ICLP says that it was too quick. Nothing is broken. The transistors and wires are the same as before.
+"""
+view = "layout"
+
+[[step]]
+kind = "quiz"
+title = "What went wrong?"
+text = """
+Why does it count wrong when the clock is too quick?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "The next tick comes before the carry is there, so some bits take an old value"
+right = true
+reply = "Right. That is a **setup violation**. The flip-flop does its job, but what it takes is not ready yet."
+
+[[step.choice]]
+text = "The transistors get too hot to work"
+reply = "A real chip does get hotter with a faster clock. But here it goes wrong at once, and ICLP does not even look at heat."
+
+[[step.choice]]
+text = "The flip-flops skip some of the ticks"
+reply = "They take something at every tick. It is just the wrong thing."
+
+[[step]]
+kind = "number"
+title = "From ns to MHz"
+text = """
+A clock that ticks every 1 ns ticks a billion times a second: 1000 MHz. How many MHz is one tick every **4 ns**?
+"""
+answer = 250
+unit = "MHz"
+reply = "Yes, 1000 ÷ 4. Four times as long between the ticks, so a quarter as many of them."
+hint = "Divide 1000 by the time in ns."
+
+[[step]]
+kind = "read"
+title = "Too quick a signal"
+text = """
+A signal can also be too *early*. At the tick, the first latch shuts, and that takes a moment too. If D changes in that moment, the new value may still slip in.
+
+So D has to stay the same for a short time after the tick. That's the **hold time**.
+
+Say that one flip-flop goes straight to the next, and the clock gets to the second one a bit late. Then the new bit of the first one may already be there. It runs through two flip-flops in one tick. That's a **hold violation**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Which is worse?"
+text = """
+You get your chip back from the factory. It turns out that one signal is too late, or one is too early. Which one can you live with?
+"""
+
+[[step.choice]]
+text = "Neither, the chip is lost"
+reply = "One of the two can be fixed without touching the chip."
+
+[[step.choice]]
+text = "The late one: I can use a slower clock"
+right = true
+reply = "Right. A slower clock gives it more time. But a hold violation is about a single tick, so it goes wrong at any speed. That is why designers check it so carefully."
+
+[[step.choice]]
+text = "The early one: I can use a slower clock"
+reply = "The early signal races against the same tick. More time until the next one does not help."
+
+[[step]]
+kind = "read"
+title = "The rule"
+text = """
+Here's the whole thing in one line:
+
+> **Time between ticks ≥ clock to Q + the slowest logic + setup**
+
+ICLP will tell you this number for everything you build from now on. For big chips there are special programs that add up *every* path, without trying any inputs. That's called **static timing analysis**.
+
+Next: a register that can choose whether to take a new number.
+"""

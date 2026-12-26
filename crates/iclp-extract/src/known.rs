@@ -42,6 +42,8 @@ pub const KNOWN: &[Known] = known![
     "D latch, of NANDs" "d_latch_nands",
     "D latch, with transmission gates" "d_latch",
     "D flip-flop" "dff",
+    "Register, 1 bit, with enable and reset" "reg_bit",
+    "Traffic lights" "traffic_lights",
 ];
 
 impl Known {

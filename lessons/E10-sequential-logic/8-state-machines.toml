@@ -1,0 +1,352 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.8"
+title = "State machines"
+module = "Circuits that remember"
+minutes = 35
+technology = "sky130"
+cpu = """
+A CPU goes through steps too: fetch an instruction, find out what it is, do it. Whatever goes through steps is a state machine.
+"""
+
+[[step]]
+kind = "read"
+title = "Traffic lights"
+text = """
+A British traffic light goes through four steps, over and over:
+
+1. red
+2. red and amber
+3. green
+4. amber
+
+It has to remember which step it's in. And it can wait: it stays at red until a **car** comes.
+
+A circuit like that is a **finite state machine**: a few states, and rules for going from one to the next.
+"""
+
+[[step]]
+kind = "quiz"
+title = "How many flip-flops?"
+text = """
+There are four states. How many bits does it take to remember one of them?
+"""
+
+[[step.choice]]
+text = "Four"
+reply = "You could do it that way, with one flip-flop for each state. That is called *one-hot*, and it is often quick. But there is a smaller way."
+
+[[step.choice]]
+text = "Two"
+right = true
+reply = "Right. Two bits have four combinations: 00, 01, 11 and 10."
+
+[[step.choice]]
+text = "Three, for the three lamps"
+reply = "The lamps can be worked out from the state. They do not need to be remembered."
+
+[[step]]
+kind = "read"
+title = "Give them numbers"
+text = """
+You're free to choose which number stands for which state. Here's a good choice, with the bits **S1 S0**:
+
+- `00`: red
+- `01`: red and amber
+- `11`: green
+- `10`: amber
+
+Only one bit changes in each step. Now the lamps are easy:
+
+- RED is `not S1`
+- GREEN is `S1 and S0`
+- AMBER is `S1 xor S0`
+"""
+
+[[step]]
+kind = "quiz"
+title = "The next state"
+text = """
+Look at S1: what is it in the *next* step? From `00` it's 0, from `01` it's 1, from `11` it's 1, and from `10` it's 0.
+"""
+
+[[step.choice]]
+text = "The opposite of S1"
+reply = "From 01 that works, but from 11 it does not."
+
+[[step.choice]]
+text = "S1 xor S0"
+reply = "From 11 that would be 0. But the next state is 10."
+
+[[step.choice]]
+text = "Just what S0 is now"
+right = true
+reply = "Right. So the second flip-flop gets its D straight from the first one."
+
+[[step]]
+kind = "read"
+title = "And S0"
+text = """
+S0 is next to be 1 if the light is red (**S1 is 0**), and
+
+- a car is waiting (**CAR**),
+- or it's on its way to green already (**S0**).
+
+So that's `(not S1) and (S0 or CAR)`.
+
+A NOR of S1 and **RST** gives *not S1*, and lets you reset the machine too. While RST is 1, S0 becomes 0. One tick later, S1 does the same.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "and2" }, { spare = "or2" }, { spare = "nor2" }, { spare = "xor2" },
+    { spare = "dff" }, { pin = "CLK", at = [-18, 7] }, { pin = "CAR", at = [-18, 2] },
+    { pin = "RST", at = [-18, -3] }, { pin = "RED", at = [37, 8], flip = true },
+    { pin = "AMBER", at = [37, 3], flip = true }, { pin = "GREEN", at = [37, -2], flip = true },
+    { pin = "S0", at = [37, -5], flip = true }, { pin = "S1", at = [37, -7], flip = true },
+    { symbol = "or2", at = [-10, 3] }, { symbol = "nor2", at = [-10, -2] }, { symbol = "and2", at = [-2, 1] },
+    { symbol = "dff", at = [8, 2] }, { symbol = "dff", at = [18, 3] }, { symbol = "inv", at = [31, 8] },
+    { symbol = "xor2", at = [31, 3] }, { symbol = "and2", at = [31, -2] }, { wire = [[-18, 2], [-13, 2]] },
+    { wire = [[-18, -3], [-13, -3]] }, { wire = [[-7, 3], [-6, 3], [-6, 2], [-5, 2]] },
+    { wire = [[-7, -2], [-6, -2], [-6, 0], [-5, 0]] }, { wire = [[1, 1], [5, 1]] }, { wire = [[11, 2], [15, 2]] },
+    { wire = [[-18, 7], [3, 7], [3, 3], [5, 3]] }, { wire = [[3, 7], [13, 7], [13, 4], [15, 4]] },
+    { wire = [[21, 3], [24, 3]] }, { wire = [[24, 3], [24, 8], [28, 8]] }, { wire = [[24, 4], [28, 4]] },
+    { wire = [[24, 3], [24, -1], [28, -1]] }, { wire = [[34, 8], [37, 8]] }, { wire = [[34, 3], [37, 3]] },
+    { wire = [[34, -2], [37, -2]] }, { wire = [[12, 2], [12, -5], [26, -5]] }, { wire = [[26, -5], [37, -5]] },
+    { wire = [[26, -5], [26, 2], [28, 2]] }, { wire = [[26, -3], [28, -3]] },
+    { wire = [[24, -1], [24, -7], [37, -7]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Close the loop"
+text = """
+Every state machine looks like this:
+
+- on the left, gates that work out the **next state**
+- in the middle, flip-flops that hold the **state**
+- on the right, gates that make the **outputs** from it
+
+The loop is still open. The gates on the left have to know the state as it is now:
+
+- **S0** goes to the free input of the `or2`
+- **S1** goes to the free input of the `nor2`
+"""
+view = "schematic"
+check = ["drawn(circuit='traffic_lights')"]
+hint = "S0 and S1 both have a pin at the lower right. Take a wire from each of them to the left, below everything else, and then up to the gate. Wires may cross, as long as there is no dot."
+solution = [
+    { spare = "inv" }, { spare = "and2" }, { spare = "or2" }, { spare = "nor2" }, { spare = "xor2" },
+    { spare = "dff" }, { pin = "CLK", at = [-18, 7] }, { pin = "CAR", at = [-18, 2] },
+    { pin = "RST", at = [-18, -3] }, { pin = "RED", at = [37, 8], flip = true },
+    { pin = "AMBER", at = [37, 3], flip = true }, { pin = "GREEN", at = [37, -2], flip = true },
+    { pin = "S0", at = [37, -5], flip = true }, { pin = "S1", at = [37, -7], flip = true },
+    { symbol = "or2", at = [-10, 3] }, { symbol = "nor2", at = [-10, -2] }, { symbol = "and2", at = [-2, 1] },
+    { symbol = "dff", at = [8, 2] }, { symbol = "dff", at = [18, 3] }, { symbol = "inv", at = [31, 8] },
+    { symbol = "xor2", at = [31, 3] }, { symbol = "and2", at = [31, -2] }, { wire = [[-18, 2], [-13, 2]] },
+    { wire = [[-18, -3], [-13, -3]] }, { wire = [[-7, 3], [-6, 3], [-6, 2], [-5, 2]] },
+    { wire = [[-7, -2], [-6, -2], [-6, 0], [-5, 0]] }, { wire = [[1, 1], [5, 1]] }, { wire = [[11, 2], [15, 2]] },
+    { wire = [[-18, 7], [3, 7], [3, 3], [5, 3]] }, { wire = [[3, 7], [13, 7], [13, 4], [15, 4]] },
+    { wire = [[21, 3], [24, 3]] }, { wire = [[24, 3], [24, 8], [28, 8]] }, { wire = [[24, 4], [28, 4]] },
+    { wire = [[24, 3], [24, -1], [28, -1]] }, { wire = [[34, 8], [37, 8]] }, { wire = [[34, 3], [37, 3]] },
+    { wire = [[34, -2], [37, -2]] }, { wire = [[12, 2], [12, -5], [26, -5]] }, { wire = [[26, -5], [37, -5]] },
+    { wire = [[26, -5], [26, 2], [28, 2]] }, { wire = [[26, -3], [28, -3]] },
+    { wire = [[24, -1], [24, -7], [37, -7]] }, { wire = [[12, -5], [-15, -5], [-15, 4], [-13, 4]] },
+    { wire = [[24, -7], [-14, -7], [-14, -1], [-13, -1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "In metal"
+text = """
+Everything is in one row: the two flip-flops, the gates for the next state, and the ones for the lamps.
+
+Trace the two wires that carry the state to all of them:
+
+- **S0** on `met2`, along the bottom
+- **S1** on `met3`, through the middle
+"""
+view = "both"
+start = [
+    { cell = "dff", at = [0, 0] }, { cell = "dff", at = [16.1, 0] }, { cell = "nor2", at = [32.2, 0] },
+    { cell = "or2", at = [34.5, 0] }, { cell = "and2", at = [38.18, 0] }, { cell = "xor2", at = [41.86, 0] },
+    { cell = "and2", at = [46.92, 0] }, { cell = "inv", at = [50.6, 0] }, ["prbndry", 0, 0, 51.98, 2.72],
+    ["met2", 1.315, 1.02, 1.685, 1.3], ["via2", 1.4, 1.06, 1.6, 1.26], ["met2", 17.415, 1.02, 17.785, 1.3],
+    ["via2", 17.5, 1.06, 17.7, 1.26], ["met3", 1.2, 0.99, 17.9, 1.33], ["mcon", 15.325, 1.075, 15.495, 1.245],
+    ["met1", 15.25, 1.03, 15.57, 1.29], ["via", 15.335, 1.085, 15.485, 1.235], ["met2", 15.25, 1.02, 15.57, 1.3],
+    ["mcon", 19.495, 1.965, 19.665, 2.135], ["met1", 19.42, 1.92, 19.74, 2.18], ["via", 19.505, 1.975, 19.655, 2.125],
+    ["met2", 19.42, 1.91, 19.74, 2.19], ["met2", 15.34, 1.09, 15.48, 2.12], ["met2", 15.34, 1.98, 19.65, 2.12],
+    ["met2", 15.34, 0.45, 15.48, 1.23], ["mcon", 34.645, 1.075, 34.815, 1.245], ["met1", 34.57, 1.03, 34.89, 1.29],
+    ["via", 34.655, 1.085, 34.805, 1.235], ["met2", 34.57, 1.02, 34.89, 1.3], ["met2", 34.66, 0.45, 34.8, 1.23],
+    ["mcon", 43.385, 1.075, 43.555, 1.245], ["met1", 43.31, 1.03, 43.63, 1.29], ["via", 43.395, 1.085, 43.545, 1.235],
+    ["met2", 43.31, 1.02, 43.63, 1.3], ["met2", 43.4, 0.45, 43.54, 1.23], ["mcon", 48.445, 1.075, 48.615, 1.245],
+    ["met1", 48.37, 1.03, 48.69, 1.29], ["via", 48.455, 1.085, 48.605, 1.235], ["met2", 48.37, 1.02, 48.69, 1.3],
+    ["met2", 48.46, 0.45, 48.6, 1.23], ["mcon", 31.425, 1.075, 31.595, 1.245], ["met1", 31.35, 1.03, 31.67, 1.29],
+    ["via", 31.435, 1.085, 31.585, 1.235], ["met2", 31.35, 1.02, 31.67, 1.3], ["met2", 31.325, 1.02, 31.695, 1.3],
+    ["via2", 31.41, 1.06, 31.61, 1.26], ["mcon", 32.345, 1.075, 32.515, 1.245], ["met1", 32.27, 1.03, 32.59, 1.29],
+    ["via", 32.355, 1.085, 32.505, 1.235], ["met2", 32.27, 1.02, 32.59, 1.3], ["met2", 32.245, 1.02, 32.615, 1.3],
+    ["via2", 32.33, 1.06, 32.53, 1.26], ["mcon", 42.005, 1.075, 42.175, 1.245], ["met1", 41.93, 1.03, 42.25, 1.29],
+    ["via", 42.015, 1.085, 42.165, 1.235], ["met2", 41.93, 1.02, 42.25, 1.3], ["met2", 42.015, 1.02, 42.385, 1.3],
+    ["via2", 42.1, 1.06, 42.3, 1.26], ["mcon", 47.065, 1.075, 47.235, 1.245], ["met1", 46.99, 1.03, 47.31, 1.29],
+    ["via", 47.075, 1.085, 47.225, 1.235], ["met2", 46.99, 1.02, 47.31, 1.3], ["met2", 46.965, 1.02, 47.335, 1.3],
+    ["via2", 47.05, 1.06, 47.25, 1.26], ["mcon", 50.745, 1.075, 50.915, 1.245], ["met1", 50.67, 1.03, 50.99, 1.29],
+    ["via", 50.755, 1.085, 50.905, 1.235], ["met2", 50.67, 1.02, 50.99, 1.3], ["met2", 50.645, 1.02, 51.015, 1.3],
+    ["via2", 50.73, 1.06, 50.93, 1.26], ["met3", 31.34, 0.8, 31.68, 1.52], ["met3", 32.26, 0.8, 32.6, 1.52],
+    ["met3", 42.03, 0.8, 42.37, 1.52], ["met3", 46.98, 0.8, 47.32, 1.52], ["met3", 50.66, 0.8, 51, 1.52],
+    ["mcon", 33.265, 1.075, 33.435, 1.245], ["met1", 33.19, 1.03, 33.51, 1.29], ["via", 33.275, 1.085, 33.425, 1.235],
+    ["met2", 33.19, 1.02, 33.51, 1.3], ["mcon", 39.705, 1.075, 39.875, 1.245], ["met1", 39.63, 1.03, 39.95, 1.29],
+    ["via", 39.715, 1.085, 39.865, 1.235], ["met2", 39.63, 1.02, 39.95, 1.3], ["met2", 33.28, 1.09, 33.42, 1.87],
+    ["met2", 33.28, 1.73, 39.86, 1.87], ["met2", 39.72, 1.09, 39.86, 1.87], ["mcon", 37.865, 1.075, 38.035, 1.245],
+    ["met1", 37.805, 1.045, 38.095, 1.275], ["mcon", 38.325, 1.075, 38.495, 1.245],
+    ["met1", 38.265, 1.045, 38.555, 1.275], ["met1", 37.835, 1.045, 38.525, 1.275],
+    ["mcon", 41.545, 1.075, 41.715, 1.245], ["met1", 41.47, 1.03, 41.79, 1.29], ["via", 41.555, 1.085, 41.705, 1.235],
+    ["met2", 41.47, 1.02, 41.79, 1.3], ["mcon", 3.395, 1.965, 3.565, 2.135], ["met1", 3.32, 1.92, 3.64, 2.18],
+    ["via", 3.405, 1.975, 3.555, 2.125], ["met2", 3.32, 1.91, 3.64, 2.19], ["met2", 41.56, 1.09, 41.7, 2.52],
+    ["met2", 3.41, 2.38, 41.7, 2.52], ["met2", 3.41, 1.98, 3.55, 2.52],
+    { label = "CLK", on = "li1", at = [0.23, 1.16] }, { label = "RST", on = "li1", at = [33.81, 1.16] },
+    { label = "CAR", on = "li1", at = [36.11, 1.16] }, { label = "S0", on = "li1", at = [15.41, 1.16] },
+    { label = "S1", on = "li1", at = [31.51, 1.16] }, { label = "AMBER", on = "li1", at = [46.69, 1.16] },
+    { label = "GREEN", on = "li1", at = [50.37, 1.16] }, { label = "RED", on = "li1", at = [51.75, 1.16] },
+    { label = "VDD", on = "met1", at = [8.05, 2.72] }, { label = "GND", on = "met1", at = [8.05, 0] },
+    { pin = "CLK", at = [-18, 7] }, { pin = "CAR", at = [-18, 2] }, { pin = "RST", at = [-18, -3] },
+    { pin = "RED", at = [37, 8], flip = true }, { pin = "AMBER", at = [37, 3], flip = true },
+    { pin = "GREEN", at = [37, -2], flip = true }, { pin = "S0", at = [37, -5], flip = true },
+    { pin = "S1", at = [37, -7], flip = true }, { symbol = "or2", at = [-10, 3] },
+    { symbol = "nor2", at = [-10, -2] }, { symbol = "and2", at = [-2, 1] }, { symbol = "dff", at = [8, 2] },
+    { symbol = "dff", at = [18, 3] }, { symbol = "inv", at = [31, 8] }, { symbol = "xor2", at = [31, 3] },
+    { symbol = "and2", at = [31, -2] }, { wire = [[-18, 2], [-13, 2]] }, { wire = [[-18, -3], [-13, -3]] },
+    { wire = [[-7, 3], [-6, 3], [-6, 2], [-5, 2]] }, { wire = [[-7, -2], [-6, -2], [-6, 0], [-5, 0]] },
+    { wire = [[1, 1], [5, 1]] }, { wire = [[11, 2], [15, 2]] }, { wire = [[-18, 7], [3, 7], [3, 3], [5, 3]] },
+    { wire = [[3, 7], [13, 7], [13, 4], [15, 4]] }, { wire = [[21, 3], [24, 3]] },
+    { wire = [[24, 3], [24, 8], [28, 8]] }, { wire = [[24, 4], [28, 4]] }, { wire = [[24, 3], [24, -1], [28, -1]] },
+    { wire = [[34, 8], [37, 8]] }, { wire = [[34, 3], [37, 3]] }, { wire = [[34, -2], [37, -2]] },
+    { wire = [[12, 2], [12, -5], [26, -5]] }, { wire = [[26, -5], [37, -5]] },
+    { wire = [[26, -5], [26, 2], [28, 2]] }, { wire = [[26, -3], [28, -3]] },
+    { wire = [[24, -1], [24, -7], [37, -7]] }, { wire = [[12, -5], [-15, -5], [-15, 4], [-13, 4]] },
+    { wire = [[24, -7], [-14, -7], [-14, -1], [-13, -1]] },
+]
+ghost = [
+    ["met3", 31.3, 0.99, 51.05, 1.33], ["met2", 15.34, 0.45, 48.6, 0.59],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "S0 begins below the output of the first flip-flop, and S1 at the output of the second one. Wires on different layers may cross."
+solution = [
+    { cell = "dff", at = [0, 0] }, { cell = "dff", at = [16.1, 0] }, { cell = "nor2", at = [32.2, 0] },
+    { cell = "or2", at = [34.5, 0] }, { cell = "and2", at = [38.18, 0] }, { cell = "xor2", at = [41.86, 0] },
+    { cell = "and2", at = [46.92, 0] }, { cell = "inv", at = [50.6, 0] }, ["prbndry", 0, 0, 51.98, 2.72],
+    ["met2", 1.315, 1.02, 1.685, 1.3], ["via2", 1.4, 1.06, 1.6, 1.26], ["met2", 17.415, 1.02, 17.785, 1.3],
+    ["via2", 17.5, 1.06, 17.7, 1.26], ["met3", 1.2, 0.99, 17.9, 1.33], ["mcon", 15.325, 1.075, 15.495, 1.245],
+    ["met1", 15.25, 1.03, 15.57, 1.29], ["via", 15.335, 1.085, 15.485, 1.235], ["met2", 15.25, 1.02, 15.57, 1.3],
+    ["mcon", 19.495, 1.965, 19.665, 2.135], ["met1", 19.42, 1.92, 19.74, 2.18], ["via", 19.505, 1.975, 19.655, 2.125],
+    ["met2", 19.42, 1.91, 19.74, 2.19], ["met2", 15.34, 1.09, 15.48, 2.12], ["met2", 15.34, 1.98, 19.65, 2.12],
+    ["met2", 15.34, 0.45, 15.48, 1.23], ["mcon", 34.645, 1.075, 34.815, 1.245], ["met1", 34.57, 1.03, 34.89, 1.29],
+    ["via", 34.655, 1.085, 34.805, 1.235], ["met2", 34.57, 1.02, 34.89, 1.3], ["met2", 34.66, 0.45, 34.8, 1.23],
+    ["mcon", 43.385, 1.075, 43.555, 1.245], ["met1", 43.31, 1.03, 43.63, 1.29], ["via", 43.395, 1.085, 43.545, 1.235],
+    ["met2", 43.31, 1.02, 43.63, 1.3], ["met2", 43.4, 0.45, 43.54, 1.23], ["mcon", 48.445, 1.075, 48.615, 1.245],
+    ["met1", 48.37, 1.03, 48.69, 1.29], ["via", 48.455, 1.085, 48.605, 1.235], ["met2", 48.37, 1.02, 48.69, 1.3],
+    ["met2", 48.46, 0.45, 48.6, 1.23], ["mcon", 31.425, 1.075, 31.595, 1.245], ["met1", 31.35, 1.03, 31.67, 1.29],
+    ["via", 31.435, 1.085, 31.585, 1.235], ["met2", 31.35, 1.02, 31.67, 1.3], ["met2", 31.325, 1.02, 31.695, 1.3],
+    ["via2", 31.41, 1.06, 31.61, 1.26], ["mcon", 32.345, 1.075, 32.515, 1.245], ["met1", 32.27, 1.03, 32.59, 1.29],
+    ["via", 32.355, 1.085, 32.505, 1.235], ["met2", 32.27, 1.02, 32.59, 1.3], ["met2", 32.245, 1.02, 32.615, 1.3],
+    ["via2", 32.33, 1.06, 32.53, 1.26], ["mcon", 42.005, 1.075, 42.175, 1.245], ["met1", 41.93, 1.03, 42.25, 1.29],
+    ["via", 42.015, 1.085, 42.165, 1.235], ["met2", 41.93, 1.02, 42.25, 1.3], ["met2", 42.015, 1.02, 42.385, 1.3],
+    ["via2", 42.1, 1.06, 42.3, 1.26], ["mcon", 47.065, 1.075, 47.235, 1.245], ["met1", 46.99, 1.03, 47.31, 1.29],
+    ["via", 47.075, 1.085, 47.225, 1.235], ["met2", 46.99, 1.02, 47.31, 1.3], ["met2", 46.965, 1.02, 47.335, 1.3],
+    ["via2", 47.05, 1.06, 47.25, 1.26], ["mcon", 50.745, 1.075, 50.915, 1.245], ["met1", 50.67, 1.03, 50.99, 1.29],
+    ["via", 50.755, 1.085, 50.905, 1.235], ["met2", 50.67, 1.02, 50.99, 1.3], ["met2", 50.645, 1.02, 51.015, 1.3],
+    ["via2", 50.73, 1.06, 50.93, 1.26], ["met3", 31.34, 0.8, 31.68, 1.52], ["met3", 32.26, 0.8, 32.6, 1.52],
+    ["met3", 42.03, 0.8, 42.37, 1.52], ["met3", 46.98, 0.8, 47.32, 1.52], ["met3", 50.66, 0.8, 51, 1.52],
+    ["mcon", 33.265, 1.075, 33.435, 1.245], ["met1", 33.19, 1.03, 33.51, 1.29], ["via", 33.275, 1.085, 33.425, 1.235],
+    ["met2", 33.19, 1.02, 33.51, 1.3], ["mcon", 39.705, 1.075, 39.875, 1.245], ["met1", 39.63, 1.03, 39.95, 1.29],
+    ["via", 39.715, 1.085, 39.865, 1.235], ["met2", 39.63, 1.02, 39.95, 1.3], ["met2", 33.28, 1.09, 33.42, 1.87],
+    ["met2", 33.28, 1.73, 39.86, 1.87], ["met2", 39.72, 1.09, 39.86, 1.87], ["mcon", 37.865, 1.075, 38.035, 1.245],
+    ["met1", 37.805, 1.045, 38.095, 1.275], ["mcon", 38.325, 1.075, 38.495, 1.245],
+    ["met1", 38.265, 1.045, 38.555, 1.275], ["met1", 37.835, 1.045, 38.525, 1.275],
+    ["mcon", 41.545, 1.075, 41.715, 1.245], ["met1", 41.47, 1.03, 41.79, 1.29], ["via", 41.555, 1.085, 41.705, 1.235],
+    ["met2", 41.47, 1.02, 41.79, 1.3], ["mcon", 3.395, 1.965, 3.565, 2.135], ["met1", 3.32, 1.92, 3.64, 2.18],
+    ["via", 3.405, 1.975, 3.555, 2.125], ["met2", 3.32, 1.91, 3.64, 2.19], ["met2", 41.56, 1.09, 41.7, 2.52],
+    ["met2", 3.41, 2.38, 41.7, 2.52], ["met2", 3.41, 1.98, 3.55, 2.52], ["met3", 31.3, 0.99, 51.05, 1.33],
+    ["met2", 15.34, 0.45, 48.6, 0.59], { label = "CLK", on = "li1", at = [0.23, 1.16] },
+    { label = "RST", on = "li1", at = [33.81, 1.16] }, { label = "CAR", on = "li1", at = [36.11, 1.16] },
+    { label = "S0", on = "li1", at = [15.41, 1.16] }, { label = "S1", on = "li1", at = [31.51, 1.16] },
+    { label = "AMBER", on = "li1", at = [46.69, 1.16] }, { label = "GREEN", on = "li1", at = [50.37, 1.16] },
+    { label = "RED", on = "li1", at = [51.75, 1.16] }, { label = "VDD", on = "met1", at = [8.05, 2.72] },
+    { label = "GND", on = "met1", at = [8.05, 0] }, { pin = "CLK", at = [-18, 7] }, { pin = "CAR", at = [-18, 2] },
+    { pin = "RST", at = [-18, -3] }, { pin = "RED", at = [37, 8], flip = true },
+    { pin = "AMBER", at = [37, 3], flip = true }, { pin = "GREEN", at = [37, -2], flip = true },
+    { pin = "S0", at = [37, -5], flip = true }, { pin = "S1", at = [37, -7], flip = true },
+    { symbol = "or2", at = [-10, 3] }, { symbol = "nor2", at = [-10, -2] }, { symbol = "and2", at = [-2, 1] },
+    { symbol = "dff", at = [8, 2] }, { symbol = "dff", at = [18, 3] }, { symbol = "inv", at = [31, 8] },
+    { symbol = "xor2", at = [31, 3] }, { symbol = "and2", at = [31, -2] }, { wire = [[-18, 2], [-13, 2]] },
+    { wire = [[-18, -3], [-13, -3]] }, { wire = [[-7, 3], [-6, 3], [-6, 2], [-5, 2]] },
+    { wire = [[-7, -2], [-6, -2], [-6, 0], [-5, 0]] }, { wire = [[1, 1], [5, 1]] }, { wire = [[11, 2], [15, 2]] },
+    { wire = [[-18, 7], [3, 7], [3, 3], [5, 3]] }, { wire = [[3, 7], [13, 7], [13, 4], [15, 4]] },
+    { wire = [[21, 3], [24, 3]] }, { wire = [[24, 3], [24, 8], [28, 8]] }, { wire = [[24, 4], [28, 4]] },
+    { wire = [[24, 3], [24, -1], [28, -1]] }, { wire = [[34, 8], [37, 8]] }, { wire = [[34, 3], [37, 3]] },
+    { wire = [[34, -2], [37, -2]] }, { wire = [[12, 2], [12, -5], [26, -5]] }, { wire = [[26, -5], [37, -5]] },
+    { wire = [[26, -5], [26, 2], [28, 2]] }, { wire = [[26, -3], [28, -3]] },
+    { wire = [[24, -1], [24, -7], [37, -7]] }, { wire = [[12, -5], [-15, -5], [-15, 4], [-13, 4]] },
+    { wire = [[24, -7], [-14, -7], [-14, -1], [-13, -1]] },
+]
+keep = "my_traffic_lights"
+
+[[step]]
+kind = "probe"
+title = "A car comes"
+text = """
+Click **Simulate**, and then **GREEN**. This time, move the clock by hand:
+
+1. RST = 1 and CLK = 0. Then take CLK to 1, to 0, and to 1 again. That's two ticks, one for each flip-flop. The light is red now.
+2. RST = 0, CAR = 1 and CLK = 0. A car is waiting.
+3. CLK = 1: red and amber.
+4. CLK = 0, and then CLK = 1: green!
+"""
+view = "both"
+rows = ["RST=1, CAR=0, CLK=0", "RST=1, CAR=0, CLK=1", "RST=1, CAR=0, CLK=0", "RST=1, CAR=0, CLK=1", "RST=0, CAR=1, CLK=0", "RST=0, CAR=1, CLK=1", "RST=0, CAR=1, CLK=0", "RST=0, CAR=1, CLK=1"]
+in_order = true
+wire = "GREEN"
+gives = ["?", "?", "?", "0", "0", "0", "0", "1"]
+hint = "Click GREEN first. In the second part, set CLK to 0 before you change RST and CAR."
+
+[[step]]
+kind = "read"
+title = "Now let it run"
+text = """
+Open **Waveforms**, and use the **Tick** button from here.
+
+- With CAR = 1, it goes round and round: red, red and amber, green, amber.
+- Set CAR to 0, and it goes on until it's red. There it waits.
+
+In the waveforms, you can see that S1 always does what S0 did one tick before.
+"""
+view = "both"
+
+[[step]]
+kind = "quiz"
+title = "No car in sight"
+text = """
+The light is green, and CAR goes back to 0. What happens at the next ticks?
+"""
+view = "both"
+
+[[step.choice]]
+text = "It stays green until the next car"
+reply = "Look at the rule for S0: when S1 is 1, CAR makes no difference."
+
+[[step.choice]]
+text = "It goes to amber, then to red, and waits there"
+right = true
+reply = "Right. CAR only matters while it is red."
+
+[[step.choice]]
+text = "It goes straight to red"
+reply = "It always goes through amber. There is no rule that skips it."
+
+[[step]]
+kind = "read"
+title = "They are everywhere"
+text = """
+Lifts, washing machines, the locks that need the right code: all of them are state machines. And so is your program counter. Its state is the address, and the adder works out the next one.
+
+> **The full story:** On a real street, green lasts much longer than amber. So there's a counter beside the state machine, that tells it when to go on. Large designs are made of many small machines that talk to each other like that.
+"""

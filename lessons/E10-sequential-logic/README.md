@@ -43,34 +43,41 @@
 - **Check:** DRC clean, agrees with the schematic, takes D on every rising edge that ICLP tries; saves `my_dff`
 - **Where this goes in the CPU:** every register bit, the program counter and pipeline registers.
 
-### E10.5: Clocks and timing
+### E10.5: How fast can it tick? ✅
 - **Duration:** ~35 min
 - **Learning objectives:** Define setup time, hold time and clock-to-Q; the timing
   equation: clock period ≥ clk-to-Q + logic delay + setup.
-- **Hands-on:** Put your 32-bit adder between two registers; find the maximum clock frequency using SPICE/logic-sim delays.
-- **Planned mistake:** clock it too fast and watch wrong values get captured (setup violation).
-- **Check:** max frequency within tolerance of reference
+- **Hands-on:** Finish a counter of four bits, watch it count, and measure its fastest clock with
+  ICLP's **Speed**, which also shows the critical path on the layout.
+- **Planned mistake:** clock it too fast and watch it count wrong (setup violation).
+- **Check:** a simulation in order, and the time between ticks within tolerance of ICLP's own figure
 - **Where this goes in the CPU:** this calculation sets your RISC-V core's clock speed.
 
-### E10.6: Registers with enable and reset
-- **Duration:** ~25 min
-- **Hands-on:** Build a 32-bit register `my_reg32` from `my_dff` arrays + enable muxes + synchronous reset.
-- **Check:** sim
-- **Where this goes in the CPU:** the PC register (reset to the boot address, written every cycle).
+### E10.6: Registers ✅
+- **Duration:** ~40 min
+- **Hands-on:** Add an enable and a synchronous reset to a flip-flop, in the schematic and in
+  metal (`my_reg_bit`). Then join the clock of 32 of them: `my_reg32`.
+- **Concepts:** Why an AND in front of the clock is a bad idea; clock trees.
+- **Check:** agrees with the schematic, and does the right thing on every tick that ICLP tries
+- **Where this goes in the CPU:** the 32 registers, and the pipeline registers.
 
-### E10.7: Counters and the program counter
-- **Duration:** ~25 min
-- **Hands-on:** PC register + your 32-bit adder adding 4 → a "PC + 4" incrementer
-  that counts through instruction addresses.
-- **Check:** sim shows 0x0, 0x4, 0x8, …
-- **Where this goes in the CPU:** this *is* the first piece of your RISC-V CPU's fetch stage.
+### E10.7: The program counter ✅
+- **Duration:** ~40 min
+- **Hands-on:** Tie the inputs of an adder and register of 8 bits so that it adds 4, then join the
+  carry through 32 bits: `my_pc32`. Let it run, and measure its fastest clock.
+- **Check:** it counts 0x0, 0x4, 0x8, … after a reset
+- **Where this goes in the CPU:** this *is* the first piece of your RISC-V CPU's fetch stage. F14
+  adds the multiplexer for jumps.
 
-### E10.8: Finite state machines
-- **Duration:** ~30 min
-- **Learning objectives:** Describe state, next-state logic and output logic; design a simple FSM (traffic light / sequence detector).
-- **Check:** sim
+### E10.8: State machines ✅
+- **Duration:** ~35 min
+- **Learning objectives:** Describe state, next-state logic and output logic; follow a traffic
+  light from its states to its layout.
+- **Hands-on:** Close the loop from the flip-flops to the next-state gates, in the schematic and
+  in metal (`my_traffic_lights`), and take it from red to green.
+- **Check:** agrees with the schematic, and a simulation in order
 - **Where this goes in the CPU:** multi-cycle CPUs and controllers are FSMs (contrast with F14 single-cycle).
 
-### E10.9: Recap
+### E10.9: Recap ✅
 - **You can now:** build state-holding circuits, reason about clock timing and
   build registers and counters. Your CPU now has a working program counter.
