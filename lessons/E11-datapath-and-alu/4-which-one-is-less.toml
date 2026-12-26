@@ -1,0 +1,645 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E11.4"
+title = "Which one is less?"
+module = "The ALU"
+minutes = 40
+technology = "sky130"
+cpu = """
+With this your CPU makes decisions. Every `if` and every loop in a program ends in one of these comparisons.
+"""
+
+[[step]]
+kind = "read"
+title = "Two questions"
+text = """
+A program that decides something asks one of two questions:
+
+- Are these two numbers **equal**?
+- Is the first one **less** than the second?
+
+All the others come from those. "Greater than" is "less than" with the numbers swapped, and "not equal" is the opposite of equal.
+
+You don't need much for it, because your adder can subtract.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Equal"
+text = """
+A − B is worked out already. How can you tell from it that A and B are equal?
+"""
+
+[[step.choice]]
+text = "The top bit of the result is 0"
+reply = "That only says that it isn't negative."
+
+[[step.choice]]
+text = "Every bit of the result is 0"
+right = true
+reply = "Right. The difference of equal numbers is 0. So you need something that tells if 32 bits are all 0."
+
+[[step.choice]]
+text = "There is a carry out"
+reply = "That can happen for many numbers."
+
+[[step]]
+kind = "draw"
+title = "Four zeros"
+text = """
+Start with four bits. A **NOR** is 1 only if both of its inputs are 0. So two NORs look at two bits each, and an **AND** asks if both of them say yes.
+
+Place the `and2`, and wire it up.
+"""
+view = "schematic"
+start = [
+    { spare = "nor2" }, { spare = "and2" }, { pin = "D3", at = [-10, 5] }, { pin = "D2", at = [-10, 3] },
+    { pin = "D1", at = [-10, -3] }, { pin = "D0", at = [-10, -5] }, { pin = "Y", at = [15, 0], flip = true },
+    { symbol = "nor2", at = [0, 4] }, { symbol = "nor2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] },
+]
+check = ["drawn(circuit='zero4')"]
+hint = "The outputs of the two NORs go to the inputs of the AND, and its output to Y."
+solution = [
+    { spare = "nor2" }, { spare = "and2" }, { pin = "D3", at = [-10, 5] }, { pin = "D2", at = [-10, 3] },
+    { pin = "D1", at = [-10, -3] }, { pin = "D0", at = [-10, -5] }, { pin = "Y", at = [15, 0], flip = true },
+    { symbol = "nor2", at = [0, 4] }, { symbol = "nor2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] },
+    { symbol = "and2", at = [9, 0] }, { wire = [[3, 4], [5, 4], [5, 1], [6, 1]] },
+    { wire = [[3, -4], [5, -4], [5, -1], [6, -1]] }, { wire = [[12, 0], [15, 0]] },
+]
+
+[[step]]
+kind = "draw"
+title = "In metal"
+text = """
+Two NORs, an AND and the tap cell. Trace the two wires on `met1`: one along the top, and one along the bottom.
+"""
+view = "both"
+start = [
+    { cell = "nor2", at = [0, 0] }, { cell = "nor2", at = [2.3, 0] }, { cell = "and2", at = [4.6, 0] },
+    { cell = "tap", at = [8.28, 0] }, ["psdm", 8.3, -0.11, 8.72, 0.2],
+    { label = "VDD", on = "met1", at = [4.37, 2.72] }, { label = "GND", on = "met1", at = [4.37, 0] },
+    { label = "D0", on = "li1", at = [0.23, 1.16] }, { label = "D1", on = "li1", at = [1.61, 1.16] },
+    { label = "D2", on = "li1", at = [2.53, 1.16] }, { label = "D3", on = "li1", at = [3.91, 1.16] },
+    { label = "Y", on = "li1", at = [8.05, 1.16] }, { spare = "nor2" }, { spare = "and2" },
+    { pin = "D3", at = [-10, 5] }, { pin = "D2", at = [-10, 3] }, { pin = "D1", at = [-10, -3] },
+    { pin = "D0", at = [-10, -5] }, { pin = "Y", at = [15, 0], flip = true }, { symbol = "nor2", at = [0, 4] },
+    { symbol = "nor2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] }, { wire = [[-10, 3], [-3, 3]] },
+    { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] }, { symbol = "and2", at = [9, 0] },
+    { wire = [[3, 4], [5, 4], [5, 1], [6, 1]] }, { wire = [[3, -4], [5, -4], [5, -1], [6, -1]] },
+    { wire = [[12, 0], [15, 0]] },
+]
+ghost = [
+    ["mcon", 1.065, 1.075, 1.235, 1.245], ["met1", 1.005, 1.045, 1.295, 1.275], ["met1", 1.035, 1.045, 1.265, 2.165],
+    ["met1", 1.035, 1.935, 4.945, 2.165], ["met1", 4.715, 1.045, 4.945, 2.165], ["mcon", 4.745, 1.075, 4.915, 1.245],
+    ["met1", 4.685, 1.045, 4.975, 1.275], ["mcon", 3.365, 1.075, 3.535, 1.245], ["met1", 3.305, 1.045, 3.595, 1.275],
+    ["met1", 3.335, 0.435, 3.565, 1.275], ["met1", 3.335, 0.435, 6.325, 0.665], ["met1", 6.095, 0.435, 6.325, 1.275],
+    ["mcon", 6.125, 1.075, 6.295, 1.245], ["met1", 6.065, 1.045, 6.355, 1.275],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "truth(wire='Y', is='not (D0 or D1 or D2 or D3)')"]
+hint = "The output of each NOR is the pad in its middle. The first one goes to A of the AND, and the second one to B."
+solution = [
+    { cell = "nor2", at = [0, 0] }, { cell = "nor2", at = [2.3, 0] }, { cell = "and2", at = [4.6, 0] },
+    { cell = "tap", at = [8.28, 0] }, ["psdm", 8.3, -0.11, 8.72, 0.2], ["mcon", 1.065, 1.075, 1.235, 1.245],
+    ["met1", 1.005, 1.045, 1.295, 1.275], ["met1", 1.035, 1.045, 1.265, 2.165], ["met1", 1.035, 1.935, 4.945, 2.165],
+    ["met1", 4.715, 1.045, 4.945, 2.165], ["mcon", 4.745, 1.075, 4.915, 1.245], ["met1", 4.685, 1.045, 4.975, 1.275],
+    ["mcon", 3.365, 1.075, 3.535, 1.245], ["met1", 3.305, 1.045, 3.595, 1.275], ["met1", 3.335, 0.435, 3.565, 1.275],
+    ["met1", 3.335, 0.435, 6.325, 0.665], ["met1", 6.095, 0.435, 6.325, 1.275], ["mcon", 6.125, 1.075, 6.295, 1.245],
+    ["met1", 6.065, 1.045, 6.355, 1.275], { label = "VDD", on = "met1", at = [4.37, 2.72] },
+    { label = "GND", on = "met1", at = [4.37, 0] }, { label = "D0", on = "li1", at = [0.23, 1.16] },
+    { label = "D1", on = "li1", at = [1.61, 1.16] }, { label = "D2", on = "li1", at = [2.53, 1.16] },
+    { label = "D3", on = "li1", at = [3.91, 1.16] }, { label = "Y", on = "li1", at = [8.05, 1.16] },
+    { spare = "nor2" }, { spare = "and2" }, { pin = "D3", at = [-10, 5] }, { pin = "D2", at = [-10, 3] },
+    { pin = "D1", at = [-10, -3] }, { pin = "D0", at = [-10, -5] }, { pin = "Y", at = [15, 0], flip = true },
+    { symbol = "nor2", at = [0, 4] }, { symbol = "nor2", at = [0, -4] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, -3], [-3, -3]] }, { wire = [[-10, -5], [-3, -5]] },
+    { symbol = "and2", at = [9, 0] }, { wire = [[3, 4], [5, 4], [5, 1], [6, 1]] },
+    { wire = [[3, -4], [5, -4], [5, -1], [6, -1]] }, { wire = [[12, 0], [15, 0]] },
+]
+keep = "my_zero4"
+
+[[step]]
+kind = "draw"
+title = "Then 32"
+text = """
+Eight of those look at 32 bits, and give eight answers: **Z[7:0]**. Four ANDs make four of them, **P[3:0]**. The first AND takes Z0 and Z4, the next one Z1 and Z5, and so on.
+
+Now make two of the four, and one of the two:
+
+- `and2` with **2** copies. Its inputs are **P[1:0]** and **P[3:2]**, and its output is **Q[1:0]**
+- one more `and2`, for **Q0** and **Q1**. Its output is **Y**
+
+Lines with the same name are joined, so you don't have to draw them all the way.
+"""
+view = "schematic"
+start = [
+    { spare = "zero4" }, { spare = "and2" }, { pin = "D[31:0]", at = [-12, 0] },
+    { symbol = "zero4", at = [0, 0], copies = 8 }, { wire = [[-12, 0], [-4, 0]] }, { name = "Z[7:0]", at = [7, 0] },
+    { wire = [[4, 0], [7, 0]] }, { name = "Z[3:0]", at = [12, 1] }, { name = "Z[7:4]", at = [12, -1] },
+    { symbol = "and2", at = [19, 0], copies = 4 }, { wire = [[12, 1], [16, 1]] }, { wire = [[12, -1], [16, -1]] },
+    { name = "P[3:0]", at = [25, 0] }, { wire = [[22, 0], [25, 0]] }, { pin = "Y", at = [34, -8], flip = true },
+]
+check = ["drawn(circuit='zero32')"]
+hint = "To name a line, use the Name tool and click its end. Type P[1:0] for two wires at once."
+solution = [
+    { spare = "zero4" }, { spare = "and2" }, { pin = "D[31:0]", at = [-12, 0] },
+    { symbol = "zero4", at = [0, 0], copies = 8 }, { wire = [[-12, 0], [-4, 0]] }, { name = "Z[7:0]", at = [7, 0] },
+    { wire = [[4, 0], [7, 0]] }, { name = "Z[3:0]", at = [12, 1] }, { name = "Z[7:4]", at = [12, -1] },
+    { symbol = "and2", at = [19, 0], copies = 4 }, { wire = [[12, 1], [16, 1]] }, { wire = [[12, -1], [16, -1]] },
+    { name = "P[3:0]", at = [25, 0] }, { wire = [[22, 0], [25, 0]] }, { pin = "Y", at = [34, -8], flip = true },
+    { name = "P[1:0]", at = [2, -7] }, { name = "P[3:2]", at = [2, -9] },
+    { symbol = "and2", at = [9, -8], copies = 2 }, { wire = [[2, -7], [6, -7]] }, { wire = [[2, -9], [6, -9]] },
+    { name = "Q[1:0]", at = [15, -8] }, { wire = [[12, -8], [15, -8]] }, { name = "Q0", at = [20, -7] },
+    { name = "Q1", at = [20, -9] }, { symbol = "and2", at = [27, -8] }, { wire = [[20, -7], [24, -7]] },
+    { wire = [[20, -9], [24, -9]] }, { wire = [[30, -8], [34, -8]] },
+]
+
+[[step]]
+kind = "number"
+title = "How deep?"
+text = """
+A `zero4` is two gates deep: a NOR, then an AND. After that come three more rounds of ANDs.
+
+How many gates does a bit go through, from **D** to **Y**?
+"""
+answer = 5
+reply = "Yes. In one long chain it could be 31. A **tree** like this halves what is left in every round, so twice as many bits take just one gate more."
+hint = "2 + 3."
+
+[[step]]
+kind = "probe"
+title = "Find the 1"
+text = """
+Here's the layout: a `zero4` in each row, and the tree on the right. Simulate it.
+
+First set **D** to 0. Then set it to 65536, which is a single 1 somewhere in the middle. Click **Y** both times.
+"""
+view = "both"
+start = [
+    { cell = "zero4", at = [0, 0] }, { cell = "and2", at = [8.74, 0] },
+    { cell = "zero4", at = [0, 5.44], turn = "upside_down" },
+    { cell = "and2", at = [8.74, 5.44], turn = "upside_down" }, { cell = "zero4", at = [0, 5.44] },
+    { cell = "and2", at = [8.74, 5.44] }, { cell = "zero4", at = [0, 10.88], turn = "upside_down" },
+    { cell = "and2", at = [8.74, 10.88], turn = "upside_down" }, { cell = "zero4", at = [0, 10.88] },
+    { cell = "and2", at = [8.74, 10.88] }, { cell = "zero4", at = [0, 16.32], turn = "upside_down" },
+    { cell = "and2", at = [8.74, 16.32], turn = "upside_down" }, { cell = "zero4", at = [0, 16.32] },
+    { cell = "and2", at = [8.74, 16.32] }, { cell = "zero4", at = [0, 21.76], turn = "upside_down" },
+    ["met1", -1.2, -0.24, -0.7, 22], ["met1", 14.42, 2.48, 14.92, 19.28], ["met1", -0.7, -0.24, 0, 0.24],
+    ["met1", -0.7, 5.2, 0, 5.68], ["met1", -0.7, 10.64, 0, 11.12], ["met1", -0.7, 16.08, 0, 16.56],
+    ["met1", -0.7, 21.52, 0, 22], ["met1", 12.42, 2.48, 14.42, 2.96], ["met1", 12.42, 7.92, 14.42, 8.4],
+    ["met1", 12.42, 13.36, 14.42, 13.84], ["met1", 12.42, 18.8, 14.42, 19.28], ["mcon", 7.965, 1.075, 8.135, 1.245],
+    ["met1", 7.905, 1.045, 8.195, 1.275], ["met1", 7.935, 1.045, 9.085, 1.275], ["mcon", 8.885, 1.075, 9.055, 1.245],
+    ["met1", 8.825, 1.045, 9.115, 1.275], ["mcon", 7.965, 4.195, 8.135, 4.365], ["met1", 7.89, 4.15, 8.21, 4.41],
+    ["via", 7.975, 4.205, 8.125, 4.355], ["met2", 7.89, 4.14, 8.21, 4.42], ["mcon", 10.265, 1.075, 10.435, 1.245],
+    ["met1", 10.19, 1.03, 10.51, 1.29], ["via", 10.275, 1.085, 10.425, 1.235], ["met2", 10.19, 1.02, 10.51, 1.3],
+    ["met2", 7.98, 1.69, 8.12, 4.35], ["met2", 7.98, 1.69, 10.42, 1.83], ["met2", 10.28, 1.09, 10.42, 1.83],
+    ["mcon", 7.965, 6.515, 8.135, 6.685], ["met1", 7.905, 6.485, 8.195, 6.715], ["met1", 7.935, 6.485, 9.085, 6.715],
+    ["mcon", 8.885, 6.515, 9.055, 6.685], ["met1", 8.825, 6.485, 9.115, 6.715], ["mcon", 7.965, 9.635, 8.135, 9.805],
+    ["met1", 7.89, 9.59, 8.21, 9.85], ["via", 7.975, 9.645, 8.125, 9.795], ["met2", 7.89, 9.58, 8.21, 9.86],
+    ["mcon", 10.265, 6.515, 10.435, 6.685], ["met1", 10.19, 6.47, 10.51, 6.73], ["via", 10.275, 6.525, 10.425, 6.675],
+    ["met2", 10.19, 6.46, 10.51, 6.74], ["met2", 7.98, 7.13, 8.12, 9.79], ["met2", 7.98, 7.13, 10.42, 7.27],
+    ["met2", 10.28, 6.53, 10.42, 7.27], ["mcon", 7.965, 11.955, 8.135, 12.125],
+    ["met1", 7.905, 11.925, 8.195, 12.155], ["met1", 7.935, 11.925, 9.085, 12.155],
+    ["mcon", 8.885, 11.955, 9.055, 12.125], ["met1", 8.825, 11.925, 9.115, 12.155],
+    ["mcon", 7.965, 15.075, 8.135, 15.245], ["met1", 7.89, 15.03, 8.21, 15.29], ["via", 7.975, 15.085, 8.125, 15.235],
+    ["met2", 7.89, 15.02, 8.21, 15.3], ["mcon", 10.265, 11.955, 10.435, 12.125], ["met1", 10.19, 11.91, 10.51, 12.17],
+    ["via", 10.275, 11.965, 10.425, 12.115], ["met2", 10.19, 11.9, 10.51, 12.18], ["met2", 7.98, 12.57, 8.12, 15.23],
+    ["met2", 7.98, 12.57, 10.42, 12.71], ["met2", 10.28, 11.97, 10.42, 12.71], ["mcon", 7.965, 17.395, 8.135, 17.565],
+    ["met1", 7.905, 17.365, 8.195, 17.595], ["met1", 7.935, 17.365, 9.085, 17.595],
+    ["mcon", 8.885, 17.395, 9.055, 17.565], ["met1", 8.825, 17.365, 9.115, 17.595],
+    ["mcon", 7.965, 20.515, 8.135, 20.685], ["met1", 7.89, 20.47, 8.21, 20.73], ["via", 7.975, 20.525, 8.125, 20.675],
+    ["met2", 7.89, 20.46, 8.21, 20.74], ["mcon", 10.265, 17.395, 10.435, 17.565],
+    ["met1", 10.19, 17.35, 10.51, 17.61], ["via", 10.275, 17.405, 10.425, 17.555],
+    ["met2", 10.19, 17.34, 10.51, 17.62], ["met2", 7.98, 18.01, 8.12, 20.67], ["met2", 7.98, 18.01, 10.42, 18.15],
+    ["met2", 10.28, 17.41, 10.42, 18.15], ["mcon", 12.105, 1.075, 12.275, 1.245], ["met1", 12.03, 1.03, 12.35, 1.29],
+    ["via", 12.115, 1.085, 12.265, 1.235], ["met2", 12.03, 1.02, 12.35, 1.3], ["met2", 12.12, 1.09, 12.26, 1.23],
+    ["met2", 12.12, 1.09, 12.89, 1.23], ["met2", 12.75, 1.09, 12.89, 4.35], ["met2", 12.635, 4.14, 13.005, 4.42],
+    ["via2", 12.72, 4.18, 12.92, 4.38], ["met3", 8.77, 4.11, 13.02, 4.45], ["met2", 8.785, 4.14, 9.155, 4.42],
+    ["via2", 8.87, 4.18, 9.07, 4.38], ["mcon", 8.885, 4.195, 9.055, 4.365], ["met1", 8.81, 4.15, 9.13, 4.41],
+    ["via", 8.895, 4.205, 9.045, 4.355], ["met2", 8.81, 4.14, 9.13, 4.42], ["mcon", 12.105, 6.515, 12.275, 6.685],
+    ["met1", 12.03, 6.47, 12.35, 6.73], ["via", 12.115, 6.525, 12.265, 6.675], ["met2", 12.03, 6.46, 12.35, 6.74],
+    ["met2", 12.12, 6.53, 12.26, 6.67], ["met2", 12.12, 6.53, 12.89, 6.67], ["met2", 12.75, 5.01, 12.89, 6.67],
+    ["met2", 12.635, 4.94, 13.005, 5.22], ["via2", 12.72, 4.98, 12.92, 5.18], ["met3", 10.15, 4.91, 13.02, 5.25],
+    ["met2", 10.165, 4.94, 10.535, 5.22], ["via2", 10.25, 4.98, 10.45, 5.18], ["met2", 10.28, 4.21, 10.42, 5.15],
+    ["mcon", 10.265, 4.195, 10.435, 4.365], ["met1", 10.19, 4.15, 10.51, 4.41], ["via", 10.275, 4.205, 10.425, 4.355],
+    ["met2", 10.19, 4.14, 10.51, 4.42], ["mcon", 12.105, 11.955, 12.275, 12.125],
+    ["met1", 12.03, 11.91, 12.35, 12.17], ["via", 12.115, 11.965, 12.265, 12.115],
+    ["met2", 12.03, 11.9, 12.35, 12.18], ["met2", 12.12, 11.97, 12.26, 12.11], ["met2", 12.12, 11.97, 12.89, 12.11],
+    ["met2", 12.75, 11.97, 12.89, 15.23], ["met2", 12.635, 15.02, 13.005, 15.3], ["via2", 12.72, 15.06, 12.92, 15.26],
+    ["met3", 8.77, 14.99, 13.02, 15.33], ["met2", 8.785, 15.02, 9.155, 15.3], ["via2", 8.87, 15.06, 9.07, 15.26],
+    ["mcon", 8.885, 15.075, 9.055, 15.245], ["met1", 8.81, 15.03, 9.13, 15.29], ["via", 8.895, 15.085, 9.045, 15.235],
+    ["met2", 8.81, 15.02, 9.13, 15.3], ["mcon", 12.105, 17.395, 12.275, 17.565], ["met1", 12.03, 17.35, 12.35, 17.61],
+    ["via", 12.115, 17.405, 12.265, 17.555], ["met2", 12.03, 17.34, 12.35, 17.62],
+    ["met2", 12.12, 17.41, 12.26, 17.55], ["met2", 12.12, 17.41, 12.89, 17.55], ["met2", 12.75, 15.89, 12.89, 17.55],
+    ["met2", 12.635, 15.82, 13.005, 16.1], ["via2", 12.72, 15.86, 12.92, 16.06], ["met3", 10.15, 15.79, 13.02, 16.13],
+    ["met2", 10.165, 15.82, 10.535, 16.1], ["via2", 10.25, 15.86, 10.45, 16.06], ["met2", 10.28, 15.09, 10.42, 16.03],
+    ["mcon", 10.265, 15.075, 10.435, 15.245], ["met1", 10.19, 15.03, 10.51, 15.29],
+    ["via", 10.275, 15.085, 10.425, 15.235], ["met2", 10.19, 15.02, 10.51, 15.3],
+    ["mcon", 12.105, 4.195, 12.275, 4.365], ["met1", 12.03, 4.15, 12.35, 4.41], ["via", 12.115, 4.205, 12.265, 4.355],
+    ["met2", 12.03, 4.14, 12.35, 4.42], ["met2", 12.12, 4.21, 12.26, 4.75], ["met2", 12.12, 4.61, 13.39, 4.75],
+    ["met2", 13.25, 4.61, 13.39, 9.79], ["met2", 13.135, 9.58, 13.505, 9.86], ["via2", 13.22, 9.62, 13.42, 9.82],
+    ["met3", 8.77, 9.55, 13.52, 9.89], ["met2", 8.785, 9.58, 9.155, 9.86], ["via2", 8.87, 9.62, 9.07, 9.82],
+    ["mcon", 8.885, 9.635, 9.055, 9.805], ["met1", 8.81, 9.59, 9.13, 9.85], ["via", 8.895, 9.645, 9.045, 9.795],
+    ["met2", 8.81, 9.58, 9.13, 9.86], ["mcon", 12.105, 15.075, 12.275, 15.245], ["met1", 12.03, 15.03, 12.35, 15.29],
+    ["via", 12.115, 15.085, 12.265, 15.235], ["met2", 12.03, 15.02, 12.35, 15.3],
+    ["met2", 12.12, 15.09, 12.26, 15.63], ["met2", 12.12, 15.49, 13.39, 15.63], ["met2", 13.25, 10.45, 13.39, 15.63],
+    ["met2", 13.135, 10.38, 13.505, 10.66], ["via2", 13.22, 10.42, 13.42, 10.62],
+    ["met3", 10.15, 10.35, 13.52, 10.69], ["met2", 10.165, 10.38, 10.535, 10.66],
+    ["via2", 10.25, 10.42, 10.45, 10.62], ["met2", 10.28, 9.65, 10.42, 10.59], ["mcon", 10.265, 9.635, 10.435, 9.805],
+    ["met1", 10.19, 9.59, 10.51, 9.85], ["via", 10.275, 9.645, 10.425, 9.795], ["met2", 10.19, 9.58, 10.51, 9.86],
+    { label = "D0", on = "li1", at = [0.23, 1.16] }, { label = "D1", on = "li1", at = [1.61, 1.16] },
+    { label = "D2", on = "li1", at = [2.53, 1.16] }, { label = "D3", on = "li1", at = [3.91, 1.16] },
+    { label = "D16", on = "li1", at = [0.23, 4.28] }, { label = "D17", on = "li1", at = [1.61, 4.28] },
+    { label = "D18", on = "li1", at = [2.53, 4.28] }, { label = "D19", on = "li1", at = [3.91, 4.28] },
+    { label = "D8", on = "li1", at = [0.23, 6.6] }, { label = "D9", on = "li1", at = [1.61, 6.6] },
+    { label = "D10", on = "li1", at = [2.53, 6.6] }, { label = "D11", on = "li1", at = [3.91, 6.6] },
+    { label = "D24", on = "li1", at = [0.23, 9.72] }, { label = "D25", on = "li1", at = [1.61, 9.72] },
+    { label = "D26", on = "li1", at = [2.53, 9.72] }, { label = "D27", on = "li1", at = [3.91, 9.72] },
+    { label = "D4", on = "li1", at = [0.23, 12.04] }, { label = "D5", on = "li1", at = [1.61, 12.04] },
+    { label = "D6", on = "li1", at = [2.53, 12.04] }, { label = "D7", on = "li1", at = [3.91, 12.04] },
+    { label = "D20", on = "li1", at = [0.23, 15.16] }, { label = "D21", on = "li1", at = [1.61, 15.16] },
+    { label = "D22", on = "li1", at = [2.53, 15.16] }, { label = "D23", on = "li1", at = [3.91, 15.16] },
+    { label = "D12", on = "li1", at = [0.23, 17.48] }, { label = "D13", on = "li1", at = [1.61, 17.48] },
+    { label = "D14", on = "li1", at = [2.53, 17.48] }, { label = "D15", on = "li1", at = [3.91, 17.48] },
+    { label = "D28", on = "li1", at = [0.23, 20.6] }, { label = "D29", on = "li1", at = [1.61, 20.6] },
+    { label = "D30", on = "li1", at = [2.53, 20.6] }, { label = "D31", on = "li1", at = [3.91, 20.6] },
+    { label = "Y", on = "li1", at = [12.19, 9.72] }, { label = "GND", on = "met1", at = [-0.95, 1] },
+    { label = "VDD", on = "met1", at = [14.67, 4] }, { spare = "zero4" }, { spare = "and2" },
+    { pin = "D[31:0]", at = [-12, 0] }, { symbol = "zero4", at = [0, 0], copies = 8 }, { wire = [[-12, 0], [-4, 0]] },
+    { name = "Z[7:0]", at = [7, 0] }, { wire = [[4, 0], [7, 0]] }, { name = "Z[3:0]", at = [12, 1] },
+    { name = "Z[7:4]", at = [12, -1] }, { symbol = "and2", at = [19, 0], copies = 4 }, { wire = [[12, 1], [16, 1]] },
+    { wire = [[12, -1], [16, -1]] }, { name = "P[3:0]", at = [25, 0] }, { wire = [[22, 0], [25, 0]] },
+    { pin = "Y", at = [34, -8], flip = true }, { name = "P[1:0]", at = [2, -7] }, { name = "P[3:2]", at = [2, -9] },
+    { symbol = "and2", at = [9, -8], copies = 2 }, { wire = [[2, -7], [6, -7]] }, { wire = [[2, -9], [6, -9]] },
+    { name = "Q[1:0]", at = [15, -8] }, { wire = [[12, -8], [15, -8]] }, { name = "Q0", at = [20, -7] },
+    { name = "Q1", at = [20, -9] }, { symbol = "and2", at = [27, -8] }, { wire = [[20, -7], [24, -7]] },
+    { wire = [[20, -9], [24, -9]] }, { wire = [[30, -8], [34, -8]] },
+]
+rows = ["D[32]=0", "D[32]=65536"]
+wire = "Y"
+gives = ["1", "0"]
+hint = "Type the number for D, then click Y at the right."
+
+[[step]]
+kind = "read"
+title = "Less"
+text = """
+Now the other question. If A is less than B, then A − B is **negative**. And you know how to spot that: the top bit is 1.
+
+So is the top bit of the difference all you need? Try it with the largest number there is.
+"""
+view = "layout"
+start = [
+    { cell = "addsub32", at = [0, 0] }, { label = "A0", on = "li1", at = [202.17, 1.16] },
+    { label = "B0", on = "li1", at = [191.59, 1.16] }, { label = "S0", on = "li1", at = [216.89, 1.16] },
+    { label = "A1", on = "li1", at = [175.03, 1.16] }, { label = "B1", on = "li1", at = [164.45, 1.16] },
+    { label = "S1", on = "li1", at = [189.75, 1.16] }, { label = "A2", on = "li1", at = [147.89, 1.16] },
+    { label = "B2", on = "li1", at = [137.31, 1.16] }, { label = "S2", on = "li1", at = [162.61, 1.16] },
+    { label = "A3", on = "li1", at = [120.75, 1.16] }, { label = "B3", on = "li1", at = [110.17, 1.16] },
+    { label = "S3", on = "li1", at = [135.47, 1.16] }, { label = "A4", on = "li1", at = [93.61, 1.16] },
+    { label = "B4", on = "li1", at = [83.03, 1.16] }, { label = "S4", on = "li1", at = [108.33, 1.16] },
+    { label = "A5", on = "li1", at = [66.47, 1.16] }, { label = "B5", on = "li1", at = [55.89, 1.16] },
+    { label = "S5", on = "li1", at = [81.19, 1.16] }, { label = "A6", on = "li1", at = [39.33, 1.16] },
+    { label = "B6", on = "li1", at = [28.75, 1.16] }, { label = "S6", on = "li1", at = [54.05, 1.16] },
+    { label = "A7", on = "li1", at = [12.19, 1.16] }, { label = "B7", on = "li1", at = [1.61, 1.16] },
+    { label = "S7", on = "li1", at = [26.91, 1.16] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "A8", on = "li1", at = [14.95, 4.28] },
+    { label = "B8", on = "li1", at = [25.53, 4.28] }, { label = "S8", on = "li1", at = [0.23, 4.28] },
+    { label = "A9", on = "li1", at = [42.09, 4.28] }, { label = "B9", on = "li1", at = [52.67, 4.28] },
+    { label = "S9", on = "li1", at = [27.37, 4.28] }, { label = "A10", on = "li1", at = [69.23, 4.28] },
+    { label = "B10", on = "li1", at = [79.81, 4.28] }, { label = "S10", on = "li1", at = [54.51, 4.28] },
+    { label = "A11", on = "li1", at = [96.37, 4.28] }, { label = "B11", on = "li1", at = [106.95, 4.28] },
+    { label = "S11", on = "li1", at = [81.65, 4.28] }, { label = "A12", on = "li1", at = [123.51, 4.28] },
+    { label = "B12", on = "li1", at = [134.09, 4.28] }, { label = "S12", on = "li1", at = [108.79, 4.28] },
+    { label = "A13", on = "li1", at = [150.65, 4.28] }, { label = "B13", on = "li1", at = [161.23, 4.28] },
+    { label = "S13", on = "li1", at = [135.93, 4.28] }, { label = "A14", on = "li1", at = [177.79, 4.28] },
+    { label = "B14", on = "li1", at = [188.37, 4.28] }, { label = "S14", on = "li1", at = [163.07, 4.28] },
+    { label = "A15", on = "li1", at = [204.93, 4.28] }, { label = "B15", on = "li1", at = [215.51, 4.28] },
+    { label = "S15", on = "li1", at = [190.21, 4.28] }, { label = "GND", on = "met1", at = [213.44, 5.44] },
+    { label = "VDD", on = "met1", at = [213.44, 2.72] }, { label = "A16", on = "li1", at = [202.17, 6.6] },
+    { label = "B16", on = "li1", at = [191.59, 6.6] }, { label = "S16", on = "li1", at = [216.89, 6.6] },
+    { label = "A17", on = "li1", at = [175.03, 6.6] }, { label = "B17", on = "li1", at = [164.45, 6.6] },
+    { label = "S17", on = "li1", at = [189.75, 6.6] }, { label = "A18", on = "li1", at = [147.89, 6.6] },
+    { label = "B18", on = "li1", at = [137.31, 6.6] }, { label = "S18", on = "li1", at = [162.61, 6.6] },
+    { label = "A19", on = "li1", at = [120.75, 6.6] }, { label = "B19", on = "li1", at = [110.17, 6.6] },
+    { label = "S19", on = "li1", at = [135.47, 6.6] }, { label = "A20", on = "li1", at = [93.61, 6.6] },
+    { label = "B20", on = "li1", at = [83.03, 6.6] }, { label = "S20", on = "li1", at = [108.33, 6.6] },
+    { label = "A21", on = "li1", at = [66.47, 6.6] }, { label = "B21", on = "li1", at = [55.89, 6.6] },
+    { label = "S21", on = "li1", at = [81.19, 6.6] }, { label = "A22", on = "li1", at = [39.33, 6.6] },
+    { label = "B22", on = "li1", at = [28.75, 6.6] }, { label = "S22", on = "li1", at = [54.05, 6.6] },
+    { label = "A23", on = "li1", at = [12.19, 6.6] }, { label = "B23", on = "li1", at = [1.61, 6.6] },
+    { label = "S23", on = "li1", at = [26.91, 6.6] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "A24", on = "li1", at = [14.95, 9.72] },
+    { label = "B24", on = "li1", at = [25.53, 9.72] }, { label = "S24", on = "li1", at = [0.23, 9.72] },
+    { label = "A25", on = "li1", at = [42.09, 9.72] }, { label = "B25", on = "li1", at = [52.67, 9.72] },
+    { label = "S25", on = "li1", at = [27.37, 9.72] }, { label = "A26", on = "li1", at = [69.23, 9.72] },
+    { label = "B26", on = "li1", at = [79.81, 9.72] }, { label = "S26", on = "li1", at = [54.51, 9.72] },
+    { label = "A27", on = "li1", at = [96.37, 9.72] }, { label = "B27", on = "li1", at = [106.95, 9.72] },
+    { label = "S27", on = "li1", at = [81.65, 9.72] }, { label = "A28", on = "li1", at = [123.51, 9.72] },
+    { label = "B28", on = "li1", at = [134.09, 9.72] }, { label = "S28", on = "li1", at = [108.79, 9.72] },
+    { label = "A29", on = "li1", at = [150.65, 9.72] }, { label = "B29", on = "li1", at = [161.23, 9.72] },
+    { label = "S29", on = "li1", at = [135.93, 9.72] }, { label = "A30", on = "li1", at = [177.79, 9.72] },
+    { label = "B30", on = "li1", at = [188.37, 9.72] }, { label = "S30", on = "li1", at = [163.07, 9.72] },
+    { label = "A31", on = "li1", at = [204.93, 9.72] }, { label = "B31", on = "li1", at = [215.51, 9.72] },
+    { label = "S31", on = "li1", at = [190.21, 9.72] }, { label = "GND", on = "met1", at = [213.44, 10.88] },
+    { label = "VDD", on = "met1", at = [213.44, 8.16] }, { label = "COUT", on = "li1", at = [211.83, 9.72] },
+    { label = "SUB", on = "met2", at = [0.5, 1.6] },
+]
+
+[[step]]
+kind = "quiz"
+title = "A trap"
+text = """
+With 32 bits and a sign, the largest number is 2,147,483,647. Take that for A, and **−1** for B.
+
+What does A − B give, in 32 bits?
+"""
+
+[[step.choice]]
+text = "2,147,483,648"
+reply = "That is the right answer, but it is one more than fits into 32 bits with a sign."
+
+[[step.choice]]
+text = "−2,147,483,648"
+right = true
+reply = "Right. The true result is one too large. It spills over into the top bit, and looks negative. That is called **overflow**. By its top bit alone, the largest number would be less than −1."
+
+[[step.choice]]
+text = "0"
+reply = "The numbers are not equal."
+
+[[step]]
+kind = "read"
+title = "Look at the signs first"
+text = """
+There's an easy way out. Look at the top bits of A and B:
+
+- **They're the same.** Then the difference always fits, and *its* top bit is the answer.
+- **They're different.** Then you don't have to subtract at all. One number is negative, and that one is less.
+
+For numbers **without** a sign, only the last part changes. There, a top bit of 1 means that the number is huge. So the *other* one is less.
+"""
+
+[[step]]
+kind = "quiz"
+title = "In one bit"
+text = """
+A and B now stand for the **top bits** of the two numbers, and they're different. The numbers have a sign.
+
+Which bit says that the first number is less?
+"""
+
+[[step.choice]]
+text = "A"
+right = true
+reply = "Right. If A is 1, the first number is negative, and the second one is not."
+
+[[step.choice]]
+text = "B"
+reply = "If B is 1, the second number is the negative one. For numbers without a sign, this would be right."
+
+[[step.choice]]
+text = "Neither"
+reply = "One of them is negative, so you can tell."
+
+[[step]]
+kind = "draw"
+title = "Draw it"
+text = """
+**U** is 1 for numbers without a sign. The multiplexer on the left takes **A** if U is 0, or **B** if it's 1. That's the answer if the top bits are different, and the XOR says if they are.
+
+Add the last `mux2`:
+
+- if the top bits are the same, it takes **S**, the top bit of the difference
+- if they're different, it takes the answer from the first multiplexer
+
+Its output is **LT**, for *less than*.
+"""
+view = "schematic"
+start = [
+    { spare = "mux2" }, { spare = "xor2" }, { pin = "S", at = [-10, 8] }, { pin = "A", at = [-10, 5] },
+    { pin = "B", at = [-10, 3] }, { pin = "U", at = [-10, 1] }, { pin = "LT", at = [17, 1], flip = true },
+    { symbol = "mux2", at = [0, 3] }, { symbol = "xor2", at = [0, -5] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, 1], [-3, 1]] }, { wire = [[-5, 5], [-5, -4], [-3, -4]] },
+    { wire = [[-7, 3], [-7, -6], [-3, -6]] },
+]
+check = ["drawn(circuit='less')"]
+hint = "The XOR goes to SEL. If it is 0, the bits are the same, and mux2 lets A through. So S goes to A."
+solution = [
+    { spare = "mux2" }, { spare = "xor2" }, { pin = "S", at = [-10, 8] }, { pin = "A", at = [-10, 5] },
+    { pin = "B", at = [-10, 3] }, { pin = "U", at = [-10, 1] }, { pin = "LT", at = [17, 1], flip = true },
+    { symbol = "mux2", at = [0, 3] }, { symbol = "xor2", at = [0, -5] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, 1], [-3, 1]] }, { wire = [[-5, 5], [-5, -4], [-3, -4]] },
+    { wire = [[-7, 3], [-7, -6], [-3, -6]] }, { symbol = "mux2", at = [11, 1] },
+    { wire = [[-10, 8], [6, 8], [6, 3], [8, 3]] }, { wire = [[3, 3], [5, 3], [5, 1], [8, 1]] },
+    { wire = [[3, -5], [6, -5], [6, -1], [8, -1]] }, { wire = [[14, 1], [17, 1]] },
+]
+
+[[step]]
+kind = "draw"
+title = "Wire it"
+text = """
+Now the same in cells: a multiplexer, the XOR turned round, and the other multiplexer.
+
+Two wires for **A** and **B** are there, at the bottom. Trace the other two, on `met2`: from the XOR to the select input, and the long one above it, from one multiplexer to the other.
+"""
+view = "both"
+start = [
+    { cell = "mux2", at = [0, 0] }, { cell = "xor2", at = [13.8, 0], turn = "left_to_right" },
+    { cell = "tap", at = [13.8, 0] }, { cell = "mux2", at = [14.26, 0] }, ["mcon", 2.905, 1.075, 3.075, 1.245],
+    ["met1", 2.83, 1.03, 3.15, 1.29], ["via", 2.915, 1.085, 3.065, 1.235], ["met2", 2.83, 1.02, 3.15, 1.3],
+    ["mcon", 13.485, 1.075, 13.655, 1.245], ["met1", 13.41, 1.03, 13.73, 1.29], ["via", 13.495, 1.085, 13.645, 1.235],
+    ["met2", 13.41, 1.02, 13.73, 1.3], ["met2", 2.92, 0.23, 3.06, 1.23], ["met2", 2.92, 0.23, 13.64, 0.37],
+    ["met2", 13.5, 0.23, 13.64, 1.23], ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.75, 1.03, 4.07, 1.29],
+    ["via", 3.835, 1.085, 3.985, 1.235], ["met2", 3.75, 1.02, 4.07, 1.3], ["mcon", 12.105, 1.075, 12.275, 1.245],
+    ["met1", 12.03, 1.03, 12.35, 1.29], ["via", 12.115, 1.085, 12.265, 1.235], ["met2", 12.03, 1.02, 12.35, 1.3],
+    ["met2", 3.84, 0.65, 3.98, 1.23], ["met2", 3.84, 0.65, 12.26, 0.79], ["met2", 12.12, 0.65, 12.26, 1.23],
+    { label = "A", on = "li1", at = [2.99, 1.16] }, { label = "B", on = "li1", at = [3.91, 1.16] },
+    { label = "S", on = "li1", at = [17.25, 1.16] }, { label = "U", on = "li1", at = [0.23, 1.16] },
+    { label = "LT", on = "li1", at = [21.39, 1.16] }, { label = "VDD", on = "met1", at = [2.53, 2.72] },
+    { label = "GND", on = "met1", at = [2.53, 0] }, { spare = "mux2" }, { spare = "xor2" },
+    { pin = "S", at = [-10, 8] }, { pin = "A", at = [-10, 5] }, { pin = "B", at = [-10, 3] },
+    { pin = "U", at = [-10, 1] }, { pin = "LT", at = [17, 1], flip = true }, { symbol = "mux2", at = [0, 3] },
+    { symbol = "xor2", at = [0, -5] }, { wire = [[-10, 5], [-3, 5]] }, { wire = [[-10, 3], [-3, 3]] },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-5, 5], [-5, -4], [-3, -4]] },
+    { wire = [[-7, 3], [-7, -6], [-3, -6]] }, { symbol = "mux2", at = [11, 1] },
+    { wire = [[-10, 8], [6, 8], [6, 3], [8, 3]] }, { wire = [[3, 3], [5, 3], [5, 1], [8, 1]] },
+    { wire = [[3, -5], [6, -5], [6, -1], [8, -1]] }, { wire = [[14, 1], [17, 1]] },
+]
+ghost = [
+    ["mcon", 8.885, 1.075, 9.055, 1.245], ["met1", 8.81, 1.03, 9.13, 1.29], ["via", 8.895, 1.085, 9.045, 1.235],
+    ["met2", 8.81, 1.02, 9.13, 1.3], ["mcon", 14.405, 1.075, 14.575, 1.245], ["met1", 14.33, 1.03, 14.65, 1.29],
+    ["via", 14.415, 1.085, 14.565, 1.235], ["met2", 14.33, 1.02, 14.65, 1.3], ["met2", 8.9, 1.09, 9.04, 1.77],
+    ["met2", 8.9, 1.63, 14.56, 1.77], ["met2", 14.42, 1.09, 14.56, 1.77], ["mcon", 7.045, 1.075, 7.215, 1.245],
+    ["met1", 6.97, 1.03, 7.29, 1.29], ["via", 7.055, 1.085, 7.205, 1.235], ["met2", 6.97, 1.02, 7.29, 1.3],
+    ["mcon", 18.085, 1.075, 18.255, 1.245], ["met1", 18.01, 1.03, 18.33, 1.29], ["via", 18.095, 1.085, 18.245, 1.235],
+    ["met2", 18.01, 1.02, 18.33, 1.3], ["met2", 7.06, 1.09, 7.2, 2.27], ["met2", 7.06, 2.13, 18.24, 2.27],
+    ["met2", 18.1, 1.09, 18.24, 2.27],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()", "truth(wire='LT', is='((A xor B) and ((U and B) or (not U and A))) or (not (A xor B) and S)')"]
+hint = "At each end, a square of mcon, met1 over it, then via, then met2."
+solution = [
+    { cell = "mux2", at = [0, 0] }, { cell = "xor2", at = [13.8, 0], turn = "left_to_right" },
+    { cell = "tap", at = [13.8, 0] }, { cell = "mux2", at = [14.26, 0] }, ["mcon", 2.905, 1.075, 3.075, 1.245],
+    ["met1", 2.83, 1.03, 3.15, 1.29], ["via", 2.915, 1.085, 3.065, 1.235], ["met2", 2.83, 1.02, 3.15, 1.3],
+    ["mcon", 13.485, 1.075, 13.655, 1.245], ["met1", 13.41, 1.03, 13.73, 1.29], ["via", 13.495, 1.085, 13.645, 1.235],
+    ["met2", 13.41, 1.02, 13.73, 1.3], ["met2", 2.92, 0.23, 3.06, 1.23], ["met2", 2.92, 0.23, 13.64, 0.37],
+    ["met2", 13.5, 0.23, 13.64, 1.23], ["mcon", 3.825, 1.075, 3.995, 1.245], ["met1", 3.75, 1.03, 4.07, 1.29],
+    ["via", 3.835, 1.085, 3.985, 1.235], ["met2", 3.75, 1.02, 4.07, 1.3], ["mcon", 12.105, 1.075, 12.275, 1.245],
+    ["met1", 12.03, 1.03, 12.35, 1.29], ["via", 12.115, 1.085, 12.265, 1.235], ["met2", 12.03, 1.02, 12.35, 1.3],
+    ["met2", 3.84, 0.65, 3.98, 1.23], ["met2", 3.84, 0.65, 12.26, 0.79], ["met2", 12.12, 0.65, 12.26, 1.23],
+    ["mcon", 8.885, 1.075, 9.055, 1.245], ["met1", 8.81, 1.03, 9.13, 1.29], ["via", 8.895, 1.085, 9.045, 1.235],
+    ["met2", 8.81, 1.02, 9.13, 1.3], ["mcon", 14.405, 1.075, 14.575, 1.245], ["met1", 14.33, 1.03, 14.65, 1.29],
+    ["via", 14.415, 1.085, 14.565, 1.235], ["met2", 14.33, 1.02, 14.65, 1.3], ["met2", 8.9, 1.09, 9.04, 1.77],
+    ["met2", 8.9, 1.63, 14.56, 1.77], ["met2", 14.42, 1.09, 14.56, 1.77], ["mcon", 7.045, 1.075, 7.215, 1.245],
+    ["met1", 6.97, 1.03, 7.29, 1.29], ["via", 7.055, 1.085, 7.205, 1.235], ["met2", 6.97, 1.02, 7.29, 1.3],
+    ["mcon", 18.085, 1.075, 18.255, 1.245], ["met1", 18.01, 1.03, 18.33, 1.29], ["via", 18.095, 1.085, 18.245, 1.235],
+    ["met2", 18.01, 1.02, 18.33, 1.3], ["met2", 7.06, 1.09, 7.2, 2.27], ["met2", 7.06, 2.13, 18.24, 2.27],
+    ["met2", 18.1, 1.09, 18.24, 2.27], { label = "A", on = "li1", at = [2.99, 1.16] },
+    { label = "B", on = "li1", at = [3.91, 1.16] }, { label = "S", on = "li1", at = [17.25, 1.16] },
+    { label = "U", on = "li1", at = [0.23, 1.16] }, { label = "LT", on = "li1", at = [21.39, 1.16] },
+    { label = "VDD", on = "met1", at = [2.53, 2.72] }, { label = "GND", on = "met1", at = [2.53, 0] },
+    { spare = "mux2" }, { spare = "xor2" }, { pin = "S", at = [-10, 8] }, { pin = "A", at = [-10, 5] },
+    { pin = "B", at = [-10, 3] }, { pin = "U", at = [-10, 1] }, { pin = "LT", at = [17, 1], flip = true },
+    { symbol = "mux2", at = [0, 3] }, { symbol = "xor2", at = [0, -5] }, { wire = [[-10, 5], [-3, 5]] },
+    { wire = [[-10, 3], [-3, 3]] }, { wire = [[-10, 1], [-3, 1]] }, { wire = [[-5, 5], [-5, -4], [-3, -4]] },
+    { wire = [[-7, 3], [-7, -6], [-3, -6]] }, { symbol = "mux2", at = [11, 1] },
+    { wire = [[-10, 8], [6, 8], [6, 3], [8, 3]] }, { wire = [[3, 3], [5, 3], [5, 1], [8, 1]] },
+    { wire = [[3, -5], [6, -5], [6, -1], [8, -1]] }, { wire = [[14, 1], [17, 1]] },
+]
+keep = "my_less"
+
+[[step]]
+kind = "probe"
+title = "Real numbers"
+text = """
+Here it is next to your adder, which always subtracts here. Only the top bits go to `less`, at the upper right.
+
+Try these, and click **LT**:
+
+1. A = 5 and B = 7, with U = 0. Yes, less.
+2. A = 4294967295 and B = 1, with U = 0. With a sign, that A is −1, so it's less.
+3. The same with U = 1. Now A is huge, so it isn't.
+4. The trap: A = 2147483647 and B = 4294967295, with U = 0. It isn't less.
+"""
+view = "layout"
+start = [
+    { cell = "addsub32", at = [0, 0] }, { cell = "tap", at = [217.12, 10.88], turn = "upside_down" },
+    { cell = "less", at = [217.58, 10.88], turn = "upside_down" }, ["mcon", 215.425, 9.635, 215.595, 9.805],
+    ["met1", 215.35, 9.59, 215.67, 9.85], ["via", 215.435, 9.645, 215.585, 9.795],
+    ["met2", 215.35, 9.58, 215.67, 9.86], ["met2", 215.44, 9.65, 215.58, 10.43],
+    ["met2", 215.325, 10.22, 215.695, 10.5], ["via2", 215.41, 10.26, 215.61, 10.46],
+    ["mcon", 221.405, 9.635, 221.575, 9.805], ["met1", 221.33, 9.59, 221.65, 9.85],
+    ["via", 221.415, 9.645, 221.565, 9.795], ["met2", 221.33, 9.58, 221.65, 9.86],
+    ["met2", 221.305, 9.58, 221.675, 9.86], ["via2", 221.39, 9.62, 221.59, 9.82],
+    ["met3", 215.31, 10.19, 221.69, 10.53], ["met3", 221.32, 9.55, 221.66, 10.53],
+    ["mcon", 190.125, 9.635, 190.295, 9.805], ["met1", 190.05, 9.59, 190.37, 9.85],
+    ["via", 190.135, 9.645, 190.285, 9.795], ["met2", 190.05, 9.58, 190.37, 9.86],
+    ["met2", 190.14, 9.65, 190.28, 11.27], ["met2", 190.025, 11.06, 190.395, 11.34],
+    ["via2", 190.11, 11.1, 190.31, 11.3], ["mcon", 234.745, 9.635, 234.915, 9.805],
+    ["met1", 234.67, 9.59, 234.99, 9.85], ["via", 234.755, 9.645, 234.905, 9.795],
+    ["met2", 234.67, 9.58, 234.99, 9.86], ["met2", 234.645, 9.58, 235.015, 9.86],
+    ["via2", 234.73, 9.62, 234.93, 9.82], ["met3", 190.01, 11.03, 235.03, 11.37], ["met3", 234.66, 9.55, 235, 11.37],
+    ["mcon", 204.845, 9.635, 205.015, 9.805], ["met1", 204.815, 8.665, 205.045, 9.835],
+    ["met1", 204.77, 8.65, 205.09, 8.91], ["via", 204.855, 8.705, 205.005, 8.855],
+    ["met2", 204.77, 8.64, 205.09, 8.92], ["met2", 204.745, 8.64, 205.115, 8.92],
+    ["via2", 204.83, 8.68, 205.03, 8.88], ["met3", 204.73, 8.61, 220.77, 8.95], ["met3", 220.4, 8.61, 220.74, 9.89],
+    ["met2", 220.385, 9.58, 220.755, 9.86], ["via2", 220.47, 9.62, 220.67, 9.82],
+    ["mcon", 220.485, 9.635, 220.655, 9.805], ["met1", 220.41, 9.59, 220.73, 9.85],
+    ["via", 220.495, 9.645, 220.645, 9.795], ["met2", 220.41, 9.58, 220.73, 9.86],
+    ["met2", 217.12, 1.46, 218.52, 1.74], ["met1", 218.2, 1.47, 218.52, 1.73],
+    ["via", 218.285, 1.525, 218.435, 1.675], ["met2", 218.2, 1.46, 218.52, 1.74], ["met1", 218.2, 1.47, 218.52, 2.96],
+    ["met1", 217.12, 2.48, 218.52, 2.96], { label = "A0", on = "li1", at = [202.17, 1.16] },
+    { label = "B0", on = "li1", at = [191.59, 1.16] }, { label = "S0", on = "li1", at = [216.89, 1.16] },
+    { label = "A1", on = "li1", at = [175.03, 1.16] }, { label = "B1", on = "li1", at = [164.45, 1.16] },
+    { label = "S1", on = "li1", at = [189.75, 1.16] }, { label = "A2", on = "li1", at = [147.89, 1.16] },
+    { label = "B2", on = "li1", at = [137.31, 1.16] }, { label = "S2", on = "li1", at = [162.61, 1.16] },
+    { label = "A3", on = "li1", at = [120.75, 1.16] }, { label = "B3", on = "li1", at = [110.17, 1.16] },
+    { label = "S3", on = "li1", at = [135.47, 1.16] }, { label = "A4", on = "li1", at = [93.61, 1.16] },
+    { label = "B4", on = "li1", at = [83.03, 1.16] }, { label = "S4", on = "li1", at = [108.33, 1.16] },
+    { label = "A5", on = "li1", at = [66.47, 1.16] }, { label = "B5", on = "li1", at = [55.89, 1.16] },
+    { label = "S5", on = "li1", at = [81.19, 1.16] }, { label = "A6", on = "li1", at = [39.33, 1.16] },
+    { label = "B6", on = "li1", at = [28.75, 1.16] }, { label = "S6", on = "li1", at = [54.05, 1.16] },
+    { label = "A7", on = "li1", at = [12.19, 1.16] }, { label = "B7", on = "li1", at = [1.61, 1.16] },
+    { label = "S7", on = "li1", at = [26.91, 1.16] }, { label = "GND", on = "met1", at = [3.68, 0] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "A8", on = "li1", at = [14.95, 4.28] },
+    { label = "B8", on = "li1", at = [25.53, 4.28] }, { label = "S8", on = "li1", at = [0.23, 4.28] },
+    { label = "A9", on = "li1", at = [42.09, 4.28] }, { label = "B9", on = "li1", at = [52.67, 4.28] },
+    { label = "S9", on = "li1", at = [27.37, 4.28] }, { label = "A10", on = "li1", at = [69.23, 4.28] },
+    { label = "B10", on = "li1", at = [79.81, 4.28] }, { label = "S10", on = "li1", at = [54.51, 4.28] },
+    { label = "A11", on = "li1", at = [96.37, 4.28] }, { label = "B11", on = "li1", at = [106.95, 4.28] },
+    { label = "S11", on = "li1", at = [81.65, 4.28] }, { label = "A12", on = "li1", at = [123.51, 4.28] },
+    { label = "B12", on = "li1", at = [134.09, 4.28] }, { label = "S12", on = "li1", at = [108.79, 4.28] },
+    { label = "A13", on = "li1", at = [150.65, 4.28] }, { label = "B13", on = "li1", at = [161.23, 4.28] },
+    { label = "S13", on = "li1", at = [135.93, 4.28] }, { label = "A14", on = "li1", at = [177.79, 4.28] },
+    { label = "B14", on = "li1", at = [188.37, 4.28] }, { label = "S14", on = "li1", at = [163.07, 4.28] },
+    { label = "A15", on = "li1", at = [204.93, 4.28] }, { label = "B15", on = "li1", at = [215.51, 4.28] },
+    { label = "S15", on = "li1", at = [190.21, 4.28] }, { label = "GND", on = "met1", at = [213.44, 5.44] },
+    { label = "VDD", on = "met1", at = [213.44, 2.72] }, { label = "A16", on = "li1", at = [202.17, 6.6] },
+    { label = "B16", on = "li1", at = [191.59, 6.6] }, { label = "S16", on = "li1", at = [216.89, 6.6] },
+    { label = "A17", on = "li1", at = [175.03, 6.6] }, { label = "B17", on = "li1", at = [164.45, 6.6] },
+    { label = "S17", on = "li1", at = [189.75, 6.6] }, { label = "A18", on = "li1", at = [147.89, 6.6] },
+    { label = "B18", on = "li1", at = [137.31, 6.6] }, { label = "S18", on = "li1", at = [162.61, 6.6] },
+    { label = "A19", on = "li1", at = [120.75, 6.6] }, { label = "B19", on = "li1", at = [110.17, 6.6] },
+    { label = "S19", on = "li1", at = [135.47, 6.6] }, { label = "A20", on = "li1", at = [93.61, 6.6] },
+    { label = "B20", on = "li1", at = [83.03, 6.6] }, { label = "S20", on = "li1", at = [108.33, 6.6] },
+    { label = "A21", on = "li1", at = [66.47, 6.6] }, { label = "B21", on = "li1", at = [55.89, 6.6] },
+    { label = "S21", on = "li1", at = [81.19, 6.6] }, { label = "A22", on = "li1", at = [39.33, 6.6] },
+    { label = "B22", on = "li1", at = [28.75, 6.6] }, { label = "S22", on = "li1", at = [54.05, 6.6] },
+    { label = "A23", on = "li1", at = [12.19, 6.6] }, { label = "B23", on = "li1", at = [1.61, 6.6] },
+    { label = "S23", on = "li1", at = [26.91, 6.6] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { label = "VDD", on = "met1", at = [3.68, 8.16] }, { label = "A24", on = "li1", at = [14.95, 9.72] },
+    { label = "B24", on = "li1", at = [25.53, 9.72] }, { label = "S24", on = "li1", at = [0.23, 9.72] },
+    { label = "A25", on = "li1", at = [42.09, 9.72] }, { label = "B25", on = "li1", at = [52.67, 9.72] },
+    { label = "S25", on = "li1", at = [27.37, 9.72] }, { label = "A26", on = "li1", at = [69.23, 9.72] },
+    { label = "B26", on = "li1", at = [79.81, 9.72] }, { label = "S26", on = "li1", at = [54.51, 9.72] },
+    { label = "A27", on = "li1", at = [96.37, 9.72] }, { label = "B27", on = "li1", at = [106.95, 9.72] },
+    { label = "S27", on = "li1", at = [81.65, 9.72] }, { label = "A28", on = "li1", at = [123.51, 9.72] },
+    { label = "B28", on = "li1", at = [134.09, 9.72] }, { label = "S28", on = "li1", at = [108.79, 9.72] },
+    { label = "A29", on = "li1", at = [150.65, 9.72] }, { label = "B29", on = "li1", at = [161.23, 9.72] },
+    { label = "S29", on = "li1", at = [135.93, 9.72] }, { label = "A30", on = "li1", at = [177.79, 9.72] },
+    { label = "B30", on = "li1", at = [188.37, 9.72] }, { label = "S30", on = "li1", at = [163.07, 9.72] },
+    { label = "A31", on = "li1", at = [204.93, 9.72] }, { label = "B31", on = "li1", at = [215.51, 9.72] },
+    { label = "S31", on = "li1", at = [190.21, 9.72] }, { label = "GND", on = "met1", at = [213.44, 10.88] },
+    { label = "VDD", on = "met1", at = [213.44, 8.16] }, { label = "U", on = "li1", at = [217.81, 9.72] },
+    { label = "LT", on = "li1", at = [238.97, 9.72] },
+]
+rows = ["A[32]=5, B[32]=7, U=0", "A[32]=4294967295, B[32]=1, U=0", "A[32]=4294967295, B[32]=1, U=1", "A[32]=2147483647, B[32]=4294967295, U=0"]
+wire = "LT"
+gives = ["1", "1", "0", "0"]
+hint = "LT is at the far right of the top row. Press F to see everything, then zoom in there."
+
+[[step]]
+kind = "quiz"
+title = "The other way"
+text = """
+`bge` jumps if A is greater than **or equal to** B. What do you need for that?
+"""
+
+[[step.choice]]
+text = "A second comparison, for equal"
+reply = "You could, but there is a shorter way."
+
+[[step.choice]]
+text = "NOT less than"
+right = true
+reply = "Right. If A isn't less than B, it is greater or equal. One inverter does it."
+
+[[step.choice]]
+text = "Swap A and B"
+reply = "That gives \"greater than\", without the equal."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- tell if 32 bits are all 0, with a tree
+- say why the sign of a difference can lie, and what to do about it
+- compare numbers with and without a sign
+
+The instructions `slt` and `sltu` put **LT** into a register, as a 1 or a 0. The branches `beq`, `bne`, `blt`, `bge`, `bltu` and `bgeu` use it, or the zero, to decide where the program goes on.
+
+Next come the shifter, and then the whole ALU.
+"""

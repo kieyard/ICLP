@@ -1,0 +1,428 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E11.2"
+title = "Choosing one of eight"
+module = "The ALU"
+minutes = 35
+technology = "sky130"
+cpu = """
+One of these for each of the 32 bits lets the right result out of the ALU. The registers of your CPU are read with them, too.
+"""
+
+[[step]]
+kind = "read"
+title = "Fewer transistors"
+text = """
+You built a multiplexer from three NANDs and an inverter. It has 14 transistors, and it chooses between **two** things. You need one for eight, and 32 of those.
+
+In the D latch you saw something smaller: a **switch** that lets a signal straight through. It had an NMOS and a PMOS, side by side.
+
+Why both? Could you save one more transistor? Let's try.
+"""
+
+[[step]]
+kind = "spice"
+title = "Just an NMOS"
+text = """
+On the left is an inverter, and next to it one NMOS. Its gate is on VDD, so it's always on. **B** goes in, and **Y** comes out.
+
+Press **Simulate**, then **Voltages**. Look at what Y does when B is a 0, and when B is a 1.
+"""
+start = [
+    { cell = "inv", at = [0, 0] }, { cell = "tap", at = [3.22, 0] }, ["nwell", 1.19, 1.305, 3.41, 2.91],
+    ["nsdm", 1.38, -0.19, 3.22, 1.015], ["psdm", 1.38, 1.71, 3.22, 2.91], ["npc", 2.255, 0.83, 2.625, 1.7],
+    ["li1", 1.38, -0.085, 3.22, 0.085], ["li1", 1.38, 2.635, 3.22, 2.805], ["mcon", 1.525, -0.085, 1.695, 0.085],
+    ["mcon", 1.985, -0.085, 2.155, 0.085], ["mcon", 2.445, -0.085, 2.615, 0.085],
+    ["mcon", 2.905, -0.085, 3.075, 0.085], ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805],
+    ["mcon", 2.445, 2.635, 2.615, 2.805], ["mcon", 2.905, 2.635, 3.075, 2.805], ["met1", 1.38, -0.24, 3.22, 0.24],
+    ["met1", 1.38, 2.48, 3.22, 2.96], ["mcon", 1.065, 1.075, 1.235, 1.245], ["mcon", 1.525, 1.075, 1.695, 1.245],
+    ["met1", 1.005, 1.045, 1.755, 1.275], ["mcon", 2.355, 0.93, 2.525, 1.1], ["met1", 2.325, 0.87, 2.555, 1.16],
+    ["met1", 2.37, 0.945, 2.97, 1.085], ["met1", 2.83, 0.945, 2.97, 2.67], ["diff", 1.955, 0.235, 2.925, 0.74],
+    ["poly", 2.365, 0.105, 2.515, 0.88], ["poly", 2.275, 0.88, 2.605, 1.15], ["licon1", 2.015, 0.42, 2.185, 0.59],
+    ["licon1", 2.695, 0.42, 2.865, 0.59], ["licon1", 2.355, 0.93, 2.525, 1.1], ["li1", 2.015, 0.34, 2.185, 1.245],
+    ["li1", 1.525, 1.075, 2.015, 1.245], ["li1", 2.695, 0.34, 2.865, 1.245], ["li1", 2.865, 1.075, 3.08, 1.245],
+    ["li1", 2.355, 0.85, 2.525, 1.18], { label = "A", on = "li1", at = [0.23, 1.16] },
+    { label = "B", on = "li1", at = [1.61, 1.16] }, { label = "Y", on = "li1", at = [2.98, 1.16] },
+    { label = "VDD", on = "met1", at = [0.69, 2.72] }, { label = "GND", on = "met1", at = [0.69, 0] },
+]
+hint = "Press Simulate, then Voltages. A changes from 0 to 1 and back, and B is the opposite of A."
+
+[[step]]
+kind = "number"
+title = "A weak 1"
+text = """
+For a 0, B and Y are the same. For a 1, they aren't. At 2 ns, B goes up, all the way to 1.8 V. Y follows, but then it gets stuck.
+
+How high is **Y** at the right end of the plot? You can drag line 2 there to read it. About right is good enough.
+"""
+answer = 1.0
+tolerance = 0.1
+unit = "V"
+reply = "Yes, only a little over half. An NMOS conducts only while its gate is well above its ends. As Y rises towards the gate, it shuts itself off. After that Y just creeps: on the left, where it had all the time in the world, it is at 1.4 V."
+hint = "Y is the green curve. Look at the very end, at 3 ns."
+
+[[step]]
+kind = "quiz"
+title = "Does it matter?"
+text = """
+Y goes on to the next gate. What does 1 V do there?
+"""
+
+[[step.choice]]
+text = "Nothing. It is above the middle, so it is a 1"
+reply = "It is read as a 1, but only just. And look at the PMOS of that gate."
+
+[[step.choice]]
+text = "Its PMOS isn't quite off, so current leaks from VDD to GND"
+right = true
+reply = "Right. The PMOS only shuts off when its gate gets close to 1.8 V. The next gate is slower, too, and a small disturbance could turn the 1 into a 0."
+
+[[step.choice]]
+text = "It would break it"
+reply = "It does no harm. It wastes power."
+
+[[step]]
+kind = "draw"
+title = "Give it a partner"
+text = """
+A PMOS has the opposite trouble: it's good at a 1, and bad at a 0. So put one next to the NMOS. Whatever comes, one of the two does it well.
+
+Trace the PMOS, in the upper half. Its ends join those of the NMOS, on `li1`, and its gate goes down to **GND** on `met1`, so it's always on too.
+"""
+ghost = [
+    ["diff", 1.955, 1.835, 2.925, 2.485], ["poly", 2.275, 1.38, 2.605, 1.65], ["poly", 2.365, 1.65, 2.515, 2.615],
+    ["licon1", 2.015, 1.875, 2.185, 2.045], ["licon1", 2.015, 2.215, 2.185, 2.385],
+    ["licon1", 2.695, 1.875, 2.865, 2.045], ["licon1", 2.695, 2.215, 2.865, 2.385],
+    ["licon1", 2.355, 1.43, 2.525, 1.6], ["li1", 2.015, 1.245, 2.185, 2.465], ["li1", 2.695, 1.245, 2.865, 2.465],
+    ["li1", 2.355, 1.35, 2.525, 1.68], ["met1", 1.96, 1.445, 2.51, 1.585], ["met1", 1.96, 0.03, 2.1, 1.585],
+    ["mcon", 2.355, 1.43, 2.525, 1.6], ["met1", 2.325, 1.37, 2.555, 1.66],
+]
+check = ["matches_ghost()", "no_violations()", "transistors(device='pfet_01v8', count=2)"]
+hint = "Start with diff, then poly, then the contacts on licon1, then li1. The square of mcon and the met1 are for the gate."
+solution = [
+    { cell = "inv", at = [0, 0] }, { cell = "tap", at = [3.22, 0] }, ["nwell", 1.19, 1.305, 3.41, 2.91],
+    ["nsdm", 1.38, -0.19, 3.22, 1.015], ["psdm", 1.38, 1.71, 3.22, 2.91], ["npc", 2.255, 0.83, 2.625, 1.7],
+    ["li1", 1.38, -0.085, 3.22, 0.085], ["li1", 1.38, 2.635, 3.22, 2.805], ["mcon", 1.525, -0.085, 1.695, 0.085],
+    ["mcon", 1.985, -0.085, 2.155, 0.085], ["mcon", 2.445, -0.085, 2.615, 0.085],
+    ["mcon", 2.905, -0.085, 3.075, 0.085], ["mcon", 1.525, 2.635, 1.695, 2.805], ["mcon", 1.985, 2.635, 2.155, 2.805],
+    ["mcon", 2.445, 2.635, 2.615, 2.805], ["mcon", 2.905, 2.635, 3.075, 2.805], ["met1", 1.38, -0.24, 3.22, 0.24],
+    ["met1", 1.38, 2.48, 3.22, 2.96], ["mcon", 1.065, 1.075, 1.235, 1.245], ["mcon", 1.525, 1.075, 1.695, 1.245],
+    ["met1", 1.005, 1.045, 1.755, 1.275], ["mcon", 2.355, 0.93, 2.525, 1.1], ["met1", 2.325, 0.87, 2.555, 1.16],
+    ["met1", 2.37, 0.945, 2.97, 1.085], ["met1", 2.83, 0.945, 2.97, 2.67], ["diff", 1.955, 0.235, 2.925, 0.74],
+    ["poly", 2.365, 0.105, 2.515, 0.88], ["poly", 2.275, 0.88, 2.605, 1.15], ["licon1", 2.015, 0.42, 2.185, 0.59],
+    ["licon1", 2.695, 0.42, 2.865, 0.59], ["licon1", 2.355, 0.93, 2.525, 1.1], ["li1", 2.015, 0.34, 2.185, 1.245],
+    ["li1", 1.525, 1.075, 2.015, 1.245], ["li1", 2.695, 0.34, 2.865, 1.245], ["li1", 2.865, 1.075, 3.08, 1.245],
+    ["li1", 2.355, 0.85, 2.525, 1.18], ["diff", 1.955, 1.835, 2.925, 2.485], ["poly", 2.275, 1.38, 2.605, 1.65],
+    ["poly", 2.365, 1.65, 2.515, 2.615], ["licon1", 2.015, 1.875, 2.185, 2.045],
+    ["licon1", 2.015, 2.215, 2.185, 2.385], ["licon1", 2.695, 1.875, 2.865, 2.045],
+    ["licon1", 2.695, 2.215, 2.865, 2.385], ["licon1", 2.355, 1.43, 2.525, 1.6], ["li1", 2.015, 1.245, 2.185, 2.465],
+    ["li1", 2.695, 1.245, 2.865, 2.465], ["li1", 2.355, 1.35, 2.525, 1.68], ["met1", 1.96, 1.445, 2.51, 1.585],
+    ["met1", 1.96, 0.03, 2.1, 1.585], ["mcon", 2.355, 1.43, 2.525, 1.6], ["met1", 2.325, 1.37, 2.555, 1.66],
+    { label = "A", on = "li1", at = [0.23, 1.16] }, { label = "B", on = "li1", at = [1.61, 1.16] },
+    { label = "Y", on = "li1", at = [2.98, 1.16] }, { label = "VDD", on = "met1", at = [0.69, 2.72] },
+    { label = "GND", on = "met1", at = [0.69, 0] },
+]
+
+[[step]]
+kind = "spice"
+title = "A strong 1"
+text = """
+Look at the **Voltages** again.
+
+Now Y goes up to 1.8 V, just like B. It gets there sooner, too.
+"""
+hint = "Press Simulate, then Voltages."
+
+[[step]]
+kind = "read"
+title = "One of four"
+text = """
+So a switch needs both: a **transmission gate**. The cell `switches` has two of them, and lets **A** or **B** through to Y.
+
+Now choose one of **four**, with two bits. Do it in two steps, like in a tournament:
+
+1. **S0** picks one of D3 and D2, and also one of D1 and D0.
+2. **S1** picks one of those two winners.
+
+The first round is drawn. At the end, two inverters give the signal its strength back.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "switches" }, { pin = "D3", at = [-14, 11] }, { pin = "D2", at = [-14, 9] },
+    { pin = "D1", at = [-14, 1] }, { pin = "D0", at = [-14, -1] }, { pin = "S0", at = [-14, 5] },
+    { pin = "S1", at = [-14, -9] }, { pin = "Y", at = [31, 3], flip = true }, { symbol = "switches", at = [0, 8] },
+    { symbol = "switches", at = [0, -2] }, { symbol = "inv", at = [-9, 5] }, { symbol = "inv", at = [4, -9] },
+    { symbol = "inv", at = [19, 3] }, { symbol = "inv", at = [26, 3] }, { wire = [[-14, 11], [-3, 11]] },
+    { wire = [[-14, 9], [-3, 9]] }, { wire = [[-14, 1], [-3, 1]] }, { wire = [[-14, -1], [-3, -1]] },
+    { wire = [[-14, 5], [-12, 5]] }, { wire = [[-6, 5], [-3, 5]] }, { wire = [[-13, 5], [-13, 7], [-3, 7]] },
+    { wire = [[-13, 5], [-13, -3], [-3, -3]] }, { wire = [[-5, 5], [-5, -5], [-3, -5]] },
+    { wire = [[-14, -9], [1, -9]] }, { wire = [[22, 3], [23, 3]] }, { wire = [[29, 3], [31, 3]] },
+]
+
+[[step]]
+kind = "draw"
+title = "The final"
+text = """
+Place one more `switches` in the gap, and wire it up:
+
+- the upper winner to **A**, and the lower one to **B**
+- **S1** to **S**, and the output of its inverter to **SN**
+- **Y** to the two inverters
+"""
+view = "schematic"
+check = ["drawn(circuit='mux4')"]
+hint = "While S is 1, the switches let A through. So when S1 is 1, it has to be the winner of D3 and D2. The pins of the symbol, from the top, are A, B, S and SN."
+solution = [
+    { spare = "inv" }, { spare = "switches" }, { pin = "D3", at = [-14, 11] }, { pin = "D2", at = [-14, 9] },
+    { pin = "D1", at = [-14, 1] }, { pin = "D0", at = [-14, -1] }, { pin = "S0", at = [-14, 5] },
+    { pin = "S1", at = [-14, -9] }, { pin = "Y", at = [31, 3], flip = true }, { symbol = "switches", at = [0, 8] },
+    { symbol = "switches", at = [0, -2] }, { symbol = "inv", at = [-9, 5] }, { symbol = "inv", at = [4, -9] },
+    { symbol = "inv", at = [19, 3] }, { symbol = "inv", at = [26, 3] }, { wire = [[-14, 11], [-3, 11]] },
+    { wire = [[-14, 9], [-3, 9]] }, { wire = [[-14, 1], [-3, 1]] }, { wire = [[-14, -1], [-3, -1]] },
+    { wire = [[-14, 5], [-12, 5]] }, { wire = [[-6, 5], [-3, 5]] }, { wire = [[-13, 5], [-13, 7], [-3, 7]] },
+    { wire = [[-13, 5], [-13, -3], [-3, -3]] }, { wire = [[-5, 5], [-5, -5], [-3, -5]] },
+    { wire = [[-14, -9], [1, -9]] }, { wire = [[22, 3], [23, 3]] }, { wire = [[29, 3], [31, 3]] },
+    { symbol = "switches", at = [12, 3] }, { wire = [[3, 8], [5, 8], [5, 6], [9, 6]] },
+    { wire = [[3, -2], [5, -2], [5, 4], [9, 4]] }, { wire = [[0, -9], [0, -7], [6, -7], [6, 2], [9, 2]] },
+    { wire = [[7, -9], [8, -9], [8, 0], [9, 0]] }, { wire = [[15, 3], [16, 3]] },
+]
+
+[[step]]
+kind = "draw"
+title = "In one row"
+text = """
+Here are the same cells in one row. **S0** already goes to the first two pairs of switches, on `met2`.
+
+Trace the rest of the way to the third pair:
+
+- two wires on `met2`, from the outputs of the first two pairs. They go over the inverter in between
+- **S1** and its opposite, on `met1`
+"""
+view = "both"
+start = [
+    { cell = "inv", at = [0, 0] }, { cell = "switches", at = [1.38, 0] }, { cell = "switches", at = [4.14, 0] },
+    { cell = "inv", at = [6.9, 0] }, { cell = "switches", at = [8.28, 0] }, { cell = "inv", at = [11.04, 0] },
+    { cell = "inv", at = [12.42, 0] }, { cell = "tap", at = [13.8, 0] }, ["mcon", 0.145, 1.075, 0.315, 1.245],
+    ["met1", 0.115, 1.015, 0.345, 1.305], ["met1", 0.115, 0.515, 0.345, 1.275], ["met1", 0.16, 0.56, 2.51, 0.7],
+    ["mcon", 0.845, 1.43, 1.015, 1.6], ["met1", 0.785, 1.4, 1.075, 1.63], ["met1", 0.86, 1.445, 2.51, 1.585],
+    ["met1", 2.23, 0.5, 2.55, 1.16], ["via", 2.315, 0.555, 2.465, 0.705], ["met2", 2.23, 0.49, 2.55, 0.77],
+    ["met1", 2.23, 1.37, 2.55, 1.66], ["via", 2.315, 1.44, 2.465, 1.59], ["met2", 2.23, 1.375, 2.55, 1.655],
+    ["met1", 4.99, 0.5, 5.31, 1.16], ["via", 5.075, 0.555, 5.225, 0.705], ["met2", 4.99, 0.49, 5.31, 0.77],
+    ["met1", 4.99, 1.37, 5.31, 1.66], ["via", 5.075, 1.44, 5.225, 1.59], ["met2", 4.99, 1.375, 5.31, 1.655],
+    ["met2", 2.32, 0.56, 5.22, 0.7], ["met2", 2.32, 1.445, 5.22, 1.585], ["mcon", 9.595, 1.965, 9.765, 2.135],
+    ["met1", 9.535, 1.935, 9.825, 2.165], ["met1", 9.565, 1.935, 11.385, 2.165],
+    ["met1", 11.155, 1.045, 11.385, 2.165], ["mcon", 11.185, 1.075, 11.355, 1.245],
+    ["met1", 11.155, 1.015, 11.385, 1.305], ["mcon", 12.105, 1.075, 12.275, 1.245],
+    ["mcon", 12.565, 1.075, 12.735, 1.245], ["met1", 12.045, 1.045, 12.795, 1.275],
+    { label = "S0", on = "li1", at = [0.23, 1.16] }, { label = "S1", on = "li1", at = [7.13, 1.16] },
+    { label = "D0", on = "li1", at = [3.91, 1.16] }, { label = "D1", on = "li1", at = [1.61, 1.16] },
+    { label = "D2", on = "li1", at = [6.67, 1.16] }, { label = "D3", on = "li1", at = [4.37, 1.16] },
+    { label = "Y", on = "li1", at = [13.57, 1.16] }, { label = "VDD", on = "met1", at = [6.9, 2.72] },
+    { label = "GND", on = "met1", at = [6.9, 0] }, { pin = "D3", at = [-14, 11] }, { pin = "D2", at = [-14, 9] },
+    { pin = "D1", at = [-14, 1] }, { pin = "D0", at = [-14, -1] }, { pin = "S0", at = [-14, 5] },
+    { pin = "S1", at = [-14, -9] }, { pin = "Y", at = [31, 3], flip = true }, { symbol = "switches", at = [0, 8] },
+    { symbol = "switches", at = [0, -2] }, { symbol = "inv", at = [-9, 5] }, { symbol = "inv", at = [4, -9] },
+    { symbol = "inv", at = [19, 3] }, { symbol = "inv", at = [26, 3] }, { wire = [[-14, 11], [-3, 11]] },
+    { wire = [[-14, 9], [-3, 9]] }, { wire = [[-14, 1], [-3, 1]] }, { wire = [[-14, -1], [-3, -1]] },
+    { wire = [[-14, 5], [-12, 5]] }, { wire = [[-6, 5], [-3, 5]] }, { wire = [[-13, 5], [-13, 7], [-3, 7]] },
+    { wire = [[-13, 5], [-13, -3], [-3, -3]] }, { wire = [[-5, 5], [-5, -5], [-3, -5]] },
+    { wire = [[-14, -9], [1, -9]] }, { wire = [[22, 3], [23, 3]] }, { wire = [[29, 3], [31, 3]] },
+    { symbol = "switches", at = [12, 3] }, { wire = [[3, 8], [5, 8], [5, 6], [9, 6]] },
+    { wire = [[3, -2], [5, -2], [5, 4], [9, 4]] }, { wire = [[0, -9], [0, -7], [6, -7], [6, 2], [9, 2]] },
+    { wire = [[7, -9], [8, -9], [8, 0], [9, 0]] }, { wire = [[15, 3], [16, 3]] },
+]
+ghost = [
+    ["mcon", 2.695, 2.115, 2.865, 2.285], ["met1", 2.62, 2.07, 2.94, 2.33], ["via", 2.705, 2.125, 2.855, 2.275],
+    ["met2", 2.62, 2.06, 2.94, 2.34], ["met2", 2.71, 2.13, 2.85, 2.4], ["met2", 2.71, 2.26, 10.88, 2.4],
+    ["met2", 10.74, 1.09, 10.88, 2.4], ["mcon", 10.725, 1.075, 10.895, 1.245], ["met1", 10.65, 1.03, 10.97, 1.29],
+    ["via", 10.735, 1.085, 10.885, 1.235], ["met2", 10.65, 1.02, 10.97, 1.3], ["mcon", 5.455, 1.875, 5.625, 2.045],
+    ["met1", 5.38, 1.83, 5.7, 2.09], ["via", 5.465, 1.885, 5.615, 2.035], ["met2", 5.38, 1.82, 5.7, 2.1],
+    ["met2", 5.47, 1.89, 8.58, 2.03], ["met2", 8.44, 1.09, 8.58, 2.03], ["mcon", 8.425, 1.075, 8.595, 1.245],
+    ["met1", 8.35, 1.03, 8.67, 1.29], ["via", 8.435, 1.085, 8.585, 1.235], ["met2", 8.35, 1.02, 8.67, 1.3],
+    ["mcon", 7.045, 1.075, 7.215, 1.245], ["met1", 7.015, 1.015, 7.245, 1.305], ["met1", 7.015, 0.515, 7.245, 1.275],
+    ["met1", 7.06, 0.56, 9.41, 0.7], ["mcon", 7.745, 1.43, 7.915, 1.6], ["met1", 7.685, 1.4, 7.975, 1.63],
+    ["met1", 7.76, 1.445, 9.41, 1.585],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "Wherever a wire on met2 ends, it goes down through via and mcon, with a piece of met1 between them. If a design rule complains, one of those is probably missing."
+solution = [
+    { cell = "inv", at = [0, 0] }, { cell = "switches", at = [1.38, 0] }, { cell = "switches", at = [4.14, 0] },
+    { cell = "inv", at = [6.9, 0] }, { cell = "switches", at = [8.28, 0] }, { cell = "inv", at = [11.04, 0] },
+    { cell = "inv", at = [12.42, 0] }, { cell = "tap", at = [13.8, 0] }, ["mcon", 0.145, 1.075, 0.315, 1.245],
+    ["met1", 0.115, 1.015, 0.345, 1.305], ["met1", 0.115, 0.515, 0.345, 1.275], ["met1", 0.16, 0.56, 2.51, 0.7],
+    ["mcon", 0.845, 1.43, 1.015, 1.6], ["met1", 0.785, 1.4, 1.075, 1.63], ["met1", 0.86, 1.445, 2.51, 1.585],
+    ["met1", 2.23, 0.5, 2.55, 1.16], ["via", 2.315, 0.555, 2.465, 0.705], ["met2", 2.23, 0.49, 2.55, 0.77],
+    ["met1", 2.23, 1.37, 2.55, 1.66], ["via", 2.315, 1.44, 2.465, 1.59], ["met2", 2.23, 1.375, 2.55, 1.655],
+    ["met1", 4.99, 0.5, 5.31, 1.16], ["via", 5.075, 0.555, 5.225, 0.705], ["met2", 4.99, 0.49, 5.31, 0.77],
+    ["met1", 4.99, 1.37, 5.31, 1.66], ["via", 5.075, 1.44, 5.225, 1.59], ["met2", 4.99, 1.375, 5.31, 1.655],
+    ["met2", 2.32, 0.56, 5.22, 0.7], ["met2", 2.32, 1.445, 5.22, 1.585], ["mcon", 9.595, 1.965, 9.765, 2.135],
+    ["met1", 9.535, 1.935, 9.825, 2.165], ["met1", 9.565, 1.935, 11.385, 2.165],
+    ["met1", 11.155, 1.045, 11.385, 2.165], ["mcon", 11.185, 1.075, 11.355, 1.245],
+    ["met1", 11.155, 1.015, 11.385, 1.305], ["mcon", 12.105, 1.075, 12.275, 1.245],
+    ["mcon", 12.565, 1.075, 12.735, 1.245], ["met1", 12.045, 1.045, 12.795, 1.275],
+    ["mcon", 2.695, 2.115, 2.865, 2.285], ["met1", 2.62, 2.07, 2.94, 2.33], ["via", 2.705, 2.125, 2.855, 2.275],
+    ["met2", 2.62, 2.06, 2.94, 2.34], ["met2", 2.71, 2.13, 2.85, 2.4], ["met2", 2.71, 2.26, 10.88, 2.4],
+    ["met2", 10.74, 1.09, 10.88, 2.4], ["mcon", 10.725, 1.075, 10.895, 1.245], ["met1", 10.65, 1.03, 10.97, 1.29],
+    ["via", 10.735, 1.085, 10.885, 1.235], ["met2", 10.65, 1.02, 10.97, 1.3], ["mcon", 5.455, 1.875, 5.625, 2.045],
+    ["met1", 5.38, 1.83, 5.7, 2.09], ["via", 5.465, 1.885, 5.615, 2.035], ["met2", 5.38, 1.82, 5.7, 2.1],
+    ["met2", 5.47, 1.89, 8.58, 2.03], ["met2", 8.44, 1.09, 8.58, 2.03], ["mcon", 8.425, 1.075, 8.595, 1.245],
+    ["met1", 8.35, 1.03, 8.67, 1.29], ["via", 8.435, 1.085, 8.585, 1.235], ["met2", 8.35, 1.02, 8.67, 1.3],
+    ["mcon", 7.045, 1.075, 7.215, 1.245], ["met1", 7.015, 1.015, 7.245, 1.305], ["met1", 7.015, 0.515, 7.245, 1.275],
+    ["met1", 7.06, 0.56, 9.41, 0.7], ["mcon", 7.745, 1.43, 7.915, 1.6], ["met1", 7.685, 1.4, 7.975, 1.63],
+    ["met1", 7.76, 1.445, 9.41, 1.585], { label = "S0", on = "li1", at = [0.23, 1.16] },
+    { label = "S1", on = "li1", at = [7.13, 1.16] }, { label = "D0", on = "li1", at = [3.91, 1.16] },
+    { label = "D1", on = "li1", at = [1.61, 1.16] }, { label = "D2", on = "li1", at = [6.67, 1.16] },
+    { label = "D3", on = "li1", at = [4.37, 1.16] }, { label = "Y", on = "li1", at = [13.57, 1.16] },
+    { label = "VDD", on = "met1", at = [6.9, 2.72] }, { label = "GND", on = "met1", at = [6.9, 0] },
+    { pin = "D3", at = [-14, 11] }, { pin = "D2", at = [-14, 9] }, { pin = "D1", at = [-14, 1] },
+    { pin = "D0", at = [-14, -1] }, { pin = "S0", at = [-14, 5] }, { pin = "S1", at = [-14, -9] },
+    { pin = "Y", at = [31, 3], flip = true }, { symbol = "switches", at = [0, 8] },
+    { symbol = "switches", at = [0, -2] }, { symbol = "inv", at = [-9, 5] }, { symbol = "inv", at = [4, -9] },
+    { symbol = "inv", at = [19, 3] }, { symbol = "inv", at = [26, 3] }, { wire = [[-14, 11], [-3, 11]] },
+    { wire = [[-14, 9], [-3, 9]] }, { wire = [[-14, 1], [-3, 1]] }, { wire = [[-14, -1], [-3, -1]] },
+    { wire = [[-14, 5], [-12, 5]] }, { wire = [[-6, 5], [-3, 5]] }, { wire = [[-13, 5], [-13, 7], [-3, 7]] },
+    { wire = [[-13, 5], [-13, -3], [-3, -3]] }, { wire = [[-5, 5], [-5, -5], [-3, -5]] },
+    { wire = [[-14, -9], [1, -9]] }, { wire = [[22, 3], [23, 3]] }, { wire = [[29, 3], [31, 3]] },
+    { symbol = "switches", at = [12, 3] }, { wire = [[3, 8], [5, 8], [5, 6], [9, 6]] },
+    { wire = [[3, -2], [5, -2], [5, 4], [9, 4]] }, { wire = [[0, -9], [0, -7], [6, -7], [6, 2], [9, 2]] },
+    { wire = [[7, -9], [8, -9], [8, 0], [9, 0]] }, { wire = [[15, 3], [16, 3]] },
+]
+keep = "my_mux4"
+
+[[step]]
+kind = "probe"
+title = "Try all four"
+text = """
+Simulate it, and click **Y**. Set **D** to 6, so D2 and D1 are 1, and the others are 0. Then let **S** count from 0 to 3.
+
+Y should be D0, D1, D2 and D3, one after the other.
+"""
+view = "both"
+rows = ["D[4]=6, S[2]=0", "D[4]=6, S[2]=1", "D[4]=6, S[2]=2", "D[4]=6, S[2]=3"]
+wire = "Y"
+gives = ["0", "1", "1", "0"]
+hint = "S is S1 and S0 together. For S = 2, S1 is 1 and S0 is 0."
+
+[[step]]
+kind = "number"
+title = "What you saved"
+text = """
+Your `mux4` has 20 transistors. Out of three multiplexers made of NANDs, with 14 each, how many would it have been?
+"""
+answer = 42
+reply = "Yes. So this is less than half. It is also only 14 µm wide, where the other one takes 26."
+hint = "Two for the first round, and one for the final."
+
+[[step]]
+kind = "draw"
+title = "One of eight"
+text = """
+Two of those and a `mux2` make one for eight.
+
+Place another `mux4` for **D[7:4]**, and a `mux2` that picks between the two with **S2**. If S2 is 0, D[3:0] should win. S0 and S1 go to both.
+
+D[7:4] is a thick line, so you draw it once, and all four wires are there.
+"""
+view = "schematic"
+start = [
+    { spare = "mux2" }, { spare = "mux4" }, { pin = "D[3:0]", at = [-14, 8] }, { pin = "D[7:4]", at = [-14, 0] },
+    { pin = "S0", at = [-14, 6] }, { pin = "S1", at = [-14, 4] }, { pin = "S2", at = [-14, -7] },
+    { pin = "Y", at = [18, 2], flip = true }, { symbol = "mux4", at = [0, 6] }, { wire = [[-14, 8], [-4, 8]] },
+    { wire = [[-14, 6], [-4, 6]] }, { wire = [[-14, 4], [-4, 4]] },
+]
+check = ["drawn(circuit='mux8')"]
+hint = "The mux2 lets A through while SEL is 0, so the first mux4 goes to A. The pins on the left of a mux4, from the top, are D[3:0], S0 and S1."
+solution = [
+    { spare = "mux2" }, { spare = "mux4" }, { pin = "D[3:0]", at = [-14, 8] }, { pin = "D[7:4]", at = [-14, 0] },
+    { pin = "S0", at = [-14, 6] }, { pin = "S1", at = [-14, 4] }, { pin = "S2", at = [-14, -7] },
+    { pin = "Y", at = [18, 2], flip = true }, { symbol = "mux4", at = [0, 6] }, { wire = [[-14, 8], [-4, 8]] },
+    { wire = [[-14, 6], [-4, 6]] }, { wire = [[-14, 4], [-4, 4]] }, { symbol = "mux4", at = [0, -2] },
+    { symbol = "mux2", at = [12, 2] }, { wire = [[-14, 0], [-4, 0]] }, { wire = [[-7, 6], [-7, -2], [-4, -2]] },
+    { wire = [[-9, 4], [-9, -4], [-4, -4]] }, { wire = [[-14, -7], [8, -7], [8, 0], [9, 0]] },
+    { wire = [[4, 6], [6, 6], [6, 4], [9, 4]] }, { wire = [[4, -2], [6, -2], [6, 2], [9, 2]] },
+    { wire = [[15, 2], [18, 2]] },
+]
+
+[[step]]
+kind = "probe"
+title = "funct3"
+text = """
+Here's the layout of all that. In the ALU, **S** will be the three bits of the instruction, and each D one bit of a result:
+
+- D0 is the sum, D4 is XOR, D6 is OR, D7 is AND
+- the others are for the shifter and the comparison
+
+Say that only OR gives a 1 for this bit, so D is **64**. Try the codes of ADD, XOR, OR and AND, and click **Y**.
+"""
+view = "both"
+start = [
+    { cell = "mux4", at = [0, 0] }, { cell = "mux4", at = [14.26, 0] }, { cell = "mux2", at = [28.52, 0] },
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29], ["via", 0.155, 1.085, 0.305, 1.235],
+    ["met2", 0.07, 1.02, 0.39, 1.3], ["met2", 0.045, 1.02, 0.415, 1.3], ["via2", 0.13, 1.06, 0.33, 1.26],
+    ["mcon", 14.405, 1.075, 14.575, 1.245], ["met1", 14.33, 1.03, 14.65, 1.29], ["via", 14.415, 1.085, 14.565, 1.235],
+    ["met2", 14.33, 1.02, 14.65, 1.3], ["met2", 14.305, 1.02, 14.675, 1.3], ["via2", 14.39, 1.06, 14.59, 1.26],
+    ["met3", 0, 0.99, 14.71, 1.33], ["mcon", 7.045, 1.075, 7.215, 1.245], ["met1", 6.97, 1.03, 7.29, 1.29],
+    ["via", 7.055, 1.085, 7.205, 1.235], ["met2", 6.97, 1.02, 7.29, 1.3], ["met2", 7.06, 0.45, 7.2, 1.23],
+    ["met2", 6.945, 0.38, 7.315, 0.66], ["via2", 7.03, 0.42, 7.23, 0.62], ["mcon", 21.305, 1.075, 21.475, 1.245],
+    ["met1", 21.23, 1.03, 21.55, 1.29], ["via", 21.315, 1.085, 21.465, 1.235], ["met2", 21.23, 1.02, 21.55, 1.3],
+    ["met2", 21.32, 0.45, 21.46, 1.23], ["met2", 21.205, 0.38, 21.575, 0.66], ["via2", 21.29, 0.42, 21.49, 0.62],
+    ["met3", 0, 0.35, 21.61, 0.69], ["mcon", 13.485, 1.075, 13.655, 1.245], ["met1", 13.41, 1.03, 13.73, 1.29],
+    ["via", 13.495, 1.085, 13.645, 1.235], ["met2", 13.41, 1.02, 13.73, 1.3], ["met2", 13.5, 1.09, 13.64, 1.87],
+    ["met2", 13.385, 1.66, 13.755, 1.94], ["via2", 13.47, 1.7, 13.67, 1.9], ["mcon", 31.425, 1.075, 31.595, 1.245],
+    ["met1", 31.35, 1.03, 31.67, 1.29], ["via", 31.435, 1.085, 31.585, 1.235], ["met2", 31.35, 1.02, 31.67, 1.3],
+    ["met2", 31.44, 1.09, 31.58, 1.87], ["met2", 31.325, 1.66, 31.695, 1.94], ["via2", 31.41, 1.7, 31.61, 1.9],
+    ["met3", 13.35, 1.63, 31.73, 1.97], ["mcon", 27.745, 1.075, 27.915, 1.245], ["met1", 27.67, 1.03, 27.99, 1.29],
+    ["via", 27.755, 1.085, 27.905, 1.235], ["met2", 27.67, 1.02, 27.99, 1.3], ["mcon", 32.345, 1.075, 32.515, 1.245],
+    ["met1", 32.27, 1.03, 32.59, 1.29], ["via", 32.355, 1.085, 32.505, 1.235], ["met2", 32.27, 1.02, 32.59, 1.3],
+    ["met2", 27.76, 0.53, 27.9, 1.23], ["met2", 27.76, 0.53, 32.5, 0.67], ["met2", 32.36, 0.53, 32.5, 1.23],
+    { label = "D0", on = "li1", at = [3.91, 1.16] }, { label = "D1", on = "li1", at = [1.61, 1.16] },
+    { label = "D2", on = "li1", at = [6.67, 1.16] }, { label = "D3", on = "li1", at = [4.37, 1.16] },
+    { label = "D4", on = "li1", at = [18.17, 1.16] }, { label = "D5", on = "li1", at = [15.87, 1.16] },
+    { label = "D6", on = "li1", at = [20.93, 1.16] }, { label = "D7", on = "li1", at = [18.63, 1.16] },
+    { label = "S0", on = "met3", at = [0.5, 1.16] }, { label = "S1", on = "met3", at = [0.5, 0.52] },
+    { label = "S2", on = "li1", at = [28.75, 1.16] }, { label = "Y", on = "li1", at = [35.65, 1.16] },
+    { label = "VDD", on = "met1", at = [6.9, 2.72] }, { label = "GND", on = "met1", at = [6.9, 0] },
+    { spare = "mux2" }, { spare = "mux4" }, { pin = "D[3:0]", at = [-14, 8] }, { pin = "D[7:4]", at = [-14, 0] },
+    { pin = "S0", at = [-14, 6] }, { pin = "S1", at = [-14, 4] }, { pin = "S2", at = [-14, -7] },
+    { pin = "Y", at = [18, 2], flip = true }, { symbol = "mux4", at = [0, 6] }, { wire = [[-14, 8], [-4, 8]] },
+    { wire = [[-14, 6], [-4, 6]] }, { wire = [[-14, 4], [-4, 4]] }, { symbol = "mux4", at = [0, -2] },
+    { symbol = "mux2", at = [12, 2] }, { wire = [[-14, 0], [-4, 0]] }, { wire = [[-7, 6], [-7, -2], [-4, -2]] },
+    { wire = [[-9, 4], [-9, -4], [-4, -4]] }, { wire = [[-14, -7], [8, -7], [8, 0], [9, 0]] },
+    { wire = [[4, 6], [6, 6], [6, 4], [9, 4]] }, { wire = [[4, -2], [6, -2], [6, 2], [9, 2]] },
+    { wire = [[15, 2], [18, 2]] },
+]
+rows = ["D[8]=64, S[3]=0", "D[8]=64, S[3]=4", "D[8]=64, S[3]=6", "D[8]=64, S[3]=7"]
+wire = "Y"
+gives = ["0", "0", "1", "0"]
+hint = "Set D to 64, and S to 0, 4, 6 and 7. Click the wire Y each time."
+
+[[step]]
+kind = "quiz"
+title = "Longer rows"
+text = """
+Each bit goes through several switches in a row. Why not go on like that, and choose one of 1024 this way, without any inverters in between?
+"""
+
+[[step.choice]]
+text = "The signal would get slower and slower"
+right = true
+reply = "Right. Every switch is a resistance, and it has to fill all the wires behind it. After two or three, an inverter that starts afresh is faster."
+
+[[step.choice]]
+text = "The 1 would get weaker at every switch"
+reply = "That happens with an NMOS alone. With both, a 1 stays a 1."
+
+[[step.choice]]
+text = "There aren't enough select wires"
+reply = "Ten are enough for 1024."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- say why a switch needs both an NMOS and a PMOS
+- build a multiplexer for 4 out of switches, and one for 8 out of those
+
+`my_mux4` is in **My Library**. Next: AND, OR and XOR for 32 bits, and how to draw 32 of something at once.
+"""

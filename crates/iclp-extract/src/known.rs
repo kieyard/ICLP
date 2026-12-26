@@ -44,6 +44,13 @@ pub const KNOWN: &[Known] = known![
     "D flip-flop" "dff",
     "Register, 1 bit, with enable and reset" "reg_bit",
     "Traffic lights" "traffic_lights",
+    "Multiplexer, 4 to 1" "mux4",
+    "Multiplexer, 8 to 1" "mux8",
+    "AND, OR and XOR, 1 bit" "logic_bit",
+    "AND, OR and XOR, 32 bits" "logic32",
+    "Is it zero? 4 bits" "zero4",
+    "Is it zero? 32 bits" "zero32",
+    "Less than, from the top bits" "less",
 ];
 
 impl Known {

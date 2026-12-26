@@ -1,0 +1,423 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E11.3"
+title = "32 at a time"
+module = "The ALU"
+minutes = 30
+technology = "sky130"
+cpu = """
+AND, OR and XOR are three of the ten things your ALU does. Its layout will have one row for each bit, like the one you make here.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Bit by bit"
+text = """
+**AND**, **OR** and **XOR** in a CPU work on each pair of bits by itself. There's no carry, and no bit knows about its neighbours.
+
+What is `1100` AND `1010`?
+"""
+
+[[step.choice]]
+text = "1000"
+right = true
+reply = "Right. Only the first pair has two 1s."
+
+[[step.choice]]
+text = "1110"
+reply = "That is OR: at least one of the two is a 1."
+
+[[step.choice]]
+text = "0110"
+reply = "That is XOR: the two are different."
+
+[[step]]
+kind = "quiz"
+title = "What it is for"
+text = """
+A register holds four letters, with 8 bits each. A program wants only the last one, and 0 in all the other bits.
+
+What does it do?
+"""
+
+[[step.choice]]
+text = "AND with `000000FF`"
+right = true
+reply = "Right. AND with 1 leaves a bit alone, and AND with 0 clears it."
+
+[[step.choice]]
+text = "OR with `000000FF`"
+reply = "That makes the last 8 bits 1, whatever they were."
+
+[[step.choice]]
+text = "XOR with `000000FF`"
+reply = "That turns the last 8 bits round, and leaves the rest."
+
+[[step]]
+kind = "quiz"
+title = "No NOT?"
+text = """
+RISC-V has no instruction that turns all bits round. It doesn't need one. What does the same?
+"""
+
+[[step.choice]]
+text = "XOR with 0"
+reply = "That changes nothing."
+
+[[step.choice]]
+text = "XOR with −1"
+right = true
+reply = "Right. −1 is 32 times a 1, and XOR with 1 turns a bit round. You used that in your subtractor."
+
+[[step.choice]]
+text = "AND with −1"
+reply = "AND with 1 changes nothing."
+
+[[step]]
+kind = "draw"
+title = "One bit"
+text = """
+One bit needs one gate of each kind, and all three get the same **A** and **B**.
+
+Trace the two wires on `met1`. **A** goes along the top of the row, and **B** along the bottom. Both go to all three gates.
+"""
+view = "both"
+start = [
+    { cell = "and2", at = [0, 0] }, { cell = "or2", at = [3.68, 0] }, { cell = "xor2", at = [7.36, 0] },
+    { cell = "tap", at = [12.42, 0] }, ["psdm", 12.44, -0.11, 12.86, 0.2],
+    { label = "A", on = "li1", at = [0.23, 1.16] }, { label = "B", on = "li1", at = [1.61, 1.16] },
+    { label = "AND", on = "li1", at = [3.45, 1.16] }, { label = "OR", on = "li1", at = [7.13, 1.16] },
+    { label = "XOR", on = "li1", at = [12.19, 1.16] }, { label = "VDD", on = "met1", at = [5.52, 2.72] },
+    { label = "GND", on = "met1", at = [5.52, 0] }, { spare = "and2" }, { spare = "or2" }, { spare = "xor2" },
+    { pin = "A", at = [-10, 1] }, { pin = "B", at = [-10, -1] }, { symbol = "and2", at = [0, 6] },
+    { symbol = "or2", at = [0, 0] }, { symbol = "xor2", at = [0, -6] }, { pin = "AND", at = [9, 6], flip = true },
+    { pin = "OR", at = [9, 0], flip = true }, { pin = "XOR", at = [9, -6], flip = true },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-10, -1], [-3, -1]] }, { wire = [[-5, 1], [-5, 7], [-3, 7]] },
+    { wire = [[-5, 1], [-5, -5], [-3, -5]] }, { wire = [[-7, -1], [-7, 5], [-3, 5]] },
+    { wire = [[-7, -1], [-7, -7], [-3, -7]] }, { wire = [[3, 6], [9, 6]] }, { wire = [[3, 0], [9, 0]] },
+    { wire = [[3, -6], [9, -6]] },
+]
+ghost = [
+    ["mcon", 0.145, 1.075, 0.315, 1.245], ["mcon", 3.825, 1.075, 3.995, 1.245], ["mcon", 7.505, 1.075, 7.675, 1.245],
+    ["met1", 0.115, 1.015, 0.345, 1.715], ["met1", 3.795, 1.015, 4.025, 1.715], ["met1", 7.475, 1.015, 7.705, 1.715],
+    ["met1", 0.115, 1.485, 7.705, 1.715], ["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 5.205, 1.075, 5.375, 1.245],
+    ["mcon", 8.885, 1.075, 9.055, 1.245], ["met1", 1.495, 0.435, 1.725, 1.305], ["met1", 5.175, 0.435, 5.405, 1.305],
+    ["met1", 8.855, 0.435, 9.085, 1.305], ["met1", 1.495, 0.435, 9.085, 0.665],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "Six squares of mcon, one on each input. In every gate, A is the pin on the left, and B the one to the right of it."
+solution = [
+    { cell = "and2", at = [0, 0] }, { cell = "or2", at = [3.68, 0] }, { cell = "xor2", at = [7.36, 0] },
+    { cell = "tap", at = [12.42, 0] }, ["psdm", 12.44, -0.11, 12.86, 0.2], ["mcon", 0.145, 1.075, 0.315, 1.245],
+    ["mcon", 3.825, 1.075, 3.995, 1.245], ["mcon", 7.505, 1.075, 7.675, 1.245], ["met1", 0.115, 1.015, 0.345, 1.715],
+    ["met1", 3.795, 1.015, 4.025, 1.715], ["met1", 7.475, 1.015, 7.705, 1.715], ["met1", 0.115, 1.485, 7.705, 1.715],
+    ["mcon", 1.525, 1.075, 1.695, 1.245], ["mcon", 5.205, 1.075, 5.375, 1.245], ["mcon", 8.885, 1.075, 9.055, 1.245],
+    ["met1", 1.495, 0.435, 1.725, 1.305], ["met1", 5.175, 0.435, 5.405, 1.305], ["met1", 8.855, 0.435, 9.085, 1.305],
+    ["met1", 1.495, 0.435, 9.085, 0.665], { label = "A", on = "li1", at = [0.23, 1.16] },
+    { label = "B", on = "li1", at = [1.61, 1.16] }, { label = "AND", on = "li1", at = [3.45, 1.16] },
+    { label = "OR", on = "li1", at = [7.13, 1.16] }, { label = "XOR", on = "li1", at = [12.19, 1.16] },
+    { label = "VDD", on = "met1", at = [5.52, 2.72] }, { label = "GND", on = "met1", at = [5.52, 0] },
+    { spare = "and2" }, { spare = "or2" }, { spare = "xor2" }, { pin = "A", at = [-10, 1] },
+    { pin = "B", at = [-10, -1] }, { symbol = "and2", at = [0, 6] }, { symbol = "or2", at = [0, 0] },
+    { symbol = "xor2", at = [0, -6] }, { pin = "AND", at = [9, 6], flip = true },
+    { pin = "OR", at = [9, 0], flip = true }, { pin = "XOR", at = [9, -6], flip = true },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-10, -1], [-3, -1]] }, { wire = [[-5, 1], [-5, 7], [-3, 7]] },
+    { wire = [[-5, 1], [-5, -5], [-3, -5]] }, { wire = [[-7, -1], [-7, 5], [-3, 5]] },
+    { wire = [[-7, -1], [-7, -7], [-3, -7]] }, { wire = [[3, 6], [9, 6]] }, { wire = [[3, 0], [9, 0]] },
+    { wire = [[3, -6], [9, -6]] },
+]
+keep = "my_logic_bit"
+
+[[step]]
+kind = "read"
+title = "No need to draw 32"
+text = """
+In the schematic, you don't draw this 32 times. Two things help:
+
+- A name such as **A[31:0]** stands for 32 wires, A31 down to A0, and the line on it is drawn thick.
+- A symbol can stand for many **copies** of a cell.
+
+If a symbol has 32 copies and a line has 32 wires, each copy gets a wire of its own: copy 0 the lowest, copy 31 the highest.
+
+If the line has only **one** wire, all copies share it. That's how a clock gets to 32 flip-flops.
+"""
+view = "schematic"
+start = [
+    { spare = "logic_bit" }, { pin = "A[31:0]", at = [-10, 1] }, { pin = "B[31:0]", at = [-10, -1] },
+    { pin = "AND[31:0]", at = [10, 2], flip = true }, { pin = "OR[31:0]", at = [10, 0], flip = true },
+    { pin = "XOR[31:0]", at = [10, -2], flip = true },
+]
+
+[[step]]
+kind = "draw"
+title = "One symbol for 32"
+text = """
+Place `logic_bit`, and select it. Set **Copies** to **32**, at the bottom of the window.
+
+Then join its five pins to the names.
+"""
+view = "schematic"
+check = ["drawn(circuit='logic32')"]
+hint = "Choose the cell in the list on the left, and click in the middle. If a line isn't thick, it isn't joined to its name yet."
+solution = [
+    { spare = "logic_bit" }, { pin = "A[31:0]", at = [-10, 1] }, { pin = "B[31:0]", at = [-10, -1] },
+    { pin = "AND[31:0]", at = [10, 2], flip = true }, { pin = "OR[31:0]", at = [10, 0], flip = true },
+    { pin = "XOR[31:0]", at = [10, -2], flip = true }, { symbol = "logic_bit", at = [0, 0], copies = 32 },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-10, -1], [-3, -1]] }, { wire = [[3, 2], [10, 2]] },
+    { wire = [[3, 0], [10, 0]] }, { wire = [[3, -2], [10, -2]] },
+]
+
+[[step]]
+kind = "draw"
+title = "A tower"
+text = """
+Now the layout: one row for each bit, with bit 0 at the bottom. The names are waiting, and so are two wide wires for GND and VDD at the sides.
+
+Neighbours can share their supplies if every other row is **upside down**. So make two arrays:
+
+1. Press **S** and click `logic_bit` at **0, 0**. Set **Rows** to **16**, and the distance **up** to **5.44**. That's two rows, so there's a gap after each one.
+2. Place another one at **0, 5.44**, and press **V** to turn it upside down. Give it 16 rows too, also 5.44 apart. It fills the gaps.
+"""
+view = "both"
+start = [
+    { spare = "logic_bit" }, ["met1", -1.2, -0.24, -0.7, 87.28], ["met1", 13.58, 2.48, 14.08, 84.56],
+    ["met1", -0.7, -0.24, 0, 0.24], ["met1", -0.7, 5.2, 0, 5.68], ["met1", -0.7, 10.64, 0, 11.12],
+    ["met1", -0.7, 16.08, 0, 16.56], ["met1", -0.7, 21.52, 0, 22], ["met1", -0.7, 26.96, 0, 27.44],
+    ["met1", -0.7, 32.4, 0, 32.88], ["met1", -0.7, 37.84, 0, 38.32], ["met1", -0.7, 43.28, 0, 43.76],
+    ["met1", -0.7, 48.72, 0, 49.2], ["met1", -0.7, 54.16, 0, 54.64], ["met1", -0.7, 59.6, 0, 60.08],
+    ["met1", -0.7, 65.04, 0, 65.52], ["met1", -0.7, 70.48, 0, 70.96], ["met1", -0.7, 75.92, 0, 76.4],
+    ["met1", -0.7, 81.36, 0, 81.84], ["met1", -0.7, 86.8, 0, 87.28], ["met1", 12.88, 2.48, 13.58, 2.96],
+    ["met1", 12.88, 7.92, 13.58, 8.4], ["met1", 12.88, 13.36, 13.58, 13.84], ["met1", 12.88, 18.8, 13.58, 19.28],
+    ["met1", 12.88, 24.24, 13.58, 24.72], ["met1", 12.88, 29.68, 13.58, 30.16], ["met1", 12.88, 35.12, 13.58, 35.6],
+    ["met1", 12.88, 40.56, 13.58, 41.04], ["met1", 12.88, 46, 13.58, 46.48], ["met1", 12.88, 51.44, 13.58, 51.92],
+    ["met1", 12.88, 56.88, 13.58, 57.36], ["met1", 12.88, 62.32, 13.58, 62.8], ["met1", 12.88, 67.76, 13.58, 68.24],
+    ["met1", 12.88, 73.2, 13.58, 73.68], ["met1", 12.88, 78.64, 13.58, 79.12], ["met1", 12.88, 84.08, 13.58, 84.56],
+    { label = "A0", on = "li1", at = [0.23, 1.16] }, { label = "B0", on = "li1", at = [1.61, 1.16] },
+    { label = "AND0", on = "li1", at = [3.45, 1.16] }, { label = "OR0", on = "li1", at = [7.13, 1.16] },
+    { label = "XOR0", on = "li1", at = [12.19, 1.16] }, { label = "A1", on = "li1", at = [0.23, 4.28] },
+    { label = "B1", on = "li1", at = [1.61, 4.28] }, { label = "AND1", on = "li1", at = [3.45, 4.28] },
+    { label = "OR1", on = "li1", at = [7.13, 4.28] }, { label = "XOR1", on = "li1", at = [12.19, 4.28] },
+    { label = "A2", on = "li1", at = [0.23, 6.6] }, { label = "B2", on = "li1", at = [1.61, 6.6] },
+    { label = "AND2", on = "li1", at = [3.45, 6.6] }, { label = "OR2", on = "li1", at = [7.13, 6.6] },
+    { label = "XOR2", on = "li1", at = [12.19, 6.6] }, { label = "A3", on = "li1", at = [0.23, 9.72] },
+    { label = "B3", on = "li1", at = [1.61, 9.72] }, { label = "AND3", on = "li1", at = [3.45, 9.72] },
+    { label = "OR3", on = "li1", at = [7.13, 9.72] }, { label = "XOR3", on = "li1", at = [12.19, 9.72] },
+    { label = "A4", on = "li1", at = [0.23, 12.04] }, { label = "B4", on = "li1", at = [1.61, 12.04] },
+    { label = "AND4", on = "li1", at = [3.45, 12.04] }, { label = "OR4", on = "li1", at = [7.13, 12.04] },
+    { label = "XOR4", on = "li1", at = [12.19, 12.04] }, { label = "A5", on = "li1", at = [0.23, 15.16] },
+    { label = "B5", on = "li1", at = [1.61, 15.16] }, { label = "AND5", on = "li1", at = [3.45, 15.16] },
+    { label = "OR5", on = "li1", at = [7.13, 15.16] }, { label = "XOR5", on = "li1", at = [12.19, 15.16] },
+    { label = "A6", on = "li1", at = [0.23, 17.48] }, { label = "B6", on = "li1", at = [1.61, 17.48] },
+    { label = "AND6", on = "li1", at = [3.45, 17.48] }, { label = "OR6", on = "li1", at = [7.13, 17.48] },
+    { label = "XOR6", on = "li1", at = [12.19, 17.48] }, { label = "A7", on = "li1", at = [0.23, 20.6] },
+    { label = "B7", on = "li1", at = [1.61, 20.6] }, { label = "AND7", on = "li1", at = [3.45, 20.6] },
+    { label = "OR7", on = "li1", at = [7.13, 20.6] }, { label = "XOR7", on = "li1", at = [12.19, 20.6] },
+    { label = "A8", on = "li1", at = [0.23, 22.92] }, { label = "B8", on = "li1", at = [1.61, 22.92] },
+    { label = "AND8", on = "li1", at = [3.45, 22.92] }, { label = "OR8", on = "li1", at = [7.13, 22.92] },
+    { label = "XOR8", on = "li1", at = [12.19, 22.92] }, { label = "A9", on = "li1", at = [0.23, 26.04] },
+    { label = "B9", on = "li1", at = [1.61, 26.04] }, { label = "AND9", on = "li1", at = [3.45, 26.04] },
+    { label = "OR9", on = "li1", at = [7.13, 26.04] }, { label = "XOR9", on = "li1", at = [12.19, 26.04] },
+    { label = "A10", on = "li1", at = [0.23, 28.36] }, { label = "B10", on = "li1", at = [1.61, 28.36] },
+    { label = "AND10", on = "li1", at = [3.45, 28.36] }, { label = "OR10", on = "li1", at = [7.13, 28.36] },
+    { label = "XOR10", on = "li1", at = [12.19, 28.36] }, { label = "A11", on = "li1", at = [0.23, 31.48] },
+    { label = "B11", on = "li1", at = [1.61, 31.48] }, { label = "AND11", on = "li1", at = [3.45, 31.48] },
+    { label = "OR11", on = "li1", at = [7.13, 31.48] }, { label = "XOR11", on = "li1", at = [12.19, 31.48] },
+    { label = "A12", on = "li1", at = [0.23, 33.8] }, { label = "B12", on = "li1", at = [1.61, 33.8] },
+    { label = "AND12", on = "li1", at = [3.45, 33.8] }, { label = "OR12", on = "li1", at = [7.13, 33.8] },
+    { label = "XOR12", on = "li1", at = [12.19, 33.8] }, { label = "A13", on = "li1", at = [0.23, 36.92] },
+    { label = "B13", on = "li1", at = [1.61, 36.92] }, { label = "AND13", on = "li1", at = [3.45, 36.92] },
+    { label = "OR13", on = "li1", at = [7.13, 36.92] }, { label = "XOR13", on = "li1", at = [12.19, 36.92] },
+    { label = "A14", on = "li1", at = [0.23, 39.24] }, { label = "B14", on = "li1", at = [1.61, 39.24] },
+    { label = "AND14", on = "li1", at = [3.45, 39.24] }, { label = "OR14", on = "li1", at = [7.13, 39.24] },
+    { label = "XOR14", on = "li1", at = [12.19, 39.24] }, { label = "A15", on = "li1", at = [0.23, 42.36] },
+    { label = "B15", on = "li1", at = [1.61, 42.36] }, { label = "AND15", on = "li1", at = [3.45, 42.36] },
+    { label = "OR15", on = "li1", at = [7.13, 42.36] }, { label = "XOR15", on = "li1", at = [12.19, 42.36] },
+    { label = "A16", on = "li1", at = [0.23, 44.68] }, { label = "B16", on = "li1", at = [1.61, 44.68] },
+    { label = "AND16", on = "li1", at = [3.45, 44.68] }, { label = "OR16", on = "li1", at = [7.13, 44.68] },
+    { label = "XOR16", on = "li1", at = [12.19, 44.68] }, { label = "A17", on = "li1", at = [0.23, 47.8] },
+    { label = "B17", on = "li1", at = [1.61, 47.8] }, { label = "AND17", on = "li1", at = [3.45, 47.8] },
+    { label = "OR17", on = "li1", at = [7.13, 47.8] }, { label = "XOR17", on = "li1", at = [12.19, 47.8] },
+    { label = "A18", on = "li1", at = [0.23, 50.12] }, { label = "B18", on = "li1", at = [1.61, 50.12] },
+    { label = "AND18", on = "li1", at = [3.45, 50.12] }, { label = "OR18", on = "li1", at = [7.13, 50.12] },
+    { label = "XOR18", on = "li1", at = [12.19, 50.12] }, { label = "A19", on = "li1", at = [0.23, 53.24] },
+    { label = "B19", on = "li1", at = [1.61, 53.24] }, { label = "AND19", on = "li1", at = [3.45, 53.24] },
+    { label = "OR19", on = "li1", at = [7.13, 53.24] }, { label = "XOR19", on = "li1", at = [12.19, 53.24] },
+    { label = "A20", on = "li1", at = [0.23, 55.56] }, { label = "B20", on = "li1", at = [1.61, 55.56] },
+    { label = "AND20", on = "li1", at = [3.45, 55.56] }, { label = "OR20", on = "li1", at = [7.13, 55.56] },
+    { label = "XOR20", on = "li1", at = [12.19, 55.56] }, { label = "A21", on = "li1", at = [0.23, 58.68] },
+    { label = "B21", on = "li1", at = [1.61, 58.68] }, { label = "AND21", on = "li1", at = [3.45, 58.68] },
+    { label = "OR21", on = "li1", at = [7.13, 58.68] }, { label = "XOR21", on = "li1", at = [12.19, 58.68] },
+    { label = "A22", on = "li1", at = [0.23, 61] }, { label = "B22", on = "li1", at = [1.61, 61] },
+    { label = "AND22", on = "li1", at = [3.45, 61] }, { label = "OR22", on = "li1", at = [7.13, 61] },
+    { label = "XOR22", on = "li1", at = [12.19, 61] }, { label = "A23", on = "li1", at = [0.23, 64.12] },
+    { label = "B23", on = "li1", at = [1.61, 64.12] }, { label = "AND23", on = "li1", at = [3.45, 64.12] },
+    { label = "OR23", on = "li1", at = [7.13, 64.12] }, { label = "XOR23", on = "li1", at = [12.19, 64.12] },
+    { label = "A24", on = "li1", at = [0.23, 66.44] }, { label = "B24", on = "li1", at = [1.61, 66.44] },
+    { label = "AND24", on = "li1", at = [3.45, 66.44] }, { label = "OR24", on = "li1", at = [7.13, 66.44] },
+    { label = "XOR24", on = "li1", at = [12.19, 66.44] }, { label = "A25", on = "li1", at = [0.23, 69.56] },
+    { label = "B25", on = "li1", at = [1.61, 69.56] }, { label = "AND25", on = "li1", at = [3.45, 69.56] },
+    { label = "OR25", on = "li1", at = [7.13, 69.56] }, { label = "XOR25", on = "li1", at = [12.19, 69.56] },
+    { label = "A26", on = "li1", at = [0.23, 71.88] }, { label = "B26", on = "li1", at = [1.61, 71.88] },
+    { label = "AND26", on = "li1", at = [3.45, 71.88] }, { label = "OR26", on = "li1", at = [7.13, 71.88] },
+    { label = "XOR26", on = "li1", at = [12.19, 71.88] }, { label = "A27", on = "li1", at = [0.23, 75] },
+    { label = "B27", on = "li1", at = [1.61, 75] }, { label = "AND27", on = "li1", at = [3.45, 75] },
+    { label = "OR27", on = "li1", at = [7.13, 75] }, { label = "XOR27", on = "li1", at = [12.19, 75] },
+    { label = "A28", on = "li1", at = [0.23, 77.32] }, { label = "B28", on = "li1", at = [1.61, 77.32] },
+    { label = "AND28", on = "li1", at = [3.45, 77.32] }, { label = "OR28", on = "li1", at = [7.13, 77.32] },
+    { label = "XOR28", on = "li1", at = [12.19, 77.32] }, { label = "A29", on = "li1", at = [0.23, 80.44] },
+    { label = "B29", on = "li1", at = [1.61, 80.44] }, { label = "AND29", on = "li1", at = [3.45, 80.44] },
+    { label = "OR29", on = "li1", at = [7.13, 80.44] }, { label = "XOR29", on = "li1", at = [12.19, 80.44] },
+    { label = "A30", on = "li1", at = [0.23, 82.76] }, { label = "B30", on = "li1", at = [1.61, 82.76] },
+    { label = "AND30", on = "li1", at = [3.45, 82.76] }, { label = "OR30", on = "li1", at = [7.13, 82.76] },
+    { label = "XOR30", on = "li1", at = [12.19, 82.76] }, { label = "A31", on = "li1", at = [0.23, 85.88] },
+    { label = "B31", on = "li1", at = [1.61, 85.88] }, { label = "AND31", on = "li1", at = [3.45, 85.88] },
+    { label = "OR31", on = "li1", at = [7.13, 85.88] }, { label = "XOR31", on = "li1", at = [12.19, 85.88] },
+    { label = "GND", on = "met1", at = [-0.95, 1] }, { label = "VDD", on = "met1", at = [13.83, 4] },
+    { pin = "A[31:0]", at = [-10, 1] }, { pin = "B[31:0]", at = [-10, -1] },
+    { pin = "AND[31:0]", at = [10, 2], flip = true }, { pin = "OR[31:0]", at = [10, 0], flip = true },
+    { pin = "XOR[31:0]", at = [10, -2], flip = true }, { symbol = "logic_bit", at = [0, 0], copies = 32 },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-10, -1], [-3, -1]] }, { wire = [[3, 2], [10, 2]] },
+    { wire = [[3, 0], [10, 0]] }, { wire = [[3, -2], [10, -2]] },
+]
+check = ["placed(cell='logic_bit', count=32)", "agrees()", "no_violations()"]
+hint = "The two arrays fit into each other like the teeth of two combs. The lowest row begins at y = 0, and is the right way up. The highest one ends at y = 87.04."
+solution = [
+    { cell = "logic_bit", at = [0, 0], rows = 16, pitch = 5.44 },
+    { cell = "logic_bit", at = [0, 5.44], turn = "upside_down", rows = 16, pitch = 5.44 },
+    ["met1", -1.2, -0.24, -0.7, 87.28], ["met1", 13.58, 2.48, 14.08, 84.56], ["met1", -0.7, -0.24, 0, 0.24],
+    ["met1", -0.7, 5.2, 0, 5.68], ["met1", -0.7, 10.64, 0, 11.12], ["met1", -0.7, 16.08, 0, 16.56],
+    ["met1", -0.7, 21.52, 0, 22], ["met1", -0.7, 26.96, 0, 27.44], ["met1", -0.7, 32.4, 0, 32.88],
+    ["met1", -0.7, 37.84, 0, 38.32], ["met1", -0.7, 43.28, 0, 43.76], ["met1", -0.7, 48.72, 0, 49.2],
+    ["met1", -0.7, 54.16, 0, 54.64], ["met1", -0.7, 59.6, 0, 60.08], ["met1", -0.7, 65.04, 0, 65.52],
+    ["met1", -0.7, 70.48, 0, 70.96], ["met1", -0.7, 75.92, 0, 76.4], ["met1", -0.7, 81.36, 0, 81.84],
+    ["met1", -0.7, 86.8, 0, 87.28], ["met1", 12.88, 2.48, 13.58, 2.96], ["met1", 12.88, 7.92, 13.58, 8.4],
+    ["met1", 12.88, 13.36, 13.58, 13.84], ["met1", 12.88, 18.8, 13.58, 19.28], ["met1", 12.88, 24.24, 13.58, 24.72],
+    ["met1", 12.88, 29.68, 13.58, 30.16], ["met1", 12.88, 35.12, 13.58, 35.6], ["met1", 12.88, 40.56, 13.58, 41.04],
+    ["met1", 12.88, 46, 13.58, 46.48], ["met1", 12.88, 51.44, 13.58, 51.92], ["met1", 12.88, 56.88, 13.58, 57.36],
+    ["met1", 12.88, 62.32, 13.58, 62.8], ["met1", 12.88, 67.76, 13.58, 68.24], ["met1", 12.88, 73.2, 13.58, 73.68],
+    ["met1", 12.88, 78.64, 13.58, 79.12], ["met1", 12.88, 84.08, 13.58, 84.56],
+    { label = "A0", on = "li1", at = [0.23, 1.16] }, { label = "B0", on = "li1", at = [1.61, 1.16] },
+    { label = "AND0", on = "li1", at = [3.45, 1.16] }, { label = "OR0", on = "li1", at = [7.13, 1.16] },
+    { label = "XOR0", on = "li1", at = [12.19, 1.16] }, { label = "A1", on = "li1", at = [0.23, 4.28] },
+    { label = "B1", on = "li1", at = [1.61, 4.28] }, { label = "AND1", on = "li1", at = [3.45, 4.28] },
+    { label = "OR1", on = "li1", at = [7.13, 4.28] }, { label = "XOR1", on = "li1", at = [12.19, 4.28] },
+    { label = "A2", on = "li1", at = [0.23, 6.6] }, { label = "B2", on = "li1", at = [1.61, 6.6] },
+    { label = "AND2", on = "li1", at = [3.45, 6.6] }, { label = "OR2", on = "li1", at = [7.13, 6.6] },
+    { label = "XOR2", on = "li1", at = [12.19, 6.6] }, { label = "A3", on = "li1", at = [0.23, 9.72] },
+    { label = "B3", on = "li1", at = [1.61, 9.72] }, { label = "AND3", on = "li1", at = [3.45, 9.72] },
+    { label = "OR3", on = "li1", at = [7.13, 9.72] }, { label = "XOR3", on = "li1", at = [12.19, 9.72] },
+    { label = "A4", on = "li1", at = [0.23, 12.04] }, { label = "B4", on = "li1", at = [1.61, 12.04] },
+    { label = "AND4", on = "li1", at = [3.45, 12.04] }, { label = "OR4", on = "li1", at = [7.13, 12.04] },
+    { label = "XOR4", on = "li1", at = [12.19, 12.04] }, { label = "A5", on = "li1", at = [0.23, 15.16] },
+    { label = "B5", on = "li1", at = [1.61, 15.16] }, { label = "AND5", on = "li1", at = [3.45, 15.16] },
+    { label = "OR5", on = "li1", at = [7.13, 15.16] }, { label = "XOR5", on = "li1", at = [12.19, 15.16] },
+    { label = "A6", on = "li1", at = [0.23, 17.48] }, { label = "B6", on = "li1", at = [1.61, 17.48] },
+    { label = "AND6", on = "li1", at = [3.45, 17.48] }, { label = "OR6", on = "li1", at = [7.13, 17.48] },
+    { label = "XOR6", on = "li1", at = [12.19, 17.48] }, { label = "A7", on = "li1", at = [0.23, 20.6] },
+    { label = "B7", on = "li1", at = [1.61, 20.6] }, { label = "AND7", on = "li1", at = [3.45, 20.6] },
+    { label = "OR7", on = "li1", at = [7.13, 20.6] }, { label = "XOR7", on = "li1", at = [12.19, 20.6] },
+    { label = "A8", on = "li1", at = [0.23, 22.92] }, { label = "B8", on = "li1", at = [1.61, 22.92] },
+    { label = "AND8", on = "li1", at = [3.45, 22.92] }, { label = "OR8", on = "li1", at = [7.13, 22.92] },
+    { label = "XOR8", on = "li1", at = [12.19, 22.92] }, { label = "A9", on = "li1", at = [0.23, 26.04] },
+    { label = "B9", on = "li1", at = [1.61, 26.04] }, { label = "AND9", on = "li1", at = [3.45, 26.04] },
+    { label = "OR9", on = "li1", at = [7.13, 26.04] }, { label = "XOR9", on = "li1", at = [12.19, 26.04] },
+    { label = "A10", on = "li1", at = [0.23, 28.36] }, { label = "B10", on = "li1", at = [1.61, 28.36] },
+    { label = "AND10", on = "li1", at = [3.45, 28.36] }, { label = "OR10", on = "li1", at = [7.13, 28.36] },
+    { label = "XOR10", on = "li1", at = [12.19, 28.36] }, { label = "A11", on = "li1", at = [0.23, 31.48] },
+    { label = "B11", on = "li1", at = [1.61, 31.48] }, { label = "AND11", on = "li1", at = [3.45, 31.48] },
+    { label = "OR11", on = "li1", at = [7.13, 31.48] }, { label = "XOR11", on = "li1", at = [12.19, 31.48] },
+    { label = "A12", on = "li1", at = [0.23, 33.8] }, { label = "B12", on = "li1", at = [1.61, 33.8] },
+    { label = "AND12", on = "li1", at = [3.45, 33.8] }, { label = "OR12", on = "li1", at = [7.13, 33.8] },
+    { label = "XOR12", on = "li1", at = [12.19, 33.8] }, { label = "A13", on = "li1", at = [0.23, 36.92] },
+    { label = "B13", on = "li1", at = [1.61, 36.92] }, { label = "AND13", on = "li1", at = [3.45, 36.92] },
+    { label = "OR13", on = "li1", at = [7.13, 36.92] }, { label = "XOR13", on = "li1", at = [12.19, 36.92] },
+    { label = "A14", on = "li1", at = [0.23, 39.24] }, { label = "B14", on = "li1", at = [1.61, 39.24] },
+    { label = "AND14", on = "li1", at = [3.45, 39.24] }, { label = "OR14", on = "li1", at = [7.13, 39.24] },
+    { label = "XOR14", on = "li1", at = [12.19, 39.24] }, { label = "A15", on = "li1", at = [0.23, 42.36] },
+    { label = "B15", on = "li1", at = [1.61, 42.36] }, { label = "AND15", on = "li1", at = [3.45, 42.36] },
+    { label = "OR15", on = "li1", at = [7.13, 42.36] }, { label = "XOR15", on = "li1", at = [12.19, 42.36] },
+    { label = "A16", on = "li1", at = [0.23, 44.68] }, { label = "B16", on = "li1", at = [1.61, 44.68] },
+    { label = "AND16", on = "li1", at = [3.45, 44.68] }, { label = "OR16", on = "li1", at = [7.13, 44.68] },
+    { label = "XOR16", on = "li1", at = [12.19, 44.68] }, { label = "A17", on = "li1", at = [0.23, 47.8] },
+    { label = "B17", on = "li1", at = [1.61, 47.8] }, { label = "AND17", on = "li1", at = [3.45, 47.8] },
+    { label = "OR17", on = "li1", at = [7.13, 47.8] }, { label = "XOR17", on = "li1", at = [12.19, 47.8] },
+    { label = "A18", on = "li1", at = [0.23, 50.12] }, { label = "B18", on = "li1", at = [1.61, 50.12] },
+    { label = "AND18", on = "li1", at = [3.45, 50.12] }, { label = "OR18", on = "li1", at = [7.13, 50.12] },
+    { label = "XOR18", on = "li1", at = [12.19, 50.12] }, { label = "A19", on = "li1", at = [0.23, 53.24] },
+    { label = "B19", on = "li1", at = [1.61, 53.24] }, { label = "AND19", on = "li1", at = [3.45, 53.24] },
+    { label = "OR19", on = "li1", at = [7.13, 53.24] }, { label = "XOR19", on = "li1", at = [12.19, 53.24] },
+    { label = "A20", on = "li1", at = [0.23, 55.56] }, { label = "B20", on = "li1", at = [1.61, 55.56] },
+    { label = "AND20", on = "li1", at = [3.45, 55.56] }, { label = "OR20", on = "li1", at = [7.13, 55.56] },
+    { label = "XOR20", on = "li1", at = [12.19, 55.56] }, { label = "A21", on = "li1", at = [0.23, 58.68] },
+    { label = "B21", on = "li1", at = [1.61, 58.68] }, { label = "AND21", on = "li1", at = [3.45, 58.68] },
+    { label = "OR21", on = "li1", at = [7.13, 58.68] }, { label = "XOR21", on = "li1", at = [12.19, 58.68] },
+    { label = "A22", on = "li1", at = [0.23, 61] }, { label = "B22", on = "li1", at = [1.61, 61] },
+    { label = "AND22", on = "li1", at = [3.45, 61] }, { label = "OR22", on = "li1", at = [7.13, 61] },
+    { label = "XOR22", on = "li1", at = [12.19, 61] }, { label = "A23", on = "li1", at = [0.23, 64.12] },
+    { label = "B23", on = "li1", at = [1.61, 64.12] }, { label = "AND23", on = "li1", at = [3.45, 64.12] },
+    { label = "OR23", on = "li1", at = [7.13, 64.12] }, { label = "XOR23", on = "li1", at = [12.19, 64.12] },
+    { label = "A24", on = "li1", at = [0.23, 66.44] }, { label = "B24", on = "li1", at = [1.61, 66.44] },
+    { label = "AND24", on = "li1", at = [3.45, 66.44] }, { label = "OR24", on = "li1", at = [7.13, 66.44] },
+    { label = "XOR24", on = "li1", at = [12.19, 66.44] }, { label = "A25", on = "li1", at = [0.23, 69.56] },
+    { label = "B25", on = "li1", at = [1.61, 69.56] }, { label = "AND25", on = "li1", at = [3.45, 69.56] },
+    { label = "OR25", on = "li1", at = [7.13, 69.56] }, { label = "XOR25", on = "li1", at = [12.19, 69.56] },
+    { label = "A26", on = "li1", at = [0.23, 71.88] }, { label = "B26", on = "li1", at = [1.61, 71.88] },
+    { label = "AND26", on = "li1", at = [3.45, 71.88] }, { label = "OR26", on = "li1", at = [7.13, 71.88] },
+    { label = "XOR26", on = "li1", at = [12.19, 71.88] }, { label = "A27", on = "li1", at = [0.23, 75] },
+    { label = "B27", on = "li1", at = [1.61, 75] }, { label = "AND27", on = "li1", at = [3.45, 75] },
+    { label = "OR27", on = "li1", at = [7.13, 75] }, { label = "XOR27", on = "li1", at = [12.19, 75] },
+    { label = "A28", on = "li1", at = [0.23, 77.32] }, { label = "B28", on = "li1", at = [1.61, 77.32] },
+    { label = "AND28", on = "li1", at = [3.45, 77.32] }, { label = "OR28", on = "li1", at = [7.13, 77.32] },
+    { label = "XOR28", on = "li1", at = [12.19, 77.32] }, { label = "A29", on = "li1", at = [0.23, 80.44] },
+    { label = "B29", on = "li1", at = [1.61, 80.44] }, { label = "AND29", on = "li1", at = [3.45, 80.44] },
+    { label = "OR29", on = "li1", at = [7.13, 80.44] }, { label = "XOR29", on = "li1", at = [12.19, 80.44] },
+    { label = "A30", on = "li1", at = [0.23, 82.76] }, { label = "B30", on = "li1", at = [1.61, 82.76] },
+    { label = "AND30", on = "li1", at = [3.45, 82.76] }, { label = "OR30", on = "li1", at = [7.13, 82.76] },
+    { label = "XOR30", on = "li1", at = [12.19, 82.76] }, { label = "A31", on = "li1", at = [0.23, 85.88] },
+    { label = "B31", on = "li1", at = [1.61, 85.88] }, { label = "AND31", on = "li1", at = [3.45, 85.88] },
+    { label = "OR31", on = "li1", at = [7.13, 85.88] }, { label = "XOR31", on = "li1", at = [12.19, 85.88] },
+    { label = "GND", on = "met1", at = [-0.95, 1] }, { label = "VDD", on = "met1", at = [13.83, 4] },
+    { pin = "A[31:0]", at = [-10, 1] }, { pin = "B[31:0]", at = [-10, -1] },
+    { pin = "AND[31:0]", at = [10, 2], flip = true }, { pin = "OR[31:0]", at = [10, 0], flip = true },
+    { pin = "XOR[31:0]", at = [10, -2], flip = true }, { symbol = "logic_bit", at = [0, 0], copies = 32 },
+    { wire = [[-10, 1], [-3, 1]] }, { wire = [[-10, -1], [-3, -1]] }, { wire = [[3, 2], [10, 2]] },
+    { wire = [[3, 0], [10, 0]] }, { wire = [[3, -2], [10, -2]] },
+]
+keep = "my_logic32"
+
+[[step]]
+kind = "probe"
+title = "Use it"
+text = """
+Simulate it. Set **A** to 12 and **B** to 10. Those are `1100` and `1010`, so you know what should come out.
+
+Then try the NOT: **B** = 4294967295 is 32 times a 1. For **A** = 0, every bit of XOR should be 1.
+"""
+view = "both"
+rows = ["A[32]=12, B[32]=10", "A[32]=0, B[32]=4294967295"]
+hint = "You can type a number for all 32 bits at once. The schematic shows what is on each bus, as a number."
+
+[[step]]
+kind = "number"
+title = "How fast?"
+text = """
+A sum takes time, as the carry has to go through every bit. Your adder for 32 bits has a path of 64 gates.
+
+How many gates does the longest path from A to XOR have, here? Count the whole `xor2` as **one**.
+"""
+answer = 1
+reply = "Yes, just one, and it would be the same for a million bits. That is what \"bit by bit\" means for the speed."
+hint = "No bit waits for another one."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- draw 32 wires as one, and 32 cells as one
+- stack rows of cells so that they share their supplies
+
+That tower is the beginning of the ALU's floor plan: one row for each bit. The other parts will go next to it, in rows of the same height, so that a bit goes straight across from one part to the next.
+
+Next: which of two numbers is less?
+"""
