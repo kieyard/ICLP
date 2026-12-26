@@ -6,7 +6,7 @@ use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
 use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
 use iclp_geom::{Coord, Orientation, Rect, Region};
-use iclp_sim::{Adder, Formula, Memory, Next, Pins, Simulator, TruthTable, When};
+use iclp_sim::{Adder, Alu, Formula, Memory, Next, Pins, Simulator, TruthTable, When};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
 use std::cell::OnceCell;
@@ -224,6 +224,14 @@ pub enum Check {
         /// `subtracts(bits=8)`: it can also subtract.
         subtracts: bool,
     },
+    /// `shifts(bits=32)`: it moves a number to the left or right, going by the names
+    /// of its pins, and everything that is tried is right.
+    Calculates {
+        /// How many bits.
+        bits: usize,
+        /// `calculates(bits=32)`: it is a whole ALU, and not only a shifter.
+        all: bool,
+    },
     /// `clocked(wire='Q', next='D')`, `follows(wire='Q', is='D', when='EN')` or
     /// `counts(wire='PC', bits=32, by=4, reset='RST')`: what the wire remembers,
     /// over many changes of the inputs. The clock is CLK, unless `clock` says so.
@@ -345,6 +353,10 @@ impl Check {
             "adds" | "subtracts" => Check::Adds {
                 bits: args.number("bits")?.ok_or("needs `bits`")?,
                 subtracts: name == "subtracts",
+            },
+            "shifts" | "calculates" => Check::Calculates {
+                bits: args.number("bits")?.ok_or("needs `bits`")?,
+                all: name == "calculates",
             },
             "clocked" | "follows" | "counts" => {
                 let mut text = (String::new(), String::new());
@@ -518,6 +530,15 @@ impl Check {
                     count > 0 && a.test(start, pins, count).wrong == 0
                 })
             }
+            Check::Calculates { bits, all } => {
+                let (start, pins) = d.simulator();
+                let alu = Alu::new(pins);
+                let alu = alu.filter(|a| a.bits() == *bits && a.is_shifter() != *all);
+                alu.is_some_and(|a| {
+                    let count = d.circuit().transistors.len();
+                    count > 0 && a.is_right(start, pins, count)
+                })
+            }
             Check::Remembers { memory, .. } => remembers(d, memory).is_ok(),
             Check::RunsAt { ns } => runs_at(d, *ns).is_ok(),
             Check::Placed {
@@ -643,6 +664,12 @@ impl Check {
                     "Adds"
                 };
                 format!("{what} numbers of {bits} bits correctly")
+            }
+            Check::Calculates { bits, all: false } => {
+                format!("Moves numbers of {bits} bits by any distance, both ways")
+            }
+            Check::Calculates { bits, all: true } => {
+                format!("Gets all ten calculations right, with numbers of {bits} bits")
             }
             Check::RunsAt { ns } => format!("Its clock can tick every {ns} ns"),
             Check::Remembers { memory, text } => {

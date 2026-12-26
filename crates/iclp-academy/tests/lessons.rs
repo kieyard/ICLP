@@ -918,7 +918,7 @@ fn cells_worth_keeping_are_finished() {
             for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
-            let out = ["Y", "S", "S0", "Q", "Q0", "PC0", "OR", "OR0", "LT"]
+            let out = ["Y", "Y0", "S", "S0", "Q", "Q0", "PC0", "OR", "OR0", "LT"]
                 .iter()
                 .any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
@@ -1221,6 +1221,45 @@ fn ready_made_adders_add() {
         assert!(
             tested.wrong == 0 && tested.tried > 400,
             "{cell}: {tested:?}"
+        );
+    }
+}
+
+/// The shifter and the ALU of E11. With two pins the wrong way round, they don't
+/// pass, and it says which answers are wrong.
+#[test]
+fn the_ready_made_alu_calculates() {
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    for (cell, transistors, pins) in [
+        ("shifter32", 3142, ["N0", "N1"]),
+        ("alu32", 7308, ["F0", "F1"]),
+    ] {
+        let (lib, top) = cell_of(cell, &sky);
+        let circuit = iclp_extract::circuit(&lib, top, &sky);
+        assert_eq!(circuit.transistors.len(), transistors, "{cell}");
+        let start = iclp_sim::Simulator::new(&circuit, &sky);
+        let mut all = iclp_sim::Pins::new(&circuit, &start);
+        let alu = iclp_sim::Alu::new(&all).unwrap();
+        assert_eq!((alu.bits(), alu.is_shifter()), (32, cell == "shifter32"));
+        let tested = alu.test(&start, &all, transistors);
+        assert!(
+            tested.wrong == 0 && tested.tried > 300,
+            "{cell}: {tested:?}"
+        );
+
+        let [a, b] = pins.map(|name| all.inputs.iter().position(|p| p.name == name).unwrap());
+        let nets = std::mem::take(&mut all.inputs[a].nets);
+        let nets = std::mem::replace(&mut all.inputs[b].nets, nets);
+        all.inputs[a].nets = nets;
+        assert!(!alu.is_right(&start, &all, transistors));
+        let tested = alu.test(&start, &all, transistors);
+        assert_eq!(tested.examples.len(), 20, "{cell}");
+        let mistakes = &tested.examples;
+        // The ALU does "less than" instead.
+        let mut texts = mistakes.iter().map(|m| &m.text);
+        assert!(
+            texts.any(|t| t.contains("moved left by 1:")),
+            "{mistakes:?}"
         );
     }
 }

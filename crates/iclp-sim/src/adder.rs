@@ -60,7 +60,7 @@ pub struct Tested {
 }
 
 /// The places of `name0`, `name1` and so on. Nothing if one is missing.
-fn bus(pins: &[Pin], name: &str) -> Vec<usize> {
+pub(crate) fn bus(pins: &[Pin], name: &str) -> Vec<usize> {
     let place = |i: usize| {
         let bit = format!("{name}{i}");
         pins.iter().position(|p| p.name.eq_ignore_ascii_case(&bit))
@@ -79,8 +79,30 @@ fn bus(pins: &[Pin], name: &str) -> Vec<usize> {
     }
 }
 
-fn low(bits: usize) -> u64 {
+/// The largest number with this many bits.
+pub(crate) fn low(bits: usize) -> u64 {
     u64::MAX >> (64 - bits)
+}
+
+/// Random numbers, the same ones every time.
+pub(crate) struct Random(u64);
+
+impl Random {
+    pub(crate) fn new() -> Random {
+        Random(0x2545_F491_4F6C_DD1D)
+    }
+
+    pub(crate) fn next(&mut self) -> u64 {
+        let mut half = || {
+            // The xorshift generator by George Marsaglia.
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            // The upper half of its bits is the more random one.
+            self.0 >> 32
+        };
+        half() | half() << 32
+    }
 }
 
 impl Adder {
@@ -237,19 +259,11 @@ impl Adder {
             pairs.extend([(one, one), (max, one), (one, max), (one - 1, 1), (one, 0)]);
         }
         let mut out = every(&mut pairs.into_iter());
-        let mut state = 0x2545_F491_4F6C_DD1D_u64;
-        let mut next = || {
-            // The xorshift generator by George Marsaglia.
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            state
-        };
+        let mut numbers = Random::new();
         for i in 0..random {
             let (c, s) = ways[i % ways.len()];
-            // The upper half of its bits is the more random one.
-            let mut number = || (next() >> 32 | next() >> 32 << 32) & max;
-            out.push(self.sum(number(), number(), c, s));
+            let (a, b) = (numbers.next() & max, numbers.next() & max);
+            out.push(self.sum(a, b, c, s));
         }
         (out, false)
     }

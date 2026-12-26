@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E11.7"
+title = "Recap"
+module = "The ALU"
+minutes = 10
+technology = "sky130"
+cpu = """
+The ALU is done. What is missing now is a place for the numbers: the memory and the registers.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What do you save?"
+text = """
+Your ALU works out the sum, the shift and everything else for every instruction, and then uses only one. Why not only do what is needed?
+"""
+
+[[step.choice]]
+text = "It would not be any faster"
+right = true
+reply = "Right. The multiplexer has to choose anyway, and all parts work at the same time. It does cost energy, so some chips hold the inputs of a part still while nobody needs it."
+
+[[step.choice]]
+text = "Transistors can't be switched off"
+reply = "They can. An AND in front of the inputs would do it."
+
+[[step.choice]]
+text = "It would give wrong results"
+reply = "No, it would work. It just doesn't save any time."
+
+[[step]]
+kind = "quiz"
+title = "A pair"
+text = """
+Why does a switch in your multiplexer need both an NMOS and a PMOS?
+"""
+
+[[step.choice]]
+text = "An NMOS alone gives a weak 1"
+right = true
+reply = "Right, and a PMOS alone gives a weak 0. Together, each does what it is good at."
+
+[[step.choice]]
+text = "To make it larger"
+reply = "It does get larger, but that is not why."
+
+[[step.choice]]
+text = "One lets signals in, and the other lets them out"
+reply = "Both conduct in both directions."
+
+[[step]]
+kind = "number"
+title = "Thirteen places"
+text = """
+A shifter for 32 bits has five rows, for 1, 2, 4, 8 and 16 places.
+
+How many of them move the number if N is **13**?
+"""
+answer = 3
+reply = "Yes: 8 + 4 + 1. In binary, 13 is `01101`, with three 1s."
+hint = "Write 13 in binary, and count the 1s."
+
+[[step]]
+kind = "quiz"
+title = "Less than"
+text = """
+A is the largest number with a sign, and B is −1. The top bit of A − B is 1, so the difference looks negative.
+
+How does your `less` still get it right?
+"""
+
+[[step.choice]]
+text = "It looks at the top bits of A and B first"
+right = true
+reply = "Right. They are different, so it already knows: the negative one is less. It only trusts the difference if the signs are the same."
+
+[[step.choice]]
+text = "It subtracts once more"
+reply = "One subtraction is enough."
+
+[[step.choice]]
+text = "It uses 64 bits"
+reply = "There are only 32, everywhere."
+
+[[step]]
+kind = "quiz"
+title = "On the floor"
+text = """
+What goes where in the floor plan of your ALU?
+"""
+
+[[step.choice]]
+text = "Every instruction has its own corner"
+reply = "Then the long wires between them would take most of the time."
+
+[[step.choice]]
+text = "Every bit has its own row"
+right = true
+reply = "Right. The numbers go across, and the control goes up. That keeps most wires short."
+
+[[step.choice]]
+text = "The largest part goes in the middle"
+reply = "Size doesn't decide it. What matters is which parts talk to each other."
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- build large multiplexers out of switches
+- draw 32 wires as one, and stack 32 rows of cells
+- compare numbers with and without a sign
+- move bits by any distance, with five rows of multiplexers
+- plan a layout so that its wires stay short
+
+In **My Library** are `my_mux4`, `my_less`, `my_shifter32`, and the whole `my_alu32`, with 7,308 transistors. It does every calculation of a 32-bit RISC-V processor.
+
+Your CPU can count its instructions, and it can calculate. But where do the numbers come from? In the next module, you'll build the smallest memory cell there is, and thousands of bits out of it.
+"""

@@ -16,6 +16,7 @@
 //! taken to be equally quick, where that matters.
 
 mod adder;
+mod alu;
 mod diagram;
 mod explain;
 mod flow;
@@ -28,6 +29,7 @@ pub mod spice;
 mod table;
 
 pub use adder::{Adder, Sum, Tested};
+pub use alu::{Alu, Calculated, Mistake, Op};
 pub use diagram::{diagram, flow_diagram};
 pub use explain::explain;
 pub use flow::{Part, Route, crosses, routes};

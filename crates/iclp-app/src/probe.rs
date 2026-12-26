@@ -12,8 +12,8 @@ use iclp_extract::Circuit;
 use iclp_geom::{Point, Rect};
 use iclp_sim::spice::Drive;
 use iclp_sim::{
-    Adder, Bus, Formula, Level, Pin, Pins, Route, Simulator, Stop, Sum, Switch, Tested, Timed,
-    TruthTable, diagram, explain, routes,
+    Adder, Alu, Bus, Calculated, Formula, Level, Pin, Pins, Route, Simulator, Stop, Sum, Switch,
+    Tested, Timed, TruthTable, diagram, explain, routes,
 };
 use iclp_tech::{Channel, LayerIndex, Technology};
 use std::collections::{BTreeMap, HashMap};
@@ -119,6 +119,8 @@ enum Table {
     All(TruthTable),
     /// Too big for a table, but it is an adder, so many sums were tried.
     Sums(Pins, Adder, Tested),
+    /// The same for a shifter or an ALU.
+    Calculations(Pins, Alu, Calculated),
     /// Why there is none.
     No(String),
 }
@@ -131,9 +133,14 @@ impl Table {
         };
         let start = Simulator::new(circuit, tech);
         let pins = Pins::new(circuit, &start);
+        let transistors = circuit.transistors.len();
+        if let Some(alu) = Alu::new(&pins) {
+            let tested = alu.test(&start, &pins, transistors);
+            return Table::Calculations(pins, alu, tested);
+        }
         match Adder::new(&pins) {
             Some(adder) => {
-                let tested = adder.test(&start, &pins, circuit.transistors.len());
+                let tested = adder.test(&start, &pins, transistors);
                 Table::Sums(pins, adder, tested)
             }
             None => Table::No(why),
@@ -543,6 +550,12 @@ impl Probe {
                 }
                 return;
             }
+            Some((_, Table::Calculations(pins, alu, tested))) => {
+                if let Some(row) = calculations(ui, alu, tested) {
+                    self.try_row(&pins.clone(), &row, circuit, tech);
+                }
+                return;
+            }
             Some((_, Table::No(why))) => {
                 ui.label(why);
                 return;
@@ -949,25 +962,55 @@ fn good_and_bad(ui: &egui::Ui) -> (Color32, Color32) {
 
 /// How testing an adder went. Returns a wrong sum if it is clicked.
 fn sums(ui: &mut egui::Ui, adder: &Adder, tested: &Tested) -> Option<Sum> {
-    let (good, bad) = good_and_bad(ui);
     ui.label(format!(
         "This adder has too many inputs to try them all, so ICLP tried {} sums: the ones where \
          adders often go wrong, and random numbers.",
         tested.tried
     ));
-    match tested.wrong {
-        0 => ui.colored_label(good, "Every sum is right."),
-        1 => ui.colored_label(bad, "1 sum is wrong. Click it to see why."),
-        n => ui.colored_label(bad, format!("{n} sums are wrong. Click one to see why.")),
+    let examples = tested.examples.iter().map(|s| adder.describe(s));
+    let i = mistakes(ui, "sum", tested.wrong, examples)?;
+    Some(tested.examples[i])
+}
+
+/// How testing a shifter or an ALU went. Returns the inputs of a wrong answer if
+/// it is clicked.
+fn calculations(ui: &mut egui::Ui, alu: &Alu, tested: &Calculated) -> Option<Vec<bool>> {
+    let (what, how) = match alu.is_shifter() {
+        true => ("shifter", "every distance, both ways"),
+        false => ("ALU", "all ten things it can work out"),
+    };
+    ui.label(format!(
+        "This {what} has too many inputs to try them all, so ICLP tried {} calculations: {how}, \
+         with numbers where they often go wrong and random ones.",
+        tested.tried
+    ));
+    let examples = tested.examples.iter().map(|m| m.text.clone());
+    let i = mistakes(ui, "answer", tested.wrong, examples)?;
+    Some(tested.examples[i].inputs.clone())
+}
+
+/// How many were wrong, and a list of the first few. Returns the one that is
+/// clicked.
+fn mistakes(
+    ui: &mut egui::Ui,
+    what: &str,
+    wrong: usize,
+    examples: impl Iterator<Item = String>,
+) -> Option<usize> {
+    let (good, bad) = good_and_bad(ui);
+    match wrong {
+        0 => ui.colored_label(good, format!("Every {what} is right.")),
+        1 => ui.colored_label(bad, format!("1 {what} is wrong. Click it to see why.")),
+        n => ui.colored_label(bad, format!("{n} {what}s are wrong. Click one to see why.")),
     };
     let mut clicked = None;
     egui::ScrollArea::vertical()
         .id_salt("sums")
         .max_height(220.0)
         .show(ui, |ui| {
-            for s in &tested.examples {
-                if ui.selectable_label(false, adder.describe(s)).clicked() {
-                    clicked = Some(*s);
+            for (i, text) in examples.enumerate() {
+                if ui.selectable_label(false, text).clicked() {
+                    clicked = Some(i);
                 }
             }
         });

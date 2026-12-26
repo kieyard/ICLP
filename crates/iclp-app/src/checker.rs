@@ -17,6 +17,10 @@ pub const LIVE_LIMIT: usize = 200_000;
 /// between two frames, so it has to be quicker.
 pub const FOLLOW_LIMIT: usize = 40_000;
 
+/// The same while a tool that needs the wires is on, such as Simulate. A short
+/// wait after a change is better than no answer. A 32-bit ALU has 143,000.
+pub const WATCH_LIMIT: usize = 250_000;
+
 /// Which state of which design a result belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key {

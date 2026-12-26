@@ -112,6 +112,9 @@ lessons![
     "E11-datapath-and-alu/2-choosing-one-of-eight.toml",
     "E11-datapath-and-alu/3-32-at-a-time.toml",
     "E11-datapath-and-alu/4-which-one-is-less.toml",
+    "E11-datapath-and-alu/5-moving-the-bits.toml",
+    "E11-datapath-and-alu/6-putting-the-alu-together.toml",
+    "E11-datapath-and-alu/7-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.
