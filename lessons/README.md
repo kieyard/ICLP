@@ -169,7 +169,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `read` | reads | nothing |
 | `draw` | draws until every check passes | `check`, `solution`, `hint`, and usually `ghost` |
 | `mistake` | does something wrong on purpose, then fixes it | `breaks` (a rule) or `makes` (a check from the table below), `broken`, `after`, `fixed`, `hint`, and usually `ghost`; can have `check` for the fix |
-| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`); `in_order = true` wants the rows one after the other, for a circuit that remembers |
+| `probe` | simulates the drawing and tries combinations of the inputs | `rows`, such as `["A=0, B=1", "A=1, B=1"]` (`A[8]=200` is short for A0 to A7), and `hint`; `wire` is one to click in every row, and `gives` lists its levels (`0`, `1`, `X` or `Z`, or `?` if any will do); `in_order = true` wants the rows one after the other, for a circuit that remembers |
 | `spice` | looks at real voltages | `hint`; `raise` is an input to raise slowly, instead of trying every combination; `rest = true` shows what leaks when nothing changes; `load` is what each output has to fill, in fF. The result comes with ICLP, for learners without ngspice: see below |
 | `compare` | compares the drawing with a ready-made circuit | `circuit`, such as `nand2`, `same` (whether they are), `hint` |
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |

@@ -99,6 +99,10 @@ lessons![
     "B04-design-rules-and-drc/17-layers-nobody-draws.toml",
     "B04-design-rules-and-drc/18-lab-derive-a-rule.toml",
     "B04-design-rules-and-drc/19-recap.toml",
+    "E10-sequential-logic/1-circuits-with-a-memory.toml",
+    "E10-sequential-logic/2-the-sr-latch.toml",
+    "E10-sequential-logic/3-the-d-latch.toml",
+    "E10-sequential-logic/4-the-d-flip-flop.toml",
 ];
 
 /// Loads the lessons built into ICLP.

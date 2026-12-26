@@ -153,7 +153,7 @@ pub enum StepKind {
         rows: Vec<Vec<(String, bool)>>,
         /// The wire to look at, if there is one.
         wire: Option<String>,
-        /// Its level in each row, as the text says it is: 0, 1, X or Z.
+        /// Its level in each row, as the text says it is: 0, 1, X or Z, or ? for any.
         gives: Vec<String>,
         /// Whether the rows must be tried one after the other, for a circuit that
         /// remembers. Then the wire must have the level in `gives`, too.

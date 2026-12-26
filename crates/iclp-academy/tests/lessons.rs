@@ -614,6 +614,11 @@ fn rows_can_have_to_be_tried_in_order() {
     assert_eq!(met(false, "1"), 3);
     assert!(p.done());
 
+    let any = text.replace("[\"1\", \"0\", \"1\"]", "[\"?\", \"0\", \"1\"]");
+    let mut p = Player::new(Lesson::from_toml(&any, &tech).unwrap(), 1);
+    p.probed(&[("A".to_owned(), false)], Some((&["Y".to_owned()], "X")));
+    assert!(p.goals()[0].met, "any level will do for the first row");
+
     let same = text.replace("\"A=1\", \"A=0\"]", "\"A=0\", \"A=0\"]");
     let e = Lesson::from_toml(&same, &tech).unwrap_err().to_string();
     assert!(e.contains("two rows after each other are the same"), "{e}");
@@ -649,7 +654,7 @@ fn checks_follow_a_circuit_that_remembers() {
     assert!(goal.starts_with("Q1 becomes (not RST) and"), "{goal}");
     assert_eq!(trouble, "");
     let (goal, trouble) = try_it("follows(wire='Q0', is='CLK', when='RST')");
-    assert_eq!(goal, "Q0 is CLK while RST, and then keeps it");
+    assert_eq!(goal, "Q0 is CLK while RST is 1, and then keeps it");
     assert!(trouble.starts_with("With CLK = "), "{trouble}");
     let (_, trouble) = try_it("clocked(wire='Q', bits=5, next='D')");
     assert_eq!(trouble, "There is no pin called Q yet.");
@@ -907,7 +912,7 @@ fn cells_worth_keeping_are_finished() {
             for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
-            let out = ["Y", "S", "S0"].iter().any(|p| pins.contains(p));
+            let out = ["Y", "S", "S0", "Q"].iter().any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
             assert!(name.starts_with("my_"), "{at}: {name}");
             names.push(name.clone());
@@ -1064,6 +1069,38 @@ fn ready_made_cells_for_later_lessons_work() {
             };
             assert_eq!(2 * bit(carry) + bit("S"), ones);
         }
+    }
+}
+
+/// What a latch or a flip-flop does can't be said in a truth table.
+#[test]
+fn ready_made_cells_that_remember_work() {
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    let (count, table) = table_of("switches", &sky);
+    // Both switches closed, or both open, is not for this cell to decide.
+    assert_eq!((count, table.pins.inputs.len()), (4, 4));
+    for (cell, transistors, check) in [
+        (
+            "sr_latch",
+            8,
+            "follows(wire='Q', is='not SN', when='not (SN and RN)')",
+        ),
+        ("d_latch_nands", 16, "follows(wire='Q', is='D', when='EN')"),
+        ("d_latch", 10, "follows(wire='Q', is='D', when='EN')"),
+        ("dff", 22, "clocked(wire='Q', next='D')"),
+    ] {
+        let (lib, top) = cell_of(cell, &sky);
+        let report = iclp_drc::check(&lib, top, &sky).unwrap();
+        assert!(report.violations.is_empty(), "{cell}: {report:?}");
+        let circuit = iclp_extract::circuit(&lib, top, &sky);
+        assert_eq!(circuit.transistors.len(), transistors, "{cell}");
+        let check = Check::parse(check, &sky).unwrap();
+        let design = Design::new(&lib, top, &sky, &report);
+        assert!(
+            check.passes(&design, Tracing::default()),
+            "{cell}: {:?}",
+            check.trouble(&design)
+        );
     }
 }
 

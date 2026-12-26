@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E10.2"
+title = "Feedback: the SR latch"
+module = "Circuits that remember"
+minutes = 25
+technology = "sky130"
+cpu = """
+Two gates that hold each other in place. There is a loop like this in every bit of memory in your CPU.
+"""
+
+[[step]]
+kind = "read"
+title = "A loop"
+text = """
+Here are two inverters in a ring. The output of each one is the input of the other.
+
+Say that Q is 1. The first inverter makes a 0 of it, and the second makes that a 1 again. That's Q, so it stays 1. If Q is 0, it stays 0 in the same way.
+
+A signal that goes back to where it came from is called **feedback**. This loop remembers one bit, for as long as the power is on.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "nand2" }, { pin = "Q", at = [13, 0], flip = true }, { symbol = "inv", at = [0, 0] },
+    { symbol = "inv", at = [8, 0] }, { wire = [[3, 0], [5, 0]] }, { wire = [[11, 0], [13, 0]] },
+    { wire = [[12, 0], [12, 4], [-4, 4], [-4, 0], [-3, 0]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "What is missing?"
+text = """
+What can't you do with this loop?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "Read the bit"
+reply = "Q is right there. You can use it like any other output."
+
+[[step.choice]]
+text = "Change the bit"
+right = true
+reply = "Right. It has no inputs. When the power comes on, it ends up at 0 or 1 by chance, and it stays there."
+
+[[step.choice]]
+text = "Keep the bit for more than a moment"
+reply = "It keeps it for as long as it has power."
+
+[[step]]
+kind = "draw"
+title = "A loop with handles"
+text = """
+Use NANDs in place of the inverters, and each one has an input to spare. While that input is 1, a NAND is just an inverter for the other one.
+
+The two NANDs are placed. Close the loop:
+
+- **Q** goes to the free input of the lower NAND.
+- **QN** goes to the free input of the upper NAND.
+"""
+view = "schematic"
+start = [
+    { spare = "nand2" }, { pin = "SN", at = [-6, 6] }, { pin = "RN", at = [-6, -4] },
+    { pin = "Q", at = [13, 5], flip = true }, { pin = "QN", at = [13, -3], flip = true },
+    { symbol = "nand2", at = [4, 5] }, { symbol = "nand2", at = [4, -3] }, { wire = [[-6, 6], [1, 6]] },
+    { wire = [[-6, -4], [1, -4]] }, { wire = [[7, 5], [13, 5]] }, { wire = [[7, -3], [13, -3]] },
+]
+check = ["drawn(circuit='sr_latch')"]
+hint = "Press Wire. Click on the wire of Q, then twice in the space between the gates to make corners, then on the free pin of the lower NAND. The two wires have to cross once. That is fine, as long as there is no dot."
+solution = [
+    { spare = "nand2" }, { pin = "SN", at = [-6, 6] }, { pin = "RN", at = [-6, -4] },
+    { pin = "Q", at = [13, 5], flip = true }, { pin = "QN", at = [13, -3], flip = true },
+    { symbol = "nand2", at = [4, 5] }, { symbol = "nand2", at = [4, -3] }, { wire = [[-6, 6], [1, 6]] },
+    { wire = [[-6, -4], [1, -4]] }, { wire = [[7, 5], [13, 5]] }, { wire = [[7, -3], [13, -3]] },
+    { wire = [[9, 5], [9, 2], [-1, 2], [-1, -2], [1, -2]] }, { wire = [[9, -3], [9, 0], [0, 0], [0, 4], [1, 4]] },
+]
+
+[[step]]
+kind = "draw"
+title = "The same in metal"
+text = """
+Here are the cells: a NAND, a tap cell, and another NAND that's turned round. So the two outputs are near each other.
+
+Trace the two wires on `met1`. The upper one takes **Q** to the right, and the lower one takes **QN** to the left.
+
+Then label the pins on `li1`, from left to right: **SN**, **Q**, **QN** and **RN**. Q and QN are on the outputs of the NANDs.
+"""
+view = "both"
+start = [
+    { cell = "nand2", at = [0, 0] }, { cell = "tap", at = [2.3, 0] },
+    { cell = "nand2", at = [5.06, 0], turn = "left_to_right" }, { label = "VDD", on = "met1", at = [2.53, 2.72] },
+    { label = "GND", on = "met1", at = [2.53, 0] }, { pin = "SN", at = [-6, 6] }, { pin = "RN", at = [-6, -4] },
+    { pin = "Q", at = [13, 5], flip = true }, { pin = "QN", at = [13, -3], flip = true },
+    { symbol = "nand2", at = [4, 5] }, { symbol = "nand2", at = [4, -3] }, { wire = [[-6, 6], [1, 6]] },
+    { wire = [[-6, -4], [1, -4]] }, { wire = [[7, 5], [13, 5]] }, { wire = [[7, -3], [13, -3]] },
+    { wire = [[9, 5], [9, 2], [-1, 2], [-1, -2], [1, -2]] }, { wire = [[9, -3], [9, 0], [0, 0], [0, 4], [1, 4]] },
+]
+ghost = [
+    ["mcon", 0.845, 1.875, 1.015, 2.045], ["met1", 0.785, 1.845, 1.075, 2.075], ["met1", 0.815, 1.845, 3.565, 2.075],
+    ["met1", 3.335, 1.045, 3.565, 2.075], ["mcon", 3.365, 1.075, 3.535, 1.245], ["met1", 3.335, 1.015, 3.565, 1.305],
+    ["mcon", 4.045, 0.615, 4.215, 0.785], ["met1", 3.985, 0.585, 4.275, 0.815], ["met1", 1.495, 0.585, 4.245, 0.815],
+    ["met1", 1.495, 0.585, 1.725, 1.275], ["mcon", 1.525, 1.075, 1.695, 1.245], ["met1", 1.495, 1.015, 1.725, 1.305],
+]
+check = ["matches_ghost()", "no_violations()", "agrees()"]
+hint = "The output of a NAND is the tall piece of li1 in its middle. SN and RN are the pads at the two outer ends."
+solution = [
+    { cell = "nand2", at = [0, 0] }, { cell = "tap", at = [2.3, 0] },
+    { cell = "nand2", at = [5.06, 0], turn = "left_to_right" }, ["mcon", 0.845, 1.875, 1.015, 2.045],
+    ["met1", 0.785, 1.845, 1.075, 2.075], ["met1", 0.815, 1.845, 3.565, 2.075], ["met1", 3.335, 1.045, 3.565, 2.075],
+    ["mcon", 3.365, 1.075, 3.535, 1.245], ["met1", 3.335, 1.015, 3.565, 1.305], ["mcon", 4.045, 0.615, 4.215, 0.785],
+    ["met1", 3.985, 0.585, 4.275, 0.815], ["met1", 1.495, 0.585, 4.245, 0.815], ["met1", 1.495, 0.585, 1.725, 1.275],
+    ["mcon", 1.525, 1.075, 1.695, 1.245], ["met1", 1.495, 1.015, 1.725, 1.305],
+    { label = "SN", on = "li1", at = [0.23, 1.16] }, { label = "RN", on = "li1", at = [4.83, 1.16] },
+    { label = "Q", on = "li1", at = [1.15, 1.16] }, { label = "QN", on = "li1", at = [3.91, 1.16] },
+    { label = "VDD", on = "met1", at = [2.53, 2.72] }, { label = "GND", on = "met1", at = [2.53, 0] },
+    { pin = "SN", at = [-6, 6] }, { pin = "RN", at = [-6, -4] }, { pin = "Q", at = [13, 5], flip = true },
+    { pin = "QN", at = [13, -3], flip = true }, { symbol = "nand2", at = [4, 5] }, { symbol = "nand2", at = [4, -3] },
+    { wire = [[-6, 6], [1, 6]] }, { wire = [[-6, -4], [1, -4]] }, { wire = [[7, 5], [13, 5]] },
+    { wire = [[7, -3], [13, -3]] }, { wire = [[9, 5], [9, 2], [-1, 2], [-1, -2], [1, -2]] },
+    { wire = [[9, -3], [9, 0], [0, 0], [0, 4], [1, 4]] },
+]
+keep = "my_sr_latch"
+
+[[step]]
+kind = "probe"
+title = "Set, hold, reset, hold"
+text = """
+Click **Simulate**, and then **Q**. Now go through these four in order:
+
+1. RN = 1 and SN = 0. This **sets** the bit: Q is 1.
+2. SN back to 1. Nothing asks for anything now, and Q is still 1.
+3. RN = 0. This **resets** the bit: Q is 0.
+4. RN back to 1. Q is still 0.
+"""
+view = "both"
+rows = ["SN=0, RN=1", "SN=1, RN=1", "SN=1, RN=0", "SN=1, RN=1"]
+in_order = true
+wire = "Q"
+gives = ["1", "1", "0", "0"]
+hint = "Start with SN at 0 and RN at 1. Then change one input at a time, in the panel on the right."
+
+[[step]]
+kind = "quiz"
+title = "Two answers"
+text = """
+In the second and the last one, both inputs were 1. But Q was 1 the first time, and 0 the second. Why?
+"""
+
+[[step.choice]]
+text = "One of the NANDs is wrong"
+reply = "Both work. Each output is what a NAND should give for its two inputs."
+
+[[step.choice]]
+text = "Q floats when both inputs are 1"
+reply = "It would show Z then. One of the NANDs is driving it all the time."
+
+[[step.choice]]
+text = "It depends on what came before"
+right = true
+reply = "Right. That is what makes it memory. No truth table can say what Q is when both inputs are 1."
+
+[[step]]
+kind = "probe"
+title = "Round the loop"
+text = """
+Set the bit again, and let go of it. Then see what holds it there:
+
+1. Click **Q**. The path comes from VDD, through one PMOS. That one is on because **QN** is 0.
+2. Click **QN**. The path goes to GND, through two NMOS. One of them is on because **Q** is 1.
+
+Each wire keeps the other one where it is. That loop is the memory.
+"""
+view = "both"
+rows = ["SN=0, RN=1", "SN=1, RN=1"]
+in_order = true
+wire = "QN"
+gives = ["0", "0"]
+hint = "Set SN to 0 and RN to 1, then SN back to 1. Click QN in each of them."
+
+[[step]]
+kind = "probe"
+title = "Both at once"
+text = """
+What if you set and reset at the same time?
+
+1. Make SN **and** RN 0, and click **Q**. Both Q and QN are 1 now. So QN isn't the opposite of Q any more.
+2. Now let go of both **at the same moment**. To do that, open the **Truth table** and click its last row, `1 1`.
+
+Each NAND sees two 1s, so both outputs fall. Then each sees a 0, so both rise. It's a **race**, and which of the two wins, nobody can say. ICLP shows **X**.
+"""
+view = "both"
+rows = ["SN=0, RN=0", "SN=1, RN=1"]
+in_order = true
+wire = "Q"
+gives = ["1", "X"]
+hint = "If you let go of them one by one, the last one decides, and there is no X. Make both 0 again. Then click the last row of the truth table, which changes both at once."
+
+[[step]]
+kind = "quiz"
+title = "The rule"
+text = """
+How do you stay out of trouble with this latch?
+"""
+
+[[step.choice]]
+text = "Never make SN and RN 0 at the same time"
+right = true
+reply = "Right. In the next lesson, you will put two gates in front that make sure of that."
+
+[[step.choice]]
+text = "Always make SN 1 before RN"
+reply = "Then you still had both at 0 for a while, and Q and QN were the same."
+
+[[step.choice]]
+text = "Never make both of them 1"
+reply = "Both at 1 is how it holds its bit. It is there most of the time."
+
+[[step]]
+kind = "read"
+title = "Its name"
+text = """
+This is an **SR latch**: S for *set*, and R for *reset*. The N in SN and RN says that they do their job when they're **0**. You'll see many names like that.
+
+It isn't handy yet. You mostly have a bit on a wire, and want to say: *keep this one*. That's next.
+"""
