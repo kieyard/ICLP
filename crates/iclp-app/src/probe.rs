@@ -808,6 +808,7 @@ impl Probe {
         circuit: Option<&Circuit>,
         tech: &Technology,
         too_big: bool,
+        alone: bool,
     ) {
         if !self.on {
             return;
@@ -862,6 +863,7 @@ impl Probe {
         let room = ui.available_height();
         let height = match (self.show_table, self.quick.open) {
             (true, _) => room * 0.45,
+            _ if alone => room - 20.0,
             (_, true) => (room - 75.0).max(room * 0.6),
             _ => room * 0.6,
         };
@@ -1040,6 +1042,11 @@ fn memory(ui: &mut egui::Ui, ram: &Ram, stored: &Stored) {
         Ram::Cell { .. } => "This is a memory cell".to_owned(),
         Ram::Words { .. } => format!(
             "This is a memory with {} words of {} bits",
+            ram.words(),
+            ram.bits()
+        ),
+        Ram::Registers { .. } => format!(
+            "These are {} registers with {} bits, and x0 should always be 0",
             ram.words(),
             ram.bits()
         ),

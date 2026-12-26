@@ -168,7 +168,7 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
 5. **Lessons E11:** multiplexers, comparators, the shifter and the 32-bit ALU. ✅ Done.
 6. **Lessons E12:** the SRAM cell, memory arrays and the register file. The simulator
    understands memory cells: bit lines can be let go, and ngspice can write to a cell and
-   read it. (E12.1–E12.4 are done; the register file comes next.)
+   read it. ICLP tests all 32 registers through both ports. ✅ Done.
 
 **M5b: speaking RISC-V**
 

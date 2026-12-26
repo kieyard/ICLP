@@ -119,6 +119,9 @@ lessons![
     "E12-memory-and-register-file/2-six-transistors-one-bit.toml",
     "E12-memory-and-register-file/3-row-after-row.toml",
     "E12-memory-and-register-file/4-finding-the-right-row.toml",
+    "E12-memory-and-register-file/5-three-things-at-once.toml",
+    "E12-memory-and-register-file/6-memory-for-the-program.toml",
+    "E12-memory-and-register-file/7-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.

@@ -45,6 +45,18 @@ pub enum Update {
     MistakeMade(Option<usize>),
 }
 
+/// How a design does in a step.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marks {
+    /// The step it was marked for.
+    step: usize,
+    update: Update,
+    broken: bool,
+    goals: Vec<Goal>,
+    done: bool,
+    ghost: Vec<(String, Rect)>,
+}
+
 /// Follows a learner through a lesson.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
@@ -464,6 +476,46 @@ impl Player {
     /// Marks the design. Call it whenever the design has changed and been
     /// checked.
     pub fn update(&mut self, d: &Design) -> Update {
+        let marks = self.mark(d);
+        self.take(marks)
+    }
+
+    /// Whether marking the design is all it takes to finish this step.
+    pub fn is_marked(&self) -> bool {
+        matches!(
+            self.kind(),
+            StepKind::Draw { .. } | StepKind::Mistake { .. }
+        )
+    }
+
+    /// Shows these marks, if they are for this step.
+    pub fn take(&mut self, marks: Marks) -> Update {
+        if marks.step != self.step || !self.is_marked() {
+            return Update::None;
+        }
+        self.broken = marks.broken;
+        self.goals = marks.goals;
+        self.done = marks.done;
+        self.ghost = marks.ghost;
+        marks.update
+    }
+
+    /// Works out what [`Player::update`] would show. A large design can take
+    /// seconds, so this may be done on another thread, with a copy.
+    pub fn mark(&self, d: &Design) -> Marks {
+        let mut copy = self.clone();
+        let update = copy.work_out(d);
+        Marks {
+            step: copy.step,
+            update,
+            broken: copy.broken,
+            goals: copy.goals,
+            done: copy.done,
+            ghost: copy.ghost,
+        }
+    }
+
+    fn work_out(&mut self, d: &Design) -> Update {
         let mut result = Update::None;
         match &self.lesson.steps[self.step].kind {
             StepKind::Read

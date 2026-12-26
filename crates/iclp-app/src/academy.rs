@@ -7,10 +7,11 @@ use crate::checker::Key;
 use crate::rules::TaskForm;
 use eframe::egui::{self, Color32, RichText, TextFormat, text::LayoutJob};
 use iclp_academy::markdown::{self, Block, Span, Style};
-use iclp_academy::{Fault, Layout, Lesson, Player, Progress, StepKind};
+use iclp_academy::{Fault, Layout, Lesson, Marks, Player, Progress, StepKind};
 use iclp_edit::EditSession;
 use iclp_tech::Technology;
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
 /// The Academy's state.
 pub struct Academy {
@@ -25,6 +26,8 @@ pub struct Academy {
     pub player: Option<Player>,
     /// The state of the design that was last marked.
     pub marked: Option<Key>,
+    /// A large design that is being marked, and where the result will arrive.
+    pub marking: Option<(Key, Receiver<Marks>)>,
     /// Where the current lesson is in the list.
     current: usize,
     hint: bool,
@@ -91,6 +94,7 @@ impl Academy {
             welcome: false,
             player: None,
             marked: None,
+            marking: None,
             current: 0,
             hint: false,
             typed: String::new(),
@@ -170,10 +174,12 @@ impl Academy {
     pub fn leave_lesson(&mut self) {
         self.player = None;
         self.marked = None;
+        self.marking = None;
     }
 
     fn fresh_step(&mut self) {
         self.marked = None;
+        self.marking = None;
         self.hint = false;
         self.typed.clear();
         self.unreadable = false;
@@ -501,7 +507,13 @@ fn lesson(
                     }
                 }
             }
-            if player.done() && !player.goals().is_empty() {
+            if academy.marking.is_some() {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Checking your work\u{2026}");
+                });
+            } else if player.done() && !player.goals().is_empty() {
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new("Well done! Press Continue when you're ready.").color(good(ui)),

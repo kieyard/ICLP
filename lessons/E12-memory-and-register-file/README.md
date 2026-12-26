@@ -44,17 +44,23 @@
 - **Duration:** ~50 min
 - **Learning objectives:** Design a multi-ported register file: 2 read ports
   (rs1, rs2), 1 write port (rd), with x0 hard-wired to zero.
-- **Hands-on:** Build `my_regfile` from `my_reg32` (E10) with write-enable decoders
-  and two 32:1 read muxes (from E11). Option: a smaller 8-register version first.
-- **Planned mistake:** forget to hard-wire x0. A test program writes to x0 and
-  then reads a non-zero value, breaking the RISC-V spec.
-- **Check:** test vectors including x0 behaviour
+- **Hands-on:** Finish the cell: a ring with two doors, and an inverter and a switch for
+  each way out. Then put the whole register file together from ready-made columns, one
+  per register, and use it for `add x5, x6, x7`. (Building it from the flip-flops and
+  muxes of E10 and E11 would take about three times as many transistors.)
+- **Concepts:** ports; predecoding; one row of latches for all registers, which makes the
+  cells work like flip-flops.
+- **Planned mistake:** x0 is an ordinary register. It gives back the 42 that was written
+  to it, and DRC says nothing. The learner replaces it by a column with nothing to
+  remember.
+- **Check:** every register is written and read back through both ports, and x0 stays 0
 - **Where this goes in the CPU:** the decode/register-read and write-back stages.
 
 ### E12.6: Instruction and data memory for the capstone
 - **Duration:** ~20 min
 - **Learning objectives:** Understand that for the capstone, instruction and data
-  memory will be simulated models (or OpenRAM-generated macros), and why hand-building large memories isn't practical.
+  memory will be simulated models (or OpenRAM-generated macros), and why hand-building
+  large memories isn't practical. Bytes and words; why there are two memories.
 - **Check:** quiz
 
 ### E12.7: Recap

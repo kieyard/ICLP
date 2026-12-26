@@ -4190,7 +4190,7 @@ reg_cell = [
     { label = "R1", on = "met2", at = [3.4, 0.3] }, { label = "R1N", on = "met2", at = [3.74, 0.3] },
     { label = "R2N", on = "met2", at = [4.46, 0.3] }, { label = "R2", on = "met2", at = [4.8, 0.3] },
     { label = "DL", on = "met3", at = [1, 1.05] }, { label = "DLB", on = "met3", at = [1, 1.68] },
-    { label = "RA", on = "met3", at = [1, 0.42] }, { label = "RB", on = "met3", at = [1, 2.3] },
+    { label = "A", on = "met3", at = [1, 0.42] }, { label = "B", on = "met3", at = [1, 2.3] },
     { label = "GND", on = "met1", at = [0.5, 0] }, { label = "VDD", on = "met1", at = [0.5, 2.72] },
 ]
 
@@ -4236,7 +4236,7 @@ zero_cell = [
     ["met3", 0, 2.15, 5.52, 2.45], { label = "WL", on = "met2", at = [1.45, 0.3] },
     { label = "R1", on = "met2", at = [3.4, 0.3] }, { label = "R1N", on = "met2", at = [3.74, 0.3] },
     { label = "R2N", on = "met2", at = [4.46, 0.3] }, { label = "R2", on = "met2", at = [4.8, 0.3] },
-    { label = "RA", on = "met3", at = [1, 0.42] }, { label = "RB", on = "met3", at = [1, 2.3] },
+    { label = "A", on = "met3", at = [1, 0.42] }, { label = "B", on = "met3", at = [1, 2.3] },
     { label = "GND", on = "met1", at = [0.5, 0] }, { label = "VDD", on = "met1", at = [0.5, 2.72] },
 ]
 

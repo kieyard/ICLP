@@ -30,6 +30,7 @@ use iclp_render::Palette;
 use iclp_tech::Technology;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::mpsc::{TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 
 /// How the run ended, read by `main` after the window closes so a failed
@@ -1341,7 +1342,8 @@ impl IclpApp {
     }
 
     /// Marks the learner's work once the latest change has been checked.
-    fn mark_lesson(&mut self) {
+    fn mark_lesson(&mut self, ctx: &egui::Context) {
+        let shapes = self.shape_count();
         // What is inside a placed cell isn't the learner's whole drawing.
         if self.session.open_cells().len() > 1 {
             return;
@@ -1355,7 +1357,43 @@ impl IclpApp {
             return;
         }
         let lib = self.session.library();
-        let update = player.update(&Design::new(lib, key.cell, &self.tech, report));
+        let update = if shapes <= FOLLOW_LIMIT || !player.is_marked() {
+            player.update(&Design::new(lib, key.cell, &self.tech, report))
+        } else if let Some((of, marks)) = &self.academy.marking {
+            // Something changed in the meantime if it is for another state.
+            let (current, marks) = (*of == key, marks.try_recv());
+            if matches!(marks, Err(TryRecvError::Empty)) {
+                return;
+            }
+            self.academy.marking = None;
+            match marks {
+                Ok(marks) if current => player.take(marks),
+                // Only a bug can stop it without an answer. Don't try forever.
+                Err(_) if current => Update::None,
+                _ => {
+                    ctx.request_repaint();
+                    return;
+                }
+            }
+        } else {
+            let (done, marks) = channel();
+            let (copy, lib, tech, report) = (
+                player.clone(),
+                lib.clone(),
+                self.tech.clone(),
+                report.clone(),
+            );
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let marks = copy.mark(&Design::new(&lib, key.cell, &tech, &report));
+                // Nobody waits for it any more if the lesson was left.
+                if done.send(marks).is_ok() {
+                    ctx.request_repaint();
+                }
+            });
+            self.academy.marking = Some((key, marks));
+            return;
+        };
         self.academy.marked = Some(key);
         self.academy.note_rule_met(&self.tech);
         if let Update::MistakeMade(Some(i)) = update {
@@ -1563,7 +1601,8 @@ impl IclpApp {
                     if generating {
                         self.generate_panel(ui);
                     }
-                    self.probe_panel(ui, too_big);
+                    let alone = !(netlist || self.compare.on || self.nets.has_problems());
+                    self.probe_panel(ui, too_big, alone);
                     if netlist {
                         self.netlist_panel(ui);
                     }
@@ -1654,7 +1693,7 @@ impl IclpApp {
         let now = self.check_key();
         let too_big = shapes > WATCH_LIMIT;
         self.generate_panel(ui);
-        self.probe_panel(ui, too_big);
+        self.probe_panel(ui, too_big, false);
         self.compare_panel(ui, too_big);
         self.wires_panel(ui, too_big);
         let actions = problems::show(
@@ -1803,9 +1842,10 @@ impl IclpApp {
         }
     }
 
-    fn probe_panel(&mut self, ui: &mut egui::Ui, too_big: bool) {
+    /// What the simulator says. `alone` is whether there is nothing below it.
+    fn probe_panel(&mut self, ui: &mut egui::Ui, too_big: bool, alone: bool) {
         self.probe
-            .panel(ui, self.nets.circuit(), &self.tech, too_big);
+            .panel(ui, self.nets.circuit(), &self.tech, too_big, alone);
         if let Some(svg) = self.probe.take_picture() {
             self.save_diagram(&svg);
         }
@@ -2793,7 +2833,7 @@ impl eframe::App for IclpApp {
         self.follow_slice();
         self.follow_nets();
         self.follow_volts(ui.ctx());
-        self.mark_lesson();
+        self.mark_lesson(&ctx);
         if !self.can_generate() && self.session.tool() == Tool::Place {
             self.session.set_tool(Tool::Select);
         }
@@ -3168,14 +3208,19 @@ mod tests {
         app.live_check(&ctx);
         let start = std::time::Instant::now();
         while app.checker.busy() {
-            assert!(start.elapsed().as_secs() < 20, "no answer");
+            assert!(start.elapsed().as_secs() < 60, "no answer");
             std::thread::sleep(std::time::Duration::from_micros(200));
             app.live_check(&ctx);
         }
         app.follow_slice();
         app.follow_nets();
         app.follow_volts(&ctx);
-        app.mark_lesson();
+        app.mark_lesson(&ctx);
+        while app.academy.marking.is_some() {
+            assert!(start.elapsed().as_secs() < 90, "not marked");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            app.mark_lesson(&ctx);
+        }
     }
 
     #[test]

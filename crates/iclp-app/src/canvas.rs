@@ -18,6 +18,10 @@ use iclp_tech::Technology;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// The most edges of wires to draw at once.
+const MOST_EDGES: usize = 100_000;
+/// Anything smaller than this can't be seen, in points.
+const SPECK: f32 = 0.5;
 /// What a script marked.
 const SHOWN: Color32 = Color32::from_rgb(20, 90, 230);
 /// The most of its places that are drawn.
@@ -707,23 +711,41 @@ impl Canvas {
                 continue;
             }
             let style = palette.style(layer).1;
+            let line = Stroke::new(2.0, swatches::color(&style, 1.0));
+            let edges = self.edges(rect, region.outline().iter().map(|e| (e, line)));
+            let color = swatches::color(&style, if edges.is_some() { 0.45 } else { 0.9 });
             let mut fill = egui::Mesh::default();
             for r in region.rects() {
                 let r = self.screen_rect(rect, &r);
-                if r.intersects(rect) {
-                    fill.add_colored_rect(r, swatches::color(&style, 0.45));
+                if r.intersects(rect) && r.width().max(r.height()) >= SPECK {
+                    fill.add_colored_rect(r, color);
                 }
             }
             painter.add(fill);
-            let line = Stroke::new(2.0, swatches::color(&style, 1.0));
-            for (a, b) in region.outline() {
-                let a = self.to_screen(rect, [a.x as f64, a.y as f64]);
-                let b = self.to_screen(rect, [b.x as f64, b.y as f64]);
-                if Rect::from_two_pos(a, b).intersects(rect) {
-                    painter.line_segment([a, b], line);
-                }
+            for (ends, line) in edges.unwrap_or_default() {
+                painter.line_segment(ends, line);
             }
         }
+    }
+
+    /// The edges that are on screen. None if there are so many that they would
+    /// cover everything, and take more memory than a graphics card has.
+    fn edges<'a>(
+        &self,
+        rect: Rect,
+        all: impl Iterator<Item = (&'a (iclp_geom::Point, iclp_geom::Point), Stroke)>,
+    ) -> Option<Vec<([Pos2; 2], Stroke)>> {
+        let mut out = Vec::new();
+        for ((a, b), line) in all {
+            let ends = [a, b].map(|p| self.to_screen(rect, [p.x as f64, p.y as f64]));
+            if Rect::from_two_pos(ends[0], ends[1]).intersects(rect) {
+                if out.len() == MOST_EDGES {
+                    return None;
+                }
+                out.push((ends, line));
+            }
+        }
+        Some(out)
     }
 
     /// Draws every wire again in the colour of its level. X has stripes and Z isn't filled, for anyone who can't tell the
@@ -737,17 +759,28 @@ impl Canvas {
         hidden: &BTreeSet<String>,
     ) {
         let shown = |layer| !hidden.contains(tech.layer_name(layer));
+        let outlines = view.outlines().filter(|(_, layer, _)| shown(*layer));
+        let outlines = outlines.flat_map(|(level, _, outline)| {
+            let line = Stroke::new(1.5, probe::color(level));
+            outline.iter().map(move |e| (e, line))
+        });
+        let edges = self.edges(rect, outlines);
+        let strength = if edges.is_some() { 0.4 } else { 0.8 };
         let mut fill = egui::Mesh::default();
         for (level, layer, area) in view.rects() {
             let r = self.screen_rect(rect, area);
-            if !shown(layer) || !r.intersects(rect) {
+            let is_speck = r.width().max(r.height()) < SPECK;
+            if !shown(layer) || !r.intersects(rect) || is_speck {
                 continue;
             }
             match level {
                 Level::One | Level::Zero => {
-                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(0.4));
+                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(strength));
                 }
                 Level::Floating => {}
+                _ if edges.is_none() => {
+                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(0.4));
+                }
                 Level::Fight | Level::Unknown => {
                     let r = r.intersect(rect);
                     let line = Stroke::new(1.5, probe::color(level).gamma_multiply(0.7));
@@ -758,18 +791,8 @@ impl Canvas {
             }
         }
         painter.add(fill);
-        for (level, layer, outline) in view.outlines() {
-            if !shown(layer) {
-                continue;
-            }
-            let line = Stroke::new(1.5, probe::color(level));
-            for (from, to) in outline {
-                let a = self.to_screen(rect, [from.x as f64, from.y as f64]);
-                let b = self.to_screen(rect, [to.x as f64, to.y as f64]);
-                if Rect::from_two_pos(a, b).intersects(rect) {
-                    painter.line_segment([a, b], line);
-                }
-            }
+        for (ends, line) in edges.unwrap_or_default() {
+            painter.line_segment(ends, line);
         }
         for (layer, outline) in view.slowest() {
             if !shown(layer) {

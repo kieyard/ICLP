@@ -27,7 +27,7 @@ pub use layout::{Layout, Name, Placed, Sign};
 pub use lesson::{
     Aim, Choice, Fault, Lesson, LessonError, Setting, Setup, Step, StepKind, View, Voltages,
 };
-pub use player::{Goal, Player, RowToTry, Update};
+pub use player::{Goal, Marks, Player, RowToTry, Update};
 pub use progress::Progress;
 pub use rehearse::{cut_layers, rehearse, spice_deck};
 pub use saved::saved_curves;

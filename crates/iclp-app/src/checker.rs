@@ -11,14 +11,15 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 /// Designs with more shapes than this are only checked when asked, because
 /// a check would lag behind the drawing.
-pub const LIVE_LIMIT: usize = 200_000;
+pub const LIVE_LIMIT: usize = 250_000;
 
 /// Wires are followed while drawing up to this many shapes. That happens
 /// between two frames, so it has to be quicker.
 pub const FOLLOW_LIMIT: usize = 40_000;
 
 /// The same while a tool that needs the wires is on, such as Simulate. A short
-/// wait after a change is better than no answer. A 32-bit ALU has 143,000.
+/// wait after a change is better than no answer. A 32-bit ALU has 143,000,
+/// and 32 registers have 228,000.
 pub const WATCH_LIMIT: usize = 250_000;
 
 /// Which state of which design a result belongs to.

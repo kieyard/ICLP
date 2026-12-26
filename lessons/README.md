@@ -256,6 +256,7 @@ on the canvas, and keeps it up to date.
 | `follows(wire='Q', is='D', when='EN')` | the wire follows the first formula while the second is 1, and keeps what it had otherwise |
 | `counts(wire='PC', bits=32, by=4, reset='RST')` | the number on PC0 to PC31 goes up by this much each time CLK rises, and is 0 after a reset |
 | `stores(words=8, bits=8)` | with pins A0 to A2, D0 to D7, WE, CLK and Q0 to Q7, it gives back what was written last to each address. A single memory cell, with BL, BLB and WL, is `stores(words=1, bits=1)` |
+| `registers(words=32, bits=32)` | the registers of RISC-V, with pins RA0 to RA4, RB0 to RB4, RD0 to RD4, D0 to D31, WE, CLK, A0 to A31 and B0 to B31: A is register RA, B is register RB, and D goes into register RD when CLK rises. x0 is always 0 |
 | `runs_at(ns=2.5)` | the clock can tick this often, by ICLP's own estimate of the delays |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |

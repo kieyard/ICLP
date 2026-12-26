@@ -1,0 +1,728 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.5"
+title = "Three things at once"
+module = "Memory and the register file"
+minutes = 50
+technology = "sky130"
+cpu = """
+These are the 32 registers of your RISC-V processor, the real ones. Every instruction will read them and write them.
+"""
+
+[[step]]
+kind = "read"
+title = "What an instruction needs"
+text = """
+`add x5, x6, x7` adds the numbers in registers x6 and x7, and puts the sum in x5. Most instructions look like that. So in a single tick, the CPU has to
+
+- read one register for **A** of the ALU
+- read another one for **B**
+- write the result into a third
+
+All of the registers together are called the **register file**. Each way in or out of it is a **port**. This one has three.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Why not your memory?"
+text = """
+Your memory from the last lesson stores numbers, too. Why does it not work here?
+"""
+
+[[step.choice]]
+text = "It only opens one row at a time"
+right = true
+reply = "Right. It has one address, and one pair of bit lines for each bit. That is one port."
+
+[[step.choice]]
+text = "It forgets its numbers after a tick"
+reply = "It keeps them for as long as it has power."
+
+[[step.choice]]
+text = "Registers have to be flip-flops"
+reply = "They can be, but they do not have to. You will build them without."
+
+[[step]]
+kind = "read"
+title = "A cell with two ways out"
+text = """
+On the left, you see your memory cell: a ring with two doors. The doors are only for writing now, so the lines are called **DL** and **DLB**, for *data*.
+
+On the right are two ways out. Each has an inverter, which looks at **QB**, and a switch to its line. If **R1** is 1, the bit goes to **A**. If **R2** is 1, it goes to **B**.
+
+Both can be on at once. And while you read, somebody else can write another register.
+"""
+view = "schematic"
+start = [
+    { pin = "WL", at = [-14, 13] }, { pin = "DL", at = [-14, -8] }, { name = "DLB", at = [10, -8] },
+    { transistor = "pfet_01v8", at = [-4, 4], size = [0.42, 0.15], gate = "right" },
+    { transistor = "nfet_01v8", at = [-4, -4], size = [0.42, 0.15], gate = "right" },
+    { transistor = "pfet_01v8", at = [4, 4], size = [0.42, 0.15] },
+    { transistor = "nfet_01v8", at = [4, -4], size = [0.42, 0.15] },
+    { transistor = "nfet_01v8", at = [-8, 0], size = [0.42, 0.15], gate = "up" },
+    { transistor = "nfet_01v8", at = [8, 0], size = [0.42, 0.15], gate = "up" }, { name = "VDD", at = [-4, 7] },
+    { name = "VDD", at = [4, 7] }, { wire = [[-4, 6], [-4, 7]] }, { wire = [[4, 6], [4, 7]] },
+    { name = "GND", at = [-4, -7] }, { name = "GND", at = [4, -7] }, { wire = [[-4, -6], [-4, -7]] },
+    { wire = [[4, -6], [4, -7]] }, { wire = [[-4, 2], [-4, -2]] }, { wire = [[4, 2], [4, -2]] },
+    { wire = [[-2, 4], [-2, -4]] }, { wire = [[2, 4], [2, -4]] }, { wire = [[-4, 1], [2, 1]] },
+    { wire = [[4, -1], [-2, -1]] }, { wire = [[-6, 0], [-4, 0]] }, { wire = [[6, 0], [4, 0]] },
+    { wire = [[-10, 0], [-10, -8], [-14, -8]] }, { wire = [[10, 0], [10, -8]] }, { wire = [[-8, 2], [-8, 13]] },
+    { wire = [[-14, 13], [8, 13], [8, 2]] }, { name = "Q", at = [-5, 0] }, { name = "QB", at = [5, 0] },
+    { name = "QB", at = [16, 8] }, { wire = [[16, 8], [18, 8]] },
+    { transistor = "pfet_01v8", at = [20, 11], size = [0.65, 0.15] },
+    { transistor = "nfet_01v8", at = [20, 5], size = [0.505, 0.15] }, { wire = [[18, 11], [18, 5]] },
+    { wire = [[20, 9], [20, 7]] }, { name = "VDD", at = [20, 14] }, { wire = [[20, 13], [20, 14]] },
+    { name = "GND", at = [20, 2] }, { wire = [[20, 3], [20, 2]] }, { wire = [[20, 8], [24, 8]] },
+    { wire = [[24, 10], [24, 6]] }, { transistor = "nfet_01v8", at = [26, 10], size = [0.505, 0.15], gate = "up" },
+    { transistor = "pfet_01v8", at = [26, 6], size = [0.65, 0.15], gate = "down" }, { wire = [[28, 10], [28, 6]] },
+    { wire = [[28, 8], [32, 8]] }, { pin = "A", at = [32, 8], flip = true }, { name = "R1", at = [26, 13] },
+    { wire = [[26, 12], [26, 13]] }, { name = "R1N", at = [26, 3] }, { wire = [[26, 4], [26, 3]] },
+    { name = "QB", at = [16, -8] }, { wire = [[16, -8], [18, -8]] },
+    { transistor = "pfet_01v8", at = [20, -5], size = [0.65, 0.15] },
+    { transistor = "nfet_01v8", at = [20, -11], size = [0.505, 0.15] }, { wire = [[18, -5], [18, -11]] },
+    { wire = [[20, -7], [20, -9]] }, { name = "VDD", at = [20, -2] }, { wire = [[20, -3], [20, -2]] },
+    { name = "GND", at = [20, -14] }, { wire = [[20, -13], [20, -14]] }, { wire = [[20, -8], [24, -8]] },
+    { wire = [[24, -6], [24, -10]] }, { transistor = "nfet_01v8", at = [26, -6], size = [0.505, 0.15], gate = "up" },
+    { transistor = "pfet_01v8", at = [26, -10], size = [0.65, 0.15], gate = "down" },
+    { wire = [[28, -6], [28, -10]] }, { wire = [[28, -8], [32, -8]] }, { pin = "B", at = [32, -8], flip = true },
+    { name = "R2", at = [26, -3] }, { wire = [[26, -4], [26, -3]] }, { name = "R2N", at = [26, -13] },
+    { wire = [[26, -12], [26, -13]] },
+]
+
+[[step]]
+kind = "quiz"
+title = "Why the inverters?"
+text = """
+The switches could go straight to Q, without the inverters. What would go wrong?
+"""
+view = "schematic"
+
+[[step.choice]]
+text = "A read would disturb the ring"
+right = true
+reply = "Right. In your memory, reading lifted the 0 to 0.27 V, and that was with one small door. An inverter only looks at the ring with its gates, so nothing can get back in. The lines do not need a precharge either."
+
+[[step.choice]]
+text = "A and B would be the opposite"
+reply = "Q is the bit itself, so they would be right."
+
+[[step.choice]]
+text = "Nothing, they only save power"
+reply = "They use a little more."
+
+[[step]]
+kind = "draw"
+title = "Finish the cell"
+text = """
+Here is the cell in silicon. The ring is on the left, and the two ways out are on the right. Two things are missing:
+
+1. **QB** has to get to the gates of the two inverters. Trace that wire on `met1`: across at the top, then down.
+2. Four lines go from side to side on `met3`. From the bottom: **A**, **DL**, **DLB** and **B**.
+"""
+view = "layout"
+start = [
+    ["prbndry", 0, 0, 5.52, 2.72], ["nwell", -0.19, 1.305, 5.71, 2.91], ["nsdm", 0, 0, 5.52, 1.015],
+    ["psdm", 0, 1.825, 2.6, 2.72], ["psdm", 2.6, 1.71, 5.52, 2.72], ["diff", 0.435, 0.235, 2.465, 0.655],
+    ["diff", 0.865, 1.95, 2.035, 2.37], ["poly", 1.15, 0.105, 1.3, 2.5], ["poly", 1.6, 0.105, 1.75, 2.5],
+    ["poly", 0.135, 0.795, 0.87, 1.085], ["poly", 0.72, 0.105, 0.87, 0.795], ["poly", 2.03, 0.795, 2.765, 1.085],
+    ["poly", 2.03, 0.105, 2.18, 0.795], ["npc", 0.115, 0.745, 0.485, 1.135], ["npc", 2.415, 0.745, 2.785, 1.135],
+    ["licon1", 0.215, 0.865, 0.385, 1.035], ["licon1", 2.515, 0.865, 2.685, 1.035],
+    ["poly", 1.09, 1.025, 1.36, 1.355], ["poly", 1.54, 1.465, 1.81, 1.795], ["npc", 1.04, 1.005, 1.86, 1.815],
+    ["licon1", 1.14, 1.105, 1.31, 1.275], ["licon1", 1.59, 1.545, 1.76, 1.715],
+    ["licon1", 0.495, 0.345, 0.665, 0.515], ["licon1", 0.925, 0.345, 1.095, 0.515],
+    ["licon1", 1.365, 0.345, 1.535, 0.515], ["licon1", 1.805, 0.345, 1.975, 0.515],
+    ["licon1", 2.235, 0.345, 2.405, 0.515], ["licon1", 0.925, 2.075, 1.095, 2.245],
+    ["licon1", 1.365, 2.075, 1.535, 2.245], ["licon1", 1.805, 2.075, 1.975, 2.245],
+    ["li1", 0.925, 0.265, 1.095, 0.935], ["li1", 0.72, 0.765, 1.095, 0.935], ["li1", 0.72, 0.765, 0.89, 1.715],
+    ["li1", 0.72, 1.545, 1.84, 1.715], ["li1", 0.925, 1.545, 1.095, 2.33], ["li1", 1.805, 0.265, 1.975, 1.275],
+    ["li1", 1.06, 1.105, 2.18, 1.275], ["li1", 2.01, 1.105, 2.18, 2.055], ["li1", 1.805, 1.885, 2.18, 2.055],
+    ["li1", 1.805, 1.885, 1.975, 2.33], ["li1", 1.365, -0.085, 1.535, 0.6], ["li1", 1.365, 1.99, 1.535, 2.805],
+    ["mcon", 1.365, -0.085, 1.535, 0.085], ["mcon", 1.365, 2.635, 1.535, 2.805], ["li1", 0.215, 0.785, 0.385, 1.115],
+    ["mcon", 0.215, 0.865, 0.385, 1.035], ["li1", 2.515, 0.785, 2.685, 1.115], ["mcon", 2.515, 0.865, 2.685, 1.035],
+    ["li1", 0.495, 0.265, 0.665, 0.595], ["li1", 2.235, 0.265, 2.405, 0.595], ["met1", 0.155, 0.835, 2.745, 1.065],
+    ["mcon", 0.495, 0.345, 0.665, 0.515], ["met1", 0.42, 0.315, 0.74, 0.575], ["via", 0.505, 0.37, 0.655, 0.52],
+    ["met2", 0.45, 0.285, 0.71, 0.605], ["met2", 0.51, 0.43, 0.65, 1.05], ["met2", 0.395, 0.91, 0.765, 1.19],
+    ["via2", 0.48, 0.95, 0.68, 1.15], ["met3", 0.38, 0.88, 0.78, 1.22], ["mcon", 2.235, 0.345, 2.405, 0.515],
+    ["met1", 2.16, 0.315, 2.48, 0.575], ["via", 2.245, 0.37, 2.395, 0.52], ["met2", 2.19, 0.285, 2.45, 0.605],
+    ["met2", 2.25, 0.43, 2.39, 1.68], ["met2", 2.135, 1.54, 2.505, 1.82], ["via2", 2.22, 1.58, 2.42, 1.78],
+    ["met3", 2.12, 1.51, 2.52, 1.85], ["met1", 1.32, 0.79, 1.58, 1.11], ["via", 1.375, 0.875, 1.525, 1.025],
+    ["met2", 1.32, 0.79, 1.58, 1.11], ["met2", 1.38, 0, 1.52, 2.72], ["mcon", 1.89, 1.885, 2.06, 2.055],
+    ["met1", 1.86, 1.82, 2.09, 2.14], ["diff", 2.835, 0.235, 5.365, 0.74], ["diff", 2.835, 1.835, 5.365, 2.485],
+    ["poly", 3.245, 0.105, 3.395, 0.88], ["poly", 3.155, 0.88, 3.485, 1.15], ["poly", 3.155, 1.38, 3.485, 1.65],
+    ["poly", 3.245, 1.65, 3.395, 2.615], ["npc", 3.135, 0.83, 3.505, 1.7], ["licon1", 3.235, 0.93, 3.405, 1.1],
+    ["li1", 3.235, 0.85, 3.405, 1.18], ["mcon", 3.235, 0.93, 3.405, 1.1], ["licon1", 3.235, 1.43, 3.405, 1.6],
+    ["li1", 3.235, 1.35, 3.405, 1.68], ["mcon", 3.235, 1.43, 3.405, 1.6], ["poly", 4.805, 0.105, 4.955, 0.88],
+    ["poly", 4.715, 0.88, 5.045, 1.15], ["poly", 4.715, 1.38, 5.045, 1.65], ["poly", 4.805, 1.65, 4.955, 2.615],
+    ["npc", 4.695, 0.83, 5.065, 1.7], ["licon1", 4.795, 0.93, 4.965, 1.1], ["li1", 4.795, 0.85, 4.965, 1.18],
+    ["mcon", 4.795, 0.93, 4.965, 1.1], ["licon1", 4.795, 1.43, 4.965, 1.6], ["li1", 4.795, 1.35, 4.965, 1.68],
+    ["mcon", 4.795, 1.43, 4.965, 1.6], ["poly", 3.805, 0.105, 3.955, 2.615], ["poly", 4.245, 0.105, 4.395, 2.615],
+    ["poly", 3.805, 0.915, 4.395, 1.185], ["npc", 3.8, 0.82, 4.4, 1.28], ["licon1", 4.015, 0.965, 4.185, 1.135],
+    ["li1", 4.015, 0.885, 4.185, 1.215], ["mcon", 4.015, 0.965, 4.185, 1.135], ["licon1", 2.895, 0.345, 3.065, 0.515],
+    ["licon1", 2.895, 1.875, 3.065, 2.045], ["licon1", 2.895, 2.215, 3.065, 2.385],
+    ["li1", 2.895, 0.265, 3.065, 2.465], ["licon1", 3.575, 0.345, 3.745, 0.515],
+    ["licon1", 3.575, 1.875, 3.745, 2.045], ["licon1", 3.575, 2.215, 3.745, 2.385],
+    ["li1", 3.575, 0.265, 3.745, 2.465], ["licon1", 4.455, 0.345, 4.625, 0.515],
+    ["licon1", 4.455, 1.875, 4.625, 2.045], ["licon1", 4.455, 2.215, 4.625, 2.385],
+    ["li1", 4.455, 0.265, 4.625, 2.465], ["licon1", 5.135, 0.345, 5.305, 0.515],
+    ["licon1", 5.135, 1.875, 5.305, 2.045], ["licon1", 5.135, 2.215, 5.305, 2.385],
+    ["li1", 5.135, 0.265, 5.305, 2.465], ["licon1", 4.015, 0.345, 4.185, 0.515], ["li1", 4.015, -0.085, 4.185, 0.595],
+    ["mcon", 4.015, -0.085, 4.185, 0.085], ["licon1", 4.015, 1.875, 4.185, 2.045],
+    ["licon1", 4.015, 2.215, 4.185, 2.385], ["li1", 4.015, 1.795, 4.185, 2.805], ["mcon", 4.015, 2.635, 4.185, 2.805],
+    ["mcon", 2.895, 0.335, 3.065, 0.505], ["met1", 2.82, 0.29, 3.14, 0.55], ["via", 2.905, 0.345, 3.055, 0.495],
+    ["met2", 2.85, 0.26, 3.11, 0.58], ["met2", 2.795, 0.28, 3.165, 0.56], ["via2", 2.88, 0.32, 3.08, 0.52],
+    ["met3", 2.78, 0.25, 3.18, 0.59], ["mcon", 5.135, 2.215, 5.305, 2.385], ["met1", 5.06, 2.17, 5.38, 2.43],
+    ["via", 5.145, 2.225, 5.295, 2.375], ["met2", 5.09, 2.14, 5.35, 2.46], ["met2", 5.035, 2.16, 5.405, 2.44],
+    ["via2", 5.12, 2.2, 5.32, 2.4], ["met3", 5.02, 2.13, 5.42, 2.47], ["met1", 3.27, 0.855, 3.53, 1.175],
+    ["via", 3.325, 0.94, 3.475, 1.09], ["met2", 3.27, 0.855, 3.53, 1.175], ["met1", 3.19, 0.87, 3.53, 1.16],
+    ["met2", 3.33, 0, 3.47, 2.72], ["met1", 3.61, 1.355, 3.87, 1.675], ["via", 3.665, 1.44, 3.815, 1.59],
+    ["met2", 3.61, 1.355, 3.87, 1.675], ["met1", 3.19, 1.37, 3.87, 1.66], ["met2", 3.67, 0, 3.81, 2.72],
+    ["met1", 4.67, 0.855, 4.93, 1.175], ["via", 4.725, 0.94, 4.875, 1.09], ["met2", 4.67, 0.855, 4.93, 1.175],
+    ["met1", 4.67, 0.87, 5.01, 1.16], ["met2", 4.73, 0, 4.87, 2.72], ["met1", 4.33, 1.355, 4.59, 1.675],
+    ["via", 4.385, 1.44, 4.535, 1.59], ["met2", 4.33, 1.355, 4.59, 1.675], ["met1", 4.33, 1.37, 5.01, 1.66],
+    ["met2", 4.39, 0, 4.53, 2.72], ["met1", 3.985, 0.905, 4.215, 1.195], ["met1", 0, -0.14, 5.52, 0.14],
+    ["met1", 0, 2.58, 5.52, 2.86], { label = "WL", on = "met2", at = [1.45, 0.3] },
+    { label = "R1", on = "met2", at = [3.4, 0.3] }, { label = "R1N", on = "met2", at = [3.74, 0.3] },
+    { label = "R2N", on = "met2", at = [4.46, 0.3] }, { label = "R2", on = "met2", at = [4.8, 0.3] },
+    { label = "DL", on = "met3", at = [1, 1.05] }, { label = "DLB", on = "met3", at = [1, 1.68] },
+    { label = "A", on = "met3", at = [1, 0.42] }, { label = "B", on = "met3", at = [1, 2.3] },
+    { label = "GND", on = "met1", at = [0.5, 0] }, { label = "VDD", on = "met1", at = [0.5, 2.72] },
+]
+ghost = [
+    ["met1", 1.905, 1.93, 4.17, 2.07], ["met1", 4.03, 0.98, 4.17, 2.07], ["met3", 0, 0.27, 5.52, 0.57],
+    ["met3", 0, 0.9, 5.52, 1.2], ["met3", 0, 1.53, 5.52, 1.83], ["met3", 0, 2.15, 5.52, 2.45],
+]
+check = ["matches_ghost()", "matches(circuit='reg_cell')", "no_violations()"]
+hint = "The wire on met1 has two boxes: a wide one near the top, and a tall one that goes down from its right end. Then choose met3 for the four long ones."
+solution = [
+    ["prbndry", 0, 0, 5.52, 2.72], ["nwell", -0.19, 1.305, 5.71, 2.91], ["nsdm", 0, 0, 5.52, 1.015],
+    ["psdm", 0, 1.825, 2.6, 2.72], ["psdm", 2.6, 1.71, 5.52, 2.72], ["diff", 0.435, 0.235, 2.465, 0.655],
+    ["diff", 0.865, 1.95, 2.035, 2.37], ["poly", 1.15, 0.105, 1.3, 2.5], ["poly", 1.6, 0.105, 1.75, 2.5],
+    ["poly", 0.135, 0.795, 0.87, 1.085], ["poly", 0.72, 0.105, 0.87, 0.795], ["poly", 2.03, 0.795, 2.765, 1.085],
+    ["poly", 2.03, 0.105, 2.18, 0.795], ["npc", 0.115, 0.745, 0.485, 1.135], ["npc", 2.415, 0.745, 2.785, 1.135],
+    ["licon1", 0.215, 0.865, 0.385, 1.035], ["licon1", 2.515, 0.865, 2.685, 1.035],
+    ["poly", 1.09, 1.025, 1.36, 1.355], ["poly", 1.54, 1.465, 1.81, 1.795], ["npc", 1.04, 1.005, 1.86, 1.815],
+    ["licon1", 1.14, 1.105, 1.31, 1.275], ["licon1", 1.59, 1.545, 1.76, 1.715],
+    ["licon1", 0.495, 0.345, 0.665, 0.515], ["licon1", 0.925, 0.345, 1.095, 0.515],
+    ["licon1", 1.365, 0.345, 1.535, 0.515], ["licon1", 1.805, 0.345, 1.975, 0.515],
+    ["licon1", 2.235, 0.345, 2.405, 0.515], ["licon1", 0.925, 2.075, 1.095, 2.245],
+    ["licon1", 1.365, 2.075, 1.535, 2.245], ["licon1", 1.805, 2.075, 1.975, 2.245],
+    ["li1", 0.925, 0.265, 1.095, 0.935], ["li1", 0.72, 0.765, 1.095, 0.935], ["li1", 0.72, 0.765, 0.89, 1.715],
+    ["li1", 0.72, 1.545, 1.84, 1.715], ["li1", 0.925, 1.545, 1.095, 2.33], ["li1", 1.805, 0.265, 1.975, 1.275],
+    ["li1", 1.06, 1.105, 2.18, 1.275], ["li1", 2.01, 1.105, 2.18, 2.055], ["li1", 1.805, 1.885, 2.18, 2.055],
+    ["li1", 1.805, 1.885, 1.975, 2.33], ["li1", 1.365, -0.085, 1.535, 0.6], ["li1", 1.365, 1.99, 1.535, 2.805],
+    ["mcon", 1.365, -0.085, 1.535, 0.085], ["mcon", 1.365, 2.635, 1.535, 2.805], ["li1", 0.215, 0.785, 0.385, 1.115],
+    ["mcon", 0.215, 0.865, 0.385, 1.035], ["li1", 2.515, 0.785, 2.685, 1.115], ["mcon", 2.515, 0.865, 2.685, 1.035],
+    ["li1", 0.495, 0.265, 0.665, 0.595], ["li1", 2.235, 0.265, 2.405, 0.595], ["met1", 0.155, 0.835, 2.745, 1.065],
+    ["mcon", 0.495, 0.345, 0.665, 0.515], ["met1", 0.42, 0.315, 0.74, 0.575], ["via", 0.505, 0.37, 0.655, 0.52],
+    ["met2", 0.45, 0.285, 0.71, 0.605], ["met2", 0.51, 0.43, 0.65, 1.05], ["met2", 0.395, 0.91, 0.765, 1.19],
+    ["via2", 0.48, 0.95, 0.68, 1.15], ["met3", 0.38, 0.88, 0.78, 1.22], ["mcon", 2.235, 0.345, 2.405, 0.515],
+    ["met1", 2.16, 0.315, 2.48, 0.575], ["via", 2.245, 0.37, 2.395, 0.52], ["met2", 2.19, 0.285, 2.45, 0.605],
+    ["met2", 2.25, 0.43, 2.39, 1.68], ["met2", 2.135, 1.54, 2.505, 1.82], ["via2", 2.22, 1.58, 2.42, 1.78],
+    ["met3", 2.12, 1.51, 2.52, 1.85], ["met1", 1.32, 0.79, 1.58, 1.11], ["via", 1.375, 0.875, 1.525, 1.025],
+    ["met2", 1.32, 0.79, 1.58, 1.11], ["met2", 1.38, 0, 1.52, 2.72], ["mcon", 1.89, 1.885, 2.06, 2.055],
+    ["met1", 1.86, 1.82, 2.09, 2.14], ["diff", 2.835, 0.235, 5.365, 0.74], ["diff", 2.835, 1.835, 5.365, 2.485],
+    ["poly", 3.245, 0.105, 3.395, 0.88], ["poly", 3.155, 0.88, 3.485, 1.15], ["poly", 3.155, 1.38, 3.485, 1.65],
+    ["poly", 3.245, 1.65, 3.395, 2.615], ["npc", 3.135, 0.83, 3.505, 1.7], ["licon1", 3.235, 0.93, 3.405, 1.1],
+    ["li1", 3.235, 0.85, 3.405, 1.18], ["mcon", 3.235, 0.93, 3.405, 1.1], ["licon1", 3.235, 1.43, 3.405, 1.6],
+    ["li1", 3.235, 1.35, 3.405, 1.68], ["mcon", 3.235, 1.43, 3.405, 1.6], ["poly", 4.805, 0.105, 4.955, 0.88],
+    ["poly", 4.715, 0.88, 5.045, 1.15], ["poly", 4.715, 1.38, 5.045, 1.65], ["poly", 4.805, 1.65, 4.955, 2.615],
+    ["npc", 4.695, 0.83, 5.065, 1.7], ["licon1", 4.795, 0.93, 4.965, 1.1], ["li1", 4.795, 0.85, 4.965, 1.18],
+    ["mcon", 4.795, 0.93, 4.965, 1.1], ["licon1", 4.795, 1.43, 4.965, 1.6], ["li1", 4.795, 1.35, 4.965, 1.68],
+    ["mcon", 4.795, 1.43, 4.965, 1.6], ["poly", 3.805, 0.105, 3.955, 2.615], ["poly", 4.245, 0.105, 4.395, 2.615],
+    ["poly", 3.805, 0.915, 4.395, 1.185], ["npc", 3.8, 0.82, 4.4, 1.28], ["licon1", 4.015, 0.965, 4.185, 1.135],
+    ["li1", 4.015, 0.885, 4.185, 1.215], ["mcon", 4.015, 0.965, 4.185, 1.135], ["licon1", 2.895, 0.345, 3.065, 0.515],
+    ["licon1", 2.895, 1.875, 3.065, 2.045], ["licon1", 2.895, 2.215, 3.065, 2.385],
+    ["li1", 2.895, 0.265, 3.065, 2.465], ["licon1", 3.575, 0.345, 3.745, 0.515],
+    ["licon1", 3.575, 1.875, 3.745, 2.045], ["licon1", 3.575, 2.215, 3.745, 2.385],
+    ["li1", 3.575, 0.265, 3.745, 2.465], ["licon1", 4.455, 0.345, 4.625, 0.515],
+    ["licon1", 4.455, 1.875, 4.625, 2.045], ["licon1", 4.455, 2.215, 4.625, 2.385],
+    ["li1", 4.455, 0.265, 4.625, 2.465], ["licon1", 5.135, 0.345, 5.305, 0.515],
+    ["licon1", 5.135, 1.875, 5.305, 2.045], ["licon1", 5.135, 2.215, 5.305, 2.385],
+    ["li1", 5.135, 0.265, 5.305, 2.465], ["licon1", 4.015, 0.345, 4.185, 0.515], ["li1", 4.015, -0.085, 4.185, 0.595],
+    ["mcon", 4.015, -0.085, 4.185, 0.085], ["licon1", 4.015, 1.875, 4.185, 2.045],
+    ["licon1", 4.015, 2.215, 4.185, 2.385], ["li1", 4.015, 1.795, 4.185, 2.805], ["mcon", 4.015, 2.635, 4.185, 2.805],
+    ["mcon", 2.895, 0.335, 3.065, 0.505], ["met1", 2.82, 0.29, 3.14, 0.55], ["via", 2.905, 0.345, 3.055, 0.495],
+    ["met2", 2.85, 0.26, 3.11, 0.58], ["met2", 2.795, 0.28, 3.165, 0.56], ["via2", 2.88, 0.32, 3.08, 0.52],
+    ["met3", 2.78, 0.25, 3.18, 0.59], ["mcon", 5.135, 2.215, 5.305, 2.385], ["met1", 5.06, 2.17, 5.38, 2.43],
+    ["via", 5.145, 2.225, 5.295, 2.375], ["met2", 5.09, 2.14, 5.35, 2.46], ["met2", 5.035, 2.16, 5.405, 2.44],
+    ["via2", 5.12, 2.2, 5.32, 2.4], ["met3", 5.02, 2.13, 5.42, 2.47], ["met1", 3.27, 0.855, 3.53, 1.175],
+    ["via", 3.325, 0.94, 3.475, 1.09], ["met2", 3.27, 0.855, 3.53, 1.175], ["met1", 3.19, 0.87, 3.53, 1.16],
+    ["met2", 3.33, 0, 3.47, 2.72], ["met1", 3.61, 1.355, 3.87, 1.675], ["via", 3.665, 1.44, 3.815, 1.59],
+    ["met2", 3.61, 1.355, 3.87, 1.675], ["met1", 3.19, 1.37, 3.87, 1.66], ["met2", 3.67, 0, 3.81, 2.72],
+    ["met1", 4.67, 0.855, 4.93, 1.175], ["via", 4.725, 0.94, 4.875, 1.09], ["met2", 4.67, 0.855, 4.93, 1.175],
+    ["met1", 4.67, 0.87, 5.01, 1.16], ["met2", 4.73, 0, 4.87, 2.72], ["met1", 4.33, 1.355, 4.59, 1.675],
+    ["via", 4.385, 1.44, 4.535, 1.59], ["met2", 4.33, 1.355, 4.59, 1.675], ["met1", 4.33, 1.37, 5.01, 1.66],
+    ["met2", 4.39, 0, 4.53, 2.72], ["met1", 3.985, 0.905, 4.215, 1.195], ["met1", 0, -0.14, 5.52, 0.14],
+    ["met1", 0, 2.58, 5.52, 2.86], ["met1", 1.905, 1.93, 4.17, 2.07], ["met1", 4.03, 0.98, 4.17, 2.07],
+    ["met3", 0, 0.27, 5.52, 0.57], ["met3", 0, 0.9, 5.52, 1.2], ["met3", 0, 1.53, 5.52, 1.83],
+    ["met3", 0, 2.15, 5.52, 2.45], { label = "WL", on = "met2", at = [1.45, 0.3] },
+    { label = "R1", on = "met2", at = [3.4, 0.3] }, { label = "R1N", on = "met2", at = [3.74, 0.3] },
+    { label = "R2N", on = "met2", at = [4.46, 0.3] }, { label = "R2", on = "met2", at = [4.8, 0.3] },
+    { label = "DL", on = "met3", at = [1, 1.05] }, { label = "DLB", on = "met3", at = [1, 1.68] },
+    { label = "A", on = "met3", at = [1, 0.42] }, { label = "B", on = "met3", at = [1, 2.3] },
+    { label = "GND", on = "met1", at = [0.5, 0] }, { label = "VDD", on = "met1", at = [0.5, 2.72] },
+]
+
+[[step]]
+kind = "probe"
+title = "Try it"
+text = """
+Press **Simulate** and click **A**. A switch is on if R1 is 1 **and** R1N is 0, so always change both. Go through these in order:
+
+1. DL = 1, DLB = 0, WL = 1, with both switches off: write a 1.
+2. WL = 0: close the doors.
+3. R1 = 1 and R1N = 0: read it on **A**.
+4. DL = 0 and DLB = 1: the lines have something else now, but the cell doesn't care.
+"""
+view = "layout"
+rows = ["DL=1, DLB=0, WL=1, R1=0, R1N=1, R2=0, R2N=1", "DL=1, DLB=0, WL=0, R1=0, R1N=1, R2=0, R2N=1", "DL=1, DLB=0, WL=0, R1=1, R1N=0, R2=0, R2N=1", "DL=0, DLB=1, WL=0, R1=1, R1N=0, R2=0, R2N=1"]
+in_order = true
+wire = "A"
+gives = ["?", "?", "1", "1"]
+hint = "Set R1N and R2N to 1 first. That keeps both switches off while you write."
+
+[[step]]
+kind = "read"
+title = "One register"
+text = """
+Here are 32 of them on top of each other. That's **one register**. Each row is as high as a row of your ALU, so later the two can stand side by side, and the wires go straight across.
+
+Below are three small circuits, one for each port. Each asks *is that me?*, just like in your memory. The first opens the doors to write, the second is for A, and the third for B.
+"""
+start = [
+    { cell = "register", at = [0, 0] },
+]
+
+[[step]]
+kind = "read"
+title = "Twelve lines"
+text = """
+To find one of 32, each of those circuits would need five address bits. There's a shorter way: do part of it **once**, for all registers.
+
+At the edge, the two lowest bits are turned into 4 lines, and the three highest into 8 lines. Exactly one of the 4 is on, and one of the 8. Then a register only has to look at **two** lines, with a NAND and an inverter.
+
+That's called **predecoding**, and nearly every memory does it.
+"""
+
+[[step]]
+kind = "number"
+title = "Where is x13?"
+text = """
+13 is `01101`. The two lowest bits are `01`, so x13 listens to line **1** of the first four.
+
+Which line of the other eight does it listen to? They're counted from 0.
+"""
+answer = 3
+reply = "Yes. The upper three bits are `011`, which is 3. And 3 × 4 + 1 is 13."
+hint = "Take the first three bits of 01101, and read them as a number."
+
+[[step]]
+kind = "read"
+title = "All 32 of them"
+text = """
+This is the whole register file:
+
+- The **registers** are side by side, with x0 on the left.
+- To their left, a latch for each bit of **D** holds it still while it's written. A latch and the doors of a cell take turns, so together they work like a flip-flop: D goes in when **CLK** rises.
+- At the lower left are the latches for the address, and the predecoders.
+
+**RA** says which register goes to **A**, **RB** which goes to **B**, and **RD** where **D** goes, if **WE** is 1.
+"""
+start = [
+    { cell = "reg_frame", at = [0, 0] }, { cell = "register", at = [0, 0] },
+    { cell = "register", at = [5.98, 0], columns = 31, pitch = 5.98 }, { cell = "pick3", at = [0.23, -0.34] },
+    { cell = "pick3", at = [2.07, -3.06] }, { cell = "pick3", at = [0.23, -8.5] },
+    { cell = "pick3", at = [2.07, -11.22] }, { cell = "pick3", at = [0.23, -16.66] },
+    { cell = "pick3", at = [2.07, -19.38] }, { cell = "pick3", at = [6.21, -1.02] },
+    { cell = "pick3", at = [8.05, -3.06] }, { cell = "pick3", at = [6.21, -9.18] },
+    { cell = "pick3", at = [8.05, -11.22] }, { cell = "pick3", at = [6.21, -17.34] },
+    { cell = "pick3", at = [8.05, -19.38] }, { cell = "pick3", at = [12.19, -1.7] },
+    { cell = "pick3", at = [14.03, -3.06] }, { cell = "pick3", at = [12.19, -9.86] },
+    { cell = "pick3", at = [14.03, -11.22] }, { cell = "pick3", at = [12.19, -18.02] },
+    { cell = "pick3", at = [14.03, -19.38] }, { cell = "pick3", at = [18.17, -2.38] },
+    { cell = "pick3", at = [20.01, -3.06] }, { cell = "pick3", at = [18.17, -10.54] },
+    { cell = "pick3", at = [20.01, -11.22] }, { cell = "pick3", at = [18.17, -18.7] },
+    { cell = "pick3", at = [20.01, -19.38] }, { cell = "pick3", at = [24.15, -0.34] },
+    { cell = "pick3", at = [25.99, -3.74] }, { cell = "pick3", at = [24.15, -8.5] },
+    { cell = "pick3", at = [25.99, -11.9] }, { cell = "pick3", at = [24.15, -16.66] },
+    { cell = "pick3", at = [25.99, -20.06] }, { cell = "pick3", at = [30.13, -1.02] },
+    { cell = "pick3", at = [31.97, -3.74] }, { cell = "pick3", at = [30.13, -9.18] },
+    { cell = "pick3", at = [31.97, -11.9] }, { cell = "pick3", at = [30.13, -17.34] },
+    { cell = "pick3", at = [31.97, -20.06] }, { cell = "pick3", at = [36.11, -1.7] },
+    { cell = "pick3", at = [37.95, -3.74] }, { cell = "pick3", at = [36.11, -9.86] },
+    { cell = "pick3", at = [37.95, -11.9] }, { cell = "pick3", at = [36.11, -18.02] },
+    { cell = "pick3", at = [37.95, -20.06] }, { cell = "pick3", at = [42.09, -2.38] },
+    { cell = "pick3", at = [43.93, -3.74] }, { cell = "pick3", at = [42.09, -10.54] },
+    { cell = "pick3", at = [43.93, -11.9] }, { cell = "pick3", at = [42.09, -18.7] },
+    { cell = "pick3", at = [43.93, -20.06] }, { cell = "pick3", at = [48.07, -0.34] },
+    { cell = "pick3", at = [49.91, -4.42] }, { cell = "pick3", at = [48.07, -8.5] },
+    { cell = "pick3", at = [49.91, -12.58] }, { cell = "pick3", at = [48.07, -16.66] },
+    { cell = "pick3", at = [49.91, -20.74] }, { cell = "pick3", at = [54.05, -1.02] },
+    { cell = "pick3", at = [55.89, -4.42] }, { cell = "pick3", at = [54.05, -9.18] },
+    { cell = "pick3", at = [55.89, -12.58] }, { cell = "pick3", at = [54.05, -17.34] },
+    { cell = "pick3", at = [55.89, -20.74] }, { cell = "pick3", at = [60.03, -1.7] },
+    { cell = "pick3", at = [61.87, -4.42] }, { cell = "pick3", at = [60.03, -9.86] },
+    { cell = "pick3", at = [61.87, -12.58] }, { cell = "pick3", at = [60.03, -18.02] },
+    { cell = "pick3", at = [61.87, -20.74] }, { cell = "pick3", at = [66.01, -2.38] },
+    { cell = "pick3", at = [67.85, -4.42] }, { cell = "pick3", at = [66.01, -10.54] },
+    { cell = "pick3", at = [67.85, -12.58] }, { cell = "pick3", at = [66.01, -18.7] },
+    { cell = "pick3", at = [67.85, -20.74] }, { cell = "pick3", at = [71.99, -0.34] },
+    { cell = "pick3", at = [73.83, -5.1] }, { cell = "pick3", at = [71.99, -8.5] },
+    { cell = "pick3", at = [73.83, -13.26] }, { cell = "pick3", at = [71.99, -16.66] },
+    { cell = "pick3", at = [73.83, -21.42] }, { cell = "pick3", at = [77.97, -1.02] },
+    { cell = "pick3", at = [79.81, -5.1] }, { cell = "pick3", at = [77.97, -9.18] },
+    { cell = "pick3", at = [79.81, -13.26] }, { cell = "pick3", at = [77.97, -17.34] },
+    { cell = "pick3", at = [79.81, -21.42] }, { cell = "pick3", at = [83.95, -1.7] },
+    { cell = "pick3", at = [85.79, -5.1] }, { cell = "pick3", at = [83.95, -9.86] },
+    { cell = "pick3", at = [85.79, -13.26] }, { cell = "pick3", at = [83.95, -18.02] },
+    { cell = "pick3", at = [85.79, -21.42] }, { cell = "pick3", at = [89.93, -2.38] },
+    { cell = "pick3", at = [91.77, -5.1] }, { cell = "pick3", at = [89.93, -10.54] },
+    { cell = "pick3", at = [91.77, -13.26] }, { cell = "pick3", at = [89.93, -18.7] },
+    { cell = "pick3", at = [91.77, -21.42] }, { cell = "pick3", at = [95.91, -0.34] },
+    { cell = "pick3", at = [97.75, -5.78] }, { cell = "pick3", at = [95.91, -8.5] },
+    { cell = "pick3", at = [97.75, -13.94] }, { cell = "pick3", at = [95.91, -16.66] },
+    { cell = "pick3", at = [97.75, -22.1] }, { cell = "pick3", at = [101.89, -1.02] },
+    { cell = "pick3", at = [103.73, -5.78] }, { cell = "pick3", at = [101.89, -9.18] },
+    { cell = "pick3", at = [103.73, -13.94] }, { cell = "pick3", at = [101.89, -17.34] },
+    { cell = "pick3", at = [103.73, -22.1] }, { cell = "pick3", at = [107.87, -1.7] },
+    { cell = "pick3", at = [109.71, -5.78] }, { cell = "pick3", at = [107.87, -9.86] },
+    { cell = "pick3", at = [109.71, -13.94] }, { cell = "pick3", at = [107.87, -18.02] },
+    { cell = "pick3", at = [109.71, -22.1] }, { cell = "pick3", at = [113.85, -2.38] },
+    { cell = "pick3", at = [115.69, -5.78] }, { cell = "pick3", at = [113.85, -10.54] },
+    { cell = "pick3", at = [115.69, -13.94] }, { cell = "pick3", at = [113.85, -18.7] },
+    { cell = "pick3", at = [115.69, -22.1] }, { cell = "pick3", at = [119.83, -0.34] },
+    { cell = "pick3", at = [121.67, -6.46] }, { cell = "pick3", at = [119.83, -8.5] },
+    { cell = "pick3", at = [121.67, -14.62] }, { cell = "pick3", at = [119.83, -16.66] },
+    { cell = "pick3", at = [121.67, -22.78] }, { cell = "pick3", at = [125.81, -1.02] },
+    { cell = "pick3", at = [127.65, -6.46] }, { cell = "pick3", at = [125.81, -9.18] },
+    { cell = "pick3", at = [127.65, -14.62] }, { cell = "pick3", at = [125.81, -17.34] },
+    { cell = "pick3", at = [127.65, -22.78] }, { cell = "pick3", at = [131.79, -1.7] },
+    { cell = "pick3", at = [133.63, -6.46] }, { cell = "pick3", at = [131.79, -9.86] },
+    { cell = "pick3", at = [133.63, -14.62] }, { cell = "pick3", at = [131.79, -18.02] },
+    { cell = "pick3", at = [133.63, -22.78] }, { cell = "pick3", at = [137.77, -2.38] },
+    { cell = "pick3", at = [139.61, -6.46] }, { cell = "pick3", at = [137.77, -10.54] },
+    { cell = "pick3", at = [139.61, -14.62] }, { cell = "pick3", at = [137.77, -18.7] },
+    { cell = "pick3", at = [139.61, -22.78] }, { cell = "pick3", at = [143.75, -0.34] },
+    { cell = "pick3", at = [145.59, -7.14] }, { cell = "pick3", at = [143.75, -8.5] },
+    { cell = "pick3", at = [145.59, -15.3] }, { cell = "pick3", at = [143.75, -16.66] },
+    { cell = "pick3", at = [145.59, -23.46] }, { cell = "pick3", at = [149.73, -1.02] },
+    { cell = "pick3", at = [151.57, -7.14] }, { cell = "pick3", at = [149.73, -9.18] },
+    { cell = "pick3", at = [151.57, -15.3] }, { cell = "pick3", at = [149.73, -17.34] },
+    { cell = "pick3", at = [151.57, -23.46] }, { cell = "pick3", at = [155.71, -1.7] },
+    { cell = "pick3", at = [157.55, -7.14] }, { cell = "pick3", at = [155.71, -9.86] },
+    { cell = "pick3", at = [157.55, -15.3] }, { cell = "pick3", at = [155.71, -18.02] },
+    { cell = "pick3", at = [157.55, -23.46] }, { cell = "pick3", at = [161.69, -2.38] },
+    { cell = "pick3", at = [163.53, -7.14] }, { cell = "pick3", at = [161.69, -10.54] },
+    { cell = "pick3", at = [163.53, -15.3] }, { cell = "pick3", at = [161.69, -18.7] },
+    { cell = "pick3", at = [163.53, -23.46] }, { cell = "pick3", at = [167.67, -0.34] },
+    { cell = "pick3", at = [169.51, -7.82] }, { cell = "pick3", at = [167.67, -8.5] },
+    { cell = "pick3", at = [169.51, -15.98] }, { cell = "pick3", at = [167.67, -16.66] },
+    { cell = "pick3", at = [169.51, -24.14] }, { cell = "pick3", at = [173.65, -1.02] },
+    { cell = "pick3", at = [175.49, -7.82] }, { cell = "pick3", at = [173.65, -9.18] },
+    { cell = "pick3", at = [175.49, -15.98] }, { cell = "pick3", at = [173.65, -17.34] },
+    { cell = "pick3", at = [175.49, -24.14] }, { cell = "pick3", at = [179.63, -1.7] },
+    { cell = "pick3", at = [181.47, -7.82] }, { cell = "pick3", at = [179.63, -9.86] },
+    { cell = "pick3", at = [181.47, -15.98] }, { cell = "pick3", at = [179.63, -18.02] },
+    { cell = "pick3", at = [181.47, -24.14] }, { cell = "pick3", at = [185.61, -2.38] },
+    { cell = "pick3", at = [187.45, -7.82] }, { cell = "pick3", at = [185.61, -10.54] },
+    { cell = "pick3", at = [187.45, -15.98] }, { cell = "pick3", at = [185.61, -18.7] },
+    { cell = "pick3", at = [187.45, -24.14] }, { label = "RD0", on = "met3", at = [-47.77, -0.52] },
+    { label = "RD1", on = "met3", at = [-47.77, -1.16] }, { label = "RD2", on = "met3", at = [-47.77, -1.8] },
+    { label = "RD3", on = "met3", at = [-47.77, -4.92] }, { label = "RD4", on = "met3", at = [-47.77, -4.28] },
+    { label = "WE", on = "met3", at = [-47.77, -3.64] }, { label = "CLK", on = "met3", at = [-47.77, -5.96] },
+    { label = "RA0", on = "met3", at = [-28.45, -10.36] }, { label = "RA1", on = "met3", at = [-28.45, -9.72] },
+    { label = "RA2", on = "met3", at = [-28.45, -9.08] }, { label = "RA3", on = "met3", at = [-28.45, -11.4] },
+    { label = "RA4", on = "met3", at = [-28.45, -12.04] }, { label = "RB0", on = "met3", at = [-28.45, -16.84] },
+    { label = "RB1", on = "met3", at = [-28.45, -17.48] }, { label = "RB2", on = "met3", at = [-28.45, -18.12] },
+    { label = "RB3", on = "met3", at = [-28.45, -21.24] }, { label = "RB4", on = "met3", at = [-28.45, -20.6] },
+    { label = "GND", on = "met1", at = [-10.15, 1] }, { label = "VDD", on = "met1", at = [192.11, 4] },
+    { label = "D0", on = "li1", at = [-7.13, 1.16] }, { label = "A0", on = "met3", at = [191.16, 0.42] },
+    { label = "B0", on = "met3", at = [191.16, 2.3] }, { label = "D1", on = "li1", at = [-7.13, 4.28] },
+    { label = "A1", on = "met3", at = [191.16, 5.02] }, { label = "B1", on = "met3", at = [191.16, 3.14] },
+    { label = "D2", on = "li1", at = [-7.13, 6.6] }, { label = "A2", on = "met3", at = [191.16, 5.86] },
+    { label = "B2", on = "met3", at = [191.16, 7.74] }, { label = "D3", on = "li1", at = [-7.13, 9.72] },
+    { label = "A3", on = "met3", at = [191.16, 10.46] }, { label = "B3", on = "met3", at = [191.16, 8.58] },
+    { label = "D4", on = "li1", at = [-7.13, 12.04] }, { label = "A4", on = "met3", at = [191.16, 11.3] },
+    { label = "B4", on = "met3", at = [191.16, 13.18] }, { label = "D5", on = "li1", at = [-7.13, 15.16] },
+    { label = "A5", on = "met3", at = [191.16, 15.9] }, { label = "B5", on = "met3", at = [191.16, 14.02] },
+    { label = "D6", on = "li1", at = [-7.13, 17.48] }, { label = "A6", on = "met3", at = [191.16, 16.74] },
+    { label = "B6", on = "met3", at = [191.16, 18.62] }, { label = "D7", on = "li1", at = [-7.13, 20.6] },
+    { label = "A7", on = "met3", at = [191.16, 21.34] }, { label = "B7", on = "met3", at = [191.16, 19.46] },
+    { label = "D8", on = "li1", at = [-7.13, 22.92] }, { label = "A8", on = "met3", at = [191.16, 22.18] },
+    { label = "B8", on = "met3", at = [191.16, 24.06] }, { label = "D9", on = "li1", at = [-7.13, 26.04] },
+    { label = "A9", on = "met3", at = [191.16, 26.78] }, { label = "B9", on = "met3", at = [191.16, 24.9] },
+    { label = "D10", on = "li1", at = [-7.13, 28.36] }, { label = "A10", on = "met3", at = [191.16, 27.62] },
+    { label = "B10", on = "met3", at = [191.16, 29.5] }, { label = "D11", on = "li1", at = [-7.13, 31.48] },
+    { label = "A11", on = "met3", at = [191.16, 32.22] }, { label = "B11", on = "met3", at = [191.16, 30.34] },
+    { label = "D12", on = "li1", at = [-7.13, 33.8] }, { label = "A12", on = "met3", at = [191.16, 33.06] },
+    { label = "B12", on = "met3", at = [191.16, 34.94] }, { label = "D13", on = "li1", at = [-7.13, 36.92] },
+    { label = "A13", on = "met3", at = [191.16, 37.66] }, { label = "B13", on = "met3", at = [191.16, 35.78] },
+    { label = "D14", on = "li1", at = [-7.13, 39.24] }, { label = "A14", on = "met3", at = [191.16, 38.5] },
+    { label = "B14", on = "met3", at = [191.16, 40.38] }, { label = "D15", on = "li1", at = [-7.13, 42.36] },
+    { label = "A15", on = "met3", at = [191.16, 43.1] }, { label = "B15", on = "met3", at = [191.16, 41.22] },
+    { label = "D16", on = "li1", at = [-7.13, 44.68] }, { label = "A16", on = "met3", at = [191.16, 43.94] },
+    { label = "B16", on = "met3", at = [191.16, 45.82] }, { label = "D17", on = "li1", at = [-7.13, 47.8] },
+    { label = "A17", on = "met3", at = [191.16, 48.54] }, { label = "B17", on = "met3", at = [191.16, 46.66] },
+    { label = "D18", on = "li1", at = [-7.13, 50.12] }, { label = "A18", on = "met3", at = [191.16, 49.38] },
+    { label = "B18", on = "met3", at = [191.16, 51.26] }, { label = "D19", on = "li1", at = [-7.13, 53.24] },
+    { label = "A19", on = "met3", at = [191.16, 53.98] }, { label = "B19", on = "met3", at = [191.16, 52.1] },
+    { label = "D20", on = "li1", at = [-7.13, 55.56] }, { label = "A20", on = "met3", at = [191.16, 54.82] },
+    { label = "B20", on = "met3", at = [191.16, 56.7] }, { label = "D21", on = "li1", at = [-7.13, 58.68] },
+    { label = "A21", on = "met3", at = [191.16, 59.42] }, { label = "B21", on = "met3", at = [191.16, 57.54] },
+    { label = "D22", on = "li1", at = [-7.13, 61] }, { label = "A22", on = "met3", at = [191.16, 60.26] },
+    { label = "B22", on = "met3", at = [191.16, 62.14] }, { label = "D23", on = "li1", at = [-7.13, 64.12] },
+    { label = "A23", on = "met3", at = [191.16, 64.86] }, { label = "B23", on = "met3", at = [191.16, 62.98] },
+    { label = "D24", on = "li1", at = [-7.13, 66.44] }, { label = "A24", on = "met3", at = [191.16, 65.7] },
+    { label = "B24", on = "met3", at = [191.16, 67.58] }, { label = "D25", on = "li1", at = [-7.13, 69.56] },
+    { label = "A25", on = "met3", at = [191.16, 70.3] }, { label = "B25", on = "met3", at = [191.16, 68.42] },
+    { label = "D26", on = "li1", at = [-7.13, 71.88] }, { label = "A26", on = "met3", at = [191.16, 71.14] },
+    { label = "B26", on = "met3", at = [191.16, 73.02] }, { label = "D27", on = "li1", at = [-7.13, 75] },
+    { label = "A27", on = "met3", at = [191.16, 75.74] }, { label = "B27", on = "met3", at = [191.16, 73.86] },
+    { label = "D28", on = "li1", at = [-7.13, 77.32] }, { label = "A28", on = "met3", at = [191.16, 76.58] },
+    { label = "B28", on = "met3", at = [191.16, 78.46] }, { label = "D29", on = "li1", at = [-7.13, 80.44] },
+    { label = "A29", on = "met3", at = [191.16, 81.18] }, { label = "B29", on = "met3", at = [191.16, 79.3] },
+    { label = "D30", on = "li1", at = [-7.13, 82.76] }, { label = "A30", on = "met3", at = [191.16, 82.02] },
+    { label = "B30", on = "met3", at = [191.16, 83.9] }, { label = "D31", on = "li1", at = [-7.13, 85.88] },
+    { label = "A31", on = "met3", at = [191.16, 86.62] }, { label = "B31", on = "met3", at = [191.16, 84.74] },
+    { spare = "register_zero" },
+]
+
+[[step]]
+kind = "probe"
+title = "Something about x0"
+text = """
+RISC-V has a rule: **x0 is always 0**. Whatever you write to it is thrown away. Let's see. Press **Simulate**, and then:
+
+1. RD = 0, D = 42 and WE = 1. The others stay at 0, so RA chooses x0.
+2. CLK = 1
+
+Look at **A**.
+"""
+view = "layout"
+rows = ["RA[5]=0, RB[5]=0, RD[5]=0, D[32]=42, WE=1, CLK=0", "RA[5]=0, RB[5]=0, RD[5]=0, D[32]=42, WE=1, CLK=1"]
+in_order = true
+hint = "Type the numbers for RD and D."
+
+[[step]]
+kind = "quiz"
+title = "What is wrong?"
+text = """
+A is 42 now. DRC has no complaints, and all 32 registers work.
+
+Why does it matter that x0 isn't 0?
+"""
+view = "layout"
+
+[[step.choice]]
+text = "It is only a rule on paper"
+reply = "Programs count on it. They would calculate wrong results."
+
+[[step.choice]]
+text = "Programs use x0 whenever they need a 0"
+right = true
+reply = "Right. `add x5, x6, x0` copies x6 to x5. `sub x5, x0, x6` makes a number negative. Loops compare with x0. With 42 in there, all of that goes wrong, and it would be very hard to find."
+
+[[step.choice]]
+text = "x0 is needed for the clock"
+reply = "The clock has nothing to do with it."
+
+[[step]]
+kind = "draw"
+title = "Nothing to remember"
+text = """
+A register that is always 0 doesn't need to remember anything. In `register_zero`, the ring and its doors are left out, and the gates of the inverters are joined to VDD. So a 0 comes out, always.
+
+1. Click the **leftmost** register, and delete it.
+2. Place `register_zero` in the same place, at 0, 0.
+"""
+check = ["placed(cell='register_zero', count=1)", "placed(cell='register', count=31)", "registers(words=32, bits=32)", "no_violations()"]
+hint = "The registers have two instances: x0 alone, and the other 31 as an array. The place of x0 is right next to the latches on the left. Zoom in to place the new one exactly."
+solution = [
+    { cell = "reg_frame", at = [0, 0] }, { cell = "register_zero", at = [0, 0] },
+    { cell = "register", at = [5.98, 0], columns = 31, pitch = 5.98 }, { cell = "pick3", at = [0.23, -0.34] },
+    { cell = "pick3", at = [2.07, -3.06] }, { cell = "pick3", at = [0.23, -8.5] },
+    { cell = "pick3", at = [2.07, -11.22] }, { cell = "pick3", at = [0.23, -16.66] },
+    { cell = "pick3", at = [2.07, -19.38] }, { cell = "pick3", at = [6.21, -1.02] },
+    { cell = "pick3", at = [8.05, -3.06] }, { cell = "pick3", at = [6.21, -9.18] },
+    { cell = "pick3", at = [8.05, -11.22] }, { cell = "pick3", at = [6.21, -17.34] },
+    { cell = "pick3", at = [8.05, -19.38] }, { cell = "pick3", at = [12.19, -1.7] },
+    { cell = "pick3", at = [14.03, -3.06] }, { cell = "pick3", at = [12.19, -9.86] },
+    { cell = "pick3", at = [14.03, -11.22] }, { cell = "pick3", at = [12.19, -18.02] },
+    { cell = "pick3", at = [14.03, -19.38] }, { cell = "pick3", at = [18.17, -2.38] },
+    { cell = "pick3", at = [20.01, -3.06] }, { cell = "pick3", at = [18.17, -10.54] },
+    { cell = "pick3", at = [20.01, -11.22] }, { cell = "pick3", at = [18.17, -18.7] },
+    { cell = "pick3", at = [20.01, -19.38] }, { cell = "pick3", at = [24.15, -0.34] },
+    { cell = "pick3", at = [25.99, -3.74] }, { cell = "pick3", at = [24.15, -8.5] },
+    { cell = "pick3", at = [25.99, -11.9] }, { cell = "pick3", at = [24.15, -16.66] },
+    { cell = "pick3", at = [25.99, -20.06] }, { cell = "pick3", at = [30.13, -1.02] },
+    { cell = "pick3", at = [31.97, -3.74] }, { cell = "pick3", at = [30.13, -9.18] },
+    { cell = "pick3", at = [31.97, -11.9] }, { cell = "pick3", at = [30.13, -17.34] },
+    { cell = "pick3", at = [31.97, -20.06] }, { cell = "pick3", at = [36.11, -1.7] },
+    { cell = "pick3", at = [37.95, -3.74] }, { cell = "pick3", at = [36.11, -9.86] },
+    { cell = "pick3", at = [37.95, -11.9] }, { cell = "pick3", at = [36.11, -18.02] },
+    { cell = "pick3", at = [37.95, -20.06] }, { cell = "pick3", at = [42.09, -2.38] },
+    { cell = "pick3", at = [43.93, -3.74] }, { cell = "pick3", at = [42.09, -10.54] },
+    { cell = "pick3", at = [43.93, -11.9] }, { cell = "pick3", at = [42.09, -18.7] },
+    { cell = "pick3", at = [43.93, -20.06] }, { cell = "pick3", at = [48.07, -0.34] },
+    { cell = "pick3", at = [49.91, -4.42] }, { cell = "pick3", at = [48.07, -8.5] },
+    { cell = "pick3", at = [49.91, -12.58] }, { cell = "pick3", at = [48.07, -16.66] },
+    { cell = "pick3", at = [49.91, -20.74] }, { cell = "pick3", at = [54.05, -1.02] },
+    { cell = "pick3", at = [55.89, -4.42] }, { cell = "pick3", at = [54.05, -9.18] },
+    { cell = "pick3", at = [55.89, -12.58] }, { cell = "pick3", at = [54.05, -17.34] },
+    { cell = "pick3", at = [55.89, -20.74] }, { cell = "pick3", at = [60.03, -1.7] },
+    { cell = "pick3", at = [61.87, -4.42] }, { cell = "pick3", at = [60.03, -9.86] },
+    { cell = "pick3", at = [61.87, -12.58] }, { cell = "pick3", at = [60.03, -18.02] },
+    { cell = "pick3", at = [61.87, -20.74] }, { cell = "pick3", at = [66.01, -2.38] },
+    { cell = "pick3", at = [67.85, -4.42] }, { cell = "pick3", at = [66.01, -10.54] },
+    { cell = "pick3", at = [67.85, -12.58] }, { cell = "pick3", at = [66.01, -18.7] },
+    { cell = "pick3", at = [67.85, -20.74] }, { cell = "pick3", at = [71.99, -0.34] },
+    { cell = "pick3", at = [73.83, -5.1] }, { cell = "pick3", at = [71.99, -8.5] },
+    { cell = "pick3", at = [73.83, -13.26] }, { cell = "pick3", at = [71.99, -16.66] },
+    { cell = "pick3", at = [73.83, -21.42] }, { cell = "pick3", at = [77.97, -1.02] },
+    { cell = "pick3", at = [79.81, -5.1] }, { cell = "pick3", at = [77.97, -9.18] },
+    { cell = "pick3", at = [79.81, -13.26] }, { cell = "pick3", at = [77.97, -17.34] },
+    { cell = "pick3", at = [79.81, -21.42] }, { cell = "pick3", at = [83.95, -1.7] },
+    { cell = "pick3", at = [85.79, -5.1] }, { cell = "pick3", at = [83.95, -9.86] },
+    { cell = "pick3", at = [85.79, -13.26] }, { cell = "pick3", at = [83.95, -18.02] },
+    { cell = "pick3", at = [85.79, -21.42] }, { cell = "pick3", at = [89.93, -2.38] },
+    { cell = "pick3", at = [91.77, -5.1] }, { cell = "pick3", at = [89.93, -10.54] },
+    { cell = "pick3", at = [91.77, -13.26] }, { cell = "pick3", at = [89.93, -18.7] },
+    { cell = "pick3", at = [91.77, -21.42] }, { cell = "pick3", at = [95.91, -0.34] },
+    { cell = "pick3", at = [97.75, -5.78] }, { cell = "pick3", at = [95.91, -8.5] },
+    { cell = "pick3", at = [97.75, -13.94] }, { cell = "pick3", at = [95.91, -16.66] },
+    { cell = "pick3", at = [97.75, -22.1] }, { cell = "pick3", at = [101.89, -1.02] },
+    { cell = "pick3", at = [103.73, -5.78] }, { cell = "pick3", at = [101.89, -9.18] },
+    { cell = "pick3", at = [103.73, -13.94] }, { cell = "pick3", at = [101.89, -17.34] },
+    { cell = "pick3", at = [103.73, -22.1] }, { cell = "pick3", at = [107.87, -1.7] },
+    { cell = "pick3", at = [109.71, -5.78] }, { cell = "pick3", at = [107.87, -9.86] },
+    { cell = "pick3", at = [109.71, -13.94] }, { cell = "pick3", at = [107.87, -18.02] },
+    { cell = "pick3", at = [109.71, -22.1] }, { cell = "pick3", at = [113.85, -2.38] },
+    { cell = "pick3", at = [115.69, -5.78] }, { cell = "pick3", at = [113.85, -10.54] },
+    { cell = "pick3", at = [115.69, -13.94] }, { cell = "pick3", at = [113.85, -18.7] },
+    { cell = "pick3", at = [115.69, -22.1] }, { cell = "pick3", at = [119.83, -0.34] },
+    { cell = "pick3", at = [121.67, -6.46] }, { cell = "pick3", at = [119.83, -8.5] },
+    { cell = "pick3", at = [121.67, -14.62] }, { cell = "pick3", at = [119.83, -16.66] },
+    { cell = "pick3", at = [121.67, -22.78] }, { cell = "pick3", at = [125.81, -1.02] },
+    { cell = "pick3", at = [127.65, -6.46] }, { cell = "pick3", at = [125.81, -9.18] },
+    { cell = "pick3", at = [127.65, -14.62] }, { cell = "pick3", at = [125.81, -17.34] },
+    { cell = "pick3", at = [127.65, -22.78] }, { cell = "pick3", at = [131.79, -1.7] },
+    { cell = "pick3", at = [133.63, -6.46] }, { cell = "pick3", at = [131.79, -9.86] },
+    { cell = "pick3", at = [133.63, -14.62] }, { cell = "pick3", at = [131.79, -18.02] },
+    { cell = "pick3", at = [133.63, -22.78] }, { cell = "pick3", at = [137.77, -2.38] },
+    { cell = "pick3", at = [139.61, -6.46] }, { cell = "pick3", at = [137.77, -10.54] },
+    { cell = "pick3", at = [139.61, -14.62] }, { cell = "pick3", at = [137.77, -18.7] },
+    { cell = "pick3", at = [139.61, -22.78] }, { cell = "pick3", at = [143.75, -0.34] },
+    { cell = "pick3", at = [145.59, -7.14] }, { cell = "pick3", at = [143.75, -8.5] },
+    { cell = "pick3", at = [145.59, -15.3] }, { cell = "pick3", at = [143.75, -16.66] },
+    { cell = "pick3", at = [145.59, -23.46] }, { cell = "pick3", at = [149.73, -1.02] },
+    { cell = "pick3", at = [151.57, -7.14] }, { cell = "pick3", at = [149.73, -9.18] },
+    { cell = "pick3", at = [151.57, -15.3] }, { cell = "pick3", at = [149.73, -17.34] },
+    { cell = "pick3", at = [151.57, -23.46] }, { cell = "pick3", at = [155.71, -1.7] },
+    { cell = "pick3", at = [157.55, -7.14] }, { cell = "pick3", at = [155.71, -9.86] },
+    { cell = "pick3", at = [157.55, -15.3] }, { cell = "pick3", at = [155.71, -18.02] },
+    { cell = "pick3", at = [157.55, -23.46] }, { cell = "pick3", at = [161.69, -2.38] },
+    { cell = "pick3", at = [163.53, -7.14] }, { cell = "pick3", at = [161.69, -10.54] },
+    { cell = "pick3", at = [163.53, -15.3] }, { cell = "pick3", at = [161.69, -18.7] },
+    { cell = "pick3", at = [163.53, -23.46] }, { cell = "pick3", at = [167.67, -0.34] },
+    { cell = "pick3", at = [169.51, -7.82] }, { cell = "pick3", at = [167.67, -8.5] },
+    { cell = "pick3", at = [169.51, -15.98] }, { cell = "pick3", at = [167.67, -16.66] },
+    { cell = "pick3", at = [169.51, -24.14] }, { cell = "pick3", at = [173.65, -1.02] },
+    { cell = "pick3", at = [175.49, -7.82] }, { cell = "pick3", at = [173.65, -9.18] },
+    { cell = "pick3", at = [175.49, -15.98] }, { cell = "pick3", at = [173.65, -17.34] },
+    { cell = "pick3", at = [175.49, -24.14] }, { cell = "pick3", at = [179.63, -1.7] },
+    { cell = "pick3", at = [181.47, -7.82] }, { cell = "pick3", at = [179.63, -9.86] },
+    { cell = "pick3", at = [181.47, -15.98] }, { cell = "pick3", at = [179.63, -18.02] },
+    { cell = "pick3", at = [181.47, -24.14] }, { cell = "pick3", at = [185.61, -2.38] },
+    { cell = "pick3", at = [187.45, -7.82] }, { cell = "pick3", at = [185.61, -10.54] },
+    { cell = "pick3", at = [187.45, -15.98] }, { cell = "pick3", at = [185.61, -18.7] },
+    { cell = "pick3", at = [187.45, -24.14] }, { label = "RD0", on = "met3", at = [-47.77, -0.52] },
+    { label = "RD1", on = "met3", at = [-47.77, -1.16] }, { label = "RD2", on = "met3", at = [-47.77, -1.8] },
+    { label = "RD3", on = "met3", at = [-47.77, -4.92] }, { label = "RD4", on = "met3", at = [-47.77, -4.28] },
+    { label = "WE", on = "met3", at = [-47.77, -3.64] }, { label = "CLK", on = "met3", at = [-47.77, -5.96] },
+    { label = "RA0", on = "met3", at = [-28.45, -10.36] }, { label = "RA1", on = "met3", at = [-28.45, -9.72] },
+    { label = "RA2", on = "met3", at = [-28.45, -9.08] }, { label = "RA3", on = "met3", at = [-28.45, -11.4] },
+    { label = "RA4", on = "met3", at = [-28.45, -12.04] }, { label = "RB0", on = "met3", at = [-28.45, -16.84] },
+    { label = "RB1", on = "met3", at = [-28.45, -17.48] }, { label = "RB2", on = "met3", at = [-28.45, -18.12] },
+    { label = "RB3", on = "met3", at = [-28.45, -21.24] }, { label = "RB4", on = "met3", at = [-28.45, -20.6] },
+    { label = "GND", on = "met1", at = [-10.15, 1] }, { label = "VDD", on = "met1", at = [192.11, 4] },
+    { label = "D0", on = "li1", at = [-7.13, 1.16] }, { label = "A0", on = "met3", at = [191.16, 0.42] },
+    { label = "B0", on = "met3", at = [191.16, 2.3] }, { label = "D1", on = "li1", at = [-7.13, 4.28] },
+    { label = "A1", on = "met3", at = [191.16, 5.02] }, { label = "B1", on = "met3", at = [191.16, 3.14] },
+    { label = "D2", on = "li1", at = [-7.13, 6.6] }, { label = "A2", on = "met3", at = [191.16, 5.86] },
+    { label = "B2", on = "met3", at = [191.16, 7.74] }, { label = "D3", on = "li1", at = [-7.13, 9.72] },
+    { label = "A3", on = "met3", at = [191.16, 10.46] }, { label = "B3", on = "met3", at = [191.16, 8.58] },
+    { label = "D4", on = "li1", at = [-7.13, 12.04] }, { label = "A4", on = "met3", at = [191.16, 11.3] },
+    { label = "B4", on = "met3", at = [191.16, 13.18] }, { label = "D5", on = "li1", at = [-7.13, 15.16] },
+    { label = "A5", on = "met3", at = [191.16, 15.9] }, { label = "B5", on = "met3", at = [191.16, 14.02] },
+    { label = "D6", on = "li1", at = [-7.13, 17.48] }, { label = "A6", on = "met3", at = [191.16, 16.74] },
+    { label = "B6", on = "met3", at = [191.16, 18.62] }, { label = "D7", on = "li1", at = [-7.13, 20.6] },
+    { label = "A7", on = "met3", at = [191.16, 21.34] }, { label = "B7", on = "met3", at = [191.16, 19.46] },
+    { label = "D8", on = "li1", at = [-7.13, 22.92] }, { label = "A8", on = "met3", at = [191.16, 22.18] },
+    { label = "B8", on = "met3", at = [191.16, 24.06] }, { label = "D9", on = "li1", at = [-7.13, 26.04] },
+    { label = "A9", on = "met3", at = [191.16, 26.78] }, { label = "B9", on = "met3", at = [191.16, 24.9] },
+    { label = "D10", on = "li1", at = [-7.13, 28.36] }, { label = "A10", on = "met3", at = [191.16, 27.62] },
+    { label = "B10", on = "met3", at = [191.16, 29.5] }, { label = "D11", on = "li1", at = [-7.13, 31.48] },
+    { label = "A11", on = "met3", at = [191.16, 32.22] }, { label = "B11", on = "met3", at = [191.16, 30.34] },
+    { label = "D12", on = "li1", at = [-7.13, 33.8] }, { label = "A12", on = "met3", at = [191.16, 33.06] },
+    { label = "B12", on = "met3", at = [191.16, 34.94] }, { label = "D13", on = "li1", at = [-7.13, 36.92] },
+    { label = "A13", on = "met3", at = [191.16, 37.66] }, { label = "B13", on = "met3", at = [191.16, 35.78] },
+    { label = "D14", on = "li1", at = [-7.13, 39.24] }, { label = "A14", on = "met3", at = [191.16, 38.5] },
+    { label = "B14", on = "met3", at = [191.16, 40.38] }, { label = "D15", on = "li1", at = [-7.13, 42.36] },
+    { label = "A15", on = "met3", at = [191.16, 43.1] }, { label = "B15", on = "met3", at = [191.16, 41.22] },
+    { label = "D16", on = "li1", at = [-7.13, 44.68] }, { label = "A16", on = "met3", at = [191.16, 43.94] },
+    { label = "B16", on = "met3", at = [191.16, 45.82] }, { label = "D17", on = "li1", at = [-7.13, 47.8] },
+    { label = "A17", on = "met3", at = [191.16, 48.54] }, { label = "B17", on = "met3", at = [191.16, 46.66] },
+    { label = "D18", on = "li1", at = [-7.13, 50.12] }, { label = "A18", on = "met3", at = [191.16, 49.38] },
+    { label = "B18", on = "met3", at = [191.16, 51.26] }, { label = "D19", on = "li1", at = [-7.13, 53.24] },
+    { label = "A19", on = "met3", at = [191.16, 53.98] }, { label = "B19", on = "met3", at = [191.16, 52.1] },
+    { label = "D20", on = "li1", at = [-7.13, 55.56] }, { label = "A20", on = "met3", at = [191.16, 54.82] },
+    { label = "B20", on = "met3", at = [191.16, 56.7] }, { label = "D21", on = "li1", at = [-7.13, 58.68] },
+    { label = "A21", on = "met3", at = [191.16, 59.42] }, { label = "B21", on = "met3", at = [191.16, 57.54] },
+    { label = "D22", on = "li1", at = [-7.13, 61] }, { label = "A22", on = "met3", at = [191.16, 60.26] },
+    { label = "B22", on = "met3", at = [191.16, 62.14] }, { label = "D23", on = "li1", at = [-7.13, 64.12] },
+    { label = "A23", on = "met3", at = [191.16, 64.86] }, { label = "B23", on = "met3", at = [191.16, 62.98] },
+    { label = "D24", on = "li1", at = [-7.13, 66.44] }, { label = "A24", on = "met3", at = [191.16, 65.7] },
+    { label = "B24", on = "met3", at = [191.16, 67.58] }, { label = "D25", on = "li1", at = [-7.13, 69.56] },
+    { label = "A25", on = "met3", at = [191.16, 70.3] }, { label = "B25", on = "met3", at = [191.16, 68.42] },
+    { label = "D26", on = "li1", at = [-7.13, 71.88] }, { label = "A26", on = "met3", at = [191.16, 71.14] },
+    { label = "B26", on = "met3", at = [191.16, 73.02] }, { label = "D27", on = "li1", at = [-7.13, 75] },
+    { label = "A27", on = "met3", at = [191.16, 75.74] }, { label = "B27", on = "met3", at = [191.16, 73.86] },
+    { label = "D28", on = "li1", at = [-7.13, 77.32] }, { label = "A28", on = "met3", at = [191.16, 76.58] },
+    { label = "B28", on = "met3", at = [191.16, 78.46] }, { label = "D29", on = "li1", at = [-7.13, 80.44] },
+    { label = "A29", on = "met3", at = [191.16, 81.18] }, { label = "B29", on = "met3", at = [191.16, 79.3] },
+    { label = "D30", on = "li1", at = [-7.13, 82.76] }, { label = "A30", on = "met3", at = [191.16, 82.02] },
+    { label = "B30", on = "met3", at = [191.16, 83.9] }, { label = "D31", on = "li1", at = [-7.13, 85.88] },
+    { label = "A31", on = "met3", at = [191.16, 86.62] }, { label = "B31", on = "met3", at = [191.16, 84.74] },
+]
+
+[[step]]
+kind = "probe"
+title = "Add, the way a CPU does"
+text = """
+Read x6 and x7 at once, while you write them. Simulate it, and go through these in order:
+
+1. RA = 6, RB = 7, RD = 6, D = 1000, WE = 1, CLK = 0
+2. CLK = 1: **A** is 1000 now.
+3. CLK = 0, then RD = 7 and D = 24
+4. CLK = 1: **B** is 24.
+
+Those are the two numbers that your ALU gets for `add x5, x6, x7`.
+"""
+view = "layout"
+rows = ["RA[5]=6, RB[5]=7, RD[5]=6, D[32]=1000, WE=1, CLK=0", "RA[5]=6, RB[5]=7, RD[5]=6, D[32]=1000, WE=1, CLK=1", "RA[5]=6, RB[5]=7, RD[5]=7, D[32]=24, WE=1, CLK=0", "RA[5]=6, RB[5]=7, RD[5]=7, D[32]=24, WE=1, CLK=1"]
+in_order = true
+hint = "Always set CLK to 0 before you change RD and D."
+keep = "my_regfile32"
+
+[[step]]
+kind = "number"
+title = "What you saved"
+text = """
+Your register file has 15,430 transistors. In E10, each bit of a register took 44.
+
+How many would 32 registers of 32 bits have taken that way, without anything to read them?
+"""
+answer = 45056
+reply = "Yes: three times as many, and the multiplexers to read them would come on top."
+hint = "32 × 32 × 44."
