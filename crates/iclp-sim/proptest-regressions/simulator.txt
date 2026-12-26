@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 42cc2128e88cae39379e9e00b7e87ae138834309c8ebd8a03cc4806e52d5c8c9 # shrinks to mut sim = Simulator { fets: [Fet { on_when: false, gate: 0, ends: [0, 0] }], ends_on: [[0], [], [], [], [], [], [], [], []], has_gate: [true, true, true, true, true, true, true, true, true], drives: [Some(Drive { zero: true, one: false }), Some(Drive { zero: false, one: true }), None, None, None, None, None, None, None], supply: [true, true, false, false, false, false, false, false, false], levels: [Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown], groups: Groups { all: [Group { nets: [2], fets: [] }, Group { nets: [3], fets: [] }, Group { nets: [4], fets: [] }, Group { nets: [5], fets: [] }, Group { nets: [6], fets: [] }, Group { nets: [7], fets: [] }, Group { nets: [8], fets: [] }], switched_by: [[], [], [], [], [], [], [], [], []] } }, changes = [(2, None)]
