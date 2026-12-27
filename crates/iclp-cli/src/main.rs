@@ -9,7 +9,10 @@
 //! iclp-cli nets examples/inverter.iclp
 //! iclp-cli netlist examples/inverter.iclp inverter.sp
 //! iclp-cli lesson lessons/A00-welcome/3-driving-iclp.toml
+//! iclp-cli run examples/programs/sum.s
 //! ```
+
+mod programs;
 
 use iclp_db::Library;
 use iclp_drc::Measured;
@@ -39,6 +42,8 @@ USAGE:
                    [--step <NS>] [--load <FF>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
     iclp-cli rules <TECH>...
+    iclp-cli asm <PROGRAM.s> [--json]
+    iclp-cli run <PROGRAM.s> [--trace] [--json]
 
 `drc` checks each top cell against the technology's design rules and explains
 every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
@@ -82,6 +87,12 @@ anything that would stop a learner from finishing them.
 `rules` tries out the rules of a technology on the examples that come with them,
 and exits with 1 if one doesn't turn out as it should.
 
+`asm` turns a RISC-V program into instructions, and prints them with their bits.
+
+`run` runs a RISC-V program, and prints what it wrote and what is in the
+registers at the end. With --trace, it prints every step. It exits with 1 if the
+program does something that doesn't work.
+
 Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
 .txt (files from the original Python ICLP; read only), and .svg or .png
 (pictures; write only).
@@ -109,6 +120,7 @@ OPTIONS:
                     Default: 1.
     --load <FF>     What each output has to fill, in femtofarads. Default: 3,
                     which is about one small inverter.
+    --trace         Print every instruction that a program runs.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -122,6 +134,7 @@ struct Args {
     tech: Option<String>,
     cell: Option<String>,
     json: bool,
+    trace: bool,
     geometry: bool,
     netlist: Option<PathBuf>,
     expect: Vec<String>,
@@ -140,6 +153,7 @@ fn parse_args() -> Result<Args, String> {
     let mut tech = None;
     let mut cell = None;
     let mut json = false;
+    let mut trace = false;
     let mut geometry = false;
     let mut netlist = None;
     let mut expect = Vec::new();
@@ -159,6 +173,7 @@ fn parse_args() -> Result<Args, String> {
         match a.as_str() {
             "-h" | "--help" => return Err(String::new()),
             "--json" => json = true,
+            "--trace" => trace = true,
             "--geometry" => geometry = true,
             "--netlist" => {
                 netlist = Some(args.next().ok_or("--netlist needs a file")?.into());
@@ -183,6 +198,7 @@ fn parse_args() -> Result<Args, String> {
         tech,
         cell,
         json,
+        trace,
         geometry,
         netlist,
         expect,
@@ -1098,6 +1114,7 @@ fn main() -> ExitCode {
         "truth" => Some(truth(&args)),
         "speed" => Some(speed(&args).map(|()| true)),
         "rules" => Some(rules(&args)),
+        "run" => Some(programs::run(&args)),
         _ => None,
     };
     if let Some(verdict) = verdict {
@@ -1118,6 +1135,7 @@ fn main() -> ExitCode {
         "flow" => flow(&args),
         "spice" => spice(&args),
         "lesson" => lesson(&args),
+        "asm" => programs::asm(&args),
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     };
     match result {

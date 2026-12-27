@@ -20,6 +20,7 @@ iclp-drc = { path = "crates/iclp-drc" }
 iclp-gen = { path = "crates/iclp-gen" }
 iclp-schematic = { path = "crates/iclp-schematic" }
 iclp-extract = { path = "crates/iclp-extract" }
+iclp-riscv = { path = "crates/iclp-riscv" }
 iclp-sim = { path = "crates/iclp-sim" }
 iclp-academy = { path = "crates/iclp-academy" }
 iclp-io = { path = "crates/iclp-io" }
