@@ -7,6 +7,7 @@
 //! |---|---|---|---|---|
 //! | Native ICLP layout (RON text) | `.iclp` | yes | yes | [`native`] |
 //! | GDSII stream, the industry's exchange format | `.gds` | yes | yes | [`gds`] |
+//! | OASIS, the compact successor to GDSII | `.oas` | yes | yes | [`oasis`] |
 //! | CIF, a simple text format from 1980 | `.cif` | yes | yes | [`cif`] |
 //! | Files saved by the original Python ICLP | `.txt` | yes | no | [`legacy`] |
 //! | Pictures | `.svg`, `.png` | no | yes | [`picture`] |
@@ -38,6 +39,7 @@ mod files;
 pub mod gds;
 pub mod legacy;
 pub mod native;
+pub mod oasis;
 pub mod picture;
 
 pub use files::{open, save, technology};
@@ -76,6 +78,18 @@ pub enum Error {
     /// The design cannot be expressed in GDSII.
     #[error("cannot export to GDSII: {0}")]
     GdsExport(String),
+    /// An OASIS file is damaged or uses something ICLP does not support.
+    #[error("OASIS problem at byte {offset}: {message}")]
+    Oasis {
+        /// Byte offset of the record that caused the problem, or of the
+        /// compressed block that it is in.
+        offset: u64,
+        /// What went wrong.
+        message: String,
+    },
+    /// The design cannot be expressed in OASIS.
+    #[error("cannot export to OASIS: {0}")]
+    OasisExport(String),
     /// A CIF file is damaged or uses something ICLP does not support.
     #[error("CIF problem on line {line}: {message}")]
     Cif {
@@ -100,7 +114,7 @@ pub enum Error {
     #[error("invalid design: {0}")]
     Design(String),
     /// The file's extension does not name a format ICLP knows.
-    #[error("unknown file type {0:?}; expected .iclp, .gds, .cif or .txt")]
+    #[error("unknown file type {0:?}; expected .iclp, .gds, .oas, .cif or .txt")]
     UnknownFormat(String),
 }
 
@@ -111,6 +125,8 @@ pub enum Format {
     Native,
     /// GDSII `.gds` / `.gdsii` / `.gds2`.
     Gds,
+    /// OASIS `.oas` / `.oasis`.
+    Oasis,
     /// CIF `.cif`.
     Cif,
     /// Legacy Python ICLP `.txt` (read only).
@@ -128,6 +144,7 @@ impl Format {
         match ext.as_str() {
             "iclp" => Ok(Format::Native),
             "gds" | "gdsii" | "gds2" => Ok(Format::Gds),
+            "oas" | "oasis" => Ok(Format::Oasis),
             "cif" => Ok(Format::Cif),
             "txt" => Ok(Format::Legacy),
             _ => Err(Error::UnknownFormat(path.display().to_string())),

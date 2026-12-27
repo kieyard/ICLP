@@ -224,8 +224,8 @@ impl Design {
         })
     }
 
-    /// Writes the design. The end of the name says how: `.iclp`, `.gds` or
-    /// `.cif`. Without a name, it goes back to the file that it came from, or
+    /// Writes the design. The end of the name says how: `.iclp`, `.gds`,
+    /// `.oas` or `.cif`. Without a name, it goes back to the file that it came from, or
     /// that it was last saved to.
     #[pyo3(signature = (path=None))]
     fn save(&self, py: Python<'_>, path: Option<PathBuf>) -> PyResult<()> {
@@ -337,7 +337,7 @@ impl Design {
     }
 }
 
-/// Reads a design: `.iclp`, `.gds`, `.cif` or an old `.txt`.
+/// Reads a design: `.iclp`, `.gds`, `.oas`, `.cif` or an old `.txt`.
 ///
 /// `technology` is the name of one that comes with ICLP, or a file. Without it,
 /// it is the one that the design was made for. Anything that had to be skipped

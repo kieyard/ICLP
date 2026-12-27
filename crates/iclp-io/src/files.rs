@@ -3,7 +3,7 @@
 //! technology that it was made for.
 
 use crate::picture::{Picture, PictureFormat};
-use crate::{Error, Format, Loaded, cif, gds, legacy, native};
+use crate::{Error, Format, Loaded, cif, gds, legacy, native, oasis};
 use iclp_db::{CellId, Library};
 use iclp_tech::Technology;
 use iclp_tech::own::{find_file, find_source};
@@ -31,7 +31,7 @@ pub fn technology(spec: &str) -> Result<Technology, String> {
 /// Reads a design in any format, with its technology.
 ///
 /// `tech` is a [`technology()`] to use. Without one, it is the technology that the
-/// design names, which can be in a file beside it or, for GDSII files, the one
+/// design names, which can be in a file beside it or, for GDSII and OASIS files, the one
 /// whose layers fit best. If there is none, it is `iclp-edu`.
 pub fn open(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), String> {
     let fail = |e: Error| format!("{}: {e}", path.display());
@@ -65,6 +65,12 @@ pub fn open(path: &Path, tech: Option<&str>) -> Result<(Loaded, Technology), Str
             let map = gds::LayerMap::from_technology(&t);
             Ok((gds::load(path, &map).map_err(fail)?, t))
         }
+        Format::Oasis if tech.is_none() => oasis::load_matching(path, &chosen()?).map_err(fail),
+        Format::Oasis => {
+            let t = chosen()?;
+            let map = gds::LayerMap::from_technology(&t);
+            Ok((oasis::load(path, &map).map_err(fail)?, t))
+        }
         Format::Cif => {
             let t = chosen()?;
             let map = cif::LayerMap::from_technology(&t);
@@ -96,6 +102,7 @@ pub fn save(
     match Format::from_path(path).map_err(fail)? {
         Format::Native => native::save(lib, path),
         Format::Gds => gds::save(lib, &gds::LayerMap::from_technology(tech), path),
+        Format::Oasis => oasis::save(lib, &gds::LayerMap::from_technology(tech), path),
         Format::Cif => cif::save(lib, &cif::LayerMap::from_technology(tech), path),
         Format::Legacy => {
             return Err("ICLP can read old .txt files but does not write them".into());

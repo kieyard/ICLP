@@ -15,10 +15,10 @@
 
 mod record;
 
-use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, build};
+use crate::build::{RawCell, RawInstance, RawLabel, RawLibrary, area, build};
 use crate::{Error, Loaded};
 use iclp_db::{Array, Label, Library, Shape};
-use iclp_geom::{Orientation, Path, PathEnd, Point, Polygon, Transform};
+use iclp_geom::{Orientation, Path, PathEnd, Point, Transform};
 use iclp_tech::Technology;
 use record::{RecordReader, RecordWriter, rt};
 use std::collections::HashMap;
@@ -90,10 +90,15 @@ impl LayerMap {
         self.labels.get(layer).copied()
     }
 
+    /// The technology that the map is from.
+    pub(crate) fn technology(&self) -> Option<&str> {
+        self.technology.as_deref()
+    }
+
     /// The layer a label belongs to. Text often has a number of its own next
     /// to that of the wire it names, so if only one known layer has the same
     /// layer number, it is that one.
-    fn label_name(&self, layer: u16, texttype: u16) -> String {
+    pub(crate) fn label_name(&self, layer: u16, texttype: u16) -> String {
         let mut own = self.labels.iter();
         if let Some((name, _)) = own.find(|(_, n)| **n == (layer, texttype)) {
             return name.clone();
@@ -436,8 +441,17 @@ pub fn load_matching(
     first: &Technology,
 ) -> Result<(Loaded, Technology), Error> {
     let bytes = std::fs::read(path)?;
+    best_match(first, &|map| read(&bytes, map))
+}
+
+/// Reads a file, which only has numbers for its layers, with the technology
+/// that knows the most of them.
+pub(crate) fn best_match(
+    first: &Technology,
+    read: &dyn Fn(&LayerMap) -> Result<Loaded, Error>,
+) -> Result<(Loaded, Technology), Error> {
     let known = |tech: Technology| -> Result<(usize, Loaded, Technology), Error> {
-        let loaded = read(&bytes, &LayerMap::from_technology(&tech))?;
+        let loaded = read(&LayerMap::from_technology(&tech))?;
         let names = loaded.library.layer_names().map(|(_, name)| name);
         let known = names.filter(|n| tech.layer(n).is_some()).count();
         Ok((known, loaded, tech))
@@ -721,18 +735,9 @@ fn convert_element(
             if pts.len() > 1 && pts.first() == pts.last() {
                 pts.pop();
             }
-            match Polygon::new(pts) {
+            match area(pts) {
                 None => skipped.degenerate += 1,
-                Some(p) if p.area() == 0 => skipped.degenerate += 1,
-                Some(p) => {
-                    let bbox = p.bbox();
-                    let shape = if p.points().len() == 4 && p.area().abs() == bbox.area() {
-                        Shape::Rect(bbox)
-                    } else {
-                        Shape::Polygon(p)
-                    };
-                    cell.shapes.push((layer_name(), shape));
-                }
+                Some(shape) => cell.shapes.push((layer_name(), shape)),
             }
         }
         rt::PATH => {

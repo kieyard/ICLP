@@ -378,7 +378,7 @@ class Files(unittest.TestCase):
         self.folder = pathlib.Path(folder.name)
 
     def test_every_format(self):
-        for ending in ("iclp", "gds", "cif"):
+        for ending in ("iclp", "gds", "oas", "cif"):
             path = self.folder / f"adder.{ending}"
             design = iclp.open(EXAMPLES / "full_adder.iclp")
             design.save(path)

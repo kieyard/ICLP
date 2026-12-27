@@ -2,7 +2,7 @@
 //! Opening, saving and exporting designs, and writing screenshots.
 
 use iclp_db::Library;
-use iclp_io::{Format, Loaded, cif, gds, legacy, native};
+use iclp_io::{Format, Loaded, cif, gds, legacy, native, oasis};
 use iclp_tech::Technology;
 use std::path::{Path, PathBuf};
 
@@ -16,8 +16,8 @@ pub struct Opened {
 }
 
 /// Reads any design ICLP understands, choosing the reader by extension.
-/// CIF and legacy files are read with `tech`'s layer table, and GDSII with that
-/// of the technology that fits best.
+/// CIF and legacy files are read with `tech`'s layer table, and GDSII and OASIS with
+/// that of the technology that fits best.
 pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
     match Format::from_path(path)? {
         Format::Native => Ok(Opened {
@@ -31,6 +31,10 @@ pub fn open(path: &Path, tech: &Technology) -> Result<Opened, iclp_io::Error> {
                 save_path: None,
             })
         }
+        Format::Oasis => Ok(Opened {
+            loaded: oasis::load_matching(path, tech)?.0,
+            save_path: None,
+        }),
         Format::Cif => Ok(Opened {
             loaded: cif::load(path, &cif::LayerMap::from_technology(tech))?,
             save_path: None,
@@ -57,11 +61,12 @@ pub fn save(lib: &Library, path: &Path) -> Result<(), iclp_io::Error> {
     native::save(lib, path)
 }
 
-/// Writes a file for other programs, choosing the format by extension: GDSII
-/// or CIF, with `tech`'s names for the layers.
+/// Writes a file for other programs, choosing the format by extension: GDSII,
+/// OASIS or CIF, with `tech`'s names for the layers.
 pub fn export(lib: &Library, tech: &Technology, path: &Path) -> Result<(), iclp_io::Error> {
     match Format::from_path(path)? {
         Format::Gds => gds::save(lib, &gds::LayerMap::from_technology(tech), path),
+        Format::Oasis => oasis::save(lib, &gds::LayerMap::from_technology(tech), path),
         Format::Cif => cif::save(lib, &cif::LayerMap::from_technology(tech), path),
         Format::Native => native::save(lib, path),
         Format::Legacy => Err(iclp_io::Error::UnknownFormat(path.display().to_string())),
@@ -116,6 +121,12 @@ mod tests {
             gds.loaded.library.flat_shape_count(top),
             lib.flat_shape_count(lib.top_cells()[0])
         );
+
+        let oas_path = scratch("not_gate.oas");
+        export(&lib, &tech, &oas_path).unwrap();
+        let oas = open(&oas_path, &tech).unwrap();
+        assert!(oas.save_path.is_none());
+        assert_eq!(oas.loaded.library.technology(), Some("iclp-edu"));
 
         let cif_path = scratch("not_gate.cif");
         export(&lib, &tech, &cif_path).unwrap();

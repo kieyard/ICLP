@@ -1564,6 +1564,7 @@ dependencies = [
  "iclp-db",
  "iclp-geom",
  "iclp-tech",
+ "miniz_oxide 0.9.1",
  "png",
  "proptest",
  "ron",

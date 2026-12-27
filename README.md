@@ -36,7 +36,7 @@ You need [Rust](https://rustup.rs) (latest stable). Then, from the repository ro
 
 ```
 cargo run -p iclp-app                     # open the app
-cargo run -p iclp-app -- design.iclp      # open a design (.iclp, .gds, .cif or old .txt)
+cargo run -p iclp-app -- design.iclp      # open a design (.iclp, .gds, .oas, .cif or old .txt)
 cargo test --workspace                    # run the tests
 ```
 
@@ -73,7 +73,7 @@ to draw on it.
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, how fast a clock can be, and real voltages through ngspice |
 | [`iclp-riscv`](crates/iclp-riscv) | RISC-V (RV32I): an assembler that explains mistakes, and a reference processor that runs programs one instruction at a time, forwards and backwards |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
-| [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
+| [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII and OASIS read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the drawing and editing tools |
 | [`iclp-render`](crates/iclp-render) | Draws layouts on the GPU (wgpu) with each layer's colour and fill pattern |
 | [`iclp-app`](crates/iclp-app) | The desktop app (egui): canvas, layer palette, tools, menus and files |
@@ -92,8 +92,8 @@ cargo run -p iclp-cli -- convert NOT_GATE.txt not_gate.gds
 cargo run -p iclp-cli -- info not_gate.gds
 ```
 
-It also reads and writes CIF (`.cif`), a layout format you can read as plain
-text, and draws pictures (`.svg` or `.png`):
+It also reads and writes OASIS (`.oas`), the compact successor to GDSII, and CIF
+(`.cif`), a layout format you can read as plain text, and draws pictures (`.svg` or `.png`):
 
 ```
 cargo run -p iclp-cli -- convert examples/inverter.iclp inverter.svg

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check that KLayout sees exactly the design ICLP meant to export.
 
-For each source design (.iclp, .txt or .gds), ICLP converts it to GDSII and
+For each source design (.iclp, .txt, .gds or .oas), ICLP converts it to GDSII and
 KLayout reads the result. What `iclp-cli info --json` reports for the
 *source* must match what KLayout sees in the export: cell names, top cells,
 bounding boxes, flattened shape counts, the merged area of every layer in
@@ -13,7 +13,7 @@ Then KLayout writes the layout out again and ICLP reads KLayout's file; that
 must match the source too, which checks the reader against an independent
 writer.
 
-The geometry must also survive a trip through CIF, both ways, if the technology has
+The same is done with OASIS files. The geometry must also survive a trip through CIF, both ways, if the technology has
 names for that format.
 
 Usage:
@@ -173,6 +173,29 @@ def compare(label, ours, theirs):
     return not problems
 
 
+def round_trip(cli, source, info, exported):
+    """Whether KLayout and ICLP see the same in a file that ICLP exports, and in
+    the one that KLayout makes of it."""
+    subprocess.run([cli, "convert", source, exported], check=True, capture_output=True)
+    ending = os.path.splitext(exported)[1]
+    theirs, layout = klayout_summary(exported)
+    good = compare(f"KLayout reading ICLP's {ending}", iclp_summary(info), theirs)
+    for p in geometry_problems(info, layout):
+        print(f"  FAIL geometry in ICLP's {ending}: {p}")
+        good = False
+
+    rewritten = os.path.join(os.path.dirname(exported), "klayout" + ending)
+    layout.write(rewritten)
+    back_info = iclp_info(cli, rewritten)
+    good &= compare(f"ICLP reading KLayout's {ending}", iclp_summary(back_info), theirs)
+    back_layout = kdb.Layout()
+    back_layout.read(rewritten)
+    for p in geometry_problems(back_info, back_layout):
+        print(f"  FAIL geometry in KLayout's {ending}: {p}")
+        good = False
+    return good
+
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
@@ -184,28 +207,15 @@ def main():
         info = iclp_info(cli, source)
         ours = iclp_summary(info)
         with tempfile.TemporaryDirectory() as tmp:
-            exported = os.path.join(tmp, "iclp.gds")
-            subprocess.run([cli, "convert", source, exported], check=True, capture_output=True)
-            theirs, layout = klayout_summary(exported)
-            good = compare("KLayout reading ICLP's export", ours, theirs)
-            for p in geometry_problems(info, layout):
-                print(f"  FAIL geometry in ICLP's export: {p}")
-                good = False
-
+            good = True
+            for ending in ("gds", "oas"):
+                good &= round_trip(cli, source, info, os.path.join(tmp, "iclp." + ending))
             if info["technology"] == "iclp-edu":
+                layout = kdb.Layout()
+                layout.read(os.path.join(tmp, "iclp.gds"))
                 for p in cif_problems(cli, info, layout, tmp):
                     print(f"  FAIL CIF: {p}")
                     good = False
-
-            rewritten = os.path.join(tmp, "klayout.gds")
-            layout.write(rewritten)
-            back_info = iclp_info(cli, rewritten)
-            good &= compare("ICLP reading KLayout's file", iclp_summary(back_info), theirs)
-            back_layout = kdb.Layout()
-            back_layout.read(rewritten)
-            for p in geometry_problems(back_info, back_layout):
-                print(f"  FAIL geometry in KLayout's file: {p}")
-                good = False
 
         cells = len(ours)
         shapes = sum(v[2] for v in ours.values() if v[0])
