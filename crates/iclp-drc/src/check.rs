@@ -987,10 +987,14 @@ mod tests {
             later in proptest::collection::vec((some(4), 0..4usize), 0..4),
             per_tile in 1..30u32,
             step in prop_oneof![Just(100i64), Just(50), Just(37)],
-            sky in any::<bool>(),
+            which in 0..3usize,
         ) {
-            let sky130 = || iclp_tech::bundled("sky130").unwrap();
-            let tech = if sky { sky130() } else { tech() };
+            let real = |name| iclp_tech::bundled(name).unwrap();
+            let tech = match which {
+                0 => tech(),
+                1 => real("sky130"),
+                _ => real("gf180mcu"),
+            };
             let mut doc = Document::new(Library::new("t", 1000));
             let mut ed = doc.edit("draw");
             let cell = ed.create_cell("top").unwrap();

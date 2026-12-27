@@ -45,7 +45,8 @@ fn what_is_around_a_gate_says_which_transistor_it_is() {
         assert_eq!((c.bad_gates.len(), c.transistors.len()), (0, 1), "{name}");
         assert!(c.counts(&gf()).contains(&(name.into(), 1)), "{around:?}");
     }
-    for around in [&[][..], &["pplus"], &["nwell"], &["nplus", "pplus"]] {
+    // With both implants there is a transistor, and `comp.implant` complains.
+    for around in [&[][..], &["pplus"], &["nwell"], &["nwell", "nplus"]] {
         let mut shapes = vec![COMP, GATE];
         shapes.extend(around.iter().map(|l| (*l, AROUND)));
         let (lib, cell) = design(&shapes, &[]);
