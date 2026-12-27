@@ -48,6 +48,8 @@ pub enum Gate {
     Notif1,
     /// The second input if the first is 1, or else the third: `a ? b : c`.
     Mux,
+    /// The same as its input, also if nothing drives it: `assign` with a delay.
+    Assign,
 }
 
 impl Gate {
@@ -67,6 +69,7 @@ impl Gate {
             Gate::Notif0 => "notif0",
             Gate::Notif1 => "notif1",
             Gate::Mux => "?:",
+            Gate::Assign => "assign with a delay",
         }
     }
 
@@ -122,7 +125,7 @@ pub(crate) enum Joins {
 #[derive(Debug, Clone)]
 pub(crate) enum What {
     Gate(Gate, Delay),
-    Switch(Channel, Vec<(String, String)>),
+    Switch(Channel, Vec<(String, String)>, Delay),
     Module(String),
 }
 
@@ -658,9 +661,7 @@ impl Parser {
         };
         let what = if let Some(c) = channel {
             self.at += 1;
-            // How fast a single transistor is, isn't used.
-            self.delay()?;
-            What::Switch(c, notes)
+            What::Switch(c, notes, self.delay()?)
         } else if let Some(g) = Gate::named(&kind) {
             self.at += 1;
             What::Gate(g, self.delay()?)

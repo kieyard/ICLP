@@ -116,6 +116,7 @@ To write the circuit as a SPICE netlist, for circuit simulators:
 ```
 cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.sp
 cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.v      # as structural Verilog
+cargo run -p iclp-cli -- simulate examples/adder8.iclp --steps "A=200,B=55; CIN=1"
 ```
 
 To check that a layout is the circuit you meant (LVS):

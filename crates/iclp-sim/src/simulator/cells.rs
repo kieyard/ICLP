@@ -6,11 +6,8 @@
 //! hold each other's input, and to write, another transistor pulls harder than
 //! they do.
 
-use iclp_extract::Circuit;
-use iclp_tech::{Channel, Technology};
-
 /// How hard a normal transistor pulls.
-pub(super) const NORMAL: u8 = 3;
+pub(crate) const NORMAL: u8 = 3;
 /// A transistor that joins a memory cell to its bit line. The NMOS that holds
 /// a 0 in the cell pulls harder, so that reading doesn't change it.
 const ACCESS: u8 = 2;
@@ -23,9 +20,22 @@ const HOLDS_ONE: u8 = 1;
 /// in SKY130, but not every transistor comes out the same.
 const MOST_RATIO: f64 = 4.0;
 
+/// What counts of a transistor here.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Body {
+    /// Whether it is an NMOS.
+    pub nmos: bool,
+    /// The wire that switches it.
+    pub gate: usize,
+    /// The wires that it joins.
+    pub ends: [usize; 2],
+    /// How wide it is for its length, which decides how much it conducts.
+    pub shape: f64,
+}
+
 /// What there is to know about the memory cells of a circuit.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Cells {
+pub(crate) struct Cells {
     /// How hard each transistor pulls, from 1 to [`NORMAL`].
     pub strengths: Vec<u8>,
     /// The wires that only go to the transistors that let something into a cell
@@ -35,22 +45,15 @@ pub(super) struct Cells {
 
 impl Cells {
     /// `supply` says for every wire whether it is held at 1 or 0, if it is.
-    pub fn new(
-        circuit: &Circuit,
-        tech: &Technology,
-        supply: &[Option<bool>],
-        ends_on: &[Vec<usize>],
-    ) -> Cells {
-        let fets = &circuit.transistors;
-        let is_n = |t: usize| tech.devices[fets[t].device].channel == Channel::N;
-        // How wide it is for its length, which decides how much it conducts.
-        let shape = |t: usize| fets[t].width / fets[t].length.max(1e-9);
+    pub fn new(fets: &[Body], supply: &[Option<bool>], ends_on: &[Vec<usize>]) -> Cells {
+        let is_n = |t: usize| fets[t].nmos;
+        let shape = |t: usize| fets[t].shape;
         // The transistors that join a wire to the supply of this level, by the
         // wire on their gates.
         let pulls = |net: usize, level: bool| {
             ends_on[net].iter().copied().filter(move |t| {
-                let f = &fets[*t];
-                let far = if f.source == net { f.drain } else { f.source };
+                let [a, b] = fets[*t].ends;
+                let far = if a == net { b } else { a };
                 supply[far] == Some(level) && is_n(*t) != level
             })
         };

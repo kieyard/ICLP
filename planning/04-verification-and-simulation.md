@@ -133,6 +133,22 @@ analysis. **Run 10 ticks** runs the clock at any period, so that one that is too
 to go wrong. The same is in `iclp-cli speed`, `cell.speed()` in Python and the lesson check
 `runs_at`.
 
+**Gate level, implemented (M5).** `GateSim` works with whole gates. For transistors, it looks once for all
+ways from each output to a supply and what opens them, and after that only counts how many are open.
+A signal changes after the delay of the quickest open way, by the same estimate as above, or after
+the delay in the Verilog file. A pulse shorter than the delay doesn't get through. In the program
+counter, the ALU and the register file, every wire gets the same level as at switch level. Compared with
+the estimate that looks at every transistor, the middle delay is within a tenth in five examples that a
+test compares, and in the ALU. The program counter is about 15% slower, and the long read lines of
+the register file are up to 40% quicker: here, both halves of a transmission gate count at once.
+Registers start as X until something is written.
+
+`iclp-cli simulate` takes a layout, a schematic or a Verilog file, and changes the inputs step by step.
+`scripts/check_verilog_with_icarus.py` compares random circuits with Icarus Verilog: with a delay on
+every gate, all levels and times are the same. One thing differs on purpose: if the switch of a tri-state
+gate is X, Verilog tells "0 or nothing" from "1 or nothing", and ICLP only says X. The app doesn't
+use this simulator yet.
+
 **SPICE, implemented (M4).** ICLP writes a circuit for ngspice, runs it as a separate program in a
 temporary folder and reads its result. Inputs either go through steps (all combinations, one
 change at a time, or the learner's own) or one of them is raised slowly. Delays are from

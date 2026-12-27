@@ -1657,6 +1657,7 @@ dependencies = [
  "iclp-extract",
  "iclp-io",
  "iclp-schematic",
+ "iclp-sim",
  "iclp-tech",
  "proptest",
 ]

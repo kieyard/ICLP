@@ -23,16 +23,16 @@ fn ready_made(gate: Gate, inputs: usize) -> Option<&'static str> {
     }
 }
 
-struct Reader<'a> {
-    tech: &'a Technology,
+pub(crate) struct Reader<'a> {
+    pub tech: &'a Technology,
     /// The user's own cells.
-    find: &'a dyn Fn(&str) -> Option<Result<Netlist, String>>,
-    known: HashMap<String, Rc<Netlist>>,
+    pub find: &'a dyn Fn(&str) -> Option<Result<Netlist, String>>,
+    pub known: HashMap<String, Rc<Netlist>>,
 }
 
 impl Reader<'_> {
     /// The circuit of a cell: one of the user's own, or else a ready-made one.
-    fn cell(&mut self, name: &str) -> Result<Rc<Netlist>, String> {
+    pub fn cell(&mut self, name: &str) -> Result<Rc<Netlist>, String> {
         if let Some(n) = self.known.get(name) {
             return Ok(n.clone());
         }
@@ -46,7 +46,7 @@ impl Reader<'_> {
         Ok(found)
     }
 
-    fn device(&self, channel: Channel, about: &[(String, String)]) -> Result<Part, String> {
+    pub fn device(&self, channel: Channel, about: &[(String, String)]) -> Result<Part, String> {
         let get = |key: &str| about.iter().find(|(k, _)| k.eq_ignore_ascii_case(key));
         let mut devices = self.tech.devices.iter().enumerate();
         let model = get("model").map(|(_, v)| v);
@@ -128,13 +128,7 @@ pub fn netlist(
             Kind::Cell { name, pins } => (name.as_str(), pins.clone()),
         };
         let inside = reader.cell(cell).map_err(|e| at(format!("{cell}: {e}")))?;
-        let has = |pin: &str| {
-            let mut all = inside.pins.iter();
-            all.any(|n| iclp_db::wire_key(&inside.nets[*n]) == iclp_db::wire_key(pin))
-        };
-        if let Some(pin) = pins.iter().find(|n| !has(n)) {
-            return Err(at(format!("{cell} has no pin {pin}")));
-        }
+        check_pins(cell, &inside, &pins).map_err(at)?;
         let pins: Vec<(String, usize)> = pins.into_iter().zip(joins).collect();
         let before = out.parts.len();
         iclp_schematic::insert(&mut out, &inside, &p.name, &pins, tech).map_err(at)?;
@@ -150,6 +144,29 @@ pub fn netlist(
     Ok(out)
 }
 
+/// Says if a cell doesn't have one of these pins.
+pub(crate) fn check_pins(cell: &str, inside: &Netlist, pins: &[String]) -> Result<(), String> {
+    let has = |pin: &str| {
+        let mut all = inside.pins.iter();
+        all.any(|n| iclp_db::wire_key(&inside.nets[*n]) == iclp_db::wire_key(pin))
+    };
+    match pins.iter().find(|n| !has(n)) {
+        Some(pin) => Err(format!("{cell} has no pin {pin}")),
+        None => Ok(()),
+    }
+}
+
+/// The level that a wire always has, because it is a supply or a constant.
+pub(crate) fn always(flat: &Flat, net: usize, tech: &Technology) -> Option<Channel> {
+    let mut devices = tech.devices.iter();
+    let named = devices.find(|d| d.is_body(&flat.nets[net]));
+    named.map(|d| d.channel).or(match net {
+        _ if flat.low == Some(net) => Some(Channel::N),
+        _ if flat.high == Some(net) => Some(Channel::P),
+        _ => None,
+    })
+}
+
 /// A netlist with only the wires of a circuit, and where each of them is in it.
 /// All wires that are on the same supply become one.
 fn wires(flat: &Flat, tech: &Technology) -> Result<(Netlist, Vec<usize>), String> {
@@ -158,26 +175,21 @@ fn wires(flat: &Flat, tech: &Technology) -> Result<(Netlist, Vec<usize>), String
         notes: flat.notes.clone(),
         ..Netlist::default()
     };
-    // The wires that are always 0 or 1 are the supplies, whatever their name is.
-    let supply = |net: usize| {
-        let name = &flat.nets[net];
-        let level = |c: Channel| match c {
-            Channel::N => flat.low == Some(net),
-            Channel::P => flat.high == Some(net),
-        };
-        let mut devices = tech.devices.iter();
-        devices.find(|d| d.is_body(name) || level(d.channel))
-    };
     let mut place = vec![usize::MAX; flat.nets.len()];
     let mut supplies: Vec<(Channel, usize)> = Vec::new();
     // They come first, as they are looked for most often.
     for (net, name) in flat.nets.iter().enumerate() {
-        let Some(d) = supply(net) else { continue };
-        let there = supplies.iter().find(|(c, _)| *c == d.channel);
+        let Some(channel) = always(flat, net, tech) else {
+            continue;
+        };
+        let there = supplies.iter().find(|(c, _)| *c == channel);
         place[net] = there.map(|s| s.1).unwrap_or_else(|| {
-            let name = if d.is_body(name) { name } else { &d.body };
+            let named = tech.devices.iter().any(|d| d.is_body(name));
+            let mut devices = tech.devices.iter();
+            let usual = devices.find(|d| d.channel == channel).map(|d| &d.body);
+            let name = usual.filter(|_| !named).unwrap_or(name);
             out.nets.push(name.clone());
-            supplies.push((d.channel, out.nets.len() - 1));
+            supplies.push((channel, out.nets.len() - 1));
             out.nets.len() - 1
         });
     }

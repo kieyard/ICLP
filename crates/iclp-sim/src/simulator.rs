@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-mod cells;
+pub(crate) mod cells;
 mod timed;
 
 pub use timed::Timed;
 pub(crate) use timed::{Time, time};
 
-use cells::{Cells, NORMAL};
+use cells::{Body, Cells, NORMAL};
 
 use iclp_extract::Circuit;
 use iclp_tech::{Channel, Technology};
@@ -181,6 +181,7 @@ impl Simulator {
         let mut ends_on = vec![Vec::new(); count];
         let mut joins = Vec::new();
         let mut fets = Vec::new();
+        let mut bodies = Vec::new();
         for (i, t) in circuit.transistors.iter().enumerate() {
             let ends = [t.source, t.drain];
             ends_on[t.source].push(i);
@@ -188,6 +189,12 @@ impl Simulator {
                 ends_on[t.drain].push(i);
             }
             joins.push((tech.devices[t.device].channel, t.gate, ends));
+            bodies.push(Body {
+                nmos: tech.devices[t.device].channel == Channel::N,
+                gate: t.gate,
+                ends,
+                shape: t.width / t.length.max(1e-9),
+            });
             fets.push(Fet {
                 on_when: tech.devices[t.device].channel == Channel::N,
                 gate: t.gate,
@@ -208,7 +215,7 @@ impl Simulator {
         }
         let supply: Vec<bool> = drives.iter().map(Option::is_some).collect();
         let held: Vec<Option<bool>> = drives.iter().map(|d| d.map(|d: Drive| d.one)).collect();
-        let cells = Cells::new(circuit, tech, &held, &ends_on);
+        let cells = Cells::new(&bodies, &held, &ends_on);
         for (fet, strength) in fets.iter_mut().zip(cells.strengths) {
             fet.strength = strength;
         }
