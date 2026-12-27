@@ -72,6 +72,7 @@ to draw on it.
 | [`iclp-verilog`](crates/iclp-verilog) | Reads and writes circuits as structural Verilog, so that a layout can be compared with it |
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, how fast a clock can be, and real voltages through ngspice |
 | [`iclp-riscv`](crates/iclp-riscv) | RISC-V (RV32I): an assembler that explains mistakes, and a reference processor that runs programs one instruction at a time, forwards and backwards |
+| [`iclp-cpu`](crates/iclp-cpu) | Runs RISC-V programs on the circuit of a processor, and compares every step with the reference processor |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII and OASIS read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the drawing and editing tools |
@@ -150,6 +151,13 @@ To run a RISC-V program, or see the instructions it turns into:
 ```sh
 cargo run -p iclp-cli -- run examples/programs/fibonacci.s
 cargo run -p iclp-cli -- asm examples/programs/fibonacci.s
+```
+
+To run it on the circuit of a processor, a schematic or structural Verilog, and compare every step
+with what should happen:
+
+```sh
+cargo run --release -p iclp-cli -- run examples/programs/sort.s --on examples/riscv32.iclp
 ```
 
 To estimate how long the slowest signal takes and how fast a clock can be, without ngspice:

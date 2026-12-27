@@ -358,3 +358,37 @@ fn circuits_are_simulated_step_by_step() {
     assert_eq!(code, Some(1));
     assert!(text.contains("never settles"), "{text}");
 }
+
+#[test]
+fn programs_run_on_a_circuit() {
+    let program = repo("examples/programs/sum.s");
+    let run = |on: &Path, more: &[&str]| {
+        let mut c = cli();
+        c.arg("run").arg(&program).arg("--on").arg(on).args(more);
+        let out = c.output().unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    };
+    for file in ["examples/riscv32.iclp", "examples/verilog/riscv32.v"] {
+        let (code, text, errors) = run(&repo(file), &["--trace"]);
+        assert_eq!(code, Some(0), "{errors}");
+        assert!(
+            text.contains("33 instructions in 33 clock cycles"),
+            "{text}"
+        );
+        assert!(text.contains("a0 = 55"), "{text}");
+    }
+    let (_, text, _) = run(&repo("examples/riscv32.iclp"), &["--json"]);
+    assert!(text.contains(r#""cycles":33"#) && text.contains(r#""good":true"#));
+    // One that never adds a register to another.
+    let good = std::fs::read_to_string(repo("examples/verilog/riscv32.v")).unwrap();
+    let bad = scratch("bad_cpu.v");
+    std::fs::write(&bad, good.replace("OP | BRANCH ? RS2", "BRANCH ? RS2")).unwrap();
+    let (code, text, _) = run(&bad, &[]);
+    assert_eq!(code, Some(1));
+    assert!(text.contains("at 0xC: add a0, a0, t0"), "{text}");
+    assert!(text.contains("That is in line 8."), "{text}");
+    let (code, _, errors) = run(&repo("examples/counter4.iclp"), &[]);
+    assert_eq!(code, Some(2));
+    assert!(errors.contains("error"), "{errors}");
+}

@@ -177,12 +177,15 @@ need it are ignored there, and are run with
   `xor` and brackets.
 - **RISC-V program runner (Part E/F):** load a tiny RV32I program, run it on the
   logic simulation of the learner's datapath, and step cycle by cycle, watching
-  register values, the PC and memory.
+  register values, the PC and memory. ✅ The runner is in `iclp-cpu`: **Test My CPU** on the program
+  screen, and `iclp-cli run PROGRAM --on CIRCUIT`. It plays the two memories, and gives the registers
+  their first values by feeding the CPU instructions. Stepping through cycles comes with the debugger.
 - **Reference model:** a built-in RV32I instruction-set simulator runs the same program. A
   mismatch shows exactly which instruction and cycle diverged. ✅ The simulator and its
   assembler are in `iclp-riscv`; `scripts/check_riscv_with_gnu.py` compares both with GNU's
-  assembler and QEMU on random programs. Comparing it with the learner's datapath comes with
-  the datapath.
+  assembler and QEMU on random programs. Every write to a register or to memory
+  is compared, and the PC as well if the CPU does one instruction in each cycle. A pipeline is compared
+  by the order of its writes.
 
 ## Bridging to the professional flow
 

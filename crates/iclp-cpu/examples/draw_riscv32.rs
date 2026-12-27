@@ -6,7 +6,7 @@
 //! cargo run -p iclp-cpu --example draw_riscv32 examples/riscv32.iclp
 //! ```
 
-use iclp_db::{Document, Library, Schematic, SchematicPart, Symbol, wire_names};
+use iclp_db::{Document, Library, Schematic, SchematicPart, Segment, Symbol, wire_names};
 use iclp_geom::{Orientation, Point, Transform};
 use iclp_schematic::{memories, pins, symbol_of};
 use iclp_tech::Technology;
@@ -60,7 +60,15 @@ impl Page {
         self.tall = self.tall.max(y0 + y1 + 2);
         self.put(symbol, at);
         for (p, w) in own.iter().zip(wires) {
-            self.put(Symbol::Name(w.clone()), Point::new(at.x + p.x, at.y + p.y));
+            let on = Point::new(at.x + p.x, at.y + p.y);
+            // A name is written to the right, so on the left there is a line for it.
+            let away = match p.x < 0 {
+                true => w.len() as i64 / 2 + 1,
+                false => 0,
+            };
+            let end = Point::new(on.x - away, on.y);
+            self.s.wires.extend(Segment::new(end, on));
+            self.put(Symbol::Name(w.clone()), end);
         }
     }
 }
@@ -86,7 +94,14 @@ fn joined(symbol: &Symbol, joins: &[(&str, &str)]) -> Vec<String> {
 
 fn draw(tech: &Technology) -> Library {
     let empty = Library::new("riscv32", tech.dbu_per_micron).with_technology(&tech.name);
-    let (mut lib, _) = memories(&empty).expect("memories");
+    let (from, cells) = memories(&empty).expect("memories");
+    let mut doc = Document::new(empty);
+    let mut edit = doc.edit("Memories");
+    for cell in cells {
+        edit.import(&from, cell).expect("a new name");
+    }
+    edit.commit();
+    let mut lib = doc.into_library();
     for text in CELLS.split("\ncell ").skip(1) {
         let mut lines = text.lines().filter(|l| !l.trim().is_empty());
         let mut words = lines.next().unwrap_or("").split_whitespace();

@@ -201,7 +201,8 @@ Split in two, like M4 and M5. Each chunk is one pull request, or two for the big
 
 **M6a: a CPU from your own parts**
 1. **Program runner:** ready-made instruction and data memories to place in a schematic. ICLP runs a
-   RISC-V program on the circuit, and compares every step with its reference simulator.
+   RISC-V program on the circuit, and compares every step with its reference simulator. ✅ Done, with
+   a whole processor as an example (`examples/riscv32.iclp`).
 2. **CPU debugger:** step through a program one clock cycle at a time, forwards and backwards. It
    shows the registers and the instruction, and lights up the active wires in the schematic and the
    layout.
