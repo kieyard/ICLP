@@ -69,14 +69,14 @@ struct Now {
     writes: [Option<Write>; 2],
 }
 
-/// Up to 12 bits, or what `lui` takes.
+/// `addi` from x0, for numbers below 2048.
 fn load(register: u8, value: u32) -> u32 {
-    let rd = u32::from(register) << 7;
-    if value < 2048 {
-        value << 20 | rd | 0x13
-    } else {
-        value & 0xFFFF_F000 | rd | 0x37
-    }
+    value << 20 | u32::from(register) << 7 | 0x13
+}
+
+/// `lui`, for numbers whose last 12 bits are 0.
+fn load_upper(register: u8, value: u32) -> u32 {
+    value | u32::from(register) << 7 | 0x37
 }
 
 /// `addi` with the same register twice.
@@ -175,28 +175,15 @@ impl Cpu {
         }
         for r in read {
             let value = machine.register(r);
-            let first = load(r, value);
-            self.give(
-                first,
-                r,
-                if value < 2048 {
-                    value
-                } else {
-                    value & 0xFFFF_F000
-                },
-            )?;
-            if value >= 2048 && value & 0xFFF != 0 {
-                // addi can also subtract, so the upper part may need one more.
-                let low = value & 0xFFF;
-                let up = if low >= 2048 {
-                    value.wrapping_add(0x1000)
-                } else {
-                    value
-                } & 0xFFFF_F000;
-                if up != value & 0xFFFF_F000 {
-                    self.give(up | u32::from(r) << 7 | 0x37, r, up)?;
-                }
-                self.give(add(r, low), r, value)?;
+            if value < 2048 {
+                self.give(load(r, value), r, value)?;
+                continue;
+            }
+            // addi can also subtract, so the upper part may need one more.
+            let up = value.wrapping_add(0x800) & 0xFFFF_F000;
+            self.give(load_upper(r, up), r, up)?;
+            if up != value {
+                self.give(add(r, value & 0xFFF), r, value)?;
             }
         }
         Ok(())
