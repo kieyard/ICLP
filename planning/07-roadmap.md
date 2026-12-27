@@ -173,7 +173,8 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
 **M5b: speaking RISC-V**
 
 7. **RISC-V tools:** an assembler, a reference RV32I simulator, and a screen for stepping through
-   a program.
+   a program, forwards and backwards. Random programs give the same bits as GNU's assembler and the
+   same results as QEMU. ✅ Done.
 8. **Lessons E13:** instructions, their encoding, and real programs.
 9. **Structural Verilog**, read and written, with an event-driven gate-level simulator that has
    delays.

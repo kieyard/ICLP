@@ -32,6 +32,7 @@ mod own;
 mod palette;
 mod probe;
 mod problems;
+mod program;
 mod python;
 mod record;
 mod recorder;

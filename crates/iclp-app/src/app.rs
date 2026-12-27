@@ -13,6 +13,7 @@ use crate::labels::{self, Choice};
 use crate::nets::{Highlight, NetView};
 use crate::own::{self, Own};
 use crate::probe::Probe;
+use crate::program::Programs;
 use crate::python::Code;
 use crate::recorder::Recorder;
 use crate::rules::{self, RuleEditor};
@@ -108,6 +109,8 @@ enum Command {
     ToggleBoth,
     ToggleRules,
     ToggleConsole,
+    /// Go to the screen for RISC-V programs, or back.
+    ToggleProgram,
     RunScript,
     /// Run the last script again.
     RunAgain,
@@ -160,6 +163,7 @@ pub struct IclpApp {
     /// Where to find technologies.
     techs: Techs,
     rules: RuleEditor,
+    program: Programs,
     palette: Palette,
     session: EditSession,
     canvas: Canvas,
@@ -241,6 +245,8 @@ impl IclpApp {
         let greet = args.file.is_none() && args.lesson.is_none();
         let mut app = Self::build(args, outcome)?;
         if remember {
+            app.program
+                .remember(academy::data_folder().map(|d| d.join("program.s")));
             let first_time = match app.academy.load_progress(academy::progress_file()) {
                 Ok(found) => !found,
                 Err(e) => {
@@ -267,6 +273,7 @@ impl IclpApp {
             tech_file: None,
             techs: Techs::default(),
             rules: RuleEditor::default(),
+            program: Programs::new(None),
             palette,
             session,
             canvas: Canvas::new(),
@@ -442,6 +449,15 @@ impl IclpApp {
 
     /// Opens a design. Returns false (and shows why) if it could not be read.
     fn open_path(&mut self, path: PathBuf) -> bool {
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("s"))
+        {
+            self.program.on = true;
+            self.program.open_file(path);
+            return true;
+        }
+        self.program.close();
         match files::open(&path, &self.tech) {
             Ok(opened) => {
                 let stem = path
@@ -745,6 +761,7 @@ impl IclpApp {
             return;
         }
         match command {
+            _ if self.program.on && self.run_in_program(command) => {}
             _ if self.in_schematic() && self.run_in_schematic(command) => {}
             Command::New => self.request(Pending::New(self.tech.name.clone())),
             Command::NewIn(tech) => self.request(Pending::New(tech.into())),
@@ -854,6 +871,7 @@ impl IclpApp {
             // In a lesson, you do everything yourself.
             Command::ToggleConsole | Command::RunScript | Command::RunAgain | Command::Record
                 if self.academy.player.is_some() => {}
+            Command::ToggleProgram => self.program.on = true,
             Command::ToggleConsole => match self.console.on {
                 true => self.console.on = false,
                 false => self.console.open(),
@@ -929,7 +947,35 @@ impl IclpApp {
 
     /// Whether tools and keys are for the schematic, rather than for the layout.
     fn in_schematic(&self) -> bool {
-        self.schematic.on && !self.simulating()
+        self.schematic.on && !self.simulating() && !self.program.on
+    }
+
+    /// What a command does on the screen for programs. Returns false if it is
+    /// about something else.
+    fn run_in_program(&mut self, command: Command) -> bool {
+        match command {
+            Command::Open => self.program.open(),
+            Command::Save | Command::SaveAs => {
+                self.program.save(command == Command::SaveAs);
+            }
+            Command::ToggleProgram => self.program.close(),
+            Command::ToggleAcademy | Command::About | Command::Quit => return false,
+            // The text has its own.
+            Command::Undo
+            | Command::Redo
+            | Command::Delete
+            | Command::SelectAll
+            | Command::Turn(_)
+            | Command::Cancel
+            | Command::Finish => {}
+            // What else is chosen from a menu is about the design, so that has to
+            // be on show.
+            _ => {
+                self.program.close();
+                return false;
+            }
+        }
+        true
     }
 
     /// What a command does to the schematic. Returns false if it is one that
@@ -1248,6 +1294,7 @@ impl IclpApp {
         let Some(lesson) = self.academy.lessons.get(index).cloned() else {
             return;
         };
+        self.program.close();
         self.new_design(&lesson.technology);
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
@@ -1565,7 +1612,7 @@ impl IclpApp {
             .checker
             .report()
             .is_some_and(|r| !r.violations.is_empty());
-        let simulating = self.simulating();
+        let simulating = self.simulating() || self.program.on;
         let generating = self.session.tool() == Tool::Place
             || (self.can_generate() && self.session.selected_part().is_some());
         let netlist = self
@@ -1949,6 +1996,13 @@ impl IclpApp {
                 }
             }
         });
+        if self.program.on {
+            // The other keys are for the design, which isn't there to be seen.
+            if !typing && ctx.input_mut(|i| i.consume_key(Mods::SHIFT, Key::P)) {
+                out.push(Command::ToggleProgram);
+            }
+            return out;
+        }
         // Single keys only when no text field is being typed in.
         if !typing {
             ctx.input_mut(|i| {
@@ -1959,6 +2013,9 @@ impl IclpApp {
                 // Before the keys without Shift, which it would match as well.
                 if i.consume_key(Mods::SHIFT, Key::D) {
                     out.push(Command::ToggleBoth);
+                }
+                if i.consume_key(Mods::SHIFT, Key::P) {
+                    out.push(Command::ToggleProgram);
                 }
                 if i.consume_key(Mods::SHIFT, Key::E) {
                     out.push(Command::LeaveCell);
@@ -2143,6 +2200,14 @@ impl IclpApp {
                 {
                     commands.push(Command::ToggleBoth);
                 }
+                let mut on = self.program.on;
+                if ui
+                    .checkbox(&mut on, "RISC-V Program (Shift+P)")
+                    .on_hover_text("Write a program for a processor, and watch it run")
+                    .clicked()
+                {
+                    commands.push(Command::ToggleProgram);
+                }
                 ui.separator();
                 if ui
                     .add(egui::Button::new("Zoom to Fit").shortcut_text("F"))
@@ -2301,6 +2366,10 @@ impl IclpApp {
         if button.clicked() {
             commands.push(Command::ToggleBoth);
         }
+        let tip = "Shift+P: write a program for a RISC-V processor, and watch it run";
+        if ui.button("Program").on_hover_text(tip).clicked() {
+            commands.push(Command::ToggleProgram);
+        }
         ui.separator();
     }
 
@@ -2357,6 +2426,15 @@ impl IclpApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        if self.program.on {
+            ui.horizontal(|ui| {
+                if self.program.toolbar(ui) {
+                    commands.push(Command::ToggleProgram);
+                }
+                self.academy_button(ui, commands);
+            });
+            return;
+        }
         if self.in_schematic() {
             self.schematic_toolbar(ui, commands);
             return;
@@ -2784,6 +2862,10 @@ impl IclpApp {
 }
 
 impl eframe::App for IclpApp {
+    fn on_exit(&mut self) {
+        self.program.keep();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_close_request(&ctx);
@@ -2801,7 +2883,7 @@ impl eframe::App for IclpApp {
         });
         // A simulation takes the place of the canvas. Closing the Academy
         // brings the canvas back.
-        let simulating = self.simulating();
+        let simulating = self.simulating() || self.program.on;
         if !simulating {
             egui::Panel::left("layers")
                 .resizable(true)
@@ -2842,6 +2924,8 @@ impl eframe::App for IclpApp {
                 .resizable(true)
                 .default_size(350.0)
                 .show(ui, |ui| self.academy_panel(ui));
+        } else if self.program.on {
+            // It has its own panel there.
         } else if self.rules.on && !self.in_schematic() {
             let shown = egui::Panel::right("rules")
                 .resizable(true)
@@ -2894,7 +2978,7 @@ impl eframe::App for IclpApp {
                     self.volts.panel(ui, &self.probe, circuit, &self.tech)
                 });
         }
-        if self.console.on && self.academy.player.is_none() {
+        if self.console.on && self.academy.player.is_none() && !self.program.on {
             let shown = egui::Panel::bottom("console")
                 .resizable(true)
                 .default_size(200.0)
@@ -2913,6 +2997,10 @@ impl eframe::App for IclpApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                if self.program.on {
+                    self.program.show(ui);
+                    return;
+                }
                 if simulating && let Some(player) = &mut self.academy.player {
                     sims::show(ui, player);
                     return;
@@ -2997,7 +3085,9 @@ impl eframe::App for IclpApp {
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(status_rect.shrink2(egui::vec2(8.0, 2.0))),
             |ui| {
-                if self.in_schematic() {
+                if self.program.on {
+                    ui.label(self.program.status());
+                } else if self.in_schematic() {
                     ui.horizontal(|ui| {
                         ui.label(self.session.message().unwrap_or("Ready"));
                         let right = egui::Layout::right_to_left(egui::Align::Center);
@@ -3507,6 +3597,49 @@ mod tests {
         app.academy_action(Action::ShowList);
         assert!(app.academy.player.is_none());
         assert_eq!(app.name, "untitled");
+    }
+
+    #[test]
+    fn the_program_screen_leaves_the_design_alone() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        draw_something(&mut app);
+        app.session.select_all();
+        let shapes = |app: &IclpApp| app.session.extent();
+        let before = shapes(&app);
+        app.run(Command::ToggleProgram, &ctx);
+        assert!(app.program.on);
+        for command in [Command::Delete, Command::Undo, Command::Cancel] {
+            app.run(command, &ctx);
+        }
+        assert!(app.program.on && shapes(&app) == before);
+        // Its keys belong to it, though they do something else in the layout.
+        for (key, modifiers, on) in [(Key::F5, Mods::NONE, true), (Key::P, Mods::SHIFT, false)] {
+            let press = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            let mut input = egui::RawInput::default();
+            input.events.push(press);
+            let mut commands = Vec::new();
+            let mut output = ctx.run_ui(input, |ui| commands = app.shortcuts(ui.ctx()));
+            output.textures_delta.clear();
+            for command in commands {
+                app.run(command, &ctx);
+            }
+            assert_eq!(app.program.on, on);
+        }
+        // What is about the design shows it.
+        app.run(Command::ToggleProgram, &ctx);
+        app.run(Command::ToggleSchematic, &ctx);
+        assert!(!app.program.on && app.schematic.on);
+        // So does a lesson.
+        app.run(Command::ToggleProgram, &ctx);
+        app.start_lesson(0, 0);
+        assert!(!app.program.on);
     }
 
     #[test]

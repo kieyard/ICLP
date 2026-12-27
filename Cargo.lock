@@ -1464,6 +1464,7 @@ dependencies = [
  "iclp-geom",
  "iclp-io",
  "iclp-render",
+ "iclp-riscv",
  "iclp-schematic",
  "iclp-sim",
  "iclp-tech",
