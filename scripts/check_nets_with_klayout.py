@@ -205,8 +205,9 @@ def main():
 
         for d in designs:
             info = subprocess.run([cli, "info", "--json", d], check=True, capture_output=True, text=True)
-            if json.loads(info.stdout)["technology"] == "sky130":
-                print(f"skip {d}: check_sky130.py is for its technology")
+            technology = json.loads(info.stdout)["technology"]
+            if technology in ("sky130", "gf180mcu"):
+                print(f"skip {d}: check_{technology}.py is for its technology")
                 continue
             subprocess.run([cli, "convert", d, gds], check=True, capture_output=True)
             (n, m), wrong, netlist = compare(d)

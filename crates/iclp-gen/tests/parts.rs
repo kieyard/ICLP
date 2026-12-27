@@ -207,6 +207,70 @@ fn sky130_blocks_and_taps_pass_the_rules() {
     }
 }
 
+const GF: [(&str, i64, i64); 4] = [
+    ("nfet_03v3", 360, 280),
+    ("pfet_03v3", 360, 280),
+    ("nfet_06v0", 360, 700),
+    ("pfet_06v0", 360, 550),
+];
+
+#[test]
+fn gf180mcu_transistors_follow_the_rules_for_their_voltage() {
+    let tech = iclp_tech::bundled("gf180mcu").unwrap();
+    for (device, w, l) in GF {
+        assert_eq!(smallest(&tech, device), Some((w, l)), "{device}");
+        for width in [w, w + 5, 420, 650, 1000, 3005] {
+            for length in [l, l + 5, 1000, 2000] {
+                for fingers in [1, 2, 3, 4, 7] {
+                    works(&transistor(device, width, length, fingers), &tech).unwrap();
+                }
+            }
+        }
+        let shapes = transistor(device, 1000, l, 2).draw(&tech).unwrap();
+        let thick = shapes.iter().any(|(l, _)| l == "dualgate");
+        assert_eq!(thick, device.contains("06v0"));
+    }
+    let why = |device| transistor(device, 1000, 275, 1).draw(&tech).unwrap_err();
+    assert_eq!(
+        why("nfet_06v0"),
+        "The length must be at least 0.7 µm: with a shorter channel, nfet_06v0 doesn't switch off \
+         properly."
+    );
+}
+
+/// Taps are on the same layer as the transistors here, with the other implant.
+#[test]
+fn gf180mcu_blocks_and_taps_pass_the_rules() {
+    let tech = iclp_tech::bundled("gf180mcu").unwrap();
+    assert_eq!(lower_layers(&tech, "contact"), ["poly2"]);
+    for (columns, rows) in [(1, 1), (1, 5), (4, 1), (2, 3), (9, 9)] {
+        for via in ["contact", "via1", "via2", "via3", "via4"] {
+            let on = lower_layers(&tech, via)[0].to_owned();
+            let part = Part::Holes {
+                via: via.into(),
+                on,
+                columns,
+                rows,
+            };
+            works(&part, &tech).unwrap();
+        }
+        for (device, ..) in GF {
+            let part = Part::Tap {
+                device: device.into(),
+                columns,
+                rows,
+            };
+            works(&part, &tech).unwrap();
+            let shapes = part.draw(&tech).unwrap();
+            let has = |layer: &str| shapes.iter().any(|(l, _)| l == layer);
+            let in_well = device.starts_with('p');
+            let around = (has("nplus"), has("pplus"), has("nwell"), has("dualgate"));
+            let thick = device.contains("06v0");
+            assert_eq!(around, (in_well, !in_well, in_well, thick));
+        }
+    }
+}
+
 /// Fingers are one transistor as far as the circuit is concerned.
 #[test]
 fn fingers_are_the_same_as_one_wide_transistor() {

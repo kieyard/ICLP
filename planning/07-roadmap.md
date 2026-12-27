@@ -145,7 +145,7 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    - ✅ The rule editor: a technology of your own, with rules and layers that you write, and small
      layouts to try them on.
    - ✅ `write_rule` lesson steps, the "derive this rule" fab-yield lab, and lessons B04.11 and
-     B04.14–B04.19. B04.13 compares with GF180MCU, so it waits for M5.
+     B04.14–B04.19. B04.13 compares with GF180MCU, so it came in M5.
 10. ✅ **Python API** (ADR-019):
     - ✅ An `iclp` Python package (PyO3) over the headless crates: open, edit, check and save
       designs, run DRC/extraction/LVS and the simulators, and write custom checks.
@@ -181,7 +181,7 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
    - ✅ Read and written, and layouts can be compared with it.
    - ✅ An event-driven gate-level simulator that has delays (`iclp-cli simulate`). The capstone's
      program runner in M6 will use it.
-10. **GF180MCU** technology, and lesson B04.13, which waits for it.
+10. **GF180MCU** technology, and lesson B04.13, which compares it with SKY130. ✅ Done.
 11. **OASIS** files.
 
 Two choices behind this order:

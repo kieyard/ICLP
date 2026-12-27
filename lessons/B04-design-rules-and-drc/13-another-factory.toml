@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "B04.13"
+title = "Another factory, other rules"
+module = "Write your own rules"
+minutes = 15
+technology = "gf180mcu"
+cpu = """
+You'll choose a factory for your CPU before you draw its first real transistor. After that, moving to another one means drawing it all again.
+"""
+
+[[step]]
+kind = "read"
+title = "Meet GF180MCU"
+text = """
+So far you've drawn for one real factory: SkyWater, with **SKY130**. Here's another, **GF180MCU** from GlobalFoundries. Its rules are open to everyone too.
+
+The 180 stands for 180 nm. It's an older kind of process than SKY130, and its transistors are larger. That doesn't make it useless! They can stand far more voltage: 3.3 V or even 6 V, where the
+ordinary ones in SKY130 are made for 1.8 V. That's handy for motors, sensors and battery chargers.
+
+ICLP has it as `gf180mcu`. How different can its rules be?
+"""
+
+[[step]]
+kind = "experiment"
+title = "Side by side"
+text = """
+Here are seven rules that both factories have. Blue is SKY130, and red is GF180MCU.
+
+Most of the red bars are clearly longer. But there's **one rule** that is almost the same at both. Choose it in the list.
+"""
+sim = "factories"
+solution = { rule = 5 }
+hint = "Look at the number called Times as much. You want it as close to 1 as you can get."
+
+[[step.aim]]
+text = "Choose the rule that is almost the same"
+reading = "times"
+max = 1.05
+
+[[step]]
+kind = "quiz"
+title = "Why that one?"
+text = """
+A wire of `metal1` has to be 1.6 times as wide in GF180MCU. A contact is 1.3 times as wide. But an n-well is about the same size in both.
+
+What could be the reason?
+"""
+
+[[step.choice]]
+text = "GF180MCU has better light for printing its wells"
+reply = "It would then use that light for the wires as well. They need it much more."
+
+[[step.choice]]
+text = "What limits a well is how far its dopants spread, and better printing doesn't change that"
+right = true
+reply = "Yes. Finer light makes thinner wires, but a well is wide because it is deep: its dopants spread sideways as well as down."
+
+[[step.choice]]
+text = "The two factories agreed on it"
+reply = "They didn't have to. Each of them measures what its own machines can do."
+
+[[step]]
+kind = "mistake"
+title = "How short is 180 nm?"
+text = """
+The name says 180 nm, so let's make a gate that is **0.18 µm** long.
+
+Two layers have new names: `comp` is the bare silicon, and `poly2` is the poly. `nplus` is the implant. It does what `nsdm` does in SKY130, and it's already there.
+
+Trace the gate on `poly2`.
+"""
+start = [["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95]]
+ghost = [["poly2", 0.71, -0.3, 0.89, 0.95]]
+breaks = "gate.length"
+broken = [["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95], ["poly2", 0.71, -0.3, 0.89, 0.95]]
+after = """
+**It's too short for this factory.** A gate has to be at least 0.28 µm long here. Drain and source would be so close together that the gate couldn't switch the transistor off.
+
+So where does the name come from? 0.18 µm is the narrowest `poly2` **wire** that you can draw. Names like these are more of a label than a measurement.
+
+**Now fix it**: make the gate 0.28 µm long. You can draw a wider box over it.
+"""
+check = ["transistors(device='nfet_03v3', count=1)", "no_violations()"]
+fixed = [["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95], ["poly2", 0.66, -0.3, 0.94, 0.95]]
+hint = "Draw a box on poly2 from x = 0.66 to x = 0.94, as tall as the one that is there. The coordinates of the mouse are at the bottom of the window."
+
+[[step]]
+kind = "quiz"
+title = "Thicker glass"
+text = """
+Below every gate is a very thin layer of glass, the **gate oxide**. In SKY130's 1.8 V transistors it's about 4 nm thick. In GF180MCU's 3.3 V transistors it's about 8 nm.
+
+Why would they make it thicker?
+"""
+
+[[step.choice]]
+text = "So that the transistor is faster"
+reply = "It's the other way round. Through thicker glass, a gate has less of a grip on the channel, so the transistor is weaker."
+
+[[step.choice]]
+text = "Glass breaks down if there's too much voltage for its thickness"
+right = true
+reply = "Right. Nearly twice the voltage needs about twice the glass. If it breaks down, there's a hole in it and the transistor is dead."
+
+[[step.choice]]
+text = "Because the factory is older and can't make it thinner"
+reply = "Older factories do have thicker glass, but this one chose it for a reason."
+
+[[step]]
+kind = "experiment"
+title = "Up to 6 V"
+text = """
+GF180MCU can make the glass thicker still, about 15 nm, wherever you ask for it. Those transistors can take **6 V**.
+
+Set the voltage to **6 V** and see which rules change. Then choose the one that is now **more than four times** what it is in SKY130.
+"""
+sim = "factories"
+set = { rule = 3 }
+solution = { rule = 0, volts = 1 }
+hint = "Only two of the red bars change. One of them is about gates."
+
+[[step.aim]]
+text = "Choose the rule that is now over 4 times as much"
+reading = "times"
+min = 4
+
+[[step]]
+kind = "quiz"
+title = "Which rules care about voltage?"
+text = """
+Only two of the seven changed: the length of a gate, and the gap between n-wells. The wires stayed as they were.
+
+What do those two have in common?
+"""
+
+[[step.choice]]
+text = "They're both about keeping two pieces of silicon apart"
+right = true
+reply = "Yes. Source and drain, or one well and the next. Around each there's an empty zone, and more voltage makes it wider. If two zones meet, current flows where it shouldn't."
+
+[[step.choice]]
+text = "They're both about metal"
+reply = "Neither is. Gates are poly, and wells are silicon. The rules for metal are about printing, and light doesn't care about volts."
+
+[[step.choice]]
+text = "They're the two largest numbers"
+reply = "The n-well has to be 860 nm wide, and that rule didn't change at all."
+
+[[step]]
+kind = "mistake"
+title = "Make yours a 6 V transistor"
+text = """
+Thick glass has a layer of its own: **dualgate**. The name comes from having two kinds of gate on one chip.
+
+Trace the box on `dualgate`, around the transistor that you just made.
+"""
+start = [["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95], ["poly2", 0.66, -0.3, 0.94, 0.95]]
+ghost = [["dualgate", -0.3, -0.7, 1.9, 1.35]]
+breaks = "gate.length.n.6v"
+broken = [
+    ["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95], ["poly2", 0.66, -0.3, 0.94, 0.95],
+    ["dualgate", -0.3, -0.7, 1.9, 1.35],
+]
+after = """
+**The same gate, but another rule.** You didn't touch the transistor. You only said that it gets thick glass, and now it has to be much longer.
+
+Two things add up. Through thick glass, the gate has less of a grip on the channel. And at 6 V, the drain pulls harder.
+
+**Now fix it**: make the gate as long as the message asks for.
+"""
+check = ["transistors(device='nfet_06v0', count=1)", "no_violations()"]
+fixed = [
+    ["comp", 0, 0, 1.6, 0.65], ["nplus", -0.3, -0.3, 1.9, 0.95], ["dualgate", -0.3, -0.7, 1.9, 1.35],
+    ["poly2", 0.45, -0.3, 1.15, 0.95],
+]
+hint = "It has to be 0.7 µm long. Draw a box on poly2 from x = 0.45 to x = 1.15, over the one that is there."
+
+[[step]]
+kind = "number"
+title = "Fill in the table"
+text = """
+You've now seen all three. The shortest gate of an NMOS is:
+
+- **SKY130, 1.8 V:** 150 nm
+- **GF180MCU, 3.3 V:** 280 nm
+- **GF180MCU, 6 V:** ?
+
+What goes in the last line, in nm?
+"""
+answer = 700
+unit = "nm"
+reply = "Right. That's why chips use thick glass only where they need it, such as at their pins, and thin glass everywhere else."
+hint = "It's the length that you just gave your transistor. 1 µm is 1,000 nm."
+
+[[step]]
+kind = "read"
+title = "Remember this"
+text = """
+- The **kinds** of rule are the same at every factory. The **numbers** aren't, because their machines and voltages differ.
+- Finer printing shrinks wires and contacts, but hardly shrinks wells.
+- More **voltage** needs thicker glass, longer gates and more room between wells.
+
+A design is made for one factory. For another, you'd draw it again, and check it with that factory's rules.
+
+If you'd like to try more, choose **File > New for > gf180mcu**. **Place** has all of its transistors ready to use.
+"""

@@ -35,6 +35,11 @@ LEAKS = ["inv_1", "nand2_1", "nor2_1"]
 WORST_LEAK = 0.1
 STEP, EDGE, SUPPLY = 1e-9, 20e-12, 1.8
 WORST = 0.15
+# What scripts/check_gf180mcu_spice.py has other values for.
+NAME, WHO, PREFIX, MODEL = "sky130", "SkyWater", "sky130_fd_sc_hd__", "sky130_fd_pr__"
+LAYERS = ("diff", "tap")
+# After lengths and areas in SkyWater's models.
+MICRON, SQUARE = "", ""
 TRANSISTOR = re.compile(
     r"^M(\d+) (\S+) (\S+) (\S+) (\S+) (\S+)_model W=(\S+)u L=(\S+)u$", re.M)
 
@@ -42,7 +47,7 @@ TRANSISTOR = re.compile(
 def technology(area, edge):
     """The technology with another capacitance for diffusion."""
     text = open(TECHNOLOGY, encoding="utf-8").read()
-    for layer in ("diff", "tap"):
+    for layer in LAYERS:
         at = text.index(f'[[layer]]\nname = "{layer}"\n')
         start = text.index("capacitance", at)
         end = text.index("\n", start)
@@ -98,13 +103,13 @@ def delays(time, volts):
 def compare(cli, gds, library, folder, cell, load):
     def deck(tech, load=load):
         path = os.path.join(folder, f"{cell}_{load}_{os.path.basename(tech)}.cir")
-        subprocess.run([cli, "spice", gds, path, "--cell", f"sky130_fd_sc_hd__{cell}",
+        subprocess.run([cli, "spice", gds, path, "--cell", PREFIX + cell,
                         "--tech", tech, "--load", str(load)], check=True, capture_output=True)
         return open(path, encoding="utf-8").read()
 
-    mine, bare = deck("sky130"), deck(os.path.join(folder, "none.toml"))
+    mine, bare = deck(NAME), deck(os.path.join(folder, "none.toml"))
     # The outputs are the wires that get the load.
-    usual, more = capacitors(mine), capacitors(deck("sky130", load + 1000))
+    usual, more = capacitors(mine), capacitors(deck(NAME, load + 1000))
     outputs = [n for n in more if more[n] - usual.get(n, 0) > 900]
 
     # SkyWater's models want to know how much diffusion each transistor has.
@@ -127,8 +132,9 @@ def compare(cli, gds, library, folder, cell, load):
             return tuple((c.get(net, 0) - wires.get(net, 0)) * part for c in (area, edge))
 
         (ad, pd), (as_, ps) = share(drain), share(source)
-        return (f"X{i} {drain} {gate} {source} {body} sky130_fd_pr__{kind} w={w} l={length} "
-                f"ad={ad:.5f} pd={pd:.4f} as={as_:.5f} ps={ps:.4f}")
+        return (f"X{i} {drain} {gate} {source} {body} {MODEL}{kind} w={w}{MICRON} "
+                f"l={length}{MICRON} ad={ad:.5f}{SQUARE} pd={pd:.4f}{MICRON} "
+                f"as={as_:.5f}{SQUARE} ps={ps:.4f}{MICRON}")
 
     kinds = sorted({t[5] for t in TRANSISTOR.findall(bare)})
     theirs = re.sub(r"^\.model.*\n", "", TRANSISTOR.sub(real, bare), flags=re.M)
@@ -136,7 +142,7 @@ def compare(cli, gds, library, folder, cell, load):
 
     path = os.path.join(folder, f"{cell}_{load}")
     a = delays(*simulate(mine, outputs, path + "_iclp"))
-    b = delays(*simulate(theirs, outputs, path + "_skywater"))
+    b = delays(*simulate(theirs, outputs, path + "_official"))
     if a.keys() != b.keys():
         sys.exit(f"{cell}: the outputs don't change at the same steps")
     return [(rises, a[k], b[k]) for k in a for rises in [k[2]]]
@@ -145,15 +151,15 @@ def compare(cli, gds, library, folder, cell, load):
 def leaks(cli, gds, library, folder, cell):
     """What comes out of the supply at rest, in pA: ICLP, SkyWater."""
     path = os.path.join(folder, f"{cell}_rest")
-    subprocess.run([cli, "spice", gds, path + ".cir", "--cell", f"sky130_fd_sc_hd__{cell}",
-                    "--tech", "sky130", "--rest"], check=True, capture_output=True)
+    subprocess.run([cli, "spice", gds, path + ".cir", "--cell", PREFIX + cell,
+                    "--tech", NAME, "--rest"], check=True, capture_output=True)
     mine = open(path + ".cir", encoding="utf-8").read()
     kinds = sorted({t[5] for t in TRANSISTOR.findall(mine)})
-    real = r"X\1 \2 \3 \4 \5 sky130_fd_pr__\6 w=\7 l=\8"
+    real = rf"X\1 \2 \3 \4 \5 {MODEL}\6 w=\g<7>{MICRON} l=\g<8>{MICRON}"
     theirs = re.sub(r"^\.model.*\n", "", TRANSISTOR.sub(real, mine), flags=re.M)
     theirs = theirs.replace("* Written by ICLP\n", models(library, kinds))
     found = [simulate(deck, [], path + end, "i(vsupply)")[1][:, 0] * -1e12
-             for end, deck in (("_iclp", mine), ("_skywater", theirs))]
+             for end, deck in (("_iclp", mine), ("_official", theirs))]
     return list(zip(*found))
 
 
@@ -170,7 +176,7 @@ def main():
         cases = [(c, load) for c in CELLS for load in LOADS]
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             results = pool.map(lambda c: compare(cli, gds, library, folder, *c), cases)
-            print("average delays in ps: ICLP, SkyWater")
+            print(f"average delays in ps: ICLP, {WHO}")
             for (cell, load), found in zip(cases, results):
                 line = f"{cell:8} {load:3} fF"
                 for word, up in (("rise", True), ("fall", False)):
@@ -178,7 +184,7 @@ def main():
                     line += f"   {word} {pairs[:, 0].mean():6.1f} {pairs[:, 1].mean():6.1f}"
                 print(line)
                 ratios += [a / b for _, a, b in found]
-            print("what leaks for each combination of the inputs, in pA: ICLP, SkyWater")
+            print(f"what leaks for each combination of the inputs, in pA: ICLP, {WHO}")
             found = list(pool.map(lambda c: leaks(cli, gds, library, folder, c), LEAKS))
             for cell, rows in zip(LEAKS, found):
                 print(f"{cell:8}" + "".join(f"  {a:7.3f} {b:7.3f}" for a, b in rows))

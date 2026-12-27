@@ -21,9 +21,15 @@ pub fn device<'a>(tech: &'a Technology, name: &str) -> Result<&'a Device, String
         .ok_or_else(|| format!("This technology has no transistor called {name}."))
 }
 
+/// The rules for one kind of transistor.
+fn rules<'a>(tech: &'a Technology, d: &Device) -> Rules<'a> {
+    let around: Vec<_> = implants(tech, d).into_iter().chain(d.well).collect();
+    Rules::within(tech, d.diffusion, &around)
+}
+
 /// The smallest width and length that can be drawn.
 pub fn smallest(tech: &Technology, d: &Device) -> (Coord, Coord) {
-    let rules = Rules(tech);
+    let rules = rules(tech, d);
     let mut width = rules
         .width(d.diffusion)
         .max(rules.channel(d.gate, d.diffusion));
@@ -35,7 +41,8 @@ pub fn smallest(tech: &Technology, d: &Device) -> (Coord, Coord) {
         // There must be room for a contact.
         width = width.max(rules.hole(c.via) + 2 * rules.around(c.via, d.diffusion));
     }
-    (width, rules.width(d.gate).max(1))
+    let length = rules.width(d.gate).max(rules.length(d.gate, d.diffusion));
+    (width, length.max(1))
 }
 
 pub fn draw(
@@ -48,9 +55,10 @@ pub fn draw(
     let d = device(tech, name)?;
     let n = count("fingers", fingers)?;
     let (least_w, least_l) = smallest(tech, d);
+    let rules = rules(tech, d);
     if width < least_w {
         let least = microns(tech, least_w);
-        let why = match least_w > Rules(tech).channel(d.gate, d.diffusion) {
+        let why = match least_w > rules.channel(d.gate, d.diffusion) {
             true => ", to leave room for a contact",
             false => "",
         };
@@ -58,16 +66,17 @@ pub fn draw(
     }
     if length < least_l {
         let (least, gate) = (microns(tech, least_l), tech.layer_name(d.gate));
-        return Err(format!(
-            "The length must be at least {least}: {gate} can't be made any narrower."
-        ));
+        let why = match least_l > rules.width(d.gate) {
+            true => format!("with a shorter channel, {name} doesn't switch off properly."),
+            false => format!("{gate} can't be made any narrower."),
+        };
+        return Err(format!("The length must be at least {least}: {why}"));
     }
     let most = Coord::from(tech.dbu_per_micron) * 100;
     if width > most || length > most {
         let most = microns(tech, most);
         return Err(format!("The width and length can't be more than {most}."));
     }
-    let rules = Rules(tech);
     if width != rules.up(width) || length != rules.up(length) {
         let step = microns(tech, rules.grid());
         return Err(format!(
@@ -120,14 +129,6 @@ pub fn draw(
     let mut out = Shapes::new();
     let mut add = |l, r: Rect| out.push((tech.layer_name(l).to_owned(), r));
     let diffusion = Rect::new(-end, 0, n * pitch + size + end, width);
-    if let Some(w) = d.well {
-        add(w, rules.well(w, d.diffusion, diffusion));
-    }
-    for l in implants(tech, d) {
-        add(l, rules.well(l, d.diffusion, diffusion));
-    }
-    add(d.diffusion, diffusion);
-
     // A gate on narrow diffusion must still be a big enough piece of poly.
     let endcap = rules
         .past(d.gate, d.diffusion)
@@ -136,8 +137,21 @@ pub fn draw(
     // The poly that joins the gates runs above the contacts.
     let y = match n {
         1 => width + endcap,
-        _ => (width + endcap).max(column.y1 + rules.gap(d.gate, contact.via)),
+        _ => (width + endcap)
+            .max(column.y1 + rules.gap(d.gate, contact.via))
+            .max(width + rules.gap(d.gate, d.diffusion)),
     };
+    let top = if n > 1 { y + rules.width(d.gate) } else { y };
+    let gates = Rect::new(gate_x(0), -endcap, gate_x(n - 1) + length, top);
+    for l in d.well.into_iter().chain(implants(tech, d)) {
+        let mut r = rules.well(l, d.diffusion, diffusion);
+        let past_gates = rules.around_all(d.gate, d.diffusion, l);
+        if past_gates > 0 {
+            r = r.union_bbox(&expand(gates, past_gates));
+        }
+        add(l, r);
+    }
+    add(d.diffusion, diffusion);
     for i in 0..n {
         let x = gate_x(i);
         add(d.gate, Rect::new(x, -endcap, x + length, y));

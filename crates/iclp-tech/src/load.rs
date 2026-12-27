@@ -181,13 +181,18 @@ struct RawRule {
     where_overlapping: bool,
     #[serde(default)]
     two_sides: bool,
+    or_all_round: Option<String>,
     wider_than: Option<String>,
+    touching: Option<String>,
+    #[serde(default)]
+    not_in_one: bool,
     #[serde(default)]
     may_cross: bool,
     #[serde(default)]
     even_inside: bool,
     #[serde(default)]
     severity: Severity,
+    checked: Option<bool>,
     #[serde(default)]
     summary: String,
     #[serde(default)]
@@ -793,6 +798,20 @@ pub(crate) fn load(
                 if wider_than.is_some() && r.other.is_some() {
                     cx.err(&loc, "`wider_than` can't be used with `other`");
                 }
+                let touching = (r.touching.as_ref())
+                    .and_then(|_| layer_field(&mut cx, "touching", &r.touching));
+                if touching.is_some() && (r.other.is_some() || wider_than.is_some()) {
+                    cx.err(
+                        &loc,
+                        "`touching` can't be used with `other` or `wider_than`",
+                    );
+                }
+                if r.not_in_one && (r.other.is_some() || wider_than.is_some()) {
+                    cx.err(
+                        &loc,
+                        "`not_in_one` can't be used with `other` or `wider_than`",
+                    );
+                }
                 if (r.may_cross || r.even_inside) && r.other.is_none() {
                     cx.err(&loc, "`may_cross` and `even_inside` need `other`");
                 }
@@ -802,6 +821,8 @@ pub(crate) fn load(
                         other,
                         min,
                         wider_than,
+                        touching,
+                        not_in_one: r.not_in_one,
                         may_cross: r.may_cross,
                         even_inside: r.even_inside,
                     }),
@@ -812,6 +833,11 @@ pub(crate) fn load(
                 let inner = layer_field(&mut cx, "inner", &r.inner);
                 let outer = layer_field(&mut cx, "outer", &r.outer);
                 let min = positive_length(&mut cx, "min", &r.min);
+                let or_all_round = (r.or_all_round.as_ref())
+                    .and_then(|_| positive_length(&mut cx, "or_all_round", &r.or_all_round));
+                if or_all_round.is_some() && !r.two_sides {
+                    cx.err(&loc, "`or_all_round` needs `two_sides`");
+                }
                 match (inner, outer, min) {
                     (Some(inner), Some(outer), Some(min)) => Some(RuleCheck::Enclosure {
                         inner,
@@ -819,6 +845,7 @@ pub(crate) fn load(
                         min,
                         where_overlapping: r.where_overlapping,
                         two_sides: r.two_sides,
+                        or_all_round,
                     }),
                     _ => None,
                 }
@@ -903,13 +930,19 @@ pub(crate) fn load(
         if r.where_overlapping && r.kind != "enclosure" {
             cx.err(&loc, "`where_overlapping` only applies to enclosure rules");
         }
-        if r.two_sides && r.kind != "enclosure" {
-            cx.err(&loc, "`two_sides` only applies to enclosure rules");
-        }
-        if (r.may_cross || r.even_inside || r.wider_than.is_some()) && r.kind != "spacing" {
+        if (r.two_sides || r.or_all_round.is_some()) && r.kind != "enclosure" {
             cx.err(
                 &loc,
-                "`wider_than`, `may_cross` and `even_inside` only apply to spacing rules",
+                "`two_sides` and `or_all_round` only apply to enclosure rules",
+            );
+        }
+        let special = r.wider_than.is_some() || r.touching.is_some() || r.not_in_one;
+        if (r.may_cross || r.even_inside || special) && r.kind != "spacing" {
+            cx.err(
+                &loc,
+                "`wider_than`, `touching`, `not_in_one`, `may_cross` and `even_inside` only apply \
+                 to spacing \
+                 rules",
             );
         }
         if r.along.is_some() && r.kind != "width" {
@@ -968,11 +1001,17 @@ pub(crate) fn load(
             });
         }
 
+        let checked = r.checked.unwrap_or(true);
+        if !checked && !examples.is_empty() {
+            cx.err(&loc, "a rule that isn't checked can't have examples");
+        }
+
         if let Some(check) = check {
             rules.push(Rule {
                 id: r.id,
                 check,
                 severity: r.severity,
+                checked,
                 summary: r.summary,
                 why: r.why.trim().to_owned(),
                 fix: r.fix,

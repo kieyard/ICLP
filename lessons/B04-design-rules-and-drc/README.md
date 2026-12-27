@@ -139,12 +139,13 @@ sooner and have met SKY130 by then.
 Moved to D08.4 and D08.5, where the learner starts to use SKY130 and has just built the inverter
 that it needs.
 
-### B04.13: Different technology, different rules
+### B04.13: Different technology, different rules ✅
 - **Duration:** ~15 min
 - **Hands-on:** Compare the same rule types in `sky130` vs `gf180mcu` side by side.
   Discuss why a 180 nm process has larger minimums and how voltage ratings
-  (thicker oxides for higher voltages) change the rules.
-- **Check:** table-filling exercise
+  (thicker oxides for higher voltages) change the rules. Draw a gate that is 180 nm long and find
+  that it's too short, then turn the transistor into one for 6 V.
+- **Check:** two `mistake` steps, and the missing number in a table
 
 ### B04.14: Advanced rules (preview) ✅
 - **Duration:** ~15 min

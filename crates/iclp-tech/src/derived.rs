@@ -64,6 +64,23 @@ impl Expr {
         }
     }
 
+    /// Whether a place is in it, given which layers it is in. `None` if that depends
+    /// on a layer that `layer` doesn't know about.
+    pub fn holds(&self, layer: &dyn Fn(LayerIndex) -> Option<bool>) -> Option<bool> {
+        let both = |a: Option<bool>, b: Option<bool>| match (a, b) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        };
+        let not = |a: Option<bool>| a.map(|a| !a);
+        match self {
+            Expr::Layer(l) => layer(*l),
+            Expr::And(a, b) => both(a.holds(layer), b.holds(layer)),
+            Expr::Or(a, b) => not(both(not(a.holds(layer)), not(b.holds(layer)))),
+            Expr::Not(a, b) => both(a.holds(layer), not(b.holds(layer))),
+        }
+    }
+
     /// The layers it mentions.
     pub fn layers(&self) -> Vec<LayerIndex> {
         match self {

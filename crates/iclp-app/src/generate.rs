@@ -96,9 +96,28 @@ pub fn title(part: &Part, tech: &Technology) -> String {
                 None => "Wafer tap",
             };
             let supply = find(device).map_or("?", |d| &d.body);
-            format!("{what} (for {supply})")
+            // Transistors for a higher voltage have taps of their own.
+            match thick(part, tech) {
+                true => format!("{what} (for {supply}, thick glass)"),
+                false => format!("{what} (for {supply})"),
+            }
         }
     }
+}
+
+/// Whether a tap is for transistors with thicker glass than others have.
+fn thick(tap: &Part, tech: &Technology) -> bool {
+    let Part::Tap { device, .. } = tap else {
+        return false;
+    };
+    let glass = |d: &iclp_tech::Device| d.model.get("tox").copied();
+    let of = |name: &str| tech.devices.iter().find(|d| d.name == name).and_then(glass);
+    let thinnest = tech
+        .devices
+        .iter()
+        .filter_map(glass)
+        .fold(f64::MAX, f64::min);
+    of(device).is_some_and(|t| t > 1.3 * thinnest)
 }
 
 fn hint(part: &Part, tech: &Technology) -> String {
@@ -397,6 +416,34 @@ mod tests {
                 "Vias (via4)",
                 "Wafer tap (for GND)",
                 "Well tap (for VDD)",
+            ]
+        );
+        for (title, part) in &all {
+            assert!(stamp(part, &tech).is_ok(), "{title}");
+        }
+    }
+
+    #[test]
+    fn gf180mcu_has_taps_for_both_voltages() {
+        let tech = iclp_tech::bundled("gf180mcu").unwrap();
+        let all = parts(&tech);
+        let titles: Vec<&str> = all.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(
+            titles,
+            [
+                "NMOS transistor (nfet_03v3)",
+                "PMOS transistor (pfet_03v3)",
+                "NMOS transistor (nfet_06v0)",
+                "PMOS transistor (pfet_06v0)",
+                "Contacts",
+                "Vias (via1)",
+                "Vias (via2)",
+                "Vias (via3)",
+                "Vias (via4)",
+                "Wafer tap (for GND)",
+                "Well tap (for VDD)",
+                "Wafer tap (for GND, thick glass)",
+                "Well tap (for VDD, thick glass)",
             ]
         );
         for (title, part) in &all {

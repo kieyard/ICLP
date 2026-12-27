@@ -110,7 +110,8 @@ Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
 (pictures; write only).
 
 OPTIONS:
-    --tech <TECH>   A bundled technology name (iclp-edu, sky130) or a path to a
+    --tech <TECH>   A bundled technology name (iclp-edu, sky130,
+                    gf180mcu) or a path to a
                     technology .toml file. It supplies the names and
                     numbers other formats use for layers and, for old
                     .txt files, the size of one grid square. Default: the
@@ -579,7 +580,7 @@ fn drc(args: &Args) -> Result<bool, String> {
             0 if report.unchecked.is_empty() => {
                 println!(
                     "{name}: no problems found ({} rules checked)",
-                    tech.rules.len()
+                    tech.rules.iter().filter(|r| r.checked).count()
                 );
             }
             0 => println!("{name}: no problems found in the rules that could be checked"),

@@ -234,7 +234,7 @@ fn lay_out(doc: &mut Document, cell: CellId, tech: &Technology) {
 
 #[test]
 fn a_started_layout_has_every_part_and_breaks_no_rules() {
-    for name in ["iclp-edu", "sky130"] {
+    for &name in iclp_tech::BUNDLED {
         let tech = iclp_tech::bundled(name).unwrap();
         let mut s = Schematic::default();
         for (i, d) in tech.devices.iter().enumerate() {

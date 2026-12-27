@@ -2,20 +2,71 @@
 //! Looks up distances in a technology's design rules.
 
 use iclp_geom::{Area, Coord, Rect};
-use iclp_tech::{Device, LayerIndex, RuleCheck, Technology};
+use iclp_tech::{Device, Expr, LayerIndex, RuleCheck, Technology};
 
-pub struct Rules<'a>(pub &'a Technology);
+pub struct Rules<'a> {
+    tech: &'a Technology,
+    /// The wells and implants that the part is in, with what they are around.
+    is_in: Vec<LayerIndex>,
+    /// The ones that it isn't in.
+    not_in: Vec<LayerIndex>,
+}
 
-impl Rules<'_> {
+impl<'a> Rules<'a> {
+    /// For a part that could be in any well or implant.
+    pub fn new(tech: &'a Technology) -> Self {
+        Rules {
+            tech,
+            is_in: Vec::new(),
+            not_in: Vec::new(),
+        }
+    }
+
+    /// For a part on `layer` that is in these wells and implants, and in none of
+    /// the others that transistors have. Rules about those are left out.
+    pub fn within(tech: &'a Technology, layer: LayerIndex, around: &[LayerIndex]) -> Self {
+        let all = tech.devices.iter();
+        let mut not_in: Vec<LayerIndex> = all
+            .flat_map(|d| implants(tech, d).into_iter().chain(d.well))
+            .collect();
+        not_in.retain(|l| !around.contains(l));
+        Rules {
+            tech,
+            is_in: around.iter().copied().chain([layer]).collect(),
+            not_in,
+        }
+    }
+
     /// Whether a rule about `named` is also about shapes on `l`. A rule can name a
     /// derived layer, such as the contacts that are on diffusion.
     fn is_about(&self, named: LayerIndex, l: LayerIndex) -> bool {
-        named == l || self.0.inside_all(named).contains(&l)
+        let known = |l: LayerIndex| match (self.is_in.contains(&l), self.not_in.contains(&l)) {
+            (true, _) => Some(true),
+            (_, true) => Some(false),
+            _ => None,
+        };
+        named == l
+            || self.tech.inside_all(named).contains(&l)
+                && self.tech.holds(named, &known) != Some(false)
+    }
+
+    /// Whether a shape inside `outer` can be in `l` for that: the same layer, or one
+    /// of several that will do.
+    fn is_part(&self, outer: LayerIndex, l: LayerIndex) -> bool {
+        fn either(e: &Expr, l: LayerIndex) -> bool {
+            match e {
+                Expr::Layer(a) => *a == l,
+                Expr::Or(a, b) => either(a, l) || either(b, l),
+                _ => false,
+            }
+        }
+        let derived = outer.0.checked_sub(self.tech.layers.len());
+        outer == l || derived.is_some_and(|i| either(&self.tech.derived[i].expr, l))
     }
 
     /// The step that every corner has to be on.
     pub fn grid(&self) -> Coord {
-        self.0.grid.unwrap_or(1).max(1)
+        self.tech.grid.unwrap_or(1).max(1)
     }
 
     /// `v` or the next step above it.
@@ -30,7 +81,7 @@ impl Rules<'_> {
 
     /// The largest limit that `f` finds, or 0 if there is no such rule.
     fn most(&self, f: impl Fn(&RuleCheck) -> Option<Coord>) -> Coord {
-        let limits = self.0.rules.iter().filter_map(|r| f(&r.check));
+        let limits = self.tech.rules.iter().filter_map(|r| f(&r.check));
         limits.max().unwrap_or(0)
     }
 
@@ -40,9 +91,14 @@ impl Rules<'_> {
                 layer,
                 min,
                 along: None,
-            } if *layer == l => Some(*min),
+            } if self.is_about(*layer, l) => Some(*min),
             _ => None,
         })
+    }
+
+    /// The least length of a channel, if there is a rule for that.
+    pub fn length(&self, gate: LayerIndex, diffusion: LayerIndex) -> Coord {
+        self.channel(diffusion, gate)
     }
 
     /// The least width of a transistor, if there is a rule for that.
@@ -90,7 +146,32 @@ impl Rules<'_> {
                 min,
                 two_sides: false,
                 ..
-            } if *outer == outside && self.is_about(*inner, inside) => Some(*min),
+            } if self.is_part(*outer, outside) && self.is_about(*inner, inside) => Some(*min),
+            _ => None,
+        })
+    }
+
+    /// How far `outer` reaches past `inner` everywhere, and not only where `inner`
+    /// crosses `crossing`.
+    pub fn around_all(
+        &self,
+        inside: LayerIndex,
+        crossing: LayerIndex,
+        outside: LayerIndex,
+    ) -> Coord {
+        self.most(|c| match c {
+            RuleCheck::Enclosure {
+                inner,
+                outer,
+                min,
+                two_sides: false,
+                ..
+            } if self.is_part(*outer, outside)
+                && self.is_about(*inner, inside)
+                && !self.tech.inside_all(*inner).contains(&crossing) =>
+            {
+                Some(*min)
+            }
             _ => None,
         })
     }
@@ -105,7 +186,7 @@ impl Rules<'_> {
                 min,
                 two_sides: true,
                 ..
-            } if *outer == outside && self.is_about(*inner, inside) => Some(*min),
+            } if self.is_part(*outer, outside) && self.is_about(*inner, inside) => Some(*min),
             _ => None,
         });
         two.max(self.around(inside, outside))
@@ -114,7 +195,7 @@ impl Rules<'_> {
     /// Other layers that have to be around a hole that lands on `lower`.
     pub fn also_around(&self, hole: LayerIndex, lower: LayerIndex) -> Vec<LayerIndex> {
         let mut all: Vec<LayerIndex> = Vec::new();
-        for r in &self.0.rules {
+        for r in &self.tech.rules {
             if let RuleCheck::Enclosure { inner, outer, .. } = &r.check
                 && *inner != hole
                 && self.is_about(*inner, hole)
@@ -131,7 +212,9 @@ impl Rules<'_> {
     /// How far `l` carries on past the edge of `beyond`.
     pub fn past(&self, l: LayerIndex, beyond: LayerIndex) -> Coord {
         self.most(|c| match c {
-            RuleCheck::Extension { layer, past, min } if (*layer, *past) == (l, beyond) => {
+            RuleCheck::Extension { layer, past, min }
+                if self.is_about(*layer, l) && self.is_about(*past, beyond) =>
+            {
                 Some(*min)
             }
             _ => None,
@@ -148,7 +231,7 @@ impl Rules<'_> {
     }
 
     fn area(&self, l: LayerIndex) -> Area {
-        let limits = self.0.rules.iter().filter_map(|r| match &r.check {
+        let limits = self.tech.rules.iter().filter_map(|r| match &r.check {
             RuleCheck::Area { layer, min } if *layer == l => Some(*min),
             _ => None,
         });
@@ -191,8 +274,18 @@ pub fn implants(tech: &Technology, d: &Device) -> Vec<LayerIndex> {
 /// The implants for a tap, which is doped the same way as what it sits in. So they
 /// are the ones of the other kind of transistor.
 pub fn tap_implants(tech: &Technology, d: &Device) -> Vec<LayerIndex> {
-    let mut others = tech.devices.iter().filter(|o| o.channel != d.channel);
-    others.next().map_or(Vec::new(), |o| implants(tech, o))
+    let own = implants(tech, d);
+    let mut best: Option<(usize, Vec<LayerIndex>)> = None;
+    for o in tech.devices.iter().filter(|o| o.channel != d.channel) {
+        // The one that is most like it: a tap among transistors with thick glass
+        // has that too.
+        let theirs = implants(tech, o);
+        let same = theirs.iter().filter(|l| own.contains(l)).count();
+        if best.as_ref().is_none_or(|b| same > b.0) {
+            best = Some((same, theirs));
+        }
+    }
+    best.map_or(Vec::new(), |b| b.1)
 }
 
 /// `r` with `by` more on every side.

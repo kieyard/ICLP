@@ -527,8 +527,9 @@ fn examples_are_well_formed() {
             .library;
         assert_eq!(native::to_string(&lib), text, "{name}: not in saved form");
         assert_eq!(lib.name(), name);
-        let sky = name.starts_with("sky130_");
-        let technology = if sky { "sky130" } else { "iclp-edu" };
+        let real = ["sky130", "gf180mcu"].into_iter();
+        let mut real = real.filter(|t| name.starts_with(&format!("{t}_")));
+        let technology = real.next().unwrap_or("iclp-edu");
         assert_eq!(lib.technology(), Some(technology), "{name}");
         let tech = iclp_tech::bundled(technology).unwrap();
         for (_, layer) in lib.layer_names() {

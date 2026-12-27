@@ -63,7 +63,11 @@ fn block(
     rows: u32,
 ) -> Result<Shapes, String> {
     let (columns, rows) = (count("columns", columns)?, count("rows", rows)?);
-    let rules = Rules(tech);
+    let surroundings: Vec<LayerIndex> = well.into_iter().chain(implants.clone()).collect();
+    let rules = match surroundings.is_empty() {
+        true => Rules::new(tech),
+        false => Rules::within(tech, lower, &surroundings),
+    };
     let name = |l: LayerIndex| tech.layer_name(l).to_owned();
     let size = rules.hole(hole.via);
     let step = size + rules.gap(hole.via, hole.via);
