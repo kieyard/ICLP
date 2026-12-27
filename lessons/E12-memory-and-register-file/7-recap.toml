@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.7"
+title = "Recap"
+module = "Memory and the register file"
+minutes = 10
+technology = "sky130"
+cpu = """
+You have the registers and the ALU. Next, you will learn the language that tells them what to do.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Who is stronger?"
+text = """
+Writing to a memory cell only works if the door is stronger than something. Than what?
+"""
+
+[[step.choice]]
+text = "The PMOS that holds the 1"
+right = true
+reply = "Right. The door pulls the 1 down to 0, against the PMOS. The other side follows by itself."
+
+[[step.choice]]
+text = "The word line"
+reply = "That only opens the door."
+
+[[step.choice]]
+text = "The sense amplifier"
+reply = "It is only used to read."
+
+[[step]]
+kind = "quiz"
+title = "Before you read"
+text = """
+Why does a memory fill up both bit lines before it reads?
+"""
+
+[[step.choice]]
+text = "Lines that are at 0 would overwrite the bit"
+right = true
+reply = "Right. And with both at 1, the cell only has to pull one of them down a little."
+
+[[step.choice]]
+text = "To test them"
+reply = "There is nothing to test."
+
+[[step.choice]]
+text = "It makes the cell remember for longer"
+reply = "A static cell remembers for as long as it has power."
+
+[[step]]
+kind = "number"
+title = "Rows"
+text = """
+A memory has an address of **8** bits. How many rows can it choose from?
+"""
+answer = 256
+reply = "Yes. Each bit doubles it."
+hint = "2 × 2 × 2 × 2 × 2 × 2 × 2 × 2."
+
+[[step]]
+kind = "quiz"
+title = "What is a port?"
+text = """
+Your register file has three ports. What does that mean?
+"""
+
+[[step.choice]]
+text = "It can do three things in the same tick"
+right = true
+reply = "Right: read two registers, and write a third."
+
+[[step.choice]]
+text = "It has three rows"
+reply = "It has 32 of them, one for each bit."
+
+[[step.choice]]
+text = "It stores three numbers"
+reply = "It stores 32, or really 31."
+
+[[step]]
+kind = "number"
+title = "Register 0"
+text = """
+You write 99 to **x0**, and then read it. What do you get?
+"""
+answer = 0
+reply = "Yes, as the RISC-V rules say. In your layout, there is nothing that could remember the 99."
+hint = "What is special about x0?"
+
+[[step]]
+kind = "read"
+title = "You can now…"
+text = """
+- tell the kinds of memory apart, and say what each is good for
+- draw a memory cell, and explain how it's read and written
+- put cells into an array, and find a row by its address
+- build registers that are read twice and written once in a single tick
+
+In **My Library** are `my_sram_bit`, `my_sram8x8` and `my_regfile32`, with 15,430 transistors.
+
+Look at what you have: a program counter, 32 registers, and an ALU. That's all of the hardware that does the work in a RISC-V processor. What's missing is somebody to tell it what to do. In the next module, you'll learn its language.
+"""

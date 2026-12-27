@@ -54,6 +54,11 @@ impl Kit {
 
     fn nor(&mut self, inputs: &[usize]) -> usize {
         let y = self.wire();
+        self.nor_to(inputs, y);
+        y
+    }
+
+    fn nor_to(&mut self, inputs: &[usize], y: usize) {
         let mut last = VDD;
         for (i, &a) in inputs.iter().enumerate() {
             let next = if i + 1 == inputs.len() {
@@ -65,7 +70,6 @@ impl Kit {
             self.fet('n', a, GND, y, 600.0);
             last = next;
         }
-        y
     }
 
     /// The width of the transistors that hold a 0, that join the cell to the bit
@@ -234,4 +238,91 @@ fn a_short_circuit_outside_a_cell_stays_one() {
     sim.set(b, Some(true));
     sim.settle();
     assert_eq!(sim.level(y), Level::Fight);
+}
+
+/// Registers with 2 bits, made of latches that are open while CLK is 1. `zero`
+/// is whether x0 can't be written, and `shared` whether RB is ignored.
+fn registers(address_bits: usize, zero: bool, shared: bool) -> Circuit {
+    let mut k = Kit::new();
+    let (clock, write) = (k.pin("CLK"), k.pin("WE"));
+    let still = k.not(clock);
+    // Everything that is written waits in a latch that is open while CLK is 0.
+    let latch = |k: &mut Kit, d: usize| {
+        let (dn, q) = (k.not(d), k.wire());
+        let (set, reset) = (k.nor(&[dn, clock]), k.nor(&[d, clock]));
+        let opposite = k.nor(&[set, q]);
+        k.nor_to(&[reset, opposite], q);
+        [q, opposite]
+    };
+    let write = latch(&mut k, write);
+    let mut port = |name: &str, held: bool| -> Vec<[usize; 2]> {
+        (0..address_bits)
+            .map(|i| {
+                let a = k.pin(format!("{name}{i}"));
+                match held {
+                    true => latch(&mut k, a),
+                    false => [a, k.not(a)],
+                }
+            })
+            .collect()
+    };
+    let (to, first, second) = (port("RD", true), port("RA", false), port("RB", false));
+    let second = if shared { first.clone() } else { second };
+    let choose = |k: &mut Kit, port: &[[usize; 2]], word: usize, also: &[usize]| {
+        let bits = port.iter().enumerate();
+        let mut all: Vec<usize> = bits.map(|(i, a)| a[word >> i & 1]).collect();
+        all.extend(also);
+        k.nor(&all)
+    };
+    let lines: Vec<[usize; 3]> = (0..1_usize << address_bits)
+        .map(|w| {
+            // The one that is chosen has only 0s here.
+            let off = if zero && w == 0 { VDD } else { write[1] };
+            [
+                choose(&mut k, &to, w, &[still, off]),
+                choose(&mut k, &first, w, &[]),
+                choose(&mut k, &second, w, &[]),
+            ]
+        })
+        .collect();
+    for bit in 0..2 {
+        let data = k.pin(format!("D{bit}"));
+        let [_, opposite] = latch(&mut k, data);
+        // Wide ones, to win against the cells.
+        let lines_to = [opposite, k.not(opposite)].map(|from| {
+            let line = k.wire();
+            k.fet('n', from, GND, line, 2400.0);
+            k.fet('p', from, VDD, line, 2400.0);
+            line
+        });
+        let out = [k.pin(format!("A{bit}")), k.pin(format!("B{bit}"))];
+        for (w, line) in lines.iter().enumerate() {
+            let inside = if zero && w == 0 {
+                GND
+            } else {
+                k.cell(line[0], lines_to, [650.0, 420.0, 420.0])
+            };
+            let opposite = k.not(inside);
+            for (on, out) in line[1..].iter().zip(out) {
+                let (off, level) = (k.not(*on), k.not(opposite));
+                k.fet('n', *on, level, out, 600.0);
+                k.fet('p', off, level, out, 600.0);
+            }
+        }
+    }
+    k.done()
+}
+
+#[test]
+fn registers_are_read_twice_and_written_once() {
+    let right = test(&registers(2, true, false)).unwrap();
+    assert_eq!(right.wrong, 0, "{:?}", right.examples);
+    // x0 remembers what is written to it.
+    let stored = test(&registers(2, false, false)).unwrap();
+    assert!(stored.wrong > 0);
+    let all_x0 = stored.examples.iter().all(|e| e.contains("register x0"));
+    assert!(all_x0, "{stored:?}");
+    // B follows RA.
+    let shared = test(&registers(2, true, true)).unwrap();
+    assert!(shared.examples[0].starts_with("On B"), "{shared:?}");
 }

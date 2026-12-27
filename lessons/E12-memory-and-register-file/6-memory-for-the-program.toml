@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E12.6"
+title = "Memory for the program"
+module = "Memory and the register file"
+minutes = 20
+technology = "sky130"
+cpu = """
+In F14, your CPU gets its instructions from one memory, and keeps its data in another.
+"""
+
+[[step]]
+kind = "read"
+title = "Two more memories"
+text = """
+Your registers hold 32 numbers. A program needs more than that. So your CPU gets two more memories:
+
+- The **instruction memory** has the program. The address is the program counter from E10, and out comes the next instruction.
+- The **data memory** has everything that doesn't fit into the registers. `lw` reads from it, and `sw` writes to it. Your ALU works out the address.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Why two?"
+text = """
+A program and its data could share one memory. Why does your CPU have two?
+"""
+
+[[step.choice]]
+text = "It needs both in the same tick"
+right = true
+reply = "Right. While `lw` reads its number, the instruction itself has to be read as well. One memory with one port can only do one of them. Large processors do the same: they have one cache for instructions and one for data."
+
+[[step.choice]]
+text = "Instructions have more bits"
+reply = "Both have 32."
+
+[[step.choice]]
+text = "Programs must not be changed"
+reply = "That can be useful, but it is not the reason here."
+
+[[step]]
+kind = "read"
+title = "Bytes"
+text = """
+In RISC-V, every **byte** has an address, not every word. A byte has 8 bits, so a word of 32 bits takes four addresses: 0 to 3 is the first word, 4 to 7 the second.
+
+That's why your program counter goes up by **4** with every tick.
+"""
+
+[[step]]
+kind = "number"
+title = "Which word?"
+text = """
+An instruction is at address **20**. Which word of the memory is that? They are counted from 0.
+"""
+answer = 5
+reply = "Yes. Dividing by 4 takes no gates: just leave out the two lowest bits of the address."
+hint = "Each word takes four addresses. 20 ÷ 4."
+
+[[step]]
+kind = "number"
+title = "How big would it be?"
+text = """
+A small instruction memory has 1 KB. That's 1,024 bytes, with 8 bits each.
+
+Your memory cell takes 6.3 µm². How many µm² do the cells of 1 KB take? Round to the nearest thousand.
+"""
+answer = 52000
+tolerance = 1000
+unit = "µm²"
+reply = "Yes, about 0.05 mm², and more than three times as much as your whole ALU. For 1 MB, it would be 53 mm², which is a whole chip."
+hint = "1,024 × 8 × 6.3."
+
+[[step]]
+kind = "quiz"
+title = "Who draws it?"
+text = """
+Nobody would draw that by hand. What do chip designers do?
+"""
+
+[[step.choice]]
+text = "They use a memory compiler"
+right = true
+reply = "Right. It makes the layout, and also a model of how the memory behaves, for simulation. OpenRAM does that for SKY130."
+
+[[step.choice]]
+text = "They use flip-flops"
+reply = "For a few words, yes. For more, they are far too large."
+
+[[step.choice]]
+text = "They leave the memory out"
+reply = "Then there would be no program to run."
+
+[[step]]
+kind = "read"
+title = "A model will do"
+text = """
+In the next part, you'll run programs on your own CPU. The program counter, the registers and the ALU will be the ones that you built, down to every transistor.
+
+The two memories will be **models**: ICLP just remembers the numbers, and gives them back like a real memory would. That's how it's done in the industry, too. A memory from a compiler has been tested already, so nobody simulates its transistors again.
+
+You know what's inside: you've built one.
+"""

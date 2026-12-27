@@ -924,9 +924,11 @@ fn cells_worth_keeping_are_finished() {
             for pin in ["VDD", "GND"] {
                 assert!(pins.contains(&pin), "{at}: no {pin}");
             }
-            let out = ["Y", "Y0", "S", "S0", "Q", "Q0", "PC0", "OR", "OR0", "LT"]
-                .iter()
-                .any(|p| pins.contains(p));
+            let out = [
+                "Y", "Y0", "S", "S0", "Q", "Q0", "A0", "PC0", "OR", "OR0", "LT",
+            ]
+            .iter()
+            .any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
             assert!(name.starts_with("my_"), "{at}: {name}");
             names.push(name.clone());

@@ -5,7 +5,7 @@ use crate::{Pin, Pins, Simulator};
 /// The most times to write and read.
 const MOST: usize = 256;
 /// The most work for one test: writing and reading, times transistors.
-const MOST_WORK: usize = 2_000_000;
+const MOST_WORK: usize = 1_000_000;
 /// The most mistakes to describe.
 const MOST_WRONG: usize = 8;
 
@@ -38,6 +38,23 @@ pub enum Ram {
         clock: Place,
         /// What is read, from bit 0, by place in the outputs.
         out: Vec<Place>,
+    },
+    /// The registers of a RISC-V processor. A is what register RA holds, and B
+    /// what RB holds. When CLK rises, D goes into register RD if WE is 1.
+    /// Register 0 is always 0.
+    Registers {
+        /// RA and RB, from bit 0.
+        read: [Vec<Place>; 2],
+        /// RD, from bit 0.
+        written: Vec<Place>,
+        /// D, from bit 0.
+        data: Vec<Place>,
+        /// WE.
+        write: Place,
+        /// CLK.
+        clock: Place,
+        /// A and B, from bit 0, by place in the outputs.
+        out: [Vec<Place>; 2],
     },
 }
 
@@ -90,6 +107,23 @@ impl Ram {
             });
         }
         let (address, data) = (bus(&pins.inputs, "A"), bus(&pins.inputs, "D"));
+        let [read_a, read_b, written] = ["RA", "RB", "RD"].map(|n| bus(&pins.inputs, n));
+        if (1..=6).contains(&written.len()) {
+            let out = ["A", "B"].map(|n| bus(&pins.outputs, n));
+            let wide = written.len();
+            let fits = [&read_a, &read_b].iter().all(|r| r.len() == wide)
+                && (1..=64).contains(&data.len())
+                && out.iter().all(|o| o.len() == data.len())
+                && pins.inputs.len() == 3 * wide + data.len() + 2;
+            return fits.then_some(Ram::Registers {
+                read: [read_a, read_b],
+                written,
+                data,
+                write: input("WE")?,
+                clock: input("CLK")?,
+                out,
+            });
+        }
         let out = bus(&pins.outputs, "Q");
         let fits = (1..=10).contains(&address.len())
             && (1..=64).contains(&data.len())
@@ -110,6 +144,7 @@ impl Ram {
         match self {
             Ram::Cell { .. } => 1,
             Ram::Words { address, .. } => 1 << address.len(),
+            Ram::Registers { written, .. } => 1 << written.len(),
         }
     }
 
@@ -117,8 +152,13 @@ impl Ram {
     pub fn bits(&self) -> usize {
         match self {
             Ram::Cell { .. } => 1,
-            Ram::Words { data, .. } => data.len(),
+            Ram::Words { data, .. } | Ram::Registers { data, .. } => data.len(),
         }
+    }
+
+    /// Whether these are registers, where the first one is always 0.
+    pub fn is_registers(&self) -> bool {
+        matches!(self, Ram::Registers { .. })
     }
 
     /// Writes to every word and reads them all back, twice, and then goes on in a
@@ -131,6 +171,31 @@ impl Ram {
     /// done.
     pub fn is_right(&self, start: &Simulator, pins: &Pins, transistors: usize) -> bool {
         self.run(start, pins, transistors, 1).wrong == 0
+    }
+
+    /// Puts some number into every word, so that it's known what they hold.
+    pub(crate) fn fill(&self, sim: &mut Simulator, pins: &Pins) {
+        let mut bench = Bench {
+            ram: self,
+            pins,
+            sim: sim.clone(),
+            words: vec![None; self.words()],
+            out: Stored {
+                written: 0,
+                read: 0,
+                wrong: 0,
+                examples: Vec::new(),
+            },
+        };
+        for i in 0..pins.inputs.len() {
+            bench.set(i, false);
+        }
+        bench.sim.settle();
+        let mut random = Random::new();
+        for word in 0..self.words() {
+            bench.write(word, random.next() & low(self.bits()));
+        }
+        *sim = bench.sim;
     }
 
     fn run(&self, start: &Simulator, pins: &Pins, transistors: usize, most: usize) -> Stored {
@@ -151,6 +216,9 @@ impl Ram {
             bench.set(i, false);
         }
         bench.sim.settle();
+        if self.is_registers() {
+            bench.words[0] = Some(0);
+        }
         let mut random = Random::new();
         for flip in [0, max] {
             // Different in every word, so that a mixed up address shows.
@@ -162,9 +230,9 @@ impl Ram {
             }
             for w in 0..words as usize {
                 bench.read(w);
-            }
-            if bench.out.wrong >= most {
-                return bench.out;
+                if bench.out.wrong >= most {
+                    return bench.out;
+                }
             }
         }
         for _ in 0..(MOST_WORK / transistors.max(1)).min(MOST) {
@@ -240,8 +308,36 @@ impl Bench<'_> {
                 self.set_number(data, !number);
                 self.sim.settle();
             }
+            Ram::Registers {
+                written,
+                data,
+                write,
+                clock,
+                ..
+            } => {
+                self.set_number(written, word as u64);
+                self.set_number(data, number);
+                self.set(*write, true);
+                self.sim.settle();
+                self.set(*clock, true);
+                self.sim.settle();
+                // In a processor, the next instruction comes right after the tick.
+                self.set_number(written, !word as u64);
+                self.set_number(data, !number);
+                self.sim.settle();
+                self.set(*clock, false);
+                self.sim.settle();
+                // A tick without WE, which should change nothing.
+                self.set(*write, false);
+                self.sim.settle();
+                self.set(*clock, true);
+                self.sim.settle();
+                self.set(*clock, false);
+                self.sim.settle();
+            }
         }
-        self.words[word] = Some(number);
+        let is_zero = word == 0 && ram.is_registers();
+        self.words[word] = Some(if is_zero { 0 } else { number });
         self.out.written += 1;
     }
 
@@ -282,7 +378,27 @@ impl Bench<'_> {
                 self.sim.settle();
                 bits
             }
+            Ram::Registers { read, out, .. } => {
+                // Two different ones, to see that the two ways out don't mix.
+                let other = (word * 5 + 3) % self.words.len();
+                self.set_number(&read[0], word as u64);
+                self.set_number(&read[1], other as u64);
+                self.sim.settle();
+                let bits = [0, 1].map(|i| {
+                    let level = |place: &Place| self.sim.pin_level(&self.pins.outputs[*place]);
+                    out[i].iter().map(|p| level(p).bit()).collect::<Vec<_>>()
+                });
+                let [first, second] = bits;
+                self.compare(other, &second, Some("B"));
+                return self.compare(word, &first, Some("A"));
+            }
         };
+        self.compare(word, &bits, None);
+    }
+
+    /// Whether these bits are what the word should have. `port` is where they
+    /// come out, if there are several.
+    fn compare(&mut self, word: usize, bits: &[Option<bool>], port: Option<&str>) {
         self.out.read += 1;
         let Some(want) = self.words[word] else {
             return;
@@ -300,9 +416,10 @@ impl Bench<'_> {
                 1 => n.to_string(),
                 n_bits => format!("0x{n:0wide$X}", wide = n_bits.div_ceil(4)),
             };
-            let place = match ram {
-                Ram::Cell { .. } => "The cell".to_owned(),
-                Ram::Words { .. } => format!("Word {word}"),
+            let place = match (self.ram, port) {
+                (Ram::Cell { .. }, _) => "The cell".to_owned(),
+                (Ram::Registers { .. }, Some(port)) => format!("On {port}, register x{word}"),
+                _ => format!("Word {word}"),
             };
             let got = got.map_or("isn't certain".to_owned(), |g| {
                 format!("reads as {}", hex(g))

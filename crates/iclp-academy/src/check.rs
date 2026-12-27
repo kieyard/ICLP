@@ -240,6 +240,8 @@ pub enum Check {
         words: usize,
         /// How many bits each of them has.
         bits: usize,
+        /// `registers` in place of `stores`: the first one is always 0.
+        registers: bool,
     },
     /// `clocked(wire='Q', next='D')`, `follows(wire='Q', is='D', when='EN')` or
     /// `counts(wire='PC', bits=32, by=4, reset='RST')`: what the wire remembers,
@@ -367,7 +369,8 @@ impl Check {
                 bits: args.number("bits")?.ok_or("needs `bits`")?,
                 all: name == "calculates",
             },
-            "stores" => Check::Stores {
+            "stores" | "registers" => Check::Stores {
+                registers: name == "registers",
                 words: args.number("words")?.ok_or("needs `words`")?,
                 bits: args.number("bits")?.ok_or("needs `bits`")?,
             },
@@ -543,10 +546,15 @@ impl Check {
                     count > 0 && a.test(start, pins, count).wrong == 0
                 })
             }
-            Check::Stores { words, bits } => {
+            Check::Stores {
+                words,
+                bits,
+                registers,
+            } => {
                 let (start, pins) = d.simulator();
                 let ram = Ram::new(pins, start);
                 let ram = ram.filter(|r| r.words() == *words && r.bits() == *bits);
+                let ram = ram.filter(|r| r.is_registers() == *registers);
                 ram.is_some_and(|r| r.is_right(start, pins, d.circuit().transistors.len()))
             }
             Check::Calculates { bits, all } => {
@@ -684,8 +692,15 @@ impl Check {
                 };
                 format!("{what} numbers of {bits} bits correctly")
             }
-            Check::Stores { words: 1, bits: 1 } => "Holds a bit, which can be read".into(),
-            Check::Stores { words, bits } => {
+            Check::Stores {
+                words: 1, bits: 1, ..
+            } => "Holds a bit, which can be read".into(),
+            Check::Stores {
+                words,
+                bits,
+                registers: true,
+            } => format!("Keeps {words} numbers of {bits} bits, and x0 is always 0"),
+            Check::Stores { words, bits, .. } => {
                 format!("Stores {words} words of {bits} bits, and reads them back")
             }
             Check::Calculates { bits, all: false } => {

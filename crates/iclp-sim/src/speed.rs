@@ -7,7 +7,7 @@
 
 use crate::simulator::{Time, Timed, time};
 use crate::spice::LOAD_FF;
-use crate::{Bus, Level, Pins, Simulator};
+use crate::{Bus, Level, Pins, Ram, Simulator};
 use iclp_extract::Circuit;
 use iclp_tech::Technology;
 
@@ -413,6 +413,10 @@ impl Bench<'_> {
     }
 
     fn clocked(&mut self, mut sim: Simulator, clock: usize, tries: usize) -> Result<Speed, String> {
+        // By itself, it could take long until every register was written.
+        if let Some(ram) = Ram::new(self.pins, &sim).filter(Ram::is_registers) {
+            ram.fill(&mut sim, self.pins);
+        }
         let cases: Vec<Case> = (0..tries)
             .filter_map(|_| self.case(&mut sim, clock))
             .collect();

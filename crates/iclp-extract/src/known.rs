@@ -57,6 +57,8 @@ pub const KNOWN: &[Known] = known![
     "Memory cell" "sram_bit",
     "Row selector of a memory" "row_select",
     "Memory, 8 words of 8 bits" "sram8x8",
+    "Register, one bit with two ways out" "reg_cell",
+    "Registers of RISC-V, 32 of 32 bits" "regfile32",
 ];
 
 impl Known {
