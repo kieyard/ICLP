@@ -540,7 +540,12 @@ fn examples_are_well_formed() {
         let tops = lib.top_cells();
         assert_eq!(tops.len(), 1, "{name}: expected one top cell");
         assert_eq!(lib.cell(tops[0]).unwrap().name(), name);
-        assert!(lib.flat_shape_count(tops[0]) > 0, "{name} is empty");
+        // A processor is only a schematic.
+        let drawn = match name {
+            "riscv32" => lib.cell(tops[0]).unwrap().schematic().is_some(),
+            _ => lib.flat_shape_count(tops[0]) > 0,
+        };
+        assert!(drawn, "{name} is empty");
         seen += 1;
     }
     assert!(seen >= 10, "only {seen} examples found");

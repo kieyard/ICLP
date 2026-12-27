@@ -213,7 +213,7 @@ fn mistakes_are_found_where_they_happen() {
         ),
         (
             ("LOAD | OPIMM | OP;", "OPIMM | OP;"),
-            "li a0, 3\nlw a1, 0(sp)",
+            "li a0, 3\nlw a1, -4(sp)",
             (4, "but the circuit writes nothing. Is WE 1?"),
         ),
         (

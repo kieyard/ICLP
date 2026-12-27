@@ -143,7 +143,7 @@ fn number(n: Seen) -> String {
     match n.known() {
         Some(v) if v < 10 => v.to_string(),
         Some(v) => format!("0x{v:X} ({})", v as i32),
-        None if n.unclear == u32::MAX => "nothing clear".into(),
+        None if n.unclear == u32::MAX => "a number whose bits are neither 0 nor 1".into(),
         None => {
             let bit = |i: u32| match (n.unclear >> i & 1, n.value >> i & 1) {
                 (1, _) => 'X',
