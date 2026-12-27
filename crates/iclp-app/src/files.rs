@@ -129,7 +129,11 @@ mod tests {
     #[test]
     fn a_gdsii_file_opens_in_the_technology_it_was_drawn_for() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-        for (name, other) in [("inverter", "sky130"), ("sky130_inverter", "iclp-edu")] {
+        for (name, other) in [
+            ("inverter", "sky130"),
+            ("sky130_inverter", "iclp-edu"),
+            ("gf180mcu_inverter", "sky130"),
+        ] {
             let lib = native::load(&folder.join(format!("{name}.iclp"))).unwrap();
             let lib = lib.library;
             let tech = crate::techs::Techs::default().for_design(&lib, None).tech;

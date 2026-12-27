@@ -65,6 +65,8 @@ pub enum SimKind {
     Supply,
     /// The same rules in lambda and as SKY130 has them.
     Lambda,
+    /// The same rules at two factories, for two voltages.
+    Factories,
     /// Test structures with different gaps, and how many of them fail.
     Combs,
 }
@@ -170,7 +172,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 27] = [
+    pub const ALL: [(&'static str, SimKind); 28] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -197,6 +199,7 @@ impl SimKind {
         ("adders", SimKind::Adders),
         ("supply", SimKind::Supply),
         ("lambda", SimKind::Lambda),
+        ("factories", SimKind::Factories),
         ("combs", SimKind::Combs),
     ];
 
@@ -460,6 +463,14 @@ impl SimKind {
                 }
             }
             SimKind::Lambda => const { &[slider("lambda", "λ", "nm", (40.0, 240.0, 5.0), 75.0)] },
+            SimKind::Factories => {
+                const {
+                    &[
+                        choice("rule", "Rule", &rules::NAMES),
+                        choice("volts", "GF180MCU at", &["3.3 V", "6 V"]),
+                    ]
+                }
+            }
             SimKind::Combs => {
                 const {
                     &[
@@ -693,6 +704,15 @@ impl SimKind {
                     counted("kept", "Rules kept", kept.count() as f64),
                     reading("wire", "Metal1, wire and gap", wire, "nm"),
                     reading("room", "Times what SKY130 needs", wire / 280.0, ""),
+                ]
+            }
+            SimKind::Factories => {
+                let r = &rules::COMPARED[(v[0] as usize).min(rules::COMPARED.len() - 1)];
+                let gf = r.gf180mcu(v[1] == 1.0);
+                vec![
+                    reading("sky130", "SKY130", r.sky130, "nm"),
+                    reading("gf180mcu", "GF180MCU", gf, "nm"),
+                    reading("times", "Times as much", gf / r.sky130, ""),
                 ]
             }
             SimKind::Combs => {

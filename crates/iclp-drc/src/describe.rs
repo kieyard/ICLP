@@ -46,6 +46,19 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             layer,
             other: None,
             min,
+            touching: Some(with),
+            ..
+        } => format!(
+            "gap beside {} with {} on it is {}; needs at least {}",
+            name(*layer),
+            name(*with),
+            len(found),
+            len(*min)
+        ),
+        RuleCheck::Spacing {
+            layer,
+            other: None,
+            min,
             ..
         } => format!(
             "gap in {} is {}; needs at least {}",
@@ -81,14 +94,20 @@ pub fn describe(v: &Violation, tech: &Technology) -> String {
             outer,
             min,
             two_sides: true,
+            or_all_round,
             ..
-        } => format!(
-            "{} surrounds {} by only {}; needs at least {} left and right, or above and below",
-            name(*outer),
-            name(*inner),
-            len(found),
-            len(*min)
-        ),
+        } => {
+            let also =
+                or_all_round.map_or(String::new(), |d| format!(", or {} on all sides", len(d)));
+            format!(
+                "{} surrounds {} by only {}; needs at least {} left and right, or above and \
+                 below{also}",
+                name(*outer),
+                name(*inner),
+                len(found),
+                len(*min)
+            )
+        }
         RuleCheck::Enclosure {
             inner, outer, min, ..
         } if found == 0 => format!(

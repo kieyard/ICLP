@@ -484,7 +484,7 @@ fn options_in_the_wrong_place_are_explained() {
     for (rule, says) in [
         (
             "kind = 'area'\nlayer = 'm'\nmin = '1 um2'\ntwo_sides = true",
-            "only applies to enclosure",
+            "only apply to enclosure",
         ),
         (
             "kind = 'area'\nlayer = 'm'\nmin = '1 um2'\nalong = 'v'",
@@ -501,6 +501,23 @@ fn options_in_the_wrong_place_are_explained() {
         (
             "kind = 'spacing'\nlayer = 'm'\nother = 'v'\nmin = '1 um'\nwider_than = '3 um'",
             "can't be used with `other`",
+        ),
+        (
+            "kind = 'spacing'\nlayer = 'm'\nother = 'v'\nmin = '1 um'\ntouching = 'v'",
+            "can't be used with `other`",
+        ),
+        (
+            "kind = 'enclosure'\ninner = 'v'\nouter = 'm'\nmin = '1 um'\nor_all_round = '1 um'",
+            "needs `two_sides`",
+        ),
+        (
+            "kind = 'width'\nlayer = 'm'\nmin = '1 um'\nnot_in_one = true",
+            "only apply to spacing rules",
+        ),
+        (
+            "kind = 'width'\nlayer = 'm'\nmin = '1 um'\nchecked = false\n\
+             examples = [{ keeps = true, shapes = [['m', 0, 0, 1, 1]] }]",
+            "can't have examples",
         ),
         ("kind = 'grid'\non = ['m']", "needs `grid` in [technology]"),
         ("kind = 'grid'\nlayer = 'm'", "needs `on`"),

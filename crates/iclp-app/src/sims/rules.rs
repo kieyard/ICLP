@@ -4,7 +4,7 @@
 use super::{FAINT, INK, METAL, POLY, Sheet};
 use crate::canvas::BACKGROUND;
 use eframe::egui::{Align2, Color32, Pos2, Rect, Stroke};
-use iclp_academy::sim::rules::{Batch, SHARED, WAFERS};
+use iclp_academy::sim::rules::{Batch, COMPARED, NAMES, SHARED, WAFERS};
 use iclp_academy::sim::{Sim, with_commas};
 
 fn block(s: &Sheet, (x0, y0): (f32, f32), (x1, y1): (f32, f32), color: Color32) {
@@ -50,6 +50,48 @@ pub fn lambda(s: &Sheet, sim: &Sim) {
         match after < 400.0 {
             true => s.text(after, y, Align2::LEFT_CENTER, 14.0, verdict),
             false => s.text(end, y - 20.0, Align2::RIGHT_CENTER, 14.0, verdict),
+        }
+    }
+}
+
+/// What two factories ask for, one bar below the other.
+pub fn factories(s: &Sheet, sim: &Sim) {
+    let (picked, thick) = (sim.values()[0] as usize, sim.values()[1] == 1.0);
+    let (left, k) = (170.0, 0.2);
+    for (x, color, name) in [
+        (left, METAL, "SKY130"),
+        (
+            left + 110.0,
+            POLY,
+            match thick {
+                true => "GF180MCU, transistors for 6 V",
+                false => "GF180MCU, transistors for 3.3 V",
+            },
+        ),
+    ] {
+        block(s, (x, 7.0), (x + 14.0, 21.0), color.gamma_multiply(0.75));
+        s.text(x + 21.0, 14.0, Align2::LEFT_CENTER, 15.0, name);
+    }
+    for (i, (r, name)) in COMPARED.iter().zip(NAMES).enumerate() {
+        let y = 62.0 + i as f32 * 50.0;
+        if i == picked {
+            block(
+                s,
+                (10.0, y - 23.0),
+                (590.0, y + 23.0),
+                FAINT.gamma_multiply(0.35),
+            );
+        }
+        s.text(left - 10.0, y, Align2::RIGHT_CENTER, 15.0, name);
+        for (top, nm, color) in [
+            (y - 18.0, r.sky130, METAL),
+            (y + 1.0, r.gf180mcu(thick), POLY),
+        ] {
+            let end = left + (nm * k) as f32;
+            let color = color.gamma_multiply(0.75);
+            block(s, (left, top), (end, top + 16.0), color);
+            let text = format!("{nm} nm");
+            s.text(end + 8.0, top + 8.0, Align2::LEFT_CENTER, 13.0, text);
         }
     }
 }

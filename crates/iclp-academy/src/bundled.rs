@@ -93,6 +93,7 @@ lessons![
     "D09-adders/8-subtraction.toml",
     "D09-adders/9-recap.toml",
     "B04-design-rules-and-drc/11-lambda-and-real-rules.toml",
+    "B04-design-rules-and-drc/13-another-factory.toml",
     "B04-design-rules-and-drc/14-rules-for-later.toml",
     "B04-design-rules-and-drc/15-inside-a-rule.toml",
     "B04-design-rules-and-drc/16-your-first-rule.toml",

@@ -419,7 +419,7 @@ class Files(unittest.TestCase):
         self.assertEqual(len(design.warnings), 1)
 
     def test_other_technologies(self):
-        self.assertEqual(iclp.technologies(), ["iclp-edu", "sky130"])
+        self.assertEqual(iclp.technologies(), ["iclp-edu", "sky130", "gf180mcu"])
         sky = iclp.open(EXAMPLES / "sky130_inverter.iclp")
         self.assertEqual((sky.technology, sky.unit), ("sky130", "um"))
         self.assertEqual(sky.top.truth_table().gate("Y"), "NOT")

@@ -192,7 +192,7 @@ def main():
                 print(f"  FAIL geometry in ICLP's export: {p}")
                 good = False
 
-            if info["technology"] != "sky130":
+            if info["technology"] == "iclp-edu":
                 for p in cif_problems(cli, info, layout, tmp):
                     print(f"  FAIL CIF: {p}")
                     good = False

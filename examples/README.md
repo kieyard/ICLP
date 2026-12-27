@@ -1,6 +1,6 @@
 # Example designs
 
-Open any of these in the app with **File → Open**. All but the last two use the `iclp-edu`
+Open any of these in the app with **File → Open**. All but the last three use the `iclp-edu`
 teaching process. They go from a single transistor to an 8-bit adder, a counter and a program counter, in this order:
 
 | File | What it is | Transistors | Inputs → outputs |
@@ -19,6 +19,7 @@ teaching process. They go from a single transistor to an 8-bit adder, a counter 
 | [`counter4.iclp`](counter4.iclp) | A 4-bit counter, all of `nand2` cells: it goes up by one every time the clock rises. Press **Simulate**, set RST to 1, press **Tick**, set RST back to 0, and tick on | 256 | CLK, RST (back to 0) → Q0–Q3 |
 | [`sky130_pc32.iclp`](sky130_pc32.iclp) | The program counter of a 32-bit CPU, for `sky130`: it adds 4 every time the clock rises. Its schematic is one symbol that stands for 32 cells | 2176 | CLK, RST → PC0–PC31 |
 | [`sky130_inverter.iclp`](sky130_inverter.iclp) | The NOT gate again, drawn for SkyWater's real `sky130` process | 2 | A → Y |
+| [`gf180mcu_inverter.iclp`](gf180mcu_inverter.iclp) | And once more, for GlobalFoundries' real `gf180mcu` process, with 3.3 V transistors | 2 | A → Y |
 
 Each name is a label on the layout, on the wire it belongs to. In every gate, the metal1 rail along the top is VDD (logic 1) and the one along
 the bottom is GND (logic 0). All the gates are the same height, so they can be placed side
@@ -29,7 +30,8 @@ join its inputs, because the adder's own wiring does that job.
 
 The simple teaching process has no well or substrate taps yet, so these cells have none
 either; a real chip needs them. The `sky130` inverter does have them: they are the strips of
-`tap` under its rails.
+`tap` under its rails. In the `gf180mcu` one they are strips of `comp`, the layer that its
+transistors are on as well.
 
 The inverter, the NAND gate, the AND gate, the full adder and the program counter have a
 schematic as well. The last three are made of symbols for other cells. Press **D** to switch between the schematic and the

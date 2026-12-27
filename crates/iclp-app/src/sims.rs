@@ -115,6 +115,7 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Adders => logic::adders(&sheet, &sim),
         SimKind::Supply => logic::supply(&sheet, &sim),
         SimKind::Lambda => rules::lambda(&sheet, &sim),
+        SimKind::Factories => rules::factories(&sheet, &sim),
         SimKind::Combs => rules::combs(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();

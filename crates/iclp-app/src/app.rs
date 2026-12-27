@@ -2155,6 +2155,7 @@ impl IclpApp {
                         let what = match name {
                             TEACHING => "iclp-edu, for learning",
                             "sky130" => "sky130, for real chips",
+                            "gf180mcu" => "gf180mcu, for real chips up to 6 V",
                             other => other,
                         };
                         if ui.button(what).clicked() {

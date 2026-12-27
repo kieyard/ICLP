@@ -16,10 +16,10 @@ fn edu() -> Technology {
 
 /// The lessons, each with its technology.
 fn lessons() -> impl Iterator<Item = (Lesson, Technology)> {
-    let [edu, sky] = ["iclp-edu", "sky130"].map(|t| iclp_tech::bundled(t).unwrap());
+    let [edu, sky, gf] = ["iclp-edu", "sky130", "gf180mcu"].map(|t| iclp_tech::bundled(t).unwrap());
     bundled().into_iter().map(move |l| {
-        let tech = if l.technology == edu.name { &edu } else { &sky };
-        assert_eq!(l.technology, tech.name);
+        let all = [&edu, &sky, &gf];
+        let tech = all.into_iter().find(|t| t.name == l.technology).unwrap();
         let tech = tech.clone();
         (l, tech)
     })
@@ -465,7 +465,7 @@ fn every_mistake_shows_what_happens() {
                 assert_eq!(w.is_some(), iclp_drc::has_picture(*rule, &tech));
                 let Some(w) = w else {
                     // Only a real process has rules without one.
-                    assert_eq!(lesson.technology, "sky130", "{}", s.title);
+                    assert_ne!(lesson.technology, "iclp-edu", "{}", s.title);
                     continue;
                 };
                 // Corners 2.8λ apart where 3λ is needed just survive the blur.
@@ -1598,6 +1598,18 @@ fn the_rule_lessons_say_what_the_simulations_show() {
     assert_eq!(value(SimKind::Lambda, &[("lambda", 215.0)], "kept"), 7.0);
     assert_eq!(value(SimKind::Lambda, &[("lambda", 210.0)], "kept"), 6.0);
     assert!(value(SimKind::Lambda, &[("lambda", 215.0)], "room") > 4.0);
+    let at = |rule, volts, name| {
+        let set = [("rule", rule), ("volts", volts)];
+        value(SimKind::Factories, &set, name)
+    };
+    // Only the well is about the same. Only gates and wells depend on the voltage.
+    let close = |r: &f64| at(*r, 0.0, "times") < 1.05;
+    let all = || (0..7).map(f64::from);
+    assert_eq!(all().filter(close).collect::<Vec<_>>(), [5.0]);
+    let grows = |r: &f64| at(*r, 1.0, "gf180mcu") > at(*r, 0.0, "gf180mcu");
+    assert_eq!(all().filter(grows).collect::<Vec<_>>(), [0.0, 6.0]);
+    assert!(all().skip(1).all(|r| at(r, 1.0, "times") < 4.0));
+    assert!(at(0.0, 1.0, "times") > 4.5);
     // Ten wafers: nothing at 4λ, but one short at 5λ.
     let of = |wafers, gap, name| value(SimKind::Combs, &[("wafers", wafers), ("gap", gap)], name);
     assert!(of(0.0, 3.0, "shorts") > 0.0);

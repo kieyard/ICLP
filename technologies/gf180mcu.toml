@@ -1,0 +1,2195 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# gf180mcu: GlobalFoundries' open 180 nm process, for real chips.
+#
+# The numbers are facts from GlobalFoundries' published design rules
+# (https://gf180mcu-pdk.readthedocs.io, Apache-2.0). The explanations were
+# written for ICLP, so mistakes in them are ours. `references` has the factory's
+# name for each rule.
+#
+# Only what a digital design needs is here: 3.3 V and 6 V transistors and the wires
+# above them. Left out so far are low-threshold transistors, deep n-wells, resistors,
+# capacitors, and the rules about whole chips: density, antennas and the distance to
+# the nearest tap. planning/02-technology-and-drc.md has the list. A design for the
+# factory must also pass the official checks.
+
+[technology]
+name = "gf180mcu"
+description = """
+GlobalFoundries' open 180 nm process, which real chips are made in. Its transistors are for \
+3.3 V and for 6 V, and it has 5 layers of metal.
+"""
+dbu_per_micron = 1000
+grid = "0.005 um"
+trench = "0.3 um"
+pin_grid = "0.56 um"
+outline = "pr_bndry"
+supply = 3.3
+
+# Rules with `checked = false` have a condition that ICLP can't check, such as "only in
+# blocks of 4 by 4 holes". The checker leaves them out, but Place always keeps them.
+
+# ---------------------------------------------------------------- layers
+#
+# The names and numbers are GlobalFoundries', in small letters. `label` has the
+# numbers that text about a layer has in GDSII files. Heights and capacitances are
+# rounded typical values, for 5 metals with a top one of 0.9 µm.
+
+[[layer]]
+name = "nwell"
+gds = { layer = 21, datatype = 0 }
+label = { layer = 21, datatype = 10 }
+description = "A large region of n-type silicon. PMOS transistors are built inside it."
+stack = { kind = "implant", depth = "0.8 um" }
+style = { color = "#9ACD32", pattern = "dots", alpha = 0.3 }
+
+[[layer]]
+name = "lvpwell"
+gds = { layer = 204, datatype = 0 }
+label = { layer = 204, datatype = 10 }
+description = "The p-type silicon that NMOS transistors sit in. It is made everywhere outside an n-well, so there is no need to draw it. The layer is here for ready-made cells, which have it with a label."
+style = { color = "#C8A878", pattern = "dots", alpha = 0.1 }
+
+[[layer]]
+name = "comp"
+gds = { layer = 22, datatype = 0 }
+wire = true
+cut_by = "poly2"
+description = "Silicon that is left bare, with glass around it. It becomes the source and drain of a transistor, or a tap. The implant layers nplus and pplus make it n-type or p-type."
+stack = { kind = "implant", depth = "0.15 um" }
+capacitance = { area = 0.8, edge = 0.29 }
+style = { color = "#2E8B57", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "dualgate"
+gds = { layer = 55, datatype = 0 }
+description = "Where transistors get a thicker layer of glass under the gate, so that they survive 5 V or 6 V instead of 3.3 V."
+style = { color = "#8060C0", pattern = "dots", alpha = 0.15 }
+
+[[layer]]
+name = "v5_xtor"
+gds = { layer = 112, datatype = 1 }
+description = "Not a real layer: it marks transistors with thick glass that will never get more than 5 V. They may be a little shorter than those for 6 V."
+style = { color = "#A080D0", pattern = "dots", alpha = 0.1 }
+
+[[layer]]
+name = "nplus"
+gds = { layer = 32, datatype = 0 }
+description = "Where the n-type implant goes in. It turns comp into the source and drain of an NMOS, and in an n-well into a tap for that well."
+style = { color = "#3CB371", pattern = "dots", alpha = 0.25 }
+
+[[layer]]
+name = "pplus"
+gds = { layer = 31, datatype = 0 }
+description = "Where the p-type implant goes in. It turns comp in an n-well into the source and drain of a PMOS, and elsewhere into a tap for the wafer."
+style = { color = "#DAA520", pattern = "dots", alpha = 0.25 }
+
+[[layer]]
+name = "poly2"
+gds = { layer = 30, datatype = 0 }
+label = { layer = 30, datatype = 10 }
+wire = true
+description = "Polysilicon. Where it crosses comp it forms a transistor gate; elsewhere it is a short wire."
+stack = { kind = "deposit", z = "0.006 um", thickness = "0.2 um" }
+capacitance = { area = 0.111, edge = 0.051 }
+style = { color = "#E03030", pattern = "solid", alpha = 0.6 }
+
+[[layer]]
+name = "contact"
+gds = { layer = 33, datatype = 0 }
+description = "A hole filled with tungsten that connects metal1 down to comp or poly2."
+style = { color = "#202020", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal1"
+gds = { layer = 34, datatype = 0 }
+label = { layer = 34, datatype = 10 }
+wire = true
+description = "The first layer of aluminium wiring. Cells have their supply rails on it."
+stack = { kind = "deposit", z = "0.92 um", thickness = "0.55 um" }
+capacitance = { area = 0.0293, edge = 0.0394 }
+style = { color = "#4169E1", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via1"
+gds = { layer = 35, datatype = 0 }
+description = "A hole filled with tungsten that connects metal2 down to metal1."
+style = { color = "#708090", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal2"
+gds = { layer = 36, datatype = 0 }
+label = { layer = 36, datatype = 10 }
+wire = true
+description = "The second layer of aluminium wiring."
+stack = { kind = "deposit", z = "2.07 um", thickness = "0.55 um" }
+capacitance = { area = 0.015, edge = 0.0333 }
+style = { color = "#9370DB", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via2"
+gds = { layer = 38, datatype = 0 }
+description = "A hole filled with tungsten that connects metal3 down to metal2."
+style = { color = "#5F6F7F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal3"
+gds = { layer = 42, datatype = 0 }
+label = { layer = 42, datatype = 10 }
+wire = true
+description = "The third layer of aluminium wiring."
+stack = { kind = "deposit", z = "3.22 um", thickness = "0.55 um" }
+capacitance = { area = 0.0101, edge = 0.03 }
+style = { color = "#D2691E", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via3"
+gds = { layer = 40, datatype = 0 }
+description = "A hole filled with tungsten that connects metal4 down to metal3."
+style = { color = "#4F5F6F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal4"
+gds = { layer = 46, datatype = 0 }
+label = { layer = 46, datatype = 10 }
+wire = true
+description = "The fourth layer of aluminium wiring."
+stack = { kind = "deposit", z = "4.37 um", thickness = "0.55 um" }
+capacitance = { area = 0.0076, edge = 0.0282 }
+style = { color = "#008B8B", pattern = "hatch", alpha = 0.5 }
+
+[[layer]]
+name = "via4"
+gds = { layer = 41, datatype = 0 }
+description = "A hole filled with tungsten that connects metal5 down to metal4."
+style = { color = "#3F4F5F", pattern = "cross-hatch", alpha = 0.9 }
+
+[[layer]]
+name = "metal5"
+gds = { layer = 81, datatype = 0 }
+label = { layer = 81, datatype = 10 }
+wire = true
+description = "The top layer of aluminium wiring. It is thicker than the others, so it conducts better, but its wires need more space. It is good for bringing power to the whole chip."
+stack = { kind = "deposit", z = "5.52 um", thickness = "0.9 um" }
+capacitance = { area = 0.0058, edge = 0.0304 }
+style = { color = "#C71585", pattern = "back-hatch", alpha = 0.5 }
+
+[[layer]]
+name = "pr_bndry"
+gds = { layer = 0, datatype = 0 }
+description = "Not a real layer: it marks the outline of a cell, for placing cells side by side."
+style = { color = "#909090", pattern = "dots", alpha = 0.05 }
+
+# ---------------------------------------------------------- connections
+
+[[connect]]
+via = "contact"
+between = ["comp", "poly2", "metal1"]
+
+[[connect]]
+via = "via1"
+between = ["metal1", "metal2"]
+
+[[connect]]
+via = "via2"
+between = ["metal2", "metal3"]
+
+[[connect]]
+via = "via3"
+between = ["metal3", "metal4"]
+
+[[connect]]
+via = "via4"
+between = ["metal4", "metal5"]
+
+# ---------------------------------------------------------- transistors
+#
+# They all have the same gate and diffusion layers. What is around them says which
+# kind they are: `inside` is the layer that all of the channel must be in. The
+# names are the ones in GlobalFoundries' netlists. Taps are on comp too, with the
+# implant of the other kind of transistor.
+#
+# `model` has the numbers for SPICE. Level 3 is a simple model that knows about
+# short channels. They were fitted for ICLP to what GlobalFoundries' own, much larger
+# models do at 27 degrees in a typical chip, mostly at the shortest length. Currents
+# of transistors that are off are further out. scripts/check_gf180mcu_spice.py
+# compares the two.
+
+[[device]]
+name = "nfet_03v3"
+channel = "n"
+gate = "poly2"
+diffusion = "comp"
+inside = "nfet_03v3_area"
+body = "GND"
+body_names = ["VSS", "VGND", "VPW"]
+tap = "comp"
+
+[device.model]
+level = 3
+tox = 8e-09
+vto = 0.6106
+nfs = 697500000000.0
+u0 = 332.2
+theta = 0.4026
+vmax = 194000.0
+eta = 0.005054
+kappa = 0.02
+gamma = 0.4096
+nsub = 1e+17
+cgso = 2e-10
+cgdo = 2e-10
+
+[[device]]
+name = "pfet_03v3"
+channel = "p"
+gate = "poly2"
+diffusion = "comp"
+inside = "pfet_03v3_area"
+body = "VDD"
+body_names = ["VPWR", "VCC", "VNW"]
+tap = "comp"
+well = "nwell"
+
+[device.model]
+level = 3
+tox = 8e-09
+vto = -0.7004
+nfs = 1006000000000.0
+u0 = 97.31
+theta = 0.2992
+vmax = 500000.0
+eta = 0.004165
+kappa = 3.0
+gamma = 0.6091
+nsub = 1e+17
+cgso = 1.6e-10
+cgdo = 1.6e-10
+
+[[device]]
+name = "nfet_06v0"
+channel = "n"
+gate = "poly2"
+diffusion = "comp"
+inside = "nfet_06v0_area"
+body = "GND"
+body_names = ["VSS", "VGND", "VPW"]
+tap = "comp"
+
+[device.model]
+level = 3
+tox = 1.52e-08
+vto = 0.6509
+nfs = 107600000000.0
+u0 = 578.6
+theta = 0.1596
+vmax = 164600.0
+eta = 0.01947
+kappa = 0.04298
+gamma = 0.6966
+nsub = 1e+17
+cgso = 1.7e-10
+cgdo = 1.7e-10
+
+[[device]]
+name = "pfet_06v0"
+channel = "p"
+gate = "poly2"
+diffusion = "comp"
+inside = "pfet_06v0_area"
+body = "VDD"
+body_names = ["VPWR", "VCC", "VNW"]
+tap = "comp"
+well = "nwell"
+
+[device.model]
+level = 3
+tox = 1.52e-08
+vto = -0.8212
+nfs = 1036000000000.0
+u0 = 104.0
+theta = 0.1899
+vmax = 237100.0
+eta = 0.004332
+kappa = 3.0
+gamma = 0.7782
+nsub = 1e+17
+ld = 6.7e-08
+cgso = 1e-10
+cgdo = 1e-10
+
+# -------------------------------------------------------- derived layers
+
+[[derived]]
+name = "gate"
+formula = "poly2 and comp"
+description = "Where poly2 crosses comp. Every piece is a transistor's gate."
+style = { color = "#FF6A00", pattern = "solid", alpha = 0.75 }
+
+[[derived]]
+name = "ncomp"
+formula = "comp and nplus"
+description = "n-type comp: the source and drain of NMOS transistors, and the taps of n-wells."
+style = { color = "#2E8B57", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "pcomp"
+formula = "comp and pplus"
+description = "p-type comp: the source and drain of PMOS transistors, and the taps of the wafer."
+style = { color = "#DAA520", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "nactive"
+formula = "ncomp not nwell"
+description = "The source and drain of NMOS transistors."
+style = { color = "#3E9B67", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "pactive"
+formula = "pcomp and nwell"
+description = "The source and drain of PMOS transistors."
+style = { color = "#E0B040", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ntap"
+formula = "ncomp and nwell"
+description = "n-type tap, which joins an n-well to VDD."
+style = { color = "#12A5A5", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ptap"
+formula = "pcomp not nwell"
+description = "p-type tap, which joins the wafer to GND."
+style = { color = "#5AC8C8", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "comp_unclear"
+formula = "(comp not (nplus or pplus)) or ((comp and nplus) and pplus)"
+description = "comp that is in neither of the implants, or in both."
+style = { color = "#FF0000", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "implant"
+formula = "nplus or pplus"
+description = "Wherever either implant goes in."
+style = { color = "#90A050", pattern = "dots", alpha = 0.2 }
+
+[[derived]]
+name = "nfet_03v3_area"
+formula = "(nplus not nwell) not dualgate"
+description = "Where a gate makes an NMOS transistor for 3.3 V."
+style = { color = "#88CC88", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "pfet_03v3_area"
+formula = "(pplus and nwell) not dualgate"
+description = "Where a gate makes a PMOS transistor for 3.3 V."
+style = { color = "#DDCC66", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "nfet_06v0_area"
+formula = "(nplus not nwell) and dualgate"
+description = "Where a gate makes an NMOS transistor for 6 V."
+style = { color = "#66AACC", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "pfet_06v0_area"
+formula = "(pplus and nwell) and dualgate"
+description = "Where a gate makes a PMOS transistor for 6 V."
+style = { color = "#BB99DD", pattern = "solid", alpha = 0.3 }
+
+[[derived]]
+name = "comp_thick"
+formula = "comp and dualgate"
+description = "The comp of 6 V transistors."
+style = { color = "#4E9BA7", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "poly2_thick"
+formula = "poly2 and dualgate"
+description = "The poly2 of 6 V transistors."
+style = { color = "#C04080", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_thick"
+formula = "gate and dualgate"
+description = "The gates of 6 V transistors."
+style = { color = "#C060FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "nactive_thick"
+formula = "nactive and dualgate"
+description = "The source and drain of 6 V NMOS transistors."
+style = { color = "#5E8BB7", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "pactive_thick"
+formula = "pactive and dualgate"
+description = "The source and drain of 6 V PMOS transistors."
+style = { color = "#5E8BB7", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ntap_thick"
+formula = "ntap and dualgate"
+description = "The n-well taps among 6 V transistors."
+style = { color = "#1295C5", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "ptap_thick"
+formula = "ptap and dualgate"
+description = "The wafer taps among 6 V transistors."
+style = { color = "#5AB8E8", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_n"
+formula = "gate and nactive"
+description = "The gates of NMOS transistors."
+style = { color = "#FF9A00", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_p"
+formula = "gate and pactive"
+description = "The gates of PMOS transistors."
+style = { color = "#FFBA40", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_5v"
+formula = "gate and v5_xtor"
+description = "Gates that are marked as for 5 V at most."
+style = { color = "#D0A0FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_n_5v"
+formula = "(gate_n and dualgate) and v5_xtor"
+description = "The gates of NMOS transistors with thick glass, for 5 V at most."
+style = { color = "#D0A0FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_n_6v"
+formula = "(gate_n and dualgate) not v5_xtor"
+description = "The gates of NMOS transistors with thick glass, for up to 6 V."
+style = { color = "#B070FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_p_5v"
+formula = "(gate_p and dualgate) and v5_xtor"
+description = "The gates of PMOS transistors with thick glass, for 5 V at most."
+style = { color = "#D0A0FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "gate_p_6v"
+formula = "(gate_p and dualgate) not v5_xtor"
+description = "The gates of PMOS transistors with thick glass, for up to 6 V."
+style = { color = "#B070FF", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "comp_not_ptap"
+formula = "(comp not pplus) or (comp and nwell)"
+description = "All comp except wafer taps."
+style = { color = "#66AA66", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "contact_comp"
+formula = "contact and comp"
+description = "The contacts on comp."
+style = { color = "#303030", pattern = "solid", alpha = 0.5 }
+
+[[derived]]
+name = "contact_poly2"
+formula = "contact and poly2"
+description = "The contacts on poly2."
+style = { color = "#603030", pattern = "solid", alpha = 0.5 }
+
+# ----------------------------------------------------------------- rules
+
+# --- all layers ---
+
+[[rule]]
+id = "grid"
+kind = "grid"
+on = ["nwell", "comp", "dualgate", "nplus", "pplus", "poly2", "contact", "metal1", "via1", "metal2", "via2", "metal3", "via3", "metal4", "via4", "metal5"]
+summary = "Every corner must be on a grid of 0.005 µm."
+why = """
+The machine that writes the masks moves in steps of this size. It would round \
+anything in between, so shapes would move or change size a little, and gaps \
+that were just wide enough might not be any more.
+"""
+fix = "Set the grid to 0.005 µm or more, turn on Snap, and draw the shape again."
+references = ["GF180MCU GRID"]
+
+# --- n-well ---
+
+[[rule]]
+id = "nwell.width"
+kind = "width"
+layer = "nwell"
+min = "0.86 um"
+summary = "An n-well must be at least 0.86 µm wide."
+why = """
+Well dopants spread sideways while they are driven deep into the silicon, so a \
+narrow well comes out with unpredictable depth and doping, and so do the PMOS \
+transistors in it.
+"""
+fix = "Make the well wider, or join it to the one next to it."
+references = ["GF180MCU NW.1a"]
+
+[[rule]]
+id = "nwell.notch"
+kind = "spacing"
+layer = "nwell"
+min = "0.6 um"
+summary = "A gap in an n-well must be at least 0.6 µm wide."
+why = """
+All of one well has the same voltage, so nothing can leak across the gap. It \
+still has to be wide enough to print, or the well closes over it.
+"""
+fix = "Make the gap wider, or fill it in."
+references = ["GF180MCU NW.2a_LV"]
+
+[[rule]]
+id = "nwell.notch.thick"
+kind = "spacing"
+layer = "nwell"
+min = "0.74 um"
+touching = "dualgate"
+summary = "A gap in an n-well with 6 V transistors must be at least 0.74 µm wide."
+why = """
+All of one well has the same voltage, so nothing can leak across the gap, but \
+it still has to be wide enough to print. The factory asks for a little more \
+here than for 3.3 V.
+"""
+fix = "Make the gap wider, or fill it in."
+references = ["GF180MCU NW.2a_MV"]
+
+[[rule]]
+id = "nwell.spacing"
+kind = "spacing"
+layer = "nwell"
+min = "1.4 um"
+not_in_one = true
+summary = "Separate n-wells must be at least 1.4 µm apart."
+why = """
+Two wells that are close together can meet under the surface, or current can \
+leak from one to the other through the thin strip of p-type silicon between \
+them. If they are at different voltages, that is a short circuit.
+"""
+fix = "Join the wells if they are at the same voltage. Otherwise move them apart."
+references = ["GF180MCU NW.2b_LV"]
+
+[[rule]]
+id = "nwell.spacing.thick"
+kind = "spacing"
+layer = "nwell"
+min = "1.7 um"
+touching = "dualgate"
+not_in_one = true
+summary = "An n-well with 6 V transistors must be at least 1.7 µm from other n-wells."
+why = """
+Two wells that are close together can meet under the surface, or current can \
+leak from one to the other through the thin strip of p-type silicon between \
+them. Every junction has an empty zone around it, and a higher voltage makes \
+it wider. So a well at 6 V needs more room than one at 3.3 V.
+"""
+fix = "Join the wells if they are at the same voltage. Otherwise move them apart."
+references = ["GF180MCU NW.2b_MV"]
+
+[[rule]]
+id = "nwell.enclosure.pactive"
+kind = "enclosure"
+inner = "pactive"
+outer = "nwell"
+min = "0.43 um"
+summary = "The n-well must surround the comp of a PMOS by at least 0.43 µm."
+why = """
+A PMOS only works inside an n-well. The edge of the well is blurred and can be \
+out of line with the comp, so without a margin the comp could touch the p-type \
+wafer, and current would leak away.
+"""
+fix = "Extend the n-well."
+references = ["GF180MCU DF.4c_LV"]
+
+[[rule]]
+id = "nwell.enclosure.pactive.thick"
+kind = "enclosure"
+inner = "pactive_thick"
+outer = "nwell"
+min = "0.6 um"
+summary = "The n-well must surround the comp of a 6 V PMOS by at least 0.6 µm."
+why = """
+The comp and the wafer are both p-type, with a strip of n-well in between. \
+More voltage widens the empty zone around every junction, so everything needs \
+more room than in a 3.3 V transistor.
+"""
+fix = "Extend the n-well."
+references = ["GF180MCU DF.4c_MV"]
+
+[[rule]]
+id = "nwell.enclosure.ntap"
+kind = "enclosure"
+inner = "ntap"
+outer = "nwell"
+min = "0.12 um"
+summary = "The n-well must surround its tap by at least 0.12 µm."
+why = """
+This tap joins the well to VDD. If it reaches past the edge of the well, it \
+touches the p-type wafer, which is at GND.
+"""
+fix = "Extend the n-well, or change the implant to pplus if this tap is for the wafer."
+references = ["GF180MCU DF.4d_LV"]
+
+[[rule]]
+id = "nwell.enclosure.ntap.thick"
+kind = "enclosure"
+inner = "ntap_thick"
+outer = "nwell"
+min = "0.16 um"
+summary = "Among 6 V transistors, the n-well must surround its tap by at least 0.16 µm."
+why = """
+The tap is at VDD and the wafer beside the well at GND. At 6 V they need a \
+little more distance than at 3.3 V.
+"""
+fix = "Extend the n-well."
+references = ["GF180MCU DF.4d_MV"]
+
+[[rule]]
+id = "nwell.spacing.nactive"
+kind = "spacing"
+layer = "nwell"
+other = "nactive"
+min = "0.43 um"
+summary = "The comp of an NMOS must be at least 0.43 µm from an n-well."
+why = """
+Comp and well are both n-type here, with p-type silicon in between. Every \
+junction has an empty zone around it. If the zones of the two meet, current \
+flows from one to the other.
+"""
+fix = "Move the comp away from the well."
+references = ["GF180MCU DF.16_LV"]
+
+[[rule]]
+id = "nwell.spacing.nactive.thick"
+kind = "spacing"
+layer = "nwell"
+other = "nactive_thick"
+min = "0.6 um"
+summary = "The comp of a 6 V NMOS must be at least 0.6 µm from an n-well."
+why = """
+Comp and well are both n-type here, with p-type silicon in between. More \
+voltage widens the empty zone around every junction, so everything needs more \
+room than in a 3.3 V transistor.
+"""
+fix = "Move the comp away from the well."
+references = ["GF180MCU DF.16_MV"]
+
+[[rule]]
+id = "nwell.spacing.ptap"
+kind = "spacing"
+layer = "nwell"
+other = "ptap"
+min = "0.12 um"
+summary = "A wafer tap must be at least 0.12 µm from an n-well."
+why = """
+This tap is at GND and the well at VDD. If the masks are slightly out of line \
+and they overlap, the two regions leak.
+"""
+fix = "Move the tap away from the well, or change the implant to nplus if this tap is for the well."
+references = ["GF180MCU DF.17_LV"]
+
+[[rule]]
+id = "nwell.spacing.ptap.thick"
+kind = "spacing"
+layer = "nwell"
+other = "ptap_thick"
+min = "0.16 um"
+summary = "Among 6 V transistors, a wafer tap must be at least 0.16 µm from an n-well."
+why = """
+This tap is at GND and the well at VDD. At 6 V they need a little more \
+distance than at 3.3 V.
+"""
+fix = "Move the tap away from the well."
+references = ["GF180MCU DF.17_MV"]
+
+# --- comp ---
+
+[[rule]]
+id = "comp.width"
+kind = "width"
+layer = "comp"
+min = "0.22 um"
+summary = "comp must be at least 0.22 µm wide."
+why = """
+Silicon this narrow is hard to print and etch cleanly. The glass around it \
+also squeezes the crystal, and that changes how a narrow transistor behaves.
+"""
+fix = "Make the comp wider."
+references = ["GF180MCU DF.1a_LV"]
+
+[[rule]]
+id = "comp.width.thick"
+kind = "width"
+layer = "comp_thick"
+min = "0.3 um"
+summary = "The comp of 6 V transistors must be at least 0.3 µm wide."
+why = """
+The edges of the comp switch on at a slightly different voltage from the middle. The narrower a \
+transistor is, the more its edges count. With thick glass and a higher voltage, the factory asks \
+for a little more width than at 3.3 V.
+"""
+fix = "Make the comp wider."
+references = ["GF180MCU DF.1a_MV"]
+
+[[rule]]
+id = "comp.spacing"
+kind = "spacing"
+layer = "comp"
+min = "0.28 um"
+summary = "Separate areas of comp must be at least 0.28 µm apart."
+why = """
+Between them is a trench that is filled with glass. A trench that is too \
+narrow doesn't fill completely, and may not go deep enough to stop current \
+from passing underneath.
+"""
+fix = "Move them apart, or let them touch if they may be joined."
+references = ["GF180MCU DF.3a_LV"]
+
+[[rule]]
+id = "comp.spacing.thick"
+kind = "spacing"
+layer = "comp_thick"
+min = "0.36 um"
+summary = "The comp of 6 V transistors must be at least 0.36 µm apart."
+why = """
+Between them is a trench that is filled with glass. The more voltage there is \
+across it, the easier it is for current to pass underneath, so it has to be \
+wider.
+"""
+fix = "Move them apart, or let them touch if they may be joined."
+references = ["GF180MCU DF.3a_MV"]
+
+[[rule]]
+id = "comp.implant"
+kind = "landing"
+layer = "comp_unclear"
+on = ["nplus", "pplus"]
+summary = "comp must be completely inside nplus or pplus, and not in both."
+why = """
+The implant is what makes the silicon n-type or p-type. Where there is none, \
+it hardly conducts and metal makes a poor contact with it. Where there are \
+both, they work against each other.
+"""
+fix = "Draw nplus or pplus around the comp, and keep the two from overlapping on it."
+references = ["GF180MCU DF.12", "GF180MCU NP.3e", "GF180MCU PP.3e"]
+
+[[rule]]
+id = "comp.area"
+kind = "area"
+layer = "comp"
+min = "0.2025 um2"
+summary = "Every piece of comp must have an area of at least 0.2025 µm²."
+why = """
+A very small opening in the glass is printed too small, or not at all.
+"""
+fix = "Make the comp larger."
+references = ["GF180MCU DF.9"]
+
+[[rule]]
+id = "comp.hole"
+kind = "enclosed_area"
+layer = "comp"
+min = "0.26 um2"
+summary = "A hole in comp must have an area of at least 0.26 µm²."
+why = """
+The hole becomes a trench with glass in it. A very small one may not open \
+completely, or not fill.
+"""
+fix = "Make the hole larger, or fill it in."
+references = ["GF180MCU DF.10"]
+
+[[rule]]
+id = "gate.width"
+kind = "width"
+layer = "gate"
+along = "poly2"
+min = "0.22 um"
+summary = "A transistor must be at least 0.22 µm wide."
+why = """
+The width of a transistor is the width of the comp under its gate. The glass \
+beside a narrow one squeezes the crystal and pulls in dopant, so its threshold \
+voltage and current vary a lot from one to the next.
+"""
+fix = "Make the comp under the gate wider."
+references = ["GF180MCU DF.2a_LV"]
+
+[[rule]]
+id = "gate.width.thick"
+kind = "width"
+layer = "gate_thick"
+along = "poly2"
+min = "0.3 um"
+summary = "A 6 V transistor must be at least 0.3 µm wide."
+why = """
+The width of a transistor is the width of the comp under its gate. The edges of the comp switch \
+on at a slightly different voltage from the middle. The narrower a transistor is, the more its \
+edges count. With thick glass and a higher voltage, the factory asks for a little more width \
+than at 3.3 V.
+"""
+fix = "Make the comp under the gate wider."
+references = ["GF180MCU DF.2a_MV"]
+
+[[rule]]
+id = "gate.length"
+kind = "width"
+layer = "gate"
+along = "comp"
+min = "0.28 um"
+summary = "The channel of a transistor must be at least 0.28 µm long."
+why = """
+The channel goes from source to drain, so its length is the width of the poly2 \
+that crosses the comp. In a shorter one, the drain starts to control the \
+channel as well as the gate, so the transistor leaks and doesn't switch off \
+properly.
+"""
+fix = "Make the poly2 wider where it crosses the comp."
+references = ["GF180MCU PL.2_LV"]
+
+[[rule]]
+id = "gate.length.n.6v"
+kind = "width"
+layer = "gate_n_6v"
+along = "comp"
+min = "0.7 um"
+summary = "The channel of an NMOS for 6 V must be at least 0.7 µm long."
+why = """
+Thicker glass puts the gate further from the channel, so it has less control \
+over it. A higher voltage also pushes the drain's empty zone further towards \
+the source. Both call for a longer channel. An electron gains more speed than \
+a hole and does more harm, so an NMOS needs more than a PMOS.
+"""
+fix = "Make the poly2 wider where it crosses the comp. If there will never be more than 5 V, v5_xtor around the transistor allows a shorter one."
+references = ["GF180MCU PL.2_MV"]
+
+[[rule]]
+id = "gate.length.n.5v"
+kind = "width"
+layer = "gate_n_5v"
+along = "comp"
+min = "0.6 um"
+summary = "The channel of an NMOS with thick glass that is marked v5_xtor must be at least 0.6 µm long."
+why = """
+Thicker glass puts the gate further from the channel, so it has less control \
+over it. A higher voltage also pushes the drain's empty zone further towards \
+the source. Both call for a longer channel. An electron gains more speed than \
+a hole and does more harm, so an NMOS needs more than a PMOS.
+"""
+fix = "Make the poly2 wider where it crosses the comp."
+references = ["GF180MCU PL.2_MV"]
+
+[[rule]]
+id = "gate.length.p.6v"
+kind = "width"
+layer = "gate_p_6v"
+along = "comp"
+min = "0.55 um"
+summary = "The channel of a PMOS for 6 V must be at least 0.55 µm long."
+why = """
+Thicker glass puts the gate further from the channel, so it has less control \
+over it. A higher voltage also pushes the drain's empty zone further towards \
+the source. Both call for a longer channel.
+"""
+fix = "Make the poly2 wider where it crosses the comp. If there will never be more than 5 V, v5_xtor around the transistor allows a shorter one."
+references = ["GF180MCU PL.2_MV"]
+
+[[rule]]
+id = "gate.length.p.5v"
+kind = "width"
+layer = "gate_p_5v"
+along = "comp"
+min = "0.5 um"
+summary = "The channel of a PMOS with thick glass that is marked v5_xtor must be at least 0.5 µm long."
+why = """
+Thicker glass puts the gate further from the channel, so it has less control \
+over it. A higher voltage also pushes the drain's empty zone further towards \
+the source. Both call for a longer channel.
+"""
+fix = "Make the poly2 wider where it crosses the comp."
+references = ["GF180MCU PL.2_MV"]
+
+[[rule]]
+id = "gate.shape"
+kind = "rectangle"
+layer = "gate"
+summary = "A gate must be a rectangle, without bends."
+why = """
+Inside a bend, current takes the shortest way round the corner, so part of the \
+transistor is stronger than the rest. Corners also come out rounded, which \
+makes the channel shorter there.
+"""
+fix = "Bend the poly2 beside the comp, not on it, and keep the comp straight under the gate."
+references = ["GF180MCU PL.6"]
+
+# --- thick glass ---
+
+[[rule]]
+id = "dualgate.width"
+kind = "width"
+layer = "dualgate"
+min = "0.7 um"
+summary = "dualgate must be at least 0.7 µm wide."
+why = """
+The glass is grown everywhere, then etched away outside this layer. A narrow \
+strip of the resist that protects it may fall over.
+"""
+fix = "Make the dualgate wider."
+references = ["GF180MCU DV.5"]
+
+[[rule]]
+id = "dualgate.spacing"
+kind = "spacing"
+layer = "dualgate"
+min = "0.44 um"
+summary = "Separate areas of dualgate must be at least 0.44 µm apart."
+why = """
+A narrow gap in the resist may not open, and the thick glass would stay there.
+"""
+fix = "Join the two areas of dualgate."
+references = ["GF180MCU DV.2"]
+
+[[rule]]
+id = "dualgate.enclosure.comp"
+kind = "enclosure"
+inner = "comp_not_ptap"
+outer = "dualgate"
+min = "0.24 um"
+where_overlapping = true
+summary = "dualgate must surround the comp in it by at least 0.24 µm."
+why = """
+If the mask is out of line and part of a transistor misses this layer, that \
+part gets thin glass, which 6 V breaks through.
+"""
+fix = "Extend the dualgate past the comp."
+references = ["GF180MCU DV.6", "GF180MCU DV.7"]
+
+[[rule]]
+id = "dualgate.spacing.comp"
+kind = "spacing"
+layer = "dualgate"
+other = "comp"
+min = "0.24 um"
+may_cross = true
+summary = "Other comp must be at least 0.24 µm from dualgate."
+why = """
+If the mask is out of line and thick glass reaches a 3.3 V transistor, its \
+gate can hardly switch it on.
+"""
+fix = "Move the comp away, or extend the dualgate over all of it if it is for 6 V."
+references = ["GF180MCU DV.3"]
+
+[[rule]]
+id = "dualgate.enclosure.poly2"
+kind = "enclosure"
+inner = "poly2"
+outer = "dualgate"
+min = "0.4 um"
+where_overlapping = true
+summary = "dualgate must surround the poly2 in it by at least 0.4 µm."
+why = """
+A gate needs the same glass under all of it. This also means that poly2 can't \
+join a 3.3 V transistor to a 6 V one, which would put too much voltage on the \
+thin glass.
+"""
+fix = "Extend the dualgate past the poly2. Use metal to join it to anything outside."
+references = ["GF180MCU DV.8", "GF180MCU PL.9"]
+
+[[rule]]
+id = "gate.5v.dualgate"
+kind = "landing"
+layer = "gate_5v"
+on = ["dualgate"]
+summary = "A gate marked v5_xtor must be completely inside dualgate."
+why = """
+The marker says that the transistor gets up to 5 V. Without the thick glass of \
+dualgate, that breaks through its gate.
+"""
+fix = "Draw dualgate around the transistor, or remove the v5_xtor if it is for 3.3 V."
+references = ["GF180MCU PL.11"]
+
+# --- implants ---
+
+[[rule]]
+id = "nplus.width"
+kind = "width"
+layer = "nplus"
+min = "0.4 um"
+summary = "nplus must be at least 0.4 µm wide."
+why = """
+The implant goes through an opening in a thick layer of light-sensitive \
+resist. A narrow opening may not open fully, and its edges shade part of the \
+silicon from the ions.
+"""
+fix = "Make the nplus wider."
+references = ["GF180MCU NP.1"]
+
+[[rule]]
+id = "nplus.spacing"
+kind = "spacing"
+layer = "nplus"
+min = "0.4 um"
+summary = "Separate areas of nplus must be at least 0.4 µm apart."
+why = """
+Between them is a thin wall of resist. If it is too narrow, it can fall over \
+and land where the ions should go.
+"""
+fix = "Join the two areas of nplus."
+references = ["GF180MCU NP.2"]
+
+[[rule]]
+id = "nplus.enclosure.comp"
+kind = "enclosure"
+inner = "nactive"
+outer = "implant"
+min = "0.16 um"
+summary = "nplus must surround the comp of an NMOS by at least 0.16 µm."
+why = """
+The implant mask can be out of line with the comp. Without a margin, a strip \
+along the edge would stay undoped, and a transistor would be weaker or leak \
+there. Where n-type and p-type comp touch, the other implant carries on \
+instead.
+"""
+fix = "Extend the nplus past the comp."
+references = ["GF180MCU NP.5b"]
+
+[[rule]]
+id = "nplus.enclosure.tap"
+kind = "enclosure"
+inner = "ntap"
+outer = "implant"
+min = "0.02 um"
+summary = "nplus must surround a tap by at least 0.02 µm."
+why = """
+The implant mask can be out of line with the tap. This is less than a \
+transistor needs, because a tap still works if a little of its edge is \
+undoped.
+"""
+fix = "Extend the nplus past the tap."
+references = ["GF180MCU NP.5dii"]
+
+[[rule]]
+id = "nplus.enclosure.tap.edge"
+kind = "enclosure"
+inner = "ntap"
+outer = "implant"
+min = "0.16 um"
+checked = false
+summary = "Within 0.43 µm of the edge of its well, nplus must surround a tap by at least 0.16 µm."
+why = """
+The implant mask can be out of line with the tap. Close to the edge of a well there is less \
+room for that, so the factory asks for the same margin as around a transistor.
+"""
+fix = "Extend the nplus past the tap."
+references = ["GF180MCU NP.5di"]
+
+[[rule]]
+id = "nplus.enclosure.gate"
+kind = "enclosure"
+inner = "gate_n"
+outer = "nplus"
+min = "0.23 um"
+summary = "nplus must surround the gate of an NMOS by at least 0.23 µm."
+why = """
+This implant dopes the poly2 of the gate as well as the comp. If it misses \
+part of the gate, that part switches on at another voltage.
+"""
+fix = "Extend the nplus past the gate."
+references = ["GF180MCU NP.5a"]
+
+[[rule]]
+id = "nplus.area"
+kind = "area"
+layer = "nplus"
+min = "0.35 um2"
+summary = "Every piece of nplus must have an area of at least 0.35 µm²."
+why = """
+A very small opening in the resist is printed too small, or not at all.
+"""
+fix = "Make the nplus larger."
+references = ["GF180MCU NP.8a"]
+
+[[rule]]
+id = "nplus.hole"
+kind = "enclosed_area"
+layer = "nplus"
+min = "0.35 um2"
+summary = "A hole in nplus must have an area of at least 0.35 µm²."
+why = """
+The hole is a small island of resist, which can come loose and land where the \
+ions should go.
+"""
+fix = "Make the hole larger, or fill it in."
+references = ["GF180MCU NP.8b"]
+
+[[rule]]
+id = "pplus.width"
+kind = "width"
+layer = "pplus"
+min = "0.4 um"
+summary = "pplus must be at least 0.4 µm wide."
+why = """
+The implant goes through an opening in a thick layer of light-sensitive \
+resist. A narrow opening may not open fully, and its edges shade part of the \
+silicon from the ions.
+"""
+fix = "Make the pplus wider."
+references = ["GF180MCU PP.1"]
+
+[[rule]]
+id = "pplus.spacing"
+kind = "spacing"
+layer = "pplus"
+min = "0.4 um"
+summary = "Separate areas of pplus must be at least 0.4 µm apart."
+why = """
+Between them is a thin wall of resist. If it is too narrow, it can fall over \
+and land where the ions should go.
+"""
+fix = "Join the two areas of pplus."
+references = ["GF180MCU PP.2"]
+
+[[rule]]
+id = "pplus.enclosure.comp"
+kind = "enclosure"
+inner = "pactive"
+outer = "implant"
+min = "0.16 um"
+summary = "pplus must surround the comp of a PMOS by at least 0.16 µm."
+why = """
+The implant mask can be out of line with the comp. Without a margin, a strip \
+along the edge would stay undoped, and a transistor would be weaker or leak \
+there. Where n-type and p-type comp touch, the other implant carries on \
+instead.
+"""
+fix = "Extend the pplus past the comp."
+references = ["GF180MCU PP.5b"]
+
+[[rule]]
+id = "pplus.enclosure.tap"
+kind = "enclosure"
+inner = "ptap"
+outer = "implant"
+min = "0.02 um"
+summary = "pplus must surround a tap by at least 0.02 µm."
+why = """
+The implant mask can be out of line with the tap. This is less than a \
+transistor needs, because a tap still works if a little of its edge is \
+undoped.
+"""
+fix = "Extend the pplus past the tap."
+references = ["GF180MCU PP.5di"]
+
+[[rule]]
+id = "pplus.enclosure.tap.edge"
+kind = "enclosure"
+inner = "ptap"
+outer = "implant"
+min = "0.16 um"
+checked = false
+summary = "Within 0.43 µm of an n-well, pplus must surround a tap by at least 0.16 µm."
+why = """
+The implant mask can be out of line with the tap. Close to the edge of a well there is less \
+room for that, so the factory asks for the same margin as around a transistor.
+"""
+fix = "Extend the pplus past the tap."
+references = ["GF180MCU PP.5dii"]
+
+[[rule]]
+id = "pplus.enclosure.gate"
+kind = "enclosure"
+inner = "gate_p"
+outer = "pplus"
+min = "0.23 um"
+summary = "pplus must surround the gate of a PMOS by at least 0.23 µm."
+why = """
+This implant dopes the poly2 of the gate as well as the comp. If it misses \
+part of the gate, that part switches on at another voltage.
+"""
+fix = "Extend the pplus past the gate."
+references = ["GF180MCU PP.5a"]
+
+[[rule]]
+id = "pplus.area"
+kind = "area"
+layer = "pplus"
+min = "0.35 um2"
+summary = "Every piece of pplus must have an area of at least 0.35 µm²."
+why = """
+A very small opening in the resist is printed too small, or not at all.
+"""
+fix = "Make the pplus larger."
+references = ["GF180MCU PP.8a"]
+
+[[rule]]
+id = "pplus.hole"
+kind = "enclosed_area"
+layer = "pplus"
+min = "0.35 um2"
+summary = "A hole in pplus must have an area of at least 0.35 µm²."
+why = """
+The hole is a small island of resist, which can come loose and land where the \
+ions should go.
+"""
+fix = "Make the hole larger, or fill it in."
+references = ["GF180MCU PP.8b"]
+
+# --- poly2 ---
+
+[[rule]]
+id = "poly2.width"
+kind = "width"
+layer = "poly2"
+min = "0.18 um"
+summary = "poly2 must be at least 0.18 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. This \
+is what gives the process its name, 180 nm, although gates have to be wider.
+"""
+fix = "Make the poly2 wider."
+references = ["GF180MCU PL.1_LV"]
+
+[[rule]]
+id = "poly2.width.thick"
+kind = "width"
+layer = "poly2_thick"
+min = "0.2 um"
+summary = "The poly2 of 6 V transistors must be at least 0.2 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. With thick glass \
+underneath, the factory asks for a little more than elsewhere.
+"""
+fix = "Make the poly2 wider."
+references = ["GF180MCU PL.1_MV"]
+
+[[rule]]
+id = "poly2.spacing"
+kind = "spacing"
+layer = "poly2"
+min = "0.24 um"
+summary = "Separate poly2 shapes must be at least 0.24 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap between them may \
+not open when the poly2 is etched, and they stay joined.
+"""
+fix = "Move the shapes apart."
+references = ["GF180MCU PL.3a"]
+
+[[rule]]
+id = "poly2.spacing.comp"
+kind = "spacing"
+layer = "poly2"
+other = "comp"
+min = "0.1 um"
+may_cross = true
+summary = "poly2 must be at least 0.1 µm from comp that it doesn't cross."
+why = """
+If the masks are out of line, poly2 that runs beside comp can end up over its \
+edge. It then makes a narrow transistor that nobody drew.
+"""
+fix = "Move the poly2 away from the comp."
+references = ["GF180MCU PL.5a_LV", "GF180MCU PL.5b_LV"]
+
+[[rule]]
+id = "poly2.spacing.comp.thick"
+kind = "spacing"
+layer = "poly2_thick"
+other = "comp"
+min = "0.3 um"
+may_cross = true
+summary = "The poly2 of 6 V transistors must be at least 0.3 µm from comp that it doesn't cross."
+why = """
+A gate with 6 V on it attracts charge in the silicon beside it as well. If it \
+is too close, a path for current opens along the edge of the comp.
+"""
+fix = "Move the poly2 away from the comp."
+references = ["GF180MCU PL.5a_MV", "GF180MCU PL.5b_MV"]
+
+[[rule]]
+id = "poly2.extension.comp"
+kind = "extension"
+layer = "poly2"
+past = "comp"
+min = "0.22 um"
+summary = "poly2 must reach at least 0.22 µm past the edge of comp."
+why = """
+The end of a poly2 line comes out rounded and a little short. If it doesn't \
+cover the comp completely, current goes round the end of the gate, and the \
+transistor never switches off.
+"""
+fix = "Extend the poly2."
+references = ["GF180MCU PL.4_LV", "GF180MCU PL.4_MV"]
+
+[[rule]]
+id = "comp.extension.poly2"
+kind = "extension"
+layer = "comp"
+past = "poly2"
+min = "0.24 um"
+summary = "comp must reach at least 0.24 µm past the gate."
+why = """
+This is the source or drain of the transistor. If it is too short, there may \
+be nothing left of it on one side when the masks are out of line.
+"""
+fix = "Extend the comp past the poly2."
+references = ["GF180MCU DF.6_LV"]
+
+[[rule]]
+id = "comp.extension.poly2.thick"
+kind = "extension"
+layer = "comp_thick"
+past = "poly2"
+min = "0.4 um"
+summary = "The comp of a 6 V transistor must reach at least 0.4 µm past the gate."
+why = """
+This is the source or drain of the transistor. Close to a gate at 6 V the field is stronger than \
+at 3.3 V, so the contacts and the edge of the comp are kept further away.
+"""
+fix = "Extend the comp past the poly2."
+references = ["GF180MCU DF.6_MV"]
+
+# --- contacts ---
+
+[[rule]]
+id = "contact.size"
+kind = "exact_size"
+layer = "contact"
+size = "0.22 um"
+summary = "Every contact must be 0.22 × 0.22 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.22 µm. If you need more contact, use several."
+references = ["GF180MCU CO.1"]
+
+[[rule]]
+id = "contact.spacing"
+kind = "spacing"
+layer = "contact"
+min = "0.25 um"
+summary = "Contacts must be at least 0.25 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the \
+wall between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the contacts apart."
+references = ["GF180MCU CO.2a"]
+
+[[rule]]
+id = "contact.spacing.block"
+kind = "spacing"
+layer = "contact"
+min = "0.28 um"
+checked = false
+summary = "Contacts in blocks of 4 × 4 or more must be at least 0.28 µm apart."
+why = """
+Many holes close together spill more light on each other than a few do, so a large \
+block needs a little more room between them.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU CO.2b"]
+
+[[rule]]
+id = "contact.landing"
+kind = "landing"
+layer = "contact"
+on = ["ncomp", "pcomp", "poly2"]
+summary = "A contact must be completely on n-type comp, on p-type comp or on poly2, and only one of them."
+why = """
+The etch goes down until it meets silicon. Beside the comp, it goes on into \
+the glass of the trench, and the metal can touch the wafer. On a gate, it can \
+harm the thin glass underneath.
+"""
+fix = "Move the contact, or extend the layer under it."
+references = ["GF180MCU CO.9", "GF180MCU CO.10", "GF180MCU CO.11"]
+
+[[rule]]
+id = "contact.enclosure.comp"
+kind = "enclosure"
+inner = "contact"
+outer = "comp"
+min = "0.07 um"
+where_overlapping = true
+summary = "comp must surround a contact by at least 0.07 µm."
+why = """
+The masks can be out of line. Without a margin, part of the contact would miss \
+the comp and etch into the glass beside it.
+"""
+fix = "Extend the comp, or move the contact."
+references = ["GF180MCU CO.4"]
+
+[[rule]]
+id = "contact.enclosure.poly2"
+kind = "enclosure"
+inner = "contact"
+outer = "poly2"
+min = "0.07 um"
+where_overlapping = true
+summary = "poly2 must surround a contact by at least 0.07 µm."
+why = """
+The masks can be out of line. Without a margin, part of the contact would miss \
+the poly2 and etch into the glass beside it.
+"""
+fix = "Extend the poly2, or move the contact."
+references = ["GF180MCU CO.3"]
+
+[[rule]]
+id = "contact.spacing.gate"
+kind = "spacing"
+layer = "gate"
+other = "contact_comp"
+min = "0.15 um"
+summary = "A contact on comp must be at least 0.15 µm from the gate."
+why = """
+A contact on the source or drain that touches the gate is a short circuit, and \
+the transistor no longer works. The gap leaves room for masks that are out of \
+line.
+"""
+fix = "Move the contact away from the gate."
+references = ["GF180MCU CO.7"]
+
+[[rule]]
+id = "contact.spacing.comp"
+kind = "spacing"
+layer = "comp"
+other = "contact_poly2"
+min = "0.17 um"
+even_inside = true
+summary = "A contact on poly2 must be at least 0.17 µm from comp."
+why = """
+If the contact slips off the poly2 beside comp, the metal joins the gate to \
+the transistor's source or drain.
+"""
+fix = "Move the contact away from the comp."
+references = ["GF180MCU CO.8"]
+
+# --- metal 1 ---
+
+[[rule]]
+id = "metal1.width"
+kind = "width"
+layer = "metal1"
+min = "0.23 um"
+summary = "metal1 must be at least 0.23 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin metal1 wire the current is also squeezed together, which wears it out \
+over the years.
+"""
+fix = "Make the wire wider."
+references = ["GF180MCU M1.1"]
+
+[[rule]]
+id = "metal1.spacing"
+kind = "spacing"
+layer = "metal1"
+min = "0.23 um"
+summary = "Separate metal1 shapes must be at least 0.23 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["GF180MCU M1.2a"]
+
+[[rule]]
+id = "metal1.spacing.wide"
+kind = "spacing"
+layer = "metal1"
+min = "0.3 um"
+wider_than = "10 um"
+summary = "Next to metal1 that is wider than 10 µm, the gap must be at least 0.3 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["GF180MCU M1.2b"]
+
+[[rule]]
+id = "metal1.enclosure.contact"
+kind = "enclosure"
+inner = "contact"
+outer = "metal1"
+min = "0.005 um"
+summary = "metal1 must surround a contact by at least 0.005 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the metal1 wouldn't cover the \
+hole completely, and the connection would be weak.
+"""
+fix = "Extend the metal1 past the contact."
+references = ["GF180MCU CO.6"]
+
+[[rule]]
+id = "metal1.enclosure.contact.two"
+kind = "enclosure"
+inner = "contact"
+outer = "metal1"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal1 must surround a contact by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal1 past the contact on two opposite sides."
+references = ["GF180MCU CO.6b"]
+
+[[rule]]
+id = "metal1.area"
+kind = "area"
+layer = "metal1"
+min = "0.1444 um2"
+summary = "Every piece of metal1 must have an area of at least 0.1444 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["GF180MCU M1.3"]
+
+# --- metal 2 ---
+
+[[rule]]
+id = "via1.size"
+kind = "exact_size"
+layer = "via1"
+size = "0.26 um"
+summary = "Every via1 must be 0.26 × 0.26 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.26 µm. If you need a better connection, use several."
+references = ["GF180MCU V1.1"]
+
+[[rule]]
+id = "via1.spacing"
+kind = "spacing"
+layer = "via1"
+min = "0.26 um"
+summary = "Separate via1 holes must be at least 0.26 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the \
+wall between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V1.2a"]
+
+[[rule]]
+id = "via1.spacing.block"
+kind = "spacing"
+layer = "via1"
+min = "0.36 um"
+checked = false
+summary = "via1 holes in blocks of 4 × 4 or more must be at least 0.36 µm apart."
+why = """
+Many holes close together spill more light on each other than a few do, so a large \
+block needs a little more room between them.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V1.2b"]
+
+[[rule]]
+id = "via1.landing"
+kind = "landing"
+layer = "via1"
+on = ["metal1"]
+summary = "A via1 must be completely on metal1."
+why = """
+The etch goes down until it meets metal1. Beside it, there is nothing to stop \
+it.
+"""
+fix = "Extend the metal1 under the via1."
+references = ["GF180MCU V1.3a"]
+
+[[rule]]
+id = "metal1.enclosure.via1.two"
+kind = "enclosure"
+inner = "via1"
+outer = "metal1"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal1 must surround a via1 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal1 past the via1 on two opposite sides."
+references = ["GF180MCU V1.3d"]
+
+[[rule]]
+id = "metal2.width"
+kind = "width"
+layer = "metal2"
+min = "0.28 um"
+summary = "metal2 must be at least 0.28 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin metal2 wire the current is also squeezed together, which wears it out \
+over the years.
+"""
+fix = "Make the wire wider."
+references = ["GF180MCU M2.1"]
+
+[[rule]]
+id = "metal2.spacing"
+kind = "spacing"
+layer = "metal2"
+min = "0.28 um"
+summary = "Separate metal2 shapes must be at least 0.28 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["GF180MCU M2.2a"]
+
+[[rule]]
+id = "metal2.spacing.wide"
+kind = "spacing"
+layer = "metal2"
+min = "0.3 um"
+wider_than = "10 um"
+summary = "Next to metal2 that is wider than 10 µm, the gap must be at least 0.3 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["GF180MCU M2.2b"]
+
+[[rule]]
+id = "metal2.enclosure.via1"
+kind = "enclosure"
+inner = "via1"
+outer = "metal2"
+min = "0.01 um"
+summary = "metal2 must surround a via1 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the metal2 wouldn't cover the \
+hole completely, and the connection would be weak.
+"""
+fix = "Extend the metal2 past the via1."
+references = ["GF180MCU V1.4a"]
+
+[[rule]]
+id = "metal2.enclosure.via1.two"
+kind = "enclosure"
+inner = "via1"
+outer = "metal2"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal2 must surround a via1 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal2 past the via1 on two opposite sides."
+references = ["GF180MCU V1.4c"]
+
+[[rule]]
+id = "metal2.area"
+kind = "area"
+layer = "metal2"
+min = "0.1444 um2"
+summary = "Every piece of metal2 must have an area of at least 0.1444 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["GF180MCU M2.3"]
+
+# --- metal 3 ---
+
+[[rule]]
+id = "via2.size"
+kind = "exact_size"
+layer = "via2"
+size = "0.26 um"
+summary = "Every via2 must be 0.26 × 0.26 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.26 µm. If you need a better connection, use several."
+references = ["GF180MCU V2.1"]
+
+[[rule]]
+id = "via2.spacing"
+kind = "spacing"
+layer = "via2"
+min = "0.26 um"
+summary = "Separate via2 holes must be at least 0.26 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the \
+wall between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V2.2a"]
+
+[[rule]]
+id = "via2.spacing.block"
+kind = "spacing"
+layer = "via2"
+min = "0.36 um"
+checked = false
+summary = "via2 holes in blocks of 4 × 4 or more must be at least 0.36 µm apart."
+why = """
+Many holes close together spill more light on each other than a few do, so a large \
+block needs a little more room between them.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V2.2b"]
+
+[[rule]]
+id = "metal2.enclosure.via2"
+kind = "enclosure"
+inner = "via2"
+outer = "metal2"
+min = "0.01 um"
+summary = "metal2 must surround a via2 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss \
+the metal2 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the metal2 past the via2."
+references = ["GF180MCU V2.3b"]
+
+[[rule]]
+id = "metal2.enclosure.via2.two"
+kind = "enclosure"
+inner = "via2"
+outer = "metal2"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal2 must surround a via2 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal2 past the via2 on two opposite sides."
+references = ["GF180MCU V2.3d"]
+
+[[rule]]
+id = "metal3.width"
+kind = "width"
+layer = "metal3"
+min = "0.28 um"
+summary = "metal3 must be at least 0.28 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin metal3 wire the current is also squeezed together, which wears it out \
+over the years.
+"""
+fix = "Make the wire wider."
+references = ["GF180MCU M3.1"]
+
+[[rule]]
+id = "metal3.spacing"
+kind = "spacing"
+layer = "metal3"
+min = "0.28 um"
+summary = "Separate metal3 shapes must be at least 0.28 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["GF180MCU M3.2a"]
+
+[[rule]]
+id = "metal3.spacing.wide"
+kind = "spacing"
+layer = "metal3"
+min = "0.3 um"
+wider_than = "10 um"
+summary = "Next to metal3 that is wider than 10 µm, the gap must be at least 0.3 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["GF180MCU M3.2b"]
+
+[[rule]]
+id = "metal3.enclosure.via2"
+kind = "enclosure"
+inner = "via2"
+outer = "metal3"
+min = "0.01 um"
+summary = "metal3 must surround a via2 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the metal3 wouldn't cover the \
+hole completely, and the connection would be weak.
+"""
+fix = "Extend the metal3 past the via2."
+references = ["GF180MCU V2.4a"]
+
+[[rule]]
+id = "metal3.enclosure.via2.two"
+kind = "enclosure"
+inner = "via2"
+outer = "metal3"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal3 must surround a via2 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal3 past the via2 on two opposite sides."
+references = ["GF180MCU V2.4c"]
+
+[[rule]]
+id = "metal3.area"
+kind = "area"
+layer = "metal3"
+min = "0.1444 um2"
+summary = "Every piece of metal3 must have an area of at least 0.1444 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["GF180MCU M3.3"]
+
+# --- metal 4 ---
+
+[[rule]]
+id = "via3.size"
+kind = "exact_size"
+layer = "via3"
+size = "0.26 um"
+summary = "Every via3 must be 0.26 × 0.26 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.26 µm. If you need a better connection, use several."
+references = ["GF180MCU V3.1"]
+
+[[rule]]
+id = "via3.spacing"
+kind = "spacing"
+layer = "via3"
+min = "0.26 um"
+summary = "Separate via3 holes must be at least 0.26 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the \
+wall between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V3.2a"]
+
+[[rule]]
+id = "via3.spacing.block"
+kind = "spacing"
+layer = "via3"
+min = "0.36 um"
+checked = false
+summary = "via3 holes in blocks of 4 × 4 or more must be at least 0.36 µm apart."
+why = """
+Many holes close together spill more light on each other than a few do, so a large \
+block needs a little more room between them.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V3.2b"]
+
+[[rule]]
+id = "metal3.enclosure.via3"
+kind = "enclosure"
+inner = "via3"
+outer = "metal3"
+min = "0.01 um"
+summary = "metal3 must surround a via3 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss \
+the metal3 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the metal3 past the via3."
+references = ["GF180MCU V3.3b"]
+
+[[rule]]
+id = "metal3.enclosure.via3.two"
+kind = "enclosure"
+inner = "via3"
+outer = "metal3"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal3 must surround a via3 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal3 past the via3 on two opposite sides."
+references = ["GF180MCU V3.3d"]
+
+[[rule]]
+id = "metal4.width"
+kind = "width"
+layer = "metal4"
+min = "0.28 um"
+summary = "metal4 must be at least 0.28 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin metal4 wire the current is also squeezed together, which wears it out \
+over the years.
+"""
+fix = "Make the wire wider."
+references = ["GF180MCU M4.1"]
+
+[[rule]]
+id = "metal4.spacing"
+kind = "spacing"
+layer = "metal4"
+min = "0.28 um"
+summary = "Separate metal4 shapes must be at least 0.28 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["GF180MCU M4.2a"]
+
+[[rule]]
+id = "metal4.spacing.wide"
+kind = "spacing"
+layer = "metal4"
+min = "0.3 um"
+wider_than = "10 um"
+summary = "Next to metal4 that is wider than 10 µm, the gap must be at least 0.3 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["GF180MCU M4.2b"]
+
+[[rule]]
+id = "metal4.enclosure.via3"
+kind = "enclosure"
+inner = "via3"
+outer = "metal4"
+min = "0.01 um"
+summary = "metal4 must surround a via3 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the metal4 wouldn't cover the \
+hole completely, and the connection would be weak.
+"""
+fix = "Extend the metal4 past the via3."
+references = ["GF180MCU V3.4a"]
+
+[[rule]]
+id = "metal4.enclosure.via3.two"
+kind = "enclosure"
+inner = "via3"
+outer = "metal4"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal4 must surround a via3 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal4 past the via3 on two opposite sides."
+references = ["GF180MCU V3.4c"]
+
+[[rule]]
+id = "metal4.area"
+kind = "area"
+layer = "metal4"
+min = "0.1444 um2"
+summary = "Every piece of metal4 must have an area of at least 0.1444 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["GF180MCU M4.3"]
+
+# --- metal 5 ---
+
+[[rule]]
+id = "via4.size"
+kind = "exact_size"
+layer = "via4"
+size = "0.26 um"
+summary = "Every via4 must be 0.26 × 0.26 µm."
+why = """
+Every hole is etched and filled with tungsten in the same step, which is tuned \
+for one size. Smaller holes may not open, and larger ones may not fill.
+"""
+fix = "Use a square of 0.26 µm. If you need a better connection, use several."
+references = ["GF180MCU V4.1"]
+
+[[rule]]
+id = "via4.spacing"
+kind = "spacing"
+layer = "via4"
+min = "0.26 um"
+summary = "Separate via4 holes must be at least 0.26 µm apart."
+why = """
+Light spills from each opening to the next. If the holes are too close, the \
+wall between them breaks, and the etch no longer behaves as it should.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V4.2a"]
+
+[[rule]]
+id = "via4.spacing.block"
+kind = "spacing"
+layer = "via4"
+min = "0.36 um"
+checked = false
+summary = "via4 holes in blocks of 4 × 4 or more must be at least 0.36 µm apart."
+why = """
+Many holes close together spill more light on each other than a few do, so a large \
+block needs a little more room between them.
+"""
+fix = "Move the holes apart."
+references = ["GF180MCU V4.2b"]
+
+[[rule]]
+id = "metal4.enclosure.via4"
+kind = "enclosure"
+inner = "via4"
+outer = "metal4"
+min = "0.01 um"
+summary = "metal4 must surround a via4 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, part of the hole would miss \
+the metal4 and etch down beside it, perhaps to another wire.
+"""
+fix = "Extend the metal4 past the via4."
+references = ["GF180MCU V4.3b"]
+
+[[rule]]
+id = "metal4.enclosure.via4.two"
+kind = "enclosure"
+inner = "via4"
+outer = "metal4"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal4 must surround a via4 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal4 past the via4 on two opposite sides."
+references = ["GF180MCU V4.3d"]
+
+[[rule]]
+id = "metal5.width"
+kind = "width"
+layer = "metal5"
+min = "0.44 um"
+summary = "metal5 must be at least 0.44 µm wide."
+why = """
+A narrower line can have breaks in it when it comes out of the factory. In a \
+thin metal5 wire the current is also squeezed together, which wears it out \
+over the years. This layer is thicker than the others, and thick metal is \
+harder to etch into thin lines.
+"""
+fix = "Make the wire wider."
+references = ["GF180MCU MT.1"]
+
+[[rule]]
+id = "metal5.spacing"
+kind = "spacing"
+layer = "metal5"
+min = "0.46 um"
+summary = "Separate metal5 shapes must be at least 0.46 µm apart."
+why = """
+Light blurs every edge. If two shapes are too close, the gap may not open \
+completely, and the two wires are shorted. The gap in this thick layer is also \
+deeper, which makes it harder to etch and to fill.
+"""
+fix = "Move the wires apart, or join them if they are the same wire."
+references = ["GF180MCU MT.2a"]
+
+[[rule]]
+id = "metal5.spacing.wide"
+kind = "spacing"
+layer = "metal5"
+min = "0.6 um"
+wider_than = "10 um"
+summary = "Next to metal5 that is wider than 10 µm, the gap must be at least 0.6 µm."
+why = """
+More light spills over from a large shape than from a thin line, so the gap \
+beside it comes out narrower. A large area is also etched and polished \
+differently.
+"""
+fix = "Move the wires apart, or make the wide one narrower."
+references = ["GF180MCU MT.2b"]
+
+[[rule]]
+id = "metal5.enclosure.via4"
+kind = "enclosure"
+inner = "via4"
+outer = "metal5"
+min = "0.01 um"
+summary = "metal5 must surround a via4 by at least 0.01 µm on every side."
+why = """
+The masks can be out of line. Without a margin, the metal5 wouldn't cover the \
+hole completely, and the connection would be weak.
+"""
+fix = "Extend the metal5 past the via4."
+references = ["GF180MCU V4.4a"]
+
+[[rule]]
+id = "metal5.enclosure.via4.two"
+kind = "enclosure"
+inner = "via4"
+outer = "metal5"
+min = "0.06 um"
+two_sides = true
+or_all_round = "0.04 um"
+summary = "metal5 must surround a via4 by at least 0.06 µm left and right, or above and below, or by 0.04 µm on all sides."
+why = """
+The ends of a line come out rounded and a little short, so a hole needs more \
+room along the line than across it. If there is a fair margin on all sides, \
+that will do as well.
+"""
+fix = "Extend the metal5 past the via4 on two opposite sides."
+references = ["GF180MCU V4.4c"]
+
+[[rule]]
+id = "metal5.area"
+kind = "area"
+layer = "metal5"
+min = "0.5625 um2"
+summary = "Every piece of metal5 must have an area of at least 0.5625 µm²."
+why = """
+A very small island is printed too small, or its resist comes loose and it is \
+not there at all.
+"""
+fix = "Make the shape longer."
+references = ["GF180MCU MT.4"]

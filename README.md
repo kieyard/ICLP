@@ -9,8 +9,8 @@ from "what is a chip?" to designing and verifying your own **RISC-V** processor.
 > design rules, simulate them (with real voltages too, if you install
 > [ngspice](https://ngspice.sourceforge.io)), compare them with the circuit you meant, see them from the
 > side, and exchange designs with other programs. Besides a simple teaching process, you can
-> draw for SkyWater's real SKY130 process. The Academy goes from the very beginning
-> to working logic gates. Adders come next: see the
+> draw for two real ones: SkyWater's SKY130 and GlobalFoundries' GF180MCU. The Academy goes
+> from the very beginning to programs in RISC-V machine code. For what comes next, see the
 > [roadmap](planning/07-roadmap.md).
 
 ![An Academy lesson: the learner has moved two wires too close together, and ICLP explains why that matters](docs/images/academy.png)
@@ -159,7 +159,7 @@ cargo run -p iclp-cli -- speed examples/counter4.iclp
 ```
 
 To write rules of your own, choose **Check > My Rules** in the app. It keeps them in a small
-file that builds on `iclp-edu` or `sky130`. You can also write one by hand, such as
+file that builds on `iclp-edu`, `sky130` or `gf180mcu`. You can also write one by hand, such as
 [`examples/my-tech.toml`](examples/my-tech.toml), and check a design with it:
 
 ```

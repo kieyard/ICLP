@@ -176,7 +176,16 @@ area and landing. How they measure:
 | `even_inside` | spacing | pieces wholly inside the other layer are too close as well |
 | `two_sides` | enclosure | enough on two opposite sides |
 
-There are three new kinds: `enclosed_area`, `rectangle` (no bends) and `grid`, which checks that
+**Added for GF180MCU (M5):**
+
+| Setting | On | Meaning |
+|---------|----|---------|
+| `touching` | spacing | only gaps beside a shape that has this layer on it, such as n-wells with 6 V transistors |
+| `not_in_one` | spacing | a notch in one shape doesn't count, only a gap between two |
+| `or_all_round` | enclosure | with `two_sides`: this much on all four sides will do as well |
+| `checked = false` | any | the factory's rule has a condition that ICLP can't express, so the checker leaves it out. Parts from **Place** always keep it |
+
+SKY130 also brought three new kinds: `enclosed_area`, `rectangle` (no bends) and `grid`, which checks that
 corners are on the `grid` of `[technology]` and takes a list of layers in `on`.
 
 `scripts/check_drc_with_klayout.py` compares width, spacing, enclosure and area with
@@ -223,6 +232,53 @@ simple where two transistors in a row are off.
 **Place** draws SKY130's transistors, contacts, vias and taps with the implants and `npc` that
 they need. 45 parts of different sizes have no marks from KLayout's official rules. Magic only
 asks for the taps that a part lying on its own doesn't have.
+
+## GF180MCU
+
+[`technologies/gf180mcu.toml`](../technologies/gf180mcu.toml) has the layers from the wells up to
+metal 5, the 3.3 V and 6 V transistors, and 117 rules with explanations of our own. One layer,
+`comp`, holds transistors and taps alike: the implants around it say which is which. `dualgate`
+gives a transistor thick glass, and stricter rules with it. The variant is the one with five
+metals and a top one of 0.9 µm (`gf180mcuC` in open_pdks).
+
+**Left out so far.** Being clean in ICLP isn't enough to send a chip to the factory:
+
+- how far diffusion may be from a tap (DF.13, DF.14)
+- antenna and density rules
+- more room in blocks of 4 × 4 or more holes (CO.2b, V1.2b and so on), and around taps close to
+  the edge of a well (NP.5di, PP.5dii). Place keeps these, but they aren't checked
+- the ends of narrow wires (CO.6a, V1.3c, V1.4b and so on)
+- where n-type and p-type diffusion touch, and implants close to the other kind of diffusion or
+  gate (DF.3b, NP.3, NP.4, NP.6, NP.11, NP.12 and the same for PP, CO.5)
+- the largest width of a transistor (DF.2b), DF.11, that a 5 V marker covers all of the
+  diffusion (PL.12), and 3.3 V and 5 V PMOS in one well (DV.9)
+- `lvpwell` (it can be drawn, but has no rules), deep n-wells, low-threshold, native and
+  high-voltage transistors, resistors, capacitors, and the pad and seal ring layers
+- 45° edges, as in every technology
+
+`scripts/check_gf180mcu.py` compares it with the official files, by hand like the one for SKY130.
+Results (December 2026):
+
+- The 438 standard cells of GlobalFoundries with transistors (7 and 9 tracks) have the same
+  circuits as their netlists. So do 94 of the 95 from Oklahoma State University for 3.3 V. The
+  netlist of the last one, `aoi22_1` with 12 tracks, leaves out its supply pins.
+- On 274 cells that aren't too large to lie side by side, ICLP and KLayout's official rules mark
+  the same cells. Most of the marks are for the implant margins of the 3.3 V cells, which are
+  smaller than the factory's rule asks for.
+- In 2,400 cells damaged at random, ICLP marked the place of every mistake that KLayout found
+  with the rules that both have.
+
+**Speed and voltages.** The transistor models are small ones that were fitted to
+GlobalFoundries', as for SKY130. `scripts/check_gf180mcu_spice.py` compares them on 23 cells
+with 3 and 20 fF on the output. At 3.3 V, half of the 60 delays are within 2% and all are within
+10%. For the 6 V transistors, at 5 V, half of the 88 are within 4% and all are within 13%.
+
+6 V transistors are simulated at the technology's 3.3 V. For 5 V, make a technology of your own
+that extends `gf180mcu` and sets `supply = 5`.
+
+**Place** draws its transistors, contacts, vias and taps. 281 parts of different sizes have no
+marks from KLayout's official rules but those about the distance to a tap, which a part lying on
+its own doesn't have.
 
 ## Physics behind rules: honesty notes for lesson writers
 

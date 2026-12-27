@@ -29,7 +29,7 @@ use iclp_geom::{Area, Coord, Region};
 use std::collections::BTreeMap;
 
 /// Names of the technologies built into ICLP.
-pub const BUNDLED: &[&str] = &["iclp-edu", "sky130"];
+pub const BUNDLED: &[&str] = &["iclp-edu", "sky130", "gf180mcu"];
 
 /// Loads a technology built into ICLP by name.
 pub fn bundled(name: &str) -> Option<Technology> {
@@ -42,6 +42,7 @@ pub fn bundled_source(name: &str) -> Option<&'static str> {
     match name {
         "iclp-edu" => Some(include_str!("../../../technologies/iclp-edu.toml")),
         "sky130" => Some(include_str!("../../../technologies/sky130.toml")),
+        "gf180mcu" => Some(include_str!("../../../technologies/gf180mcu.toml")),
         _ => None,
     }
 }
@@ -279,6 +280,10 @@ pub struct Rule {
     pub check: RuleCheck,
     /// How serious a violation is.
     pub severity: Severity,
+    /// False if checking it would find mistakes where there are none, because the
+    /// factory has a condition that ICLP can't express. Generated parts still
+    /// keep it everywhere.
+    pub checked: bool,
     /// One-line statement of the rule.
     pub summary: String,
     /// The physical reason the rule exists.
@@ -328,6 +333,11 @@ pub enum RuleCheck {
         /// Only for gaps beside a part of a shape that is wider than this. Only
         /// for same-layer spacing.
         wider_than: Option<Coord>,
+        /// Only for gaps beside a shape that overlaps this layer. Only for
+        /// same-layer spacing.
+        touching: Option<LayerIndex>,
+        /// Notches in one shape don't count. Only for same-layer spacing.
+        not_in_one: bool,
         /// The two layers may cross, as poly and diffusion do in a transistor.
         may_cross: bool,
         /// Pieces of `other` inside `layer` are wrong too.
@@ -346,6 +356,9 @@ pub enum RuleCheck {
         where_overlapping: bool,
         /// Two opposite sides are enough: left and right, or top and bottom.
         two_sides: bool,
+        /// With `two_sides`: this much on all four sides, in DBU, will do as well.
+        /// A side is then as long as its shortest part.
+        or_all_round: Option<Coord>,
     },
     /// Where `layer` crosses `past`, it continues beyond `past`'s edge by at least `min`.
     Extension {
@@ -467,6 +480,19 @@ impl Technology {
         }
     }
 
+    /// Whether a place is on a layer, given which drawn layers it is on. `None` if
+    /// that depends on one that `drawn` doesn't know about.
+    pub fn holds(
+        &self,
+        layer: LayerIndex,
+        drawn: &dyn Fn(LayerIndex) -> Option<bool>,
+    ) -> Option<bool> {
+        match layer.0.checked_sub(self.layers.len()) {
+            None => drawn(layer),
+            Some(i) => self.derived[i].expr.holds(&|l| self.holds(l, drawn)),
+        }
+    }
+
     /// How a layer is drawn on screen.
     pub fn layer_style(&self, layer: LayerIndex) -> &LayerStyle {
         match self.layers.get(layer.0) {
@@ -508,8 +534,11 @@ impl Technology {
             | RuleCheck::Grid { layer: l, .. } => *l == layer,
             RuleCheck::Landing { layer: l, on } => *l == layer || on.contains(&layer),
             RuleCheck::Spacing {
-                layer: l, other, ..
-            } => *l == layer || *other == Some(layer),
+                layer: l,
+                other,
+                touching,
+                ..
+            } => *l == layer || [*other, *touching].contains(&Some(layer)),
             RuleCheck::Enclosure { inner, outer, .. } => *inner == layer || *outer == layer,
             RuleCheck::Extension { layer: l, past, .. } => *l == layer || *past == layer,
         })

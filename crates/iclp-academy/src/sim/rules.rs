@@ -123,6 +123,51 @@ pub const SHARED: [Shared; 7] = [
     shared("Gap between n-wells", 6.0, 1270.0),
 ];
 
+/// A rule that SKY130 and GF180MCU both have, in nanometres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Compared {
+    /// The least that is allowed in SKY130.
+    pub sky130: f64,
+    /// The least in GF180MCU for 3.3 V, and for 6 V.
+    gf180mcu: [f64; 2],
+}
+
+impl Compared {
+    /// The least that is allowed in GF180MCU.
+    pub fn gf180mcu(&self, thick: bool) -> f64 {
+        self.gf180mcu[usize::from(thick)]
+    }
+}
+
+const fn compared(sky130: f64, low: f64, high: f64) -> Compared {
+    Compared {
+        sky130,
+        gf180mcu: [low, high],
+    }
+}
+
+/// What the rules in [`COMPARED`] are about.
+pub const NAMES: [&str; 7] = [
+    "Gate length",
+    "Gap between poly",
+    "Size of a contact",
+    "Width of metal1",
+    "Gap between metal1",
+    "Width of an n-well",
+    "Gap between n-wells",
+];
+
+/// The rules that the two have in common. The gate is that of an NMOS.
+pub const COMPARED: [Compared; 7] = [
+    compared(150.0, 280.0, 700.0),
+    compared(210.0, 240.0, 240.0),
+    compared(170.0, 220.0, 220.0),
+    compared(140.0, 230.0, 230.0),
+    compared(140.0, 230.0, 230.0),
+    compared(840.0, 860.0, 860.0),
+    compared(1270.0, 1400.0, 1700.0),
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +197,37 @@ mod tests {
         for (s, (a, b)) in SHARED.iter().zip(ids) {
             assert_eq!(s.lambdas, least(&edu, a) / edu.lambda.unwrap() as f64);
             assert_eq!(s.sky130, least(&sky, b), "{b}");
+        }
+    }
+
+    #[test]
+    fn the_compared_rules_are_those_of_the_two_factories() {
+        let gf = iclp_tech::bundled("gf180mcu").unwrap();
+        let least = |id: &str| {
+            let rule = gf.rules.iter().find(|r| r.id == id).unwrap();
+            match rule.check {
+                RuleCheck::Width { min, .. } | RuleCheck::Spacing { min, .. } => min as f64,
+                RuleCheck::ExactSize { size, .. } => size as f64,
+                _ => panic!("{id}"),
+            }
+        };
+        let ids = [
+            ("gate.length", Some("gate.length.n.6v")),
+            ("poly2.spacing", None),
+            ("contact.size", None),
+            ("metal1.width", None),
+            ("metal1.spacing", None),
+            ("nwell.width", None),
+            ("nwell.spacing", Some("nwell.spacing.thick")),
+        ];
+        for (i, (low, high)) in ids.into_iter().enumerate() {
+            let c = COMPARED[i];
+            assert_eq!((NAMES[i], c.sky130), (SHARED[i].label, SHARED[i].sky130));
+            assert_eq!(c.gf180mcu(false), least(low), "{low}");
+            assert_eq!(c.gf180mcu(true), least(high.unwrap_or(low)), "{low}");
+            // There is no stricter one for 6 V that this doesn't know about.
+            let thick = format!("{low}.thick");
+            assert!(high.is_some() || gf.rules.iter().all(|r| r.id != thick));
         }
     }
 
