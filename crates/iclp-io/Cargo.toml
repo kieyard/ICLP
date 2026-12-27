@@ -17,6 +17,7 @@ serde.workspace = true
 ron.workspace = true
 thiserror.workspace = true
 png.workspace = true
+miniz_oxide.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

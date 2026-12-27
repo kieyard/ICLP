@@ -73,7 +73,7 @@ row = design.new_cell("row")
 row.place(cell, (0, 0), columns=4)                          # side by side
 row.place(cell, (0, 200), rotate=90, mirror=True)
 
-design.save("mine.iclp")                                    # or .gds, .cif
+design.save("mine.iclp")                                    # or .gds, .oas, .cif
 row.picture("row.svg")                                      # or .png
 ```
 

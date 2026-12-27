@@ -43,6 +43,7 @@ pollster = "1"
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
 rfd = "0.18"
 png = "0.18"
+miniz_oxide = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

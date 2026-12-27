@@ -5,7 +5,7 @@ use iclp_db::{Document, Instance, Library, Shape};
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_io::cif;
 use iclp_io::gds::{self, LayerMap, Timestamp, WriteOptions};
-use iclp_io::native;
+use iclp_io::{native, oasis};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -100,6 +100,11 @@ proptest! {
         // Writing what was read gives the same bytes.
         prop_assert_eq!(gds::write(&back, &map, &opts).unwrap(), bytes);
 
+        let bytes = oasis::write(&lib, &map).unwrap();
+        let back = oasis::read(&bytes, &map).unwrap().library;
+        prop_assert_eq!(summary(&back, false), summary(&lib, false));
+        prop_assert_eq!(oasis::write(&back, &map).unwrap(), bytes);
+
         let map = cif::LayerMap::from_technology(&iclp_tech::bundled("iclp-edu").unwrap());
         let text = cif::write(&lib, &map).unwrap();
         let back = cif::read(text.as_bytes(), &map).unwrap().library;
@@ -111,6 +116,10 @@ proptest! {
         let _ = gds::read(&bytes, &LayerMap::new());
         let _ = cif::read(&bytes, &cif::LayerMap::new());
         let _ = native::from_str(&String::from_utf8_lossy(&bytes));
+        // Behind a good start, so that the records themselves are read.
+        let mut file = b"%SEMI-OASIS\r\n\x01\x031.0\x00\x64\x01\x0e\x01A".to_vec();
+        file.extend(&bytes);
+        let _ = oasis::read(&file, &LayerMap::new());
     }
 
     #[test]
@@ -128,7 +137,10 @@ proptest! {
         let mut text = native::to_string(&lib).into_bytes();
         let edu = cif::LayerMap::from_technology(&iclp_tech::bundled("iclp-edu").unwrap());
         let mut cif_text = cif::write(&lib, &edu).unwrap().into_bytes();
+        let mut oas = oasis::write(&lib, &named).unwrap();
         for (i, b) in &flips {
+            let n = oas.len();
+            oas[i.index(n)] = *b;
             let n = bytes.len();
             bytes[i.index(n)] = *b;
             let n = text.len();
@@ -138,6 +150,7 @@ proptest! {
         }
         let _ = cif::read(&cif_text, &edu);
         let _ = gds::read(&bytes, &map);
+        let _ = oasis::read(&oas, &map);
         let _ = native::from_str(&String::from_utf8_lossy(&text));
     }
 }

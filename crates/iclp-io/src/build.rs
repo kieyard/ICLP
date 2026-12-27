@@ -7,7 +7,7 @@ use iclp_db::{
     Array, CellId, Document, Generated, Instance, Label, Library, Schematic, SchematicPart,
     Segment, Shape, Symbol,
 };
-use iclp_geom::{Point, Transform};
+use iclp_geom::{Point, Polygon, Transform};
 use std::collections::HashMap;
 
 /// A cell as read from a file: everything refers to other cells and layers
@@ -59,6 +59,18 @@ pub(crate) struct RawLibrary {
     /// Layer names to intern first, so layer ids follow the file's order.
     pub layers: Vec<String>,
     pub cells: Vec<RawCell>,
+}
+
+/// The shape with these corners: a rectangle, if it is one. `None` if it has no
+/// area.
+pub(crate) fn area(corners: Vec<Point>) -> Option<Shape> {
+    let p = Polygon::new(corners).filter(|p| p.area() != 0)?;
+    let bbox = p.bbox();
+    Some(if p.points().len() == 4 && p.area() == bbox.area() {
+        Shape::Rect(bbox)
+    } else {
+        Shape::Polygon(p)
+    })
 }
 
 /// Builds the library. Cells may be instanced before they are defined.

@@ -105,9 +105,9 @@ and exits with 1 if one doesn't turn out as it should.
 registers at the end. With --trace, it prints every step. It exits with 1 if the
 program does something that doesn't work.
 
-Formats are chosen by extension: .iclp (native), .gds (GDSII), .cif (CIF),
-.txt (files from the original Python ICLP; read only), and .svg or .png
-(pictures; write only).
+Formats are chosen by extension: .iclp (native), .gds (GDSII), .oas
+(OASIS), .cif (CIF), .txt (files from the original Python ICLP; read only), and
+.svg or .png (pictures; write only).
 
 OPTIONS:
     --tech <TECH>   A bundled technology name (iclp-edu, sky130,
@@ -116,7 +116,7 @@ OPTIONS:
                     numbers other formats use for layers and, for old
                     .txt files, the size of one grid square. Default: the
                     technology the design names, which can be in a file
-                    NAME.toml beside it, or, for GDSII files, the one whose
+                    NAME.toml beside it, or, for GDSII and OASIS files, the one whose
                     layers fit best, else iclp-edu.
     --cell <CELL>   The cell to use, for a picture or a netlist. Default: the
                     top cell.

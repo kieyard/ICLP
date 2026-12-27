@@ -182,7 +182,7 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
    - ✅ An event-driven gate-level simulator that has delays (`iclp-cli simulate`). The capstone's
      program runner in M6 will use it.
 10. **GF180MCU** technology, and lesson B04.13, which compares it with SKY130. ✅ Done.
-11. **OASIS** files.
+11. **OASIS** files, read and written, with files 8 to 14 times smaller than GDSII. ✅ Done.
 
 Two choices behind this order:
 - The lessons come before the gate-level simulator, as the switch-level one looks fast enough. A

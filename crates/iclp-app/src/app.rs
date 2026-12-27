@@ -78,6 +78,7 @@ enum Command {
     Save,
     SaveAs,
     ExportGds,
+    ExportOasis,
     ExportCif,
     ExportPicture,
     ExportNetlist,
@@ -494,10 +495,11 @@ impl IclpApp {
             .set_title("Open a design")
             .add_filter(
                 "All designs",
-                &["iclp", "gds", "gdsii", "gds2", "cif", "txt"],
+                &["iclp", "gds", "gdsii", "gds2", "oas", "oasis", "cif", "txt"],
             )
             .add_filter("ICLP design", &["iclp"])
             .add_filter("GDSII", &["gds", "gdsii", "gds2"])
+            .add_filter("OASIS", &["oas", "oasis"])
             .add_filter("CIF", &["cif"])
             .add_filter("Old ICLP (Python) design", &["txt"])
             .pick_file();
@@ -803,6 +805,7 @@ impl IclpApp {
                 self.save_as();
             }
             Command::ExportGds => self.export("GDSII", "gds"),
+            Command::ExportOasis => self.export("OASIS", "oas"),
             Command::ExportCif => self.export("CIF", "cif"),
             Command::ExportPicture => self.export_picture(),
             Command::ExportNetlist => self.export_netlist(),
@@ -2189,6 +2192,9 @@ impl IclpApp {
                 }
                 if item(ui, "Export GDSII…", None, true) {
                     commands.push(Command::ExportGds);
+                }
+                if item(ui, "Export OASIS…", None, true) {
+                    commands.push(Command::ExportOasis);
                 }
                 if item(ui, "Export CIF…", None, true) {
                     commands.push(Command::ExportCif);
