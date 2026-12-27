@@ -10,11 +10,12 @@
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
 use iclp_render::{Palette, Renderer, Scene, ViewParams};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 const SIZE: u32 = 200;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
+fn open_gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter =
@@ -33,6 +34,16 @@ fn gpu() -> Option<(wgpu::Device, wgpu::Queue)> {
     let (device, queue) =
         pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
     Some((device, queue))
+}
+
+/// The device for all tests, one test at a time. The app has only one as well,
+/// and opening several at once has crashed inside a software driver.
+fn gpu() -> Option<MutexGuard<'static, (wgpu::Device, wgpu::Queue)>> {
+    static GPU: LazyLock<Option<Mutex<(wgpu::Device, wgpu::Queue)>>> =
+        LazyLock::new(|| open_gpu().map(Mutex::new));
+    // A test that has failed doesn't stop the others.
+    let gpu = GPU.as_ref()?;
+    Some(gpu.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
 /// Renders `scene` into a white SIZE×SIZE image and returns RGBA bytes.
@@ -152,12 +163,13 @@ fn scene_of(lib: &Library) -> Scene {
 
 #[test]
 fn a_solid_poly_rectangle_lands_where_expected() {
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     // poly is solid #E03030 at 60% over white; a 100×60 DBU box centred.
     let lib = single("poly", Rect::new(-50, -30, 50, 30));
     let scene = scene_of(&lib);
     // The scene origin is the cell centre, so the view centre (0, 0) works.
-    let img = render(&device, &queue, &scene, view_1to1());
+    let img = render(device, queue, &scene, view_1to1());
 
     let inside = pixel(&img, 100, 100);
     let expected = [
@@ -181,8 +193,8 @@ fn a_solid_poly_rectangle_lands_where_expected() {
     // an off-centre box below instead.
     let low = single("poly", Rect::new(-10, -90, 10, -60));
     let img = render(
-        &device,
-        &queue,
+        device,
+        queue,
         &scene_of(&low),
         ViewParams {
             center: [0.0, 75.0],
@@ -196,7 +208,8 @@ fn a_solid_poly_rectangle_lands_where_expected() {
 
 #[test]
 fn y_points_up() {
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     // Two boxes: poly at the top (y > 0), metal1 at the bottom.
     let mut doc = Document::new(Library::new("t", 1000));
     let poly = doc.layer("poly");
@@ -209,7 +222,7 @@ fn y_points_up() {
         .unwrap();
     ed.commit();
     let lib = doc.into_library();
-    let img = render(&device, &queue, &scene_of(&lib), view_1to1());
+    let img = render(device, queue, &scene_of(&lib), view_1to1());
     // Outline pixels: poly red near the top of the image, metal1 blue near the bottom.
     assert_eq!(pixel(&img, 80, 40), [224, 48, 48]);
     assert_eq!(pixel(&img, 80, 160), [65, 105, 225]);
@@ -217,11 +230,12 @@ fn y_points_up() {
 
 #[test]
 fn patterns_leave_gaps_and_outline_only_layers_stay_hollow() {
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     // ndiff is hatched: inside the shape some pixels are strong line pixels
     // and others only a faint wash.
     let lib = single("ndiff", Rect::new(-80, -80, 80, 80));
-    let img = render(&device, &queue, &scene_of(&lib), view_1to1());
+    let img = render(device, queue, &scene_of(&lib), view_1to1());
     let interior: Vec<[u8; 3]> = (40..160)
         .flat_map(|y| (40..160).map(move |x| (x, y)))
         .map(|(x, y)| pixel(&img, x, y))
@@ -232,19 +246,20 @@ fn patterns_leave_gaps_and_outline_only_layers_stay_hollow() {
 
     // A layer the technology does not know is drawn as a grey outline only.
     let lib = single("mystery", Rect::new(-80, -80, 80, 80));
-    let img = render(&device, &queue, &scene_of(&lib), view_1to1());
+    let img = render(device, queue, &scene_of(&lib), view_1to1());
     assert_eq!(pixel(&img, 100, 100), [255, 255, 255]);
     assert_eq!(pixel(&img, 20, 100), [128, 128, 128]);
 }
 
 #[test]
 fn tiny_shapes_stay_visible_when_zoomed_out() {
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     // A 2 DBU contact viewed at 0.01 px/DBU would be 0.02 px wide.
     let lib = single("contact", Rect::new(-1, -1, 1, 1));
     let img = render(
-        &device,
-        &queue,
+        device,
+        queue,
         &scene_of(&lib),
         ViewParams {
             points_per_dbu: 0.01,
@@ -260,7 +275,8 @@ fn tiny_shapes_stay_visible_when_zoomed_out() {
 
 #[test]
 fn the_imported_not_gate_renders() {
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../iclp-io/tests/fixtures/legacy/NOT_GATE.txt");
     let lib = iclp_io::legacy::load(&path, &tech()).unwrap().library;
@@ -270,8 +286,8 @@ fn the_imported_not_gate_renders() {
     // Fit the 1.6 × 2.2 µm gate into the canvas.
     let scale = 180.0 / extent.height() as f64;
     let img = render(
-        &device,
-        &queue,
+        device,
+        queue,
         &scene,
         ViewParams {
             center: [
@@ -418,7 +434,8 @@ fn a_million_rectangles() {
     assert_eq!(scene.len(), 1_000_000);
     eprintln!("Scene::build of 1M rectangles: {built:?}");
 
-    let Some((device, queue)) = gpu() else { return };
+    let Some(gpu) = gpu() else { return };
+    let (device, queue) = &*gpu;
     let extent = scene.extent().unwrap();
     let view = ViewParams {
         center: [
@@ -430,7 +447,7 @@ fn a_million_rectangles() {
         pixels_per_point: 1.0,
     };
     let start = Instant::now();
-    let _ = render(&device, &queue, &scene, view);
+    let _ = render(device, queue, &scene, view);
     eprintln!(
         "upload + draw + read back, whole design in view: {:?}",
         start.elapsed()
