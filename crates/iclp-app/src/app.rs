@@ -25,6 +25,7 @@ use crate::volts::Volts;
 use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Screen, StepKind, Update, View};
+use iclp_cpu::Circuit;
 use iclp_db::Library;
 use iclp_edit::{EditSession, Item, Tool, Turn};
 use iclp_io::picture::Picture;
@@ -1675,6 +1676,22 @@ impl IclpApp {
         }
     }
 
+    /// Runs the program on the processor that is open.
+    fn try_cpu(&mut self) {
+        let lib = self.session.library();
+        let cell = self.session.cell();
+        let name = lib.cell(cell).map_or("?", |c| c.name()).to_owned();
+        let circuit = match lib.cell(cell).is_some_and(|c| c.schematic().is_some()) {
+            true => iclp_schematic::circuit(lib, cell, &self.tech)
+                .map(|d| Circuit::from_netlist(&d.netlist, &self.tech)),
+            false => Err(format!(
+                "The open cell, {name}, has no schematic. Open the cell of your CPU: the one \
+                 whose schematic has the two memories in it."
+            )),
+        };
+        self.program.try_on(&name, circuit);
+    }
+
     /// Marks a program that has just come to its end.
     fn mark_program(&mut self) {
         if let Some((program, cpu)) = self.practice.just_ended()
@@ -2516,6 +2533,9 @@ impl IclpApp {
             ui.horizontal(|ui| {
                 if self.programs().is_some_and(|p| p.toolbar(ui)) {
                     commands.push(Command::ToggleProgram);
+                }
+                if self.program.wants_circuit() {
+                    self.try_cpu();
                 }
                 self.academy_button(ui, commands);
             });

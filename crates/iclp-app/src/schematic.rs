@@ -87,6 +87,8 @@ pub struct View {
     /// The transistors to choose from, with the last sizes typed, and which
     /// technology they are for.
     transistors: (String, Vec<(String, Symbol)>),
+    /// The memories of a processor, and the technology they are for.
+    memories: (String, Vec<(String, Copied)>),
     pin: String,
     name: String,
     /// The cell that is being placed, and its name.
@@ -110,6 +112,7 @@ impl Default for View {
             seen: None,
             form: None,
             transistors: Default::default(),
+            memories: Default::default(),
             pin: "A".into(),
             name: "n1".into(),
             cell: None,
@@ -452,7 +455,12 @@ impl View {
                 let hint = "Choose one, then click on the drawing.";
                 ui.label(RichText::new(hint).small().weak());
                 self.symbols(ui, tech, &s);
-                self.cells(ui, session, tech, cells);
+                if !cells.is_empty() {
+                    ui.add_space(4.0);
+                    ui.strong("Cells");
+                    self.cells(ui, session, tech, cells);
+                }
+                self.memories(ui, session, tech);
                 ui.separator();
                 self.selected(ui, session, tech, &s);
                 self.problems(ui, &s);
@@ -468,17 +476,13 @@ impl View {
         tech: &Technology,
         cells: &[(String, Copied)],
     ) {
-        if cells.is_empty() {
-            return;
-        }
-        ui.add_space(4.0);
-        ui.strong("Cells");
         let placing = matches!(self.tool(), Tool::Place(Symbol::Cell { .. }));
         for (name, copied) in cells {
             let same = placing && self.cell.as_ref().is_some_and(|c| c.0 == *name);
             let button = egui::Button::selectable(same, name)
                 .min_size(egui::vec2(ui.available_width(), 0.0));
-            let tip = match copied.from {
+            let tip = match &copied.from {
+                Some(from) if from.name() == "memories" => "ICLP plays it when a program runs",
                 Some(_) => "From My Library",
                 None => "From this design",
             };
@@ -498,6 +502,35 @@ impl View {
                 Err(e) => session.say(&format!("{name} can't be placed: {e}")),
             }
         }
+    }
+
+    /// The two memories, unless the design has them already.
+    fn memories(&mut self, ui: &mut egui::Ui, session: &mut EditSession, tech: &Technology) {
+        if self.memories.0 != tech.name {
+            let made = iclp_schematic::memories(session.library()).ok();
+            let named = made.map(|(lib, cells)| {
+                let lib = std::sync::Arc::new(lib);
+                let each = cells.map(|cell| {
+                    let name = lib.cell(cell).map_or("?", |c| c.name()).to_owned();
+                    let from = Some(lib.clone());
+                    (name, Copied { from, cell })
+                });
+                each.to_vec()
+            });
+            self.memories = (tech.name.clone(), named.unwrap_or_default());
+        }
+        let mut left = self.memories.1.clone();
+        left.retain(|(name, _)| session.library().find_cell(name).is_none());
+        if left.is_empty() {
+            return;
+        }
+        ui.add_space(4.0);
+        ui.collapsing("Memories for a CPU", |ui| {
+            let hint = "One holds the program and one its data. There is nothing to draw inside \
+                        them.";
+            ui.label(RichText::new(hint).small().weak());
+            self.cells(ui, session, tech, &left);
+        });
     }
 
     /// Offers to place every part in an empty layout.

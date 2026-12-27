@@ -7,12 +7,14 @@
 
 use crate::files;
 use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, Stroke};
+use iclp_cpu::{Circuit, Cpu, Outcome};
 use iclp_riscv::{
     DATA, Effect, Format, Instruction, MEMORY, Machine, Op, Part, Problem, Program, REGISTERS,
     Stop, assemble,
 };
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// Programs to start from.
 const EXAMPLES: [(&str, &str); 5] = [
@@ -104,6 +106,18 @@ impl Base {
     }
 }
 
+/// How much of a frame goes into a circuit that runs a program.
+const FRAME: Duration = Duration::from_millis(12);
+
+/// A processor of the learner's that runs the program.
+struct Trial {
+    /// The name of its cell.
+    name: String,
+    cpu: Cpu,
+    /// It hasn't been stopped.
+    running: bool,
+}
+
 /// What to do once the learner has said that their program may go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Replace {
@@ -128,6 +142,10 @@ pub struct Programs {
     read: Option<String>,
     made: Result<Program, Vec<Problem>>,
     cpu: Machine,
+    /// The learner has asked for their own processor.
+    wanted: bool,
+    /// Their processor, or why it can't run anything.
+    trial: Option<Result<Trial, String>>,
     /// It is going on by itself.
     running: bool,
     /// Part of an instruction that is due, when it runs slowly.
@@ -177,6 +195,8 @@ impl Programs {
             read: None,
             cpu: Machine::new(&empty),
             made: Ok(empty),
+            wanted: false,
+            trial: None,
             running: false,
             due: 0.0,
             speed: Speed::Medium,
@@ -293,6 +313,7 @@ impl Programs {
 
     fn restart(&mut self) {
         self.running = false;
+        self.trial = None;
         self.due = 0.0;
         self.follow = true;
         match &self.made {
@@ -323,12 +344,14 @@ impl Programs {
                 self.restart();
             }
             self.running = true;
+            self.trial = None;
             self.due = 1.0;
         }
     }
 
     fn step(&mut self) {
         self.running = false;
+        self.trial = None;
         if self.program().is_some() && !self.is_over() {
             self.cpu.step();
             self.ended = self.is_over();
@@ -349,6 +372,105 @@ impl Programs {
         if let Some((at, ..)) = touched {
             self.look_at = Some(at);
         }
+    }
+
+    /// Whether the learner has just asked to run the program on their own processor.
+    pub fn wants_circuit(&mut self) -> bool {
+        std::mem::take(&mut self.wanted)
+    }
+
+    /// Starts the program on a circuit, whose cell has this name.
+    pub fn try_on(&mut self, name: &str, circuit: Result<Circuit, String>) {
+        self.restart();
+        let Some(program) = self.program() else {
+            return;
+        };
+        let cpu = circuit.and_then(|c| Cpu::new(c, program));
+        self.trial = Some(cpu.map(|cpu| Trial {
+            name: name.to_owned(),
+            cpu,
+            running: true,
+        }));
+    }
+
+    /// Whether the learner's own processor is at work.
+    fn is_trying(&self) -> bool {
+        matches!(&self.trial, Some(Ok(t)) if t.running)
+    }
+
+    /// Lets the learner's processor go on for a while.
+    fn go_on_trying(&mut self, time: Duration) {
+        let Some(Ok(t)) = self
+            .trial
+            .as_mut()
+            .filter(|t| t.as_ref().is_ok_and(|t| t.running))
+        else {
+            return;
+        };
+        let start = Instant::now();
+        while t.running && start.elapsed() < time {
+            t.running = t.cpu.run(5).is_none();
+        }
+        if !t.running {
+            self.follow = true;
+        }
+    }
+
+    /// The line where the learner's processor went wrong.
+    fn wrong_line(&self) -> Option<usize> {
+        let Some(Ok(t)) = &self.trial else {
+            return None;
+        };
+        match t.cpu.outcome() {
+            Some(Outcome::Wrong(m)) => self.program()?.at(m.pc).map(|p| p.line),
+            _ => None,
+        }
+    }
+
+    /// What the learner's processor has done.
+    fn trial(&self, ui: &mut egui::Ui, trial: &Result<Trial, String>) {
+        let red = ui.visuals().error_fg_color;
+        let t = match trial {
+            Ok(t) => t,
+            Err(why) => {
+                ui.strong("Your CPU can't run a program yet");
+                ui.colored_label(red, why);
+                return;
+            }
+        };
+        ui.strong(format!("On your CPU, {}", t.name));
+        let done = t.cpu.reference();
+        if !done.output().is_empty() {
+            ui.add(egui::Label::new(RichText::new(done.output()).monospace()).extend());
+        }
+        let count = |n: u64, what: &str| match n {
+            1 => format!("1 {what}"),
+            n => format!("{n} {what}s"),
+        };
+        let cycles = count(t.cpu.cycles(), "clock cycle");
+        match t.cpu.outcome() {
+            None if t.running => ui.label(format!("{cycles} so far, and all is right")),
+            None => ui.label(format!("Stopped after {cycles}. All was right so far.")),
+            Some(Outcome::Done(_)) => {
+                let steps = count(done.steps(), "instruction");
+                let good = Color32::from_rgb(60, 160, 80);
+                ui.colored_label(good, format!("Every step was right: {steps} in {cycles}."))
+            }
+            Some(Outcome::Fault(why)) => {
+                ui.label("Your CPU did everything right, but the program itself doesn't work.");
+                ui.colored_label(red, why)
+            }
+            Some(Outcome::Wrong(m)) => {
+                let line = self.wrong_line();
+                let line = line.map_or(String::new(), |l| format!(", line {l}"));
+                let here = format!("Something is different in clock cycle {}{line}", m.cycle);
+                ui.colored_label(red, here);
+                if !m.instruction.is_empty() {
+                    ui.monospace(&m.instruction);
+                }
+                ui.add(egui::Label::new(&m.what).wrap())
+            }
+        };
     }
 
     /// Goes on, if it is running. `time` is what has passed since the last time.
@@ -502,6 +624,19 @@ impl Programs {
                 return;
             }
             ui.separator();
+            if self.is_trying() {
+                if ui.button("Stop My CPU").clicked()
+                    && let Some(Ok(t)) = &mut self.trial
+                {
+                    t.running = false;
+                }
+            } else {
+                let mine = ui.add_enabled(ready, egui::Button::new("Test My CPU"));
+                let tip = "Run the program on the CPU in the open schematic, and compare every \
+                           step with what should happen";
+                self.wanted |= mine.on_hover_text(tip).clicked();
+            }
+            ui.separator();
             ui.menu_button("Examples", |ui| {
                 for (i, (name, _)) in EXAMPLES.iter().enumerate() {
                     if ui.button(*name).clicked() {
@@ -556,7 +691,8 @@ impl Programs {
             }
         }
         self.go_on(ctx.input(|i| i.stable_dt).min(0.5));
-        if self.running {
+        self.go_on_trying(FRAME);
+        if self.running || self.is_trying() {
             ctx.request_repaint();
         }
         egui::Panel::right("program state")
@@ -602,10 +738,10 @@ impl Programs {
 
     fn editor(&mut self, ui: &mut egui::Ui) {
         let follow = std::mem::take(&mut self.follow);
-        let current = self.line();
+        let current = self.wrong_line().or(self.line());
         let bad: BTreeSet<usize> = match &self.made {
             Err(problems) => problems.iter().map(|p| p.line).collect(),
-            Ok(_) => BTreeSet::new(),
+            Ok(_) => self.wrong_line().into_iter().collect(),
         };
         egui::ScrollArea::both()
             .id_salt("program text")
@@ -637,19 +773,20 @@ impl Programs {
                         let rect = row.rect().translate(shown.galley_pos.to_vec2());
                         if starts {
                             let area = egui::Rect::from_x_y_ranges(width, rect.y_range());
-                            if current == Some(number) {
+                            let here = current == Some(number);
+                            let fill = if bad.contains(&number) {
+                                Some(ui.visuals().error_fg_color.gamma_multiply(0.2))
+                            } else {
                                 let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.45);
-                                shapes.push(egui::Shape::rect_filled(area, 0.0, fill));
-                                if follow {
-                                    // Some lines around it as well.
-                                    let near = rect.expand2(egui::vec2(0.0, 60.0));
-                                    let at = ui.clip_rect().left();
-                                    let near = egui::Rect::from_x_y_ranges(at..=at, near.y_range());
-                                    ui.scroll_to_rect(near, None);
-                                }
-                            } else if bad.contains(&number) {
-                                let fill = ui.visuals().error_fg_color.gamma_multiply(0.2);
-                                shapes.push(egui::Shape::rect_filled(area, 0.0, fill));
+                                here.then_some(fill)
+                            };
+                            shapes.extend(fill.map(|f| egui::Shape::rect_filled(area, 0.0, f)));
+                            if here && follow {
+                                // Some lines around it as well.
+                                let near = rect.expand2(egui::vec2(0.0, 60.0));
+                                let at = ui.clip_rect().left();
+                                let near = egui::Rect::from_x_y_ranges(at..=at, near.y_range());
+                                ui.scroll_to_rect(near, None);
                             }
                             self.line_number(ui, gutter.left(), rect, number);
                         }
@@ -716,6 +853,10 @@ impl Programs {
                             ui.label(&p.text);
                         });
                     }
+                    return;
+                }
+                if let Some(trial) = &self.trial {
+                    self.trial(ui, trial);
                     return;
                 }
                 ui.strong("Output");
@@ -1206,6 +1347,68 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The circuit of the example, with a cell changed by hand.
+    fn processor(change: impl Fn(&mut iclp_db::Schematic)) -> Circuit {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/riscv32.iclp");
+        let lib = iclp_io::native::load(file.as_ref()).unwrap().library;
+        let cell = lib.find_cell("riscv32").unwrap();
+        let mut doc = iclp_db::Document::new(lib);
+        let mut s = doc
+            .library()
+            .cell(cell)
+            .unwrap()
+            .schematic()
+            .unwrap()
+            .clone();
+        change(&mut s);
+        let mut edit = doc.edit("Change");
+        edit.set_schematic(cell, Some(s)).unwrap();
+        edit.commit();
+        let tech = iclp_tech::bundled("iclp-edu").unwrap();
+        let drawn = iclp_schematic::circuit(doc.library(), cell, &tech).unwrap();
+        Circuit::from_netlist(&drawn.netlist, &tech)
+    }
+
+    #[test]
+    fn a_program_runs_on_the_learners_cpu() {
+        let mut p = screen("li a0, 1\nli a1, 2\nadd a0, a0, a1\n");
+        let finish = |p: &mut Programs| {
+            while p.is_trying() {
+                p.go_on_trying(FRAME);
+            }
+            let Some(Ok(t)) = &p.trial else {
+                panic!("it doesn't run")
+            };
+            t.cpu.outcome().cloned()
+        };
+        p.try_on("riscv32", Ok(processor(|_| {})));
+        assert!(p.is_trying());
+        assert!(matches!(finish(&mut p), Some(Outcome::Done(_))));
+        assert_eq!(p.wrong_line(), None);
+        // Without the second register, 1 + 2 is something else.
+        let broken = processor(|s| {
+            for part in &mut s.parts {
+                if part.symbol.name() == Some("USE_RS2*32") {
+                    part.symbol = iclp_db::Symbol::Name("GND*32".into());
+                }
+            }
+        });
+        p.try_on("riscv32", Ok(broken));
+        assert!(matches!(finish(&mut p), Some(Outcome::Wrong(_))));
+        assert_eq!(p.wrong_line(), Some(3));
+        // It is forgotten as soon as something else happens.
+        p.step();
+        assert!(p.trial.is_none());
+        p.try_on("empty", Err("There is nothing in it".into()));
+        assert!(!p.is_trying() && matches!(p.trial, Some(Err(_))));
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            p.toolbar(ui);
+            p.show(ui);
+        });
+        output.textures_delta.clear();
     }
 
     #[test]

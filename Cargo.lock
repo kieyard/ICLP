@@ -1458,6 +1458,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "iclp-academy",
+ "iclp-cpu",
  "iclp-db",
  "iclp-drc",
  "iclp-edit",
