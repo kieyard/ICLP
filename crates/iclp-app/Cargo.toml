@@ -26,6 +26,7 @@ iclp-sim.workspace = true
 iclp-io.workspace = true
 iclp-edit.workspace = true
 iclp-render.workspace = true
+iclp-riscv.workspace = true
 eframe.workspace = true
 rfd.workspace = true
 serde.workspace = true

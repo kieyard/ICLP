@@ -52,3 +52,14 @@ hand. ICLP's **Compare** button checks a layout against them.
 | [`mark_lonely_contacts.py`](python/mark_lonely_contacts.py) | For **Script > Run Script** in the app: marks contacts that have no other close by |
 | [`generators/`](python/generators) | Cells from a few numbers: a ring oscillator with any number of stages, and a guard ring of any size |
 | [`report.py`](python/report.py) | The size of each design, and whether it keeps the rules |
+
+[`programs/`](programs) has RISC-V programs. They are also under **Examples** on the app's program
+screen (**Shift+P**), and `iclp-cli run` runs them:
+
+| File | What it does |
+|------|--------------|
+| [`sum.s`](programs/sum.s) | Adds up 1 to 10 |
+| [`hello.s`](programs/hello.s) | Prints a text that is in memory |
+| [`multiply.s`](programs/multiply.s) | Multiplies with shifts and adds, as RV32I has no instruction for it |
+| [`fibonacci.s`](programs/fibonacci.s) | Prints the first 20 Fibonacci numbers |
+| [`sort.s`](programs/sort.s) | Sorts a list in memory |

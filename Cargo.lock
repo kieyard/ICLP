@@ -1464,6 +1464,7 @@ dependencies = [
  "iclp-geom",
  "iclp-io",
  "iclp-render",
+ "iclp-riscv",
  "iclp-schematic",
  "iclp-sim",
  "iclp-tech",
@@ -1482,6 +1483,7 @@ dependencies = [
  "iclp-extract",
  "iclp-geom",
  "iclp-io",
+ "iclp-riscv",
  "iclp-schematic",
  "iclp-sim",
  "iclp-tech",
@@ -1594,6 +1596,13 @@ dependencies = [
  "iclp-tech",
  "pollster",
  "wgpu",
+]
+
+[[package]]
+name = "iclp-riscv"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]

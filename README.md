@@ -54,6 +54,8 @@ In the app:
 - **Look:** **N** light up a net, **T** show the transistors, **P** simulate, **C** compare with
   a netlist, **X** see the layout from the side, **K** show placed cells as black boxes, **F** zoom
   to fit.
+- **Program:** **Shift+P** opens a screen where you write a program for a RISC-V processor and watch
+  it run. **F5** run or pause, **F10** one step, **Shift+F10** one step back.
 
 Scroll to zoom, and drag with the middle or right button to pan. Click a layer in the palette
 to draw on it.
@@ -68,6 +70,7 @@ to draw on it.
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
 | [`iclp-schematic`](crates/iclp-schematic) | Schematics: what the symbols look like, what the wires join, and editing them |
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, how fast a clock can be, and real voltages through ngspice |
+| [`iclp-riscv`](crates/iclp-riscv) | RISC-V (RV32I): an assembler that explains mistakes, and a reference processor that runs programs one instruction at a time, forwards and backwards |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
 | [`iclp-io`](crates/iclp-io) | File formats: native `.iclp`, GDSII read/write, and import of files from the original Python ICLP |
 | [`iclp-edit`](crates/iclp-edit) | Editing without a window: zoom/pan maths, grid snap, picking, selection, and the drawing and editing tools |
@@ -137,6 +140,13 @@ To see how long the outputs take to change, install [ngspice](https://ngspice.so
 ```sh
 cargo run -p iclp-cli -- spice examples/inverter.iclp
 cargo run -p iclp-cli -- spice examples/inverter.iclp --sweep A
+```
+
+To run a RISC-V program, or see the instructions it turns into:
+
+```sh
+cargo run -p iclp-cli -- run examples/programs/fibonacci.s
+cargo run -p iclp-cli -- asm examples/programs/fibonacci.s
 ```
 
 To estimate how long the slowest signal takes and how fast a clock can be, without ngspice:

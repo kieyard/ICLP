@@ -58,6 +58,7 @@ iclp/
 │   ├── iclp-sim/           # simulation (switch-level, logic, SPICE bridge)
 │   ├── iclp-io/            # file formats
 │   ├── iclp-edit/          # editing commands, tools, undo/redo, selection
+│   ├── iclp-riscv/         # RISC-V assembler and reference processor
 │   ├── iclp-python/        # the `iclp` Python package
 │   ├── iclp-render/        # GPU renderer for layouts
 │   ├── iclp-academy/       # lesson engine
