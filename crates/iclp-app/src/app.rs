@@ -81,6 +81,7 @@ enum Command {
     ExportCif,
     ExportPicture,
     ExportNetlist,
+    ExportVerilog,
     KeepCell,
     Quit,
     Undo,
@@ -652,13 +653,38 @@ impl IclpApp {
         }
     }
 
+    /// Saves the open cell as Verilog: its schematic, or else its layout.
+    fn export_verilog(&mut self) {
+        let lib = self.session.library();
+        let text = match iclp_verilog::write(lib, self.session.cell(), &self.tech) {
+            Ok(text) => text,
+            Err(e) => {
+                self.error("Could not export this cell".into(), format!("{e}."));
+                return;
+            }
+        };
+        let picked = rfd::FileDialog::new()
+            .set_title("Export Verilog")
+            .add_filter("Verilog", &["v"])
+            .set_file_name(self.export_name("v"))
+            .save_file();
+        let Some(path) = picked else { return };
+        let path = files::with_extension(path, "v");
+        if let Err(e) = std::fs::write(&path, text) {
+            self.error(
+                format!("Could not export {}", path.display()),
+                e.to_string(),
+            );
+        }
+    }
+
     /// Opens a netlist to compare the cell with.
     fn open_netlist(&mut self) {
         let picked = rfd::FileDialog::new()
             .set_title("Compare with a netlist")
             .add_filter(
-                "SPICE netlist",
-                &["sp", "spice", "cir", "ckt", "net", "cdl"],
+                "Netlists",
+                &["sp", "spice", "cir", "ckt", "net", "cdl", "v", "sv"],
             )
             .pick_file();
         let Some(path) = picked else { return };
@@ -780,6 +806,7 @@ impl IclpApp {
             Command::ExportCif => self.export("CIF", "cif"),
             Command::ExportPicture => self.export_picture(),
             Command::ExportNetlist => self.export_netlist(),
+            Command::ExportVerilog => self.export_verilog(),
             Command::KeepCell => self.ask_to_keep(),
             Command::Quit if self.rule_unfinished() => {}
             Command::Quit => {
@@ -2170,6 +2197,9 @@ impl IclpApp {
                 }
                 if item(ui, "Export SPICE Netlist…", None, true) {
                     commands.push(Command::ExportNetlist);
+                }
+                if item(ui, "Export Verilog…", None, true) {
+                    commands.push(Command::ExportVerilog);
                 }
                 ui.separator();
                 if item(ui, "Quit", Some(&QUIT), true) {

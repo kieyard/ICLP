@@ -120,7 +120,7 @@ fn expand(
                         1 => title.clone(),
                         _ => format!("{title}[{copy}]"),
                     };
-                    add(&mut out, &sub, &title, &pins, tech)?;
+                    insert(&mut out, &sub, &title, &pins, tech)?;
                     if out.parts.len() > MOST {
                         break;
                     }
@@ -141,8 +141,9 @@ fn expand(
     })
 }
 
-/// Adds everything in a cell, with its pins on the wires of `out`.
-fn add(
+/// Adds everything in a cell to a circuit. Each of `pins` is the name of a pin,
+/// and the wire of `out` that it is on. Supplies are joined by name.
+pub fn insert(
     out: &mut Netlist,
     sub: &Netlist,
     title: &str,
@@ -196,6 +197,12 @@ fn add(
         ..p.clone()
     }));
     Ok(())
+}
+
+/// The circuit of a cell: what its schematic says, or else its layout.
+pub fn netlist(lib: &Library, cell: CellId, tech: &Technology) -> Result<Netlist, String> {
+    let found = inside(lib, cell, tech, &mut Known::new())?;
+    Ok(Rc::unwrap_or_clone(found))
 }
 
 /// The circuit of a cell's schematic. Cells in it are looked into: at their

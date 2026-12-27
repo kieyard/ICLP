@@ -43,11 +43,29 @@ the first milestone.
 | **CIF** (`.cif`) | M2 ✅ | M2 ✅ | Simple text format, good for teaching ("look, this is what a layout file is"). |
 | **LEF/DEF** | M6 | M6 | Abstract cell views and placed/routed designs, needed for OpenROAD integration. |
 | **SPICE netlist** | M3 | M3 | Extraction output, LVS reference, ngspice simulation. |
-| **Verilog (structural)** | M5 | M5 | LVS reference for standard-cell designs; capstone flow. |
+| **Verilog (structural)** | M5 ✅ | M5 ✅ | LVS reference for standard-cell designs; capstone flow. See below. |
 | **SVG/PNG** | — | M2 ✅ | Export pictures for reports and lessons. |
 | **Legacy ICLP Python `.txt`** | M1 ✅ | — | Import designs from the original version (rectangles + material; the example files from the `archive/python-original` branch are test fixtures). One 20-pixel grid square becomes one lambda, y is flipped, and materials map to `iclp-edu` layers. `P-substrate` is skipped with an explanation, because the substrate is never drawn. |
 
 (M-numbers refer to milestones in [07-roadmap.md](07-roadmap.md).)
+
+## Verilog in detail
+
+`iclp-verilog` reads modules made of gates, transistors, other modules and `assign` with
+`& | ^ ~ ?:` and the like, also with buses and rows of copies. That is what Yosys writes after
+synthesis. Anything that describes what a circuit *does* (`always`, `+`) is refused with an
+explanation, and so are parameters.
+
+- A module that isn't in the file can be a cell of the design. Gates with one or two inputs are
+  taken from ICLP's ready-made circuits. So a layout can be compared with a few lines of gates.
+- A schematic is written with one module per cell, and buses and copies stay as they are. A cell
+  that only has a layout is written with its transistors.
+- `nmos` and `pmos` work in one direction, so the end nearer to the supply is written as the source.
+  Only transistors that pass signals both ways become `tranif1` and `tranif0`. Icarus Verilog 12
+  gets a chain of those wrong, even two inverters.
+- Checked with `scripts/check_verilog_with_icarus.py`: Icarus Verilog calculates with the gates, the
+  8-bit adder and the 32-bit ALU that ICLP wrote. This isn't part of CI.
+- Verilog isn't turned into a schematic, as nothing in it says where the symbols should go.
 
 ## GDSII support in detail
 

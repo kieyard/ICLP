@@ -60,7 +60,7 @@ or a Verilog gate-level netlist for standard-cell designs).
 Until M4, references come from:
 - Lesson-provided netlists
 - SPICE files
-- Verilog (structural) netlists
+- Verilog (structural) netlists ✅
 - A simple text "netlist builder" in the Academy for early lessons
   (e.g. `nmos(g=A, d=Y, s=VSS)`)
 

@@ -105,7 +105,7 @@ fn takes(s: &Symbol) -> (Vec<usize>, usize) {
 
 /// The wires that one of `copies` cells takes at a pin with `each` wires: some
 /// of its own, or the same as all of them. `None` if the wires don't go round.
-pub(crate) fn share(wires: &[usize], each: usize, copies: usize, copy: usize) -> Option<&[usize]> {
+pub fn share(wires: &[usize], each: usize, copies: usize, copy: usize) -> Option<&[usize]> {
     if wires.len() == each * copies {
         wires.get(copy * each..(copy + 1) * each)
     } else {

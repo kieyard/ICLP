@@ -177,8 +177,9 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
    same results as QEMU. ✅ Done.
 8. **Lessons E13:** instructions, their encoding, and real programs. ✅ Learners run and
    write programs in the lessons, and make and read instructions bit by bit.
-9. **Structural Verilog**, read and written, with an event-driven gate-level simulator that has
-   delays.
+9. **Structural Verilog**, in two halves:
+   - ✅ Read and written, and layouts can be compared with it.
+   - An event-driven gate-level simulator that has delays.
 10. **GF180MCU** technology, and lesson B04.13, which waits for it.
 11. **OASIS** files.
 

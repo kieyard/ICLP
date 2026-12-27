@@ -1876,3 +1876,48 @@ fn mistakes_in_program_steps_are_reported() {
         assert!(text.contains(part), "{part}: {text}");
     }
 }
+
+/// Schematics with buses, copies and cells in cells come back from Verilog as
+/// they were.
+#[test]
+fn schematics_of_lessons_can_be_written_as_verilog() {
+    let (mut written, mut most) = (0, 0);
+    for (lesson, tech) in lessons() {
+        let mut before = None;
+        for step in 0..lesson.steps.len() {
+            // With what the learner should draw, if there is something.
+            let player = Player::new(lesson.clone(), step);
+            let layout = match player.solution() {
+                Some(l) => l.clone(),
+                None => lesson.layout_at(step),
+            };
+            let (lib, top) = layout.to_library(&tech);
+            let cell = lib.cell(top).unwrap();
+            let now = cell.schematic().cloned();
+            if now.is_none() || now == before {
+                continue;
+            }
+            before = now;
+            // Some are only begun.
+            let Ok(drawn) = iclp_schematic::circuit(&lib, top, &tech) else {
+                continue;
+            };
+            let text = iclp_verilog::write(&lib, top, &tech).unwrap();
+            let id = format!("{}-{}", lesson.id, step + 1);
+            // To try them with other tools.
+            if let Some(folder) = std::env::var_os("ICLP_WRITE_VERILOG") {
+                let path = std::path::Path::new(&folder).join(format!("{id}.v"));
+                std::fs::write(path, &text).unwrap();
+            }
+            let read = iclp_verilog::netlist(&text, Some(cell.name()), &tech, &|_| None).unwrap();
+            assert_eq!(read.parts.len(), drawn.netlist.parts.len(), "{id}");
+            assert!(read.is_same(&drawn.netlist, &tech), "{id}: {text}");
+            written += 1;
+            most = most.max(read.parts.len());
+        }
+    }
+    assert!(
+        written > 20 && most > 5_000,
+        "{written}, {most} transistors"
+    );
+}

@@ -32,8 +32,8 @@ USAGE:
     iclp-cli info <FILE> [--tech <TECH>] [--json [--geometry]]
     iclp-cli drc <FILE> [--tech <TECH>] [--json]
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
-    iclp-cli netlist <FILE> [OUTPUT.sp] [--tech <TECH>] [--cell <CELL>]
-    iclp-cli lvs <FILE> [--netlist <NETLIST.sp>] [--tech <TECH>] [--cell <CELL>]
+    iclp-cli netlist <FILE> [OUTPUT.sp|OUTPUT.v] [--tech <TECH>] [--cell <CELL>]
+    iclp-cli lvs <FILE> [--netlist <NETLIST.sp|NETLIST.v>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli speed <FILE> [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
@@ -55,12 +55,13 @@ are joined to each other and names in several separate parts, and counts the
 transistors.
 
 `netlist` writes the circuit of one cell as a SPICE netlist, for circuit
-simulators. Without an output file it is printed.
+simulators. Without an output file it is printed. If the output file ends in .v,
+it is structural Verilog, with a module for every cell in the schematic.
 
-`lvs` compares a cell's circuit with a SPICE netlist, or without --netlist with
+`lvs` compares a cell's circuit with a SPICE netlist or structural Verilog, or without --netlist with
 the schematic of the same cell (layout versus schematic),
-and exits with 1 if they differ. If the netlist has several subcircuits, the one
-with the cell's name is used.
+and exits with 1 if they differ. If the netlist has several subcircuits or
+modules, the one with the cell's name is used.
 
 `truth` tries every combination of a cell's inputs and prints its truth table.
 If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
@@ -701,8 +702,12 @@ fn netlist(args: &Args) -> Result<(), String> {
     let (loaded, tech) = read(input, args.tech.as_deref())?;
     let lib = &loaded.library;
     let cell = one_cell(args, lib)?;
-    let circuit = iclp_schematic::laid_out(lib, cell, &tech);
-    let text = iclp_extract::spice(&circuit, lib, cell, &tech);
+    let text = if output.is_some_and(|o| iclp_verilog::is_verilog(o)) {
+        iclp_verilog::write(lib, cell, &tech)?
+    } else {
+        let circuit = iclp_schematic::laid_out(lib, cell, &tech);
+        iclp_extract::spice(&circuit, lib, cell, &tech)
+    };
     // Warnings are in the file too, but nobody would see them there.
     for line in text.lines().filter_map(|l| l.strip_prefix("* WARNING: ")) {
         eprintln!("warning: {line}");
@@ -732,7 +737,7 @@ fn lvs(args: &Args) -> Result<bool, String> {
             let at = |e: String| format!("{}: {e}", netlist.display());
             let bytes = std::fs::read(netlist).map_err(|e| at(e.to_string()))?;
             let text = String::from_utf8_lossy(&bytes);
-            iclp_extract::Netlist::from_spice(&text, Some(name), &tech).map_err(at)?
+            iclp_verilog::wanted(&text, name, lib, &tech).map_err(at)?
         }
         (None, Some(_)) => {
             let drawn = iclp_schematic::circuit(lib, id, &tech);

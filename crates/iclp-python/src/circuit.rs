@@ -188,7 +188,7 @@ pub fn wanted(
             Some(Err(e)) => Err(error(format!("the schematic of {name}: {e}"))),
             None => Err(PyValueError::new_err(format!(
                 "{name} has no schematic, so say what it should be, such as \"inverter\" or the \
-                 name of a SPICE file"
+                 name of a SPICE or Verilog file"
             ))),
         };
     };
@@ -197,7 +197,8 @@ pub fn wanted(
         return known.netlist(tech).map_err(error);
     }
     if text.contains('\n') {
-        return Netlist::from_spice(&text, Some(name), tech).map_err(error);
+        let read = shared.read(|lib| iclp_verilog::wanted(&text, name, lib, tech));
+        return read.map_err(error);
     }
     if !circuit.exists() {
         return Err(PyValueError::new_err(format!(
@@ -205,7 +206,9 @@ pub fn wanted(
         )));
     }
     let bytes = std::fs::read(&circuit)?;
-    Netlist::from_spice(&String::from_utf8_lossy(&bytes), Some(name), tech)
+    let read = String::from_utf8_lossy(&bytes);
+    shared
+        .read(|lib| iclp_verilog::wanted(&read, name, lib, tech))
         .map_err(|e| error(format!("{text}: {e}")))
 }
 

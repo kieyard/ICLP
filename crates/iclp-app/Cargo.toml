@@ -17,6 +17,7 @@ path = "src/main.rs"
 iclp-geom.workspace = true
 iclp-db.workspace = true
 iclp-tech.workspace = true
+iclp-verilog.workspace = true
 iclp-academy.workspace = true
 iclp-drc.workspace = true
 iclp-extract.workspace = true
