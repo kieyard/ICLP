@@ -1921,3 +1921,65 @@ fn schematics_of_lessons_can_be_written_as_verilog() {
         "{written}, {most} transistors"
     );
 }
+
+/// The gate-level simulator gives the same on every wire as the one that looks
+/// at every transistor.
+#[test]
+fn whole_gates_do_the_same_as_their_transistors() {
+    let sky = iclp_tech::bundled("sky130").unwrap();
+    for (cell, cycles) in [("pc32", 8), ("alu32", 12), ("regfile32", 3)] {
+        let (lib, top) = cell_of(cell, &sky);
+        let circuit = iclp_extract::circuit(&lib, top, &sky);
+        let mut slow = iclp_sim::Simulator::new(&circuit, &sky);
+        let pins = iclp_sim::Pins::new(&circuit, &slow);
+        let clock = pins.clock();
+        let of = |clocks: bool| {
+            let all = pins.inputs.iter().enumerate();
+            let some = all.filter(move |(i, _)| (Some(*i) == clock) == clocks);
+            some.flat_map(|(_, p)| p.nets.clone())
+                .collect::<Vec<usize>>()
+        };
+        let (clock, others) = (of(true), of(false));
+        let mut quick = iclp_sim::Network::from_circuit(&circuit, &sky, true)
+            .unwrap()
+            .finish();
+        for net in clock.iter().chain(&others) {
+            slow.set(*net, Some(false));
+            quick.set(*net, Some(false));
+        }
+        slow.settle();
+        // What is in the registers at first.
+        quick.wake(|net| slow.level(net).bit());
+        assert!(quick.settle());
+        let mut state = 0x2545_F491_4F6C_DD1D_u64;
+        let mut random = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state >> 30 & 1 == 1
+        };
+        let mut seen = 0;
+        for step in 0..3 * cycles {
+            let mut changes: Vec<(usize, bool)> = Vec::new();
+            match step % 3 {
+                0 => changes.extend(others.iter().map(|n| (*n, random()))),
+                n => changes.extend(clock.iter().map(|c| (*c, n == 1))),
+            }
+            for (net, level) in changes {
+                slow.set(net, Some(level));
+                quick.set(net, Some(level));
+            }
+            slow.settle();
+            assert!(quick.settle());
+            for net in 0..circuit.nets.len() {
+                let Some(level) = quick.level(net) else {
+                    continue;
+                };
+                let name = circuit.nets.name(net);
+                assert_eq!(level, slow.level(net), "{cell}, step {step}: {name}");
+                seen += 1;
+            }
+        }
+        assert!(seen > 1000, "{cell}: {seen}");
+    }
+}

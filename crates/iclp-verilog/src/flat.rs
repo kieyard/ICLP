@@ -576,7 +576,7 @@ impl<'a> Scope<'_, 'a> {
         for (to, from) in to.into_iter().zip(value) {
             let from = match delay {
                 None => from,
-                Some(_) => self.gate(Gate::Buf, vec![from], delay)?,
+                Some(_) => self.gate(Gate::Assign, vec![from], delay)?,
             };
             self.b.join(to, from);
         }
@@ -681,12 +681,12 @@ impl<'a> Scope<'_, 'a> {
                 delay,
             };
             match what {
-                What::Switch(channel, about) => {
+                What::Switch(channel, about, delay) => {
                     let kind = Kind::Switch {
                         channel: *channel,
                         about: about.clone(),
                     };
-                    self.b.part(part(kind, joins, None))?;
+                    self.b.part(part(kind, joins, *delay))?;
                 }
                 // The last one is the input, and all others are outputs.
                 What::Gate(g @ (Gate::Not | Gate::Buf), delay) => {

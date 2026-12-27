@@ -15,6 +15,7 @@ mod flat;
 mod lex;
 mod netlist;
 mod parse;
+mod simulate;
 mod write;
 
 use iclp_db::Library;
@@ -25,6 +26,7 @@ use std::path::Path;
 pub use flat::{Flat, Kind, Part};
 pub use netlist::netlist;
 pub use parse::{Direction, Gate, Source, read};
+pub use simulate::{Model, simulate};
 pub use write::write;
 
 /// Whether a file should be Verilog, going by its name.

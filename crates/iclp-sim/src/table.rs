@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::{Formula, Level, Simulator};
 use iclp_extract::Circuit;
+use std::ops::RangeInclusive;
 
 /// The most inputs to try every combination of: more than 1000 rows help nobody.
 pub const MOST_INPUTS: usize = 10;
@@ -46,11 +47,14 @@ pub struct Bus {
 }
 
 impl Bus {
-    /// The fewest and the most wires that are worth writing as a number.
-    const BITS: std::ops::RangeInclusive<usize> = 4..=48;
-
     /// Finds the numbers in a list of pins, which is in the order of [`Pins`].
+    /// Fewer than four wires are easier to read one by one.
     pub fn all(pins: &[Pin]) -> Vec<Bus> {
+        Bus::with_bits(pins, 4..=48)
+    }
+
+    /// The same for numbers with this many bits, of up to 64.
+    pub fn with_bits(pins: &[Pin], wanted: RangeInclusive<usize>) -> Vec<Bus> {
         let mut out: Vec<Bus> = Vec::new();
         let mut start = 0;
         for group in pins.chunk_by(|a, b| a.split().0 == b.split().0) {
@@ -60,7 +64,7 @@ impl Bus {
             let first = usize::from(group[0].split().1.is_none());
             let bits = group.len() - first;
             let numbers = group[first..].iter().map(|p| p.split().1);
-            if numbers.eq((0..).map(Some).take(bits)) && Bus::BITS.contains(&bits) {
+            if numbers.eq((0..).map(Some).take(bits)) && wanted.contains(&bits) {
                 out.push(Bus {
                     name: group[0].split().0.to_owned(),
                     pins: here.skip(first).collect(),
@@ -125,9 +129,14 @@ impl Pins {
             let twin = outputs.iter_mut().find(|o| o.name == p.name);
             twin.map(|o| o.nets.extend(&p.nets)).is_none()
         });
-        out.inputs.sort_by(|a, b| a.order().cmp(&b.order()));
-        out.outputs.sort_by(|a, b| a.order().cmp(&b.order()));
-        out
+        Pins::sorted(out.inputs, out.outputs)
+    }
+
+    /// Pins that are known already, in the same order as in [`new`](Self::new).
+    pub fn sorted(mut inputs: Vec<Pin>, mut outputs: Vec<Pin>) -> Pins {
+        inputs.sort_by(|a, b| a.order().cmp(&b.order()));
+        outputs.sort_by(|a, b| a.order().cmp(&b.order()));
+        Pins { inputs, outputs }
     }
 
     /// The pins that have a level from outside: the inputs, and bit lines, which

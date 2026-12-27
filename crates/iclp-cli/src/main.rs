@@ -13,6 +13,7 @@
 //! ```
 
 mod programs;
+mod simulate;
 
 use iclp_db::Library;
 use iclp_drc::Measured;
@@ -36,6 +37,7 @@ USAGE:
     iclp-cli lvs <FILE> [--netlist <NETLIST.sp|NETLIST.v>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
     iclp-cli speed <FILE> [--tech <TECH>] [--cell <CELL>]
+    iclp-cli simulate <FILE> --steps <STEPS> [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
                   [--tech <TECH>] [--cell <CELL>]
     iclp-cli spice <FILE> [OUTPUT.cir] [--sweep <INPUT>] [--set <A=1,B=0>] [--rest]
@@ -72,6 +74,15 @@ With --expect it exits with 1 if an output is wrong anywhere.
 
 `speed` tries many changes of the inputs, and estimates how long the slowest
 signal takes and how fast a clock can be. It doesn't need ngspice.
+
+`simulate` changes the inputs step by step, and prints what comes out and how
+long that takes. It works with whole gates, so it is quick for big circuits. The
+file can be a layout, a schematic or structural Verilog with its delays. Steps
+are separated by semicolons, and all inputs start at 0:
+    --steps \"A=200, B=0x1F; CIN=1; tick; tick 5\"
+A number goes to pins that count on, such as A0 to A7. `tick` raises the clock
+and lowers it again. Z lets go of a pin that works both ways. It exits with 1 if a
+signal never settles.
 
 `flow` draws a state-flow diagram: every wire in the colour of its level, every
 transistor marked ON or OFF, and how the level reaches one wire.
@@ -115,6 +126,7 @@ OPTIONS:
                     Can be given once for each output.
     --set <LEVELS>  Levels for the inputs, such as A=1,B=0. The others are 0.
     --show <WIRE>   The wire to explain. Default: the first output.
+    --steps <STEPS> What to change, one step after the other.
     --sweep <INPUT> The input to raise. --set says what the others are.
     --rest          Hold every combination, and see what leaks.
     --step <NS>     How long to wait after every change, in nanoseconds.
@@ -140,6 +152,7 @@ struct Args {
     netlist: Option<PathBuf>,
     expect: Vec<String>,
     set: Option<String>,
+    steps: Option<String>,
     show: Option<String>,
     sweep: Option<String>,
     rest: bool,
@@ -159,6 +172,7 @@ fn parse_args() -> Result<Args, String> {
     let mut netlist = None;
     let mut expect = Vec::new();
     let mut set = None;
+    let mut steps = None;
     let mut show = None;
     let mut sweep = None;
     let mut rest = false;
@@ -181,6 +195,7 @@ fn parse_args() -> Result<Args, String> {
             }
             "--expect" => expect.push(args.next().ok_or("--expect needs a formula")?),
             "--set" => set = Some(args.next().ok_or("--set needs levels")?),
+            "--steps" => steps = Some(args.next().ok_or("--steps needs steps")?),
             "--show" => show = Some(args.next().ok_or("--show needs a name")?),
             "--rest" => rest = true,
             "--sweep" => sweep = Some(args.next().ok_or("--sweep needs an input")?),
@@ -204,6 +219,7 @@ fn parse_args() -> Result<Args, String> {
         netlist,
         expect,
         set,
+        steps,
         show,
         sweep,
         rest,
@@ -1117,6 +1133,7 @@ fn main() -> ExitCode {
         "drc" => Some(drc(&args)),
         "lvs" => Some(lvs(&args)),
         "truth" => Some(truth(&args)),
+        "simulate" => Some(simulate::simulate(&args)),
         "speed" => Some(speed(&args).map(|()| true)),
         "rules" => Some(rules(&args)),
         "run" => Some(programs::run(&args)),

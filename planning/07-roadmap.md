@@ -179,14 +179,21 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
    write programs in the lessons, and make and read instructions bit by bit.
 9. **Structural Verilog**, in two halves:
    - ✅ Read and written, and layouts can be compared with it.
-   - An event-driven gate-level simulator that has delays.
+   - ✅ An event-driven gate-level simulator that has delays (`iclp-cli simulate`). The capstone's
+     program runner in M6 will use it.
 10. **GF180MCU** technology, and lesson B04.13, which waits for it.
 11. **OASIS** files.
 
 Two choices behind this order:
 - The lessons come before the gate-level simulator, as the switch-level one looks fast enough. A
   clock cycle takes 1.2 ms with 4,000 transistors and 25 ms with 65,000, if they are all counters
-  that switch every time. To be measured again on the ALU.
+  that switch every time. Measured again with random inputs, per clock cycle:
+
+  | Circuit | Transistors | Switch level | Gate level, with delays |
+  |---|---|---|---|
+  | 32-bit program counter | 2,176 | 1.4 ms | 0.07 ms |
+  | 32-bit ALU (one calculation) | 7,308 | 1.7 ms | 0.4 ms |
+  | 32 registers of 32 bits | 15,430 | 19 ms | 0.6 ms |
 - In the big blocks, the learner lays out one bit by hand, and joins the copies in the schematic.
 
 ## M6: The CPU capstone

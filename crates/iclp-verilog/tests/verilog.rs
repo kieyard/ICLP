@@ -3,8 +3,9 @@
 
 use iclp_db::{CellId, Library};
 use iclp_extract::Netlist;
+use iclp_sim::{Bus, Level};
 use iclp_tech::Technology;
-use iclp_verilog::{Direction, Flat, Gate, Kind, netlist, read, wanted, write};
+use iclp_verilog::{Direction, Flat, Gate, Kind, Model, netlist, read, simulate, wanted, write};
 use proptest::prelude::*;
 use std::path::Path;
 
@@ -91,6 +92,115 @@ fn what_yosys_writes_can_be_read() {
         let less = u64::from(signed(a) < signed(b));
         assert_eq!(run(&c, i), sum | less << 5, "{a} {b} {s}");
     }
+}
+
+/// Sets a number and says when nothing changes any more.
+fn set(m: &mut Model, name: &str, number: u64) {
+    for bus in Bus::with_bits(&m.pins.inputs, 1..=64) {
+        if bus.name == name {
+            for (bit, pin) in bus.pins.iter().enumerate() {
+                let level = number >> bit & 1 == 1;
+                m.sim.set(m.pins.inputs[*pin].nets[0], Some(level));
+            }
+            return;
+        }
+    }
+    let pin = m.pins.inputs.iter().find(|p| p.name == name).unwrap();
+    m.sim.set(pin.nets[0], Some(number == 1));
+}
+
+/// A number, or a single wire.
+fn get(m: &Model, name: &str) -> Option<u64> {
+    let bit = |p: usize| m.sim.level(m.pins.outputs[p].nets[0]).unwrap().bit();
+    let buses = Bus::with_bits(&m.pins.outputs, 1..=64);
+    match buses.iter().find(|b| b.name == name) {
+        Some(bus) => bus.number(bit),
+        None => bit(m.pins.outputs.iter().position(|p| p.name == name).unwrap()).map(u64::from),
+    }
+}
+
+fn model(text: &str) -> Model {
+    simulate(text, None, &edu(), &|_| None).unwrap()
+}
+
+/// As in `values_mean_what_verilog_says`.
+#[test]
+fn gates_are_simulated() {
+    let mut m = model(include_str!("files/values.v"));
+    let mut sum = 0;
+    for i in 0..512 {
+        set(&mut m, "a", i & 15);
+        set(&mut m, "b", i >> 4 & 15);
+        set(&mut m, "s", i >> 8);
+        assert!(m.sim.settle());
+        // Pin 3 of w1 is w13.
+        let w = |n: u64| -> u64 {
+            let bit = |b: u64| {
+                let name = format!("w{n}{b}");
+                let pin = m.pins.outputs.iter().find(|p| p.name == name).unwrap();
+                u64::from(m.sim.level(pin.nets[0]) == Some(Level::One)) << b
+            };
+            (0..7).map(bit).sum()
+        };
+        let all = (w(0) * 3 + w(1) * 5 + w(2) * 7) + (w(3) * 11 + w(4) * 13 + w(5) * 17);
+        sum = (sum * 31 + all) % 1_000_003;
+    }
+    assert_eq!(sum, 141_809);
+}
+
+/// The carry goes through every bit, and each takes as long as the file says.
+#[test]
+fn delays_add_up() {
+    let mut m = model(ADDER);
+    for name in ["A", "B", "CIN"] {
+        set(&mut m, name, 0);
+    }
+    assert!(m.sim.settle());
+    set(&mut m, "A", 255);
+    assert!(m.sim.settle());
+    let start = m.sim.now();
+    set(&mut m, "CIN", 1);
+    assert!(m.sim.settle());
+    assert_eq!((get(&m, "S"), get(&m, "COUT")), (Some(0), Some(1)));
+    // Seven carries of 20 ps, and an xor that falls in 40 ps.
+    let took = (m.sim.last_change() - start) * 1e12;
+    assert!((took - 180.0).abs() < 1e-3, "{took}");
+}
+
+/// Transistors, gates and cells of the design in one file.
+#[test]
+fn transistors_and_cells_are_simulated() {
+    let text = "`timescale 1ns/1ns
+        module latch(input D, input EN, output Q, output [1:0] K);
+        wire off, x, qn;
+        not (off, EN);
+        nmos #2 (x, D, EN);
+        pmos #2 (x, D, off);
+        tranif1 (x, Q, off);
+        tranif0 (x, Q, EN);
+        INVERTER a(.A(x), .Y(qn)), b(.A(qn), .Y(Q));
+        bufif1 (K[0], D, EN);
+        bufif1 (K[0], 1'b0, off);
+        endmodule";
+    let mut m = model(text);
+    let mut step = |d, en| {
+        let start = m.sim.now();
+        set(&mut m, "D", d);
+        set(&mut m, "EN", en);
+        assert!(m.sim.settle());
+        let k = m.pins.outputs.iter().find(|p| p.name == "K1").unwrap();
+        assert_eq!(m.sim.level(k.nets[0]), Some(Level::Floating));
+        let took = ((m.sim.last_change() - start) * 1e9).round();
+        (get(&m, "Q"), get(&m, "K0"), took)
+    };
+    assert_eq!(step(1, 0).0, None);
+    assert_eq!(step(1, 1), (Some(1), Some(1), 2.0));
+    assert_eq!(step(1, 0), (Some(1), Some(0), 0.0));
+    assert_eq!(step(0, 0), (Some(1), Some(0), 0.0));
+    assert_eq!(step(0, 1), (Some(0), Some(0), 2.0));
+    let wrong = text.replace("b(.A(qn)", "b(.B(qn)");
+    let e = simulate(&wrong, None, &edu(), &|_| None).unwrap_err();
+    assert!(e.contains("line 9: INVERTER has no pin B"), "{e}");
 }
 
 const ADDER: &str = "
@@ -351,6 +461,12 @@ proptest! {
         if let Ok(source) = read(&text) {
             let _ = source.flatten(None);
             let _ = netlist(&text, None, &edu(), &|_| None);
+            if let Ok(mut model) = simulate(&text, None, &edu(), &|_| None) {
+                for pin in &model.pins.inputs {
+                    model.sim.set(pin.nets[0], Some(true));
+                }
+                model.sim.settle();
+            }
         }
     }
 }

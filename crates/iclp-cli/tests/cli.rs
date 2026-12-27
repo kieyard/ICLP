@@ -300,3 +300,61 @@ fn a_technology_beside_the_design_is_used() {
     std::fs::write(folder.join("strict.toml"), tech).unwrap();
     assert_eq!(drc().status.code(), Some(1));
 }
+
+#[test]
+fn circuits_are_simulated_step_by_step() {
+    let run = |file: PathBuf, steps: &str| {
+        let mut cli = cli();
+        let out = cli.arg("simulate").arg(file).args(["--steps", steps]);
+        let out = out.output().unwrap();
+        let [text, errors] = [out.stdout, out.stderr].map(|t| String::from_utf8(t).unwrap());
+        (out.status.code(), text, errors)
+    };
+    let (code, text, _) = run(
+        repo("examples/adder8.iclp"),
+        "A=200, B=0x37; CIN=1; A=-1; B0=0",
+    );
+    assert_eq!(code, Some(0), "{text}");
+    let rows: Vec<Vec<&str>> = text
+        .lines()
+        .map(|l| l.split('|').map(str::trim).collect())
+        .collect();
+    assert_eq!(rows[0][1], "A    B   CIN");
+    let sums = rows[2..]
+        .iter()
+        .map(|r| r[2].split_whitespace().take(2).collect::<Vec<_>>());
+    let sums: Vec<Vec<&str>> = sums.collect();
+    assert_eq!(sums, [["0", "255"], ["1", "0"], ["1", "55"], ["1", "54"]]);
+    assert!(rows[3][2].ends_with(" ns"), "{text}");
+
+    let latch = scratch("latch.v");
+    let text = "module latch(input S, R, output Q, N); nor (Q, R, N), (N, S, Q); endmodule";
+    std::fs::write(&latch, text).unwrap();
+    let (_, text, _) = run(latch.clone(), "S=1; S=0; R=1; R=0");
+    let out: Vec<&str> = text
+        .lines()
+        .skip(1)
+        .map(|l| l.rsplit('|').next().unwrap().trim())
+        .collect();
+    assert_eq!(out, ["X  X", "0  1", "0  1", "1  0", "1  0"]);
+    for (steps, about) in [
+        ("A=1", "there is no pin called A"),
+        ("S=2", "S: 2 doesn't fit on 1 wire"),
+        ("S", "should be like A=1"),
+        ("S=q", "isn't a number"),
+        ("tick", "needs an input called CLK"),
+    ] {
+        let (code, _, errors) = run(latch.clone(), steps);
+        assert_eq!(code, Some(2), "{steps}");
+        assert!(errors.contains(about), "{steps}: {errors}");
+    }
+    let ring = scratch("ring.v");
+    std::fs::write(
+        &ring,
+        "module ring(input E, output Y); nand #1 (Y, E, Y); endmodule",
+    )
+    .unwrap();
+    let (code, text, _) = run(ring, "E=1; E=0");
+    assert_eq!(code, Some(1));
+    assert!(text.contains("never settles"), "{text}");
+}
