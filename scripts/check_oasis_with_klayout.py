@@ -343,7 +343,8 @@ def differences(one, two):
                 cell = layout.cell(name)
                 shapes.append(kdb.Region(cell.begin_shapes_rec(li)))
                 found = [s for s in cell.shapes(li).each(kdb.Shapes.STexts)]
-                texts.append(sorted((s.text_string, s.text_pos.x, s.text_pos.y) for s in found))
+                # KLayout keeps only one of several copies in the same place.
+                texts.append(sorted({(s.text_string, s.text_pos.x, s.text_pos.y) for s in found}))
             wrong = (shapes[0] ^ shapes[1]).merged()
             if wrong.area():
                 out.append(f"cell {name} layer {layer}/{datatype}: shapes differ in {wrong.bbox()}")
