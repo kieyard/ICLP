@@ -177,7 +177,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
-| `program` | writes a RISC-V program, and runs it to its end | `solution` and `hint`; can have `gives`, `prints`, `uses` and `[[step.try]]`; see below |
+| `program` | writes a RISC-V program, and runs it to its end | `solution` and `hint`; can have `gives`, `leaves`, `prints`, `uses` and `[[step.try]]`; see below |
 | `encode` | clicks the bits of an instruction until it is the right one | `shows` (what the bits are at first), `target`, `reply`, `hint` |
 | `decode` | types which instruction some bits are | `shows` (the answer), `reply`, `hint` |
 | `write_rule` | writes a design rule, which is tried out on hidden layouts | `rule` (its name), `solution`, `hint`, one or more `[[step.fine]]` and `[[step.wrong]]`; see below |
@@ -200,6 +200,7 @@ twice:  add a0, a0, a0
         ret
 '''
 gives = { a0 = 0 }                           # what is in some registers at the end
+leaves = { list = [1, 2] }                   # words in memory at the end, from a label on
 prints = "42"                                # what the program prints
 uses = ["add"]                               # instructions that have to be in it
 hint = "Add the number to itself."
@@ -337,7 +338,8 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `combs` | `wafers` (0 for 10, 1 for 100, 2 for 1,000), `gap` | `tested`, `shorts`, `yield`, `good` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and
-`>` for asides.
+`>` for asides. Lines of code go between two lines with three backticks. They can be 38 characters
+long.
 
 To try a lesson, check the file and then open it:
 

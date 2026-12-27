@@ -126,6 +126,11 @@ lessons![
     "E13-riscv-isa/2-registers-and-their-names.toml",
     "E13-riscv-isa/3-working-with-numbers.toml",
     "E13-riscv-isa/4-an-instruction-in-32-bits.toml",
+    "E13-riscv-isa/5-fetching-and-storing.toml",
+    "E13-riscv-isa/6-going-another-way.toml",
+    "E13-riscv-isa/7-writing-real-programs.toml",
+    "E13-riscv-isa/8-from-c-to-risc-v.toml",
+    "E13-riscv-isa/9-recap.toml",
 ];
 
 /// Loads the lessons built into ICLP.

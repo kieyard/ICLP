@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The small part of Markdown that lesson texts use: paragraphs, `##`
-//! headings, `-` and `1.` lists, `>` notes, and **bold**, *italic* and `code`
-//! inside them.
+//! headings, `-` and `1.` lists, `>` notes, code between lines of three
+//! backticks, and **bold**, *italic* and `code` inside the others.
 
 /// A block of text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +14,8 @@ pub enum Block {
     Item(String, Vec<Span>),
     /// An aside, shown set apart, such as "The full story".
     Note(Vec<Span>),
+    /// Lines of a program, just as they are.
+    Code(String),
 }
 
 /// A run of text in one style.
@@ -47,10 +49,27 @@ pub fn parse(text: &str) -> Vec<Block> {
         Heading,
         Item(String),
         Note,
+        Code,
     }
     let mut raw: Vec<(Kind, String)> = Vec::new();
     let mut open = false;
+    let mut code = false;
     for line in text.lines() {
+        if line.trim() == "```" {
+            code = !code;
+            open = false;
+            if code {
+                raw.push((Kind::Code, String::new()));
+            }
+            continue;
+        }
+        if let (true, Some((_, lines))) = (code, raw.last_mut()) {
+            if !lines.is_empty() {
+                lines.push('\n');
+            }
+            lines.push_str(line.trim_end());
+            continue;
+        }
         let line = line.trim();
         if line.is_empty() {
             open = false;
@@ -88,6 +107,7 @@ pub fn parse(text: &str) -> Vec<Block> {
             Kind::Heading => Block::Heading(spans(&text)),
             Kind::Item(marker) => Block::Item(marker, spans(&text)),
             Kind::Note => Block::Note(spans(&text)),
+            Kind::Code => Block::Code(text),
         })
         .collect()
 }
@@ -161,7 +181,18 @@ mod tests {
             Block::Heading(s) => format!("h {}", join(s)),
             Block::Item(m, s) => format!("{m} {}", join(s)),
             Block::Note(s) => format!("n {}", join(s)),
+            Block::Code(s) => format!("c {s}"),
         }
+    }
+
+    #[test]
+    fn code_stays_as_it_is() {
+        let text = "In C:\n```\nint a = 2 * 3;\n    a *= b;\n```\nThat's it.";
+        let got: Vec<String> = parse(text).iter().map(show).collect();
+        assert_eq!(
+            got,
+            ["p In C:", "c int a = 2 * 3;\n    a *= b;", "p That's it."]
+        );
     }
 
     #[test]

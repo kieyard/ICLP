@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.5"
+title = "Fetching and storing"
+module = "Speaking RISC-V"
+minutes = 25
+technology = "iclp-edu"
+cpu = """
+Loads and stores are the only instructions that touch the memory. In your CPU, the ALU works out the address for them, so they need no adder of their own.
+"""
+
+[[step]]
+kind = "read"
+title = "An address for each byte"
+text = """
+Memory is one long row of **bytes**, with 8 bits each. Every byte has a number, its **address**.
+
+A register holds four bytes, which is called a **word**. So a list of words takes four addresses for each number.
+
+On the left, `.data` puts a list in memory, and `la` loads its address. Step through it. `lw` stands for *load word*, and the 4 in `4(t0)` is added to the address in t0.
+"""
+program = '''
+        .data
+list:   .word 10, 20, 30, 40
+
+        .text
+        la   t0, list       # where the list is
+        lw   a0, 0(t0)      # the first number
+        lw   a1, 4(t0)      # the second one
+'''
+
+[[step]]
+kind = "number"
+title = "The last one"
+text = """
+What has to be in front of the brackets, to load the **40** from this list?
+"""
+answer = 12
+reply = "Yes: 40 comes after three others, and 3 × 4 = 12."
+hint = "The first number is at 0, and the second one is at 4. Go on in steps of four."
+
+[[step]]
+kind = "program"
+title = "Put it back"
+text = """
+`sw` is the opposite: *store word*. `sw a0, 0(t1)` writes a0 to the address in t1. It is the only kind of instruction that has its result on the **right**.
+
+Two prices are in memory. Add them, and store the sum at `total`.
+"""
+program = '''
+        .data
+prices: .word 15, 27
+total:  .word 0
+
+        .text
+        la   t0, prices
+        la   t1, total
+'''
+leaves = { total = [42] }
+solution = '''
+        .data
+prices: .word 15, 27
+total:  .word 0
+
+        .text
+        la   t0, prices
+        la   t1, total
+        lw   a0, 0(t0)
+        lw   a1, 4(t0)
+        add  a0, a0, a1
+        sw   a0, 0(t1)
+'''
+hint = "It is what you counted in the first lesson: load, load, add, store."
+
+[[step]]
+kind = "program"
+title = "Change places"
+text = """
+Now swap the two numbers in memory. You will need this for sorting, later on.
+"""
+program = '''
+        .data
+pair:   .word 8, 3
+
+        .text
+        la   t0, pair
+'''
+leaves = { pair = [3, 8] }
+solution = '''
+        .data
+pair:   .word 8, 3
+
+        .text
+        la   t0, pair
+        lw   t1, 0(t0)
+        lw   t2, 4(t0)
+        sw   t2, 0(t0)
+        sw   t1, 4(t0)
+'''
+hint = "Load both of them first, into two registers. Then store each where the other one was."
+
+[[step]]
+kind = "quiz"
+title = "Which end first?"
+text = """
+A word has four bytes. This one is 0x12345678. `lbu` loads a single byte, here from the first of the four addresses.
+
+What do you expect in a0? Then run it, and look at address 2000 in the memory, too. Press **Hex** to see the register in hexadecimal.
+"""
+program = '''
+        .data
+word:   .word 0x12345678
+
+        .text
+        la   t0, word
+        lbu  a0, 0(t0)
+'''
+
+[[step.choice]]
+text = "0x12"
+reply = "That is how we write it, with the large end first. RISC-V does it the other way round."
+
+[[step.choice]]
+text = "0x78"
+right = true
+reply = "Right. The small end comes first, so it is called **little-endian**. Nearly all processors do it like that today."
+
+[[step.choice]]
+text = "0x12345678"
+reply = "That would be lw. A byte is only two hexadecimal digits."
+
+[[step]]
+kind = "read"
+title = "Small pieces"
+text = """
+There is a load and a store for each size:
+
+- `lw` and `sw` for a word, with 4 bytes
+- `lh` and `sh` for *half* a word, with 2 bytes
+- `lb` and `sb` for a single byte
+
+Letters are kept as single bytes. A list of small numbers takes less memory that way, too.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What about the rest?"
+text = """
+A byte has 8 bits, and a register has 32. Something has to go in the other 24.
+
+Run this. The same byte becomes two different numbers. Why?
+"""
+program = '''
+        .data
+byte:   .byte 0xFF
+
+        .text
+        la   t0, byte
+        lb   a0, 0(t0)
+        lbu  a1, 0(t0)
+'''
+
+[[step.choice]]
+text = "lb fills up with the sign, and lbu with zeros"
+right = true
+reply = "Right. As a number with a sign, 0xFF is −1, and it is still −1 in 32 bits. The u stands for *unsigned*, which means without a sign."
+
+[[step.choice]]
+text = "lbu loads a different byte"
+reply = "Both load from the same address."
+
+[[step.choice]]
+text = "lb left something from before in a0"
+reply = "A load always writes all 32 bits."
+
+[[step]]
+kind = "program"
+title = "One letter"
+text = """
+This program prints a word: `ecall` asks for something from outside, and with a 4 in a7, that is to print the text at the address in a0.
+
+Turn the **cat** into a **hat**, before it is printed. Don't change the data. Do it with a store.
+"""
+program = '''
+        .data
+word:   .asciz "cat"
+
+        .text
+        la   a0, word
+        # here
+
+        li   a7, 4
+        ecall
+'''
+prints = "hat"
+uses = ["sb"]
+solution = '''
+        .data
+word:   .asciz "cat"
+
+        .text
+        la   a0, word
+        li   t0, 'h'
+        sb   t0, 0(a0)
+
+        li   a7, 4
+        ecall
+'''
+hint = "Load the letter with li t0, 'h'. Then store that one byte at the address in a0."
+
+[[step]]
+kind = "quiz"
+title = "Across the border"
+text = """
+**Run** this one. It goes wrong.
+
+It wants a word from address 0x2002. Think of the memory that you built in module E12: each row was one word. Why is this difficult?
+"""
+program = '''
+        .data
+list:   .word 10, 20
+
+        .text
+        la   t0, list
+        lw   a0, 2(t0)
+'''
+
+[[step.choice]]
+text = "There is nothing at that address"
+reply = "There is: half of the 10, and half of the 20."
+
+[[step.choice]]
+text = "Half of it is in one row, and half in the next"
+right = true
+reply = "**You found a trap!** The memory opens one row at a time. So the address of a word has to be a multiple of 4, and for half a word, a multiple of 2."
+
+[[step.choice]]
+text = "The number is too large for a0"
+reply = "Any four bytes fit into a register."
+
+[[step]]
+kind = "read"
+title = "What you will build"
+text = """
+RISC-V leaves it open what happens then. Some processors read both rows, one after the other. Others stop, like this one, and yours will too. The assembler keeps words at good addresses, so it hardly ever comes up.
+
+For all of this, the ALU adds the number to the register, and the result is the address. That is why it says **ADD** under every load and store.
+"""
+program = '''
+        .data
+list:   .word 10, 20, 30, 40
+
+        .text
+        la   t0, list       # where the list is
+        lw   a0, 0(t0)      # the first number
+        lw   a1, 4(t0)      # the second one
+'''

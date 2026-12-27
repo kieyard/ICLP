@@ -639,6 +639,16 @@ pub fn text(ui: &mut egui::Ui, source: &str) {
                     ui.label(job(ui, &s, 1.0));
                 });
             }
+            Block::Code(s) => {
+                egui::Frame::group(ui.style())
+                    .fill(ui.visuals().extreme_bg_color)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let color = ui.visuals().strong_text_color();
+                        let text = egui::RichText::new(s).monospace().color(color);
+                        ui.add(egui::Label::new(text).wrap());
+                    });
+            }
         }
     }
 }

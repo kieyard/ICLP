@@ -761,9 +761,10 @@ impl Programs {
         ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
             ui.set_min_height(height);
             let Some(i) = next else {
-                ui.weak(match self.program().is_some() {
-                    true => "None. The program is over.",
-                    false => "There is none yet.",
+                ui.weak(match (self.program(), self.cpu.stop()) {
+                    (None, _) => "There is none yet.",
+                    (_, Some(Stop::Fault(_))) => "None. Something went wrong.",
+                    _ => "None. The program is over.",
                 });
                 return;
             };

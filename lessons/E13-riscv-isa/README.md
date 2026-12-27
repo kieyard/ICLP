@@ -37,26 +37,29 @@
 - **Check:** encode 5, decode 5
 - **Where this goes in the CPU:** these field positions become the wires of your instruction decoder (F14).
 
-### E13.5: Memory: loads and stores
+### E13.5: Memory: loads and stores ✅
 - **Duration:** ~25 min
 - **Hands-on:** `lw`, `sw`, `lb`, `lbu`, `lh`, `lhu`, `sb`, `sh`; byte addressing; little-endian.
-- **Check:** programs
+- **Planned mistake:** a word at an address that isn't a multiple of 4.
+- **Check:** programs, and what they leave in memory
 
-### E13.6: Control flow: branches and jumps
+### E13.6: Control flow: branches and jumps ✅
 - **Duration:** ~30 min
 - **Hands-on:** `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, `jal`, `jalr`; `lui`, `auipc`. Write a loop that sums 1..10.
-- **Check:** a0 = 55
+- **Planned mistake:** a loop that goes on by one byte instead of one word. The learner corrects it.
+- **Check:** a0 = 55; functions called with several numbers; the length of a text
 
-### E13.7: Writing real programs
+### E13.7: Writing real programs ✅
 - **Duration:** ~50 min
 - **Hands-on:** Functions and the stack (calling convention); write: multiply by
   shift-and-add (RV32I has no multiply instruction), Fibonacci, bubble sort.
-- **Check:** test harness passes
+- **Planned mistake:** a function calls another one without saving `ra`, and never returns.
+- **Check:** each function is called with test values
 
-### E13.8: From C to RISC-V (taster)
+### E13.8: From C to RISC-V (taster) ✅
 - **Duration:** ~20 min
 - **Hands-on:** View small C functions alongside compiler-generated RV32I assembly (pre-generated examples, no toolchain needed).
-- **Check:** quiz
+- **Check:** quizzes, and a C function that the learner translates
 
-### E13.9: Recap
+### E13.9: Recap ✅
 - **You can now:** read, encode and write RV32I assembly. Next, build the hardware that runs it.
