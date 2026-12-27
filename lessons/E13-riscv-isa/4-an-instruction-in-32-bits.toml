@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.4"
+title = "An instruction in 32 bits"
+module = "Speaking RISC-V"
+minutes = 40
+technology = "iclp-edu"
+cpu = """
+The fields become wires. Bits 19 to 15 go straight to the first address of your register file, whatever the instruction is. That is the instruction decoder of module F14.
+"""
+
+[[step]]
+kind = "read"
+title = "What the processor sees"
+text = """
+A processor can't read `add t0, t1, t2`. In memory, each instruction is a number of 32 bits. Here is that one.
+
+The bits are in groups, called **fields**. From the right:
+
+- **opcode**: what kind of instruction it is
+- **rd**: the register for the result, *d* for destination
+- **funct3**: which one of its kind
+- **rs1** and **rs2**: the registers to read, *s* for source
+- **funct7**: which one of its kind, once more
+
+Click some bits, and see what becomes of it.
+"""
+shows = "add t0, t1, t2"
+
+[[step]]
+kind = "number"
+title = "Five bits for a register"
+text = """
+There are 32 registers, so 5 bits are enough to say which one.
+
+How do you write register **x11** in binary?
+"""
+shows = "add t0, t1, t2"
+base = 2
+answer = 11
+reply = "Yes: 8 + 2 + 1. In the instruction, it gets a 0 in front, as there are always five bits."
+hint = "11 = 8 + 2 + 1. The bits are worth 16, 8, 4, 2 and 1."
+
+[[step]]
+kind = "encode"
+title = "Your first one"
+text = """
+Make this instruction: `add a0, a1, a2`
+
+Those are x10, x11 and x12. The kind is right already, so only the three registers are missing. Click the bits.
+"""
+shows = "add x0, x0, x0"
+target = "add a0, a1, a2"
+reply = "That is **0x00C58533**. A processor adds two registers when it reads this number."
+hint = "rd is 10 = 01010, rs1 is 11 = 01011, and rs2 is 12 = 01100."
+
+[[step]]
+kind = "encode"
+title = "One bit makes the difference"
+text = """
+Now turn it into `sub a0, a1, a2`.
+
+An ADD and a SUB have the same opcode and the same funct3. The list below the bits says what is different.
+"""
+shows = "add a0, a1, a2"
+target = "sub a0, a1, a2"
+reply = "Just **bit 30**. In your ALU, it goes straight to the wire called ALT."
+hint = "funct7 has to be 0100000. It is on the left, so click the second bit from the left."
+
+[[step]]
+kind = "decode"
+title = "Read one"
+text = """
+Now the other way round. Which instruction is this? Work it out from the fields, and type it.
+
+The list below the bits has the codes. For the registers, you can type x5 or t0, whichever you like.
+"""
+shows = "xor t0, t1, t2"
+reply = "Yes. You have just done what the decoder of a processor does."
+hint = "The opcode is 0110011, and funct3 is 100, which is xor. Then read rd, rs1 and rs2: write them in this order."
+
+[[step]]
+kind = "read"
+title = "A number instead of a register"
+text = """
+`addi` has a number in it. It needs no rs2 and no funct7, so those 12 bits hold the number. That is the **I format**. The one before was the **R format**, for *register*.
+
+Everything else is where it was. That is on purpose: the hardware can read rd and rs1 without knowing which format it is.
+
+The first bit of the number is its sign, as always.
+"""
+shows = "addi t0, t1, 100"
+
+[[step]]
+kind = "encode"
+title = "Load a five"
+text = """
+Make `addi x1, x0, 5`, which puts 5 in x1.
+"""
+shows = "addi x0, x0, 0"
+target = "addi x1, x0, 5"
+reply = "That is **0x00500093**. You can even see the 5 in it."
+hint = "rd is 00001. The number is on the left, and its lowest bit is at 20: 5 = 101."
+
+[[step]]
+kind = "decode"
+title = "A number with a sign"
+text = """
+What does this one do?
+"""
+shows = "addi a0, a0, -1"
+reply = "Yes, twelve ones are −1. This is how a program counts down."
+hint = "It is an addi. All 12 bits of the number are 1. As the first one is the sign, the number is negative: add 1 to it, and you get 0."
+
+[[step]]
+kind = "decode"
+title = "From memory"
+text = """
+Loads have the I format too. `lw t0, 4(t1)` loads a word from the address in t1, plus 4.
+
+Read this one.
+"""
+shows = "lw a5, 12(sp)"
+reply = "Yes. The brackets hold the register with the address: x2, which is sp."
+hint = "funct3 is 010, which is lw. rd is 01111 = 15, rs1 is 00010 = 2, and the number is 12. Write it like lw t0, 4(t1)."
+
+[[step]]
+kind = "read"
+title = "A number in two pieces"
+text = """
+A store reads **two** registers: one with the address, and one with what should be stored. It has no result, so it needs no rd.
+
+rs1 and rs2 stay where they always are. That leaves two gaps for the number, so it is cut in two: its upper 7 bits are on the left, and its lower 5 are where rd used to be. That is the **S format**.
+"""
+shows = "sw t0, 100(t1)"
+
+[[step]]
+kind = "encode"
+title = "Store it"
+text = """
+Make `sw a0, 8(sp)`: it stores a0 at the address in sp, plus 8.
+
+rs1 has the address, and rs2 is what gets stored.
+"""
+shows = "sw x0, 0(x0)"
+target = "sw a0, 8(sp)"
+reply = "The 8 fits into the lower 5 bits, so the upper piece stays 0."
+hint = "rs1 is sp, which is 2 = 00010. rs2 is a0, which is 10 = 01010. In the lower piece of the number, 8 is 01000."
+
+[[step]]
+kind = "read"
+title = "A branch that gets lost"
+text = """
+A branch says how far to go: `bne t0, zero, loop` goes back to **loop** as long as t0 isn't 0. It reads two registers as well, so its number is in two pieces too.
+
+Here, somebody worked out the bits of a branch by hand. It should go **16 bytes back**, four instructions. They wrote the number into the two gaps in order, from left to right.
+
+Press **Run**, and see where it goes.
+"""
+program = '''
+        li   t0, 3
+loop:   addi a0, a0, 5
+        addi a1, a1, 7
+        nop
+        addi t0, t0, -1
+        .word 0xFE029C63    # goes to loop if t0 isn't 0
+'''
+
+[[step]]
+kind = "encode"
+title = "Bring it back"
+text = """
+This is that branch. It goes 2056 bytes back, instead of 16. There is no instruction there, and maybe not even memory.
+
+The names under the bits show what went wrong. The number isn't in order: **bit 11** of it is all the way on the right, at 7. This is the **B format**, and everybody gets caught by it once.
+
+Correct the bits. −16 is `1111111110000`, counted from bit 12 down to bit 0. Bit 0 isn't in the instruction, as it is always 0.
+"""
+shows = "0xFE029C63"
+target = "bne t0, zero, .-16"
+reply = "**You found a trap!** Now it goes 16 bytes back. Only two bits were wrong."
+hint = "imm[4:1] should be 1000, so clear the second of its bits. imm[11] should be 1: that is bit 7."
+
+[[step]]
+kind = "quiz"
+title = "Why so jumbled?"
+text = """
+Compare this branch with the store from before. The registers are in the same places, and so are most bits of the number. The sign is on the far left in every format.
+
+Who is that good for?
+"""
+shows = "bne t0, zero, .-16"
+
+[[step.choice]]
+text = "For the people who write programs"
+reply = "They never see these bits. The assembler puts them in order."
+
+[[step.choice]]
+text = "For the hardware"
+right = true
+reply = "Right. If a bit always comes from the same place, it needs a wire. If it can come from several, it needs a multiplexer. Fewer of those make the processor smaller and faster."
+
+[[step.choice]]
+text = "For nobody, it is a mistake"
+reply = "It is on purpose. It is a little trouble for the assembler, and saves work for every processor."
+
+[[step]]
+kind = "decode"
+title = "Read a branch"
+text = """
+Read this one. It goes forward. Write how far like this: `.+100`, where the dot stands for *from here*.
+"""
+shows = "beq a0, zero, .+12"
+reply = "Yes. If a0 is 0, it skips the next two instructions."
+hint = "funct3 is 000, which is beq. rs1 is 10 and rs2 is 0. In the number, only imm[4:1] isn't 0: it is 0110. With bit 0 behind it, that is 01100 = 12. Write beq a0, zero, .+12."
+
+[[step]]
+kind = "decode"
+title = "Twenty bits"
+text = """
+`lui` loads the upper 20 bits of a register. It has a number and a rd, and that is all: the **U format**. There is one more, the **J format** for `jal`, which is jumbled like a branch.
+
+Read this one. It is easier in hexadecimal: 4 bits make a digit. Write it like `lui t0, 0x1000`.
+"""
+shows = "lui a0, 0x12345"
+reply = "Yes. That was the last of them: R, I, S, B, U and J."
+hint = "From the left, the groups of 4 bits are 0001, 0010, 0011, 0100 and 0101. Then rd is 01010 = 10."
+
+[[step]]
+kind = "quiz"
+title = "What the decoder needs"
+text = """
+The register file has to know which registers to read. It gets rs1 from the instruction. What does it take to find it?
+"""
+shows = "add a0, a1, a2"
+
+[[step.choice]]
+text = "Five wires"
+right = true
+reply = "Right. Every format that has an rs1 has it at the same bits, 15 to 19. The wires go straight to the register file."
+
+[[step.choice]]
+text = "A multiplexer for the six formats"
+reply = "It would, if rs1 moved around. It never does."
+
+[[step.choice]]
+text = "An adder"
+reply = "There is nothing to add."

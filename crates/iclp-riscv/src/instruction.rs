@@ -124,6 +124,37 @@ impl Op {
         matches!(self, Op::Slli | Op::Srli | Op::Srai)
     }
 
+    /// The operation of the ALU that it needs: its name, the three bits that
+    /// choose it, and one more bit that turns ADD into SUB and SRL into SRA. None
+    /// if it needs no ALU.
+    pub fn alu(self) -> Option<(&'static str, u32, bool)> {
+        let (_, f3, f7) = self.code();
+        Some(match self {
+            Op::Lui | Op::Fence | Op::Ecall | Op::Ebreak => return None,
+            Op::Beq | Op::Bne => ("SUB", 0b000, true),
+            Op::Blt | Op::Bge => ("SLT", 0b010, false),
+            Op::Bltu | Op::Bgeu => ("SLTU", 0b011, false),
+            // The first number is an address, or the PC.
+            Op::Auipc | Op::Jal | Op::Jalr => ("ADD", 0b000, false),
+            _ if self.is_load() || self.format() == Format::S => ("ADD", 0b000, false),
+            _ => {
+                let name = match (f3, f7) {
+                    (0b000, 0) => "ADD",
+                    (0b000, _) => "SUB",
+                    (0b001, _) => "SLL",
+                    (0b010, _) => "SLT",
+                    (0b011, _) => "SLTU",
+                    (0b100, _) => "XOR",
+                    (0b101, 0) => "SRL",
+                    (0b101, _) => "SRA",
+                    (0b110, _) => "OR",
+                    _ => "AND",
+                };
+                (name, f3, f7 != 0)
+            }
+        })
+    }
+
     /// Whether it has neither registers nor numbers.
     pub fn is_bare(self) -> bool {
         matches!(self, Op::Fence | Op::Ecall | Op::Ebreak)

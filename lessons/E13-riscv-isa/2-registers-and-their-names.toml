@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.2"
+title = "Registers and their names"
+module = "Speaking RISC-V"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+The names are only for people. In your register file, a0 is register 10, and the number 10 is what will be in the instruction.
+"""
+
+[[step]]
+kind = "read"
+title = "32 places"
+text = """
+Each register holds 32 bits. Their numbers go from **x0** to **x31**, as in your register file.
+
+On the right, each has its number and a second name. The names say what a register is **used for**. The hardware doesn't care about them, apart from one register that really is different.
+"""
+program = '''
+        addi t0, zero, 5
+        add  a0, t0, t0
+'''
+
+[[step]]
+kind = "quiz"
+title = "The odd one"
+text = """
+The first instruction puts 5 in **zero**, which is x0. Step through it, and look at x0.
+
+Why is that so?
+"""
+program = '''
+        addi zero, zero, 5  # try to change zero
+        addi t0, zero, 5
+'''
+
+[[step.choice]]
+text = "The program has a mistake"
+reply = "It is allowed. It just has no effect."
+
+[[step.choice]]
+text = "x0 is always 0, whatever is written to it"
+right = true
+reply = "Right. In your register file, there is no memory for x0 at all. It only gives zeros."
+
+[[step.choice]]
+text = "It takes a moment until the 5 is there"
+reply = "Everything an instruction does is done when the next one begins."
+
+[[step]]
+kind = "quiz"
+title = "What is it good for?"
+text = """
+A register that can't remember anything seems like a waste. But look at `addi t0, zero, 5`. What does it do?
+"""
+
+[[step.choice]]
+text = "It loads the number 5 into t0"
+right = true
+reply = "Right: 0 + 5. RISC-V has no instruction for loading a number, because it can do it with this one."
+
+[[step.choice]]
+text = "It adds 5 to t0"
+reply = "That would be addi t0, t0, 5."
+
+[[step.choice]]
+text = "It sets t0 to zero"
+reply = "It would, with a 0 at the end."
+
+[[step]]
+kind = "read"
+title = "What the names mean"
+text = """
+Programs are written by many people, and their parts have to work together. So everyone uses the registers in the same way:
+
+- **a0** to **a7** hold what a function *gets*. The result goes into a0.
+- **t0** to **t6** are *temporary*. Any function may change them.
+- **s0** to **s11** are *saved*. A function that uses one has to put the old number back.
+- **ra** is where a function *returns* to.
+- **sp** points to the *stack*, which is a place in memory to put things aside.
+
+Point at a name on the right to read what it is for.
+"""
+
+[[step]]
+kind = "number"
+title = "By number"
+text = """
+What is the number of **a0**? Look for it on the right.
+"""
+answer = 10
+reply = "Yes, a0 is x10. You can write either of them in a program."
+hint = "The number is to the left of the name, after the x."
+
+[[step]]
+kind = "read"
+title = "One more register"
+text = """
+There is one that isn't in the list: the **PC**, the *program counter*. It holds the address of the next instruction. You built it in module E10.
+
+It is at the top on the right. Each instruction takes 4 bytes, so the PC goes up by 4 with every step.
+"""
+program = '''
+        addi t0, zero, 1
+        addi t1, zero, 2
+        addi t2, zero, 3
+        addi t3, zero, 4
+        addi t4, zero, 5
+'''
+
+[[step]]
+kind = "number"
+title = "Where is it?"
+text = """
+The program begins at address 0. What is in the PC after **three** instructions?
+"""
+answer = 12
+reply = "Yes, 3 × 4. On the right it says 0xC, which is 12 in hexadecimal."
+hint = "Try it out: press Step three times. The PC is shown in hexadecimal there, so take 4 bytes for each instruction and add them up."
+
+[[step]]
+kind = "program"
+title = "Your turn"
+text = """
+Write a program that puts
+
+- 7 in **a0**
+- 8 in **t0**
+- 9 in **s0**
+
+It needs three instructions. The first one is there. When it is ready, press **Run**.
+"""
+program = '''
+        addi a0, zero, 7
+'''
+gives = { a0 = 7, t0 = 8, s0 = 9 }
+solution = '''
+        addi a0, zero, 7
+        addi t0, zero, 8
+        addi s0, zero, 9
+'''
+hint = "Copy the first line twice, and change the register and the number."
+
+[[step]]
+kind = "read"
+title = "Shorter ways to write it"
+text = """
+Loading a number is so common that there is a short form: `li a0, 7`. It stands for *load immediate*. An *immediate* is a number that is in the instruction itself.
+
+`mv a0, t0` copies t0 to a0, and `nop` does nothing.
+
+None of these are real instructions. The **assembler**, which turns your text into bits, makes an `addi` out of each. Step through them, and look at what comes up on the right.
+"""
+program = '''
+        li   t0, 7
+        mv   a0, t0
+        nop
+'''

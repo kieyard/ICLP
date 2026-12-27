@@ -121,6 +121,28 @@ impl Machine {
         }
     }
 
+    /// Goes to an address, such as the beginning of a function. What was run before
+    /// can't be taken back any more.
+    pub fn go_to(&mut self, address: u32) {
+        self.pc = address;
+        self.back.clear();
+        self.stop = self.next_stop();
+    }
+
+    /// Changes up to 4 bytes of memory, the lowest first. Returns false if there
+    /// is no memory, or if the program is there.
+    pub fn set_memory(&mut self, address: u32, bytes: u32, value: u32) -> bool {
+        let end = address.checked_add(bytes).filter(|e| *e <= MEMORY);
+        let Some(end) = end.filter(|_| address >= self.size) else {
+            return false;
+        };
+        let all = &mut self.memory[address as usize..end as usize];
+        for (byte, new) in all.iter_mut().zip(value.to_le_bytes()) {
+            *byte = new;
+        }
+        true
+    }
+
     /// Up to 4 bytes of memory, the lowest first. None if there is no memory.
     pub fn read(&self, address: u32, bytes: u32) -> Option<u32> {
         let end = address.checked_add(bytes).filter(|e| *e <= MEMORY)?;

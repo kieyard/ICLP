@@ -322,3 +322,29 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn the_alu_does_what_funct3_says() {
+    let alu = |name| Op::named(name).unwrap().alu();
+    assert_eq!(alu("add"), Some(("ADD", 0, false)));
+    assert_eq!(alu("sub"), Some(("SUB", 0, true)));
+    assert_eq!(alu("srai"), Some(("SRA", 5, true)));
+    assert_eq!(alu("sltiu"), Some(("SLTU", 3, false)));
+    assert_eq!(alu("bge"), Some(("SLT", 2, false)));
+    // Addresses are added, whatever is at them.
+    assert_eq!(alu("sh"), Some(("ADD", 0, false)));
+    assert_eq!(alu("lui"), None);
+}
+
+#[test]
+fn a_function_can_be_called_from_outside() {
+    let p = assemble("li a0, 9\ntwice: lw a0, 0(a0)\nadd a0, a0, a0\nret").unwrap();
+    let mut m = Machine::new(&p);
+    assert!(m.set_memory(0x8000, 4, 21));
+    assert!(!m.set_memory(0, 4, 0), "the program is there");
+    assert!(!m.set_memory(0xfffe, 4, 0), "it ends there");
+    m.set_register(10, 0x8000);
+    m.go_to(p.labels["twice"]);
+    assert!(m.run(100));
+    assert_eq!((m.register(10), m.stop()), (42, Some(&Stop::End)));
+}

@@ -11,6 +11,7 @@
 
 mod bundled;
 mod check;
+mod code;
 mod layout;
 mod lesson;
 pub mod markdown;
@@ -23,6 +24,7 @@ mod task;
 
 pub use bundled::{LESSON_FILES, bundled};
 pub use check::{Check, Design, Tracing};
+pub use code::{ProgramTask, Screen, Try, parse_instruction};
 pub use layout::{Layout, Name, Placed, Sign};
 pub use lesson::{
     Aim, Choice, Fault, Lesson, LessonError, Setting, Setup, Step, StepKind, View, Voltages,

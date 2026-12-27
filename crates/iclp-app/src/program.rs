@@ -8,8 +8,8 @@
 use crate::files;
 use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, Stroke};
 use iclp_riscv::{
-    DATA, Effect, Format, Instruction, MEMORY, Machine, Part, Problem, Program, REGISTERS, Stop,
-    assemble,
+    DATA, Effect, Format, Instruction, MEMORY, Machine, Op, Part, Problem, Program, REGISTERS,
+    Stop, assemble,
 };
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -78,7 +78,7 @@ const MOST_AT_ONCE: u32 = 200_000;
 
 /// How numbers are written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Base {
+pub enum Base {
     Decimal,
     Hex,
     Binary,
@@ -91,7 +91,7 @@ impl Base {
         (Base::Binary, "Binary"),
     ];
 
-    fn write(self, n: u32) -> String {
+    pub fn write(self, n: u32) -> String {
         match self {
             Base::Decimal => (n as i32).to_string().replace('-', "\u{2212}"),
             Base::Hex => format!("{n:08X}"),
@@ -117,6 +117,10 @@ enum Replace {
 pub struct Programs {
     /// It is showing.
     pub on: bool,
+    /// It belongs to a lesson, so the program comes from there.
+    lesson: bool,
+    /// It has just come to its end.
+    ended: bool,
     text: String,
     /// The text that is safe in a file, or that is an example.
     saved: String,
@@ -165,6 +169,8 @@ impl Programs {
         let empty = Program::default();
         let mut out = Programs {
             on: false,
+            lesson: false,
+            ended: false,
             saved: saved.unwrap_or_default(),
             keeps: text.clone(),
             text,
@@ -185,6 +191,44 @@ impl Programs {
         };
         out.follow_text();
         out
+    }
+
+    /// The one that lessons use. The learner's own program isn't touched.
+    pub fn for_lessons() -> Programs {
+        Programs {
+            lesson: true,
+            ..Programs::new(None)
+        }
+    }
+
+    /// Shows a program of a lesson.
+    pub fn begin(&mut self, text: &str) {
+        self.set_text(text.trim_start_matches('\n').to_owned(), None);
+        self.look_at = Some(DATA);
+        self.ended = false;
+    }
+
+    /// Shows a program, and what it does when it runs.
+    pub fn demonstrate(&mut self, text: &str) {
+        self.begin(text);
+        self.cpu.run(1_000_000);
+        self.ended = true;
+        self.show_change();
+    }
+
+    /// The program and the processor, once each time it comes to its end.
+    pub fn just_ended(&mut self) -> Option<(&Program, &Machine)> {
+        let ended = std::mem::take(&mut self.ended);
+        self.made
+            .as_ref()
+            .ok()
+            .filter(|_| ended)
+            .map(|p| (p, &self.cpu))
+    }
+
+    /// The name of something on this screen.
+    fn id(&self, what: &str) -> egui::Id {
+        egui::Id::unique(what).with(self.lesson)
     }
 
     /// Goes on with what is in the file, unless a program was opened already.
@@ -287,6 +331,7 @@ impl Programs {
         self.running = false;
         if self.program().is_some() && !self.is_over() {
             self.cpu.step();
+            self.ended = self.is_over();
         }
         self.show_change();
     }
@@ -327,6 +372,7 @@ impl Programs {
                 !self.stops.is_empty() && line.is_some_and(|p| self.stops.contains(&p.line));
             if !goes_on || stops {
                 self.running = false;
+                self.ended = self.is_over();
                 break;
             }
         }
@@ -414,8 +460,10 @@ impl Programs {
         let mut close = false;
         ui.horizontal(|ui| {
             let tip = "Go back to the layout. Your program stays here.";
-            close = ui.button("Back to the Design").on_hover_text(tip).clicked();
-            ui.separator();
+            if !self.lesson {
+                close = ui.button("Back to the Design").on_hover_text(tip).clicked();
+                ui.separator();
+            }
             let ready = self.program().is_some();
             let label = if self.running { "Pause" } else { "Run" };
             let run = ui.add_enabled(ready, egui::Button::new(label));
@@ -450,6 +498,9 @@ impl Programs {
                         ui.selectable_value(&mut self.speed, speed, name);
                     }
                 });
+            if self.lesson {
+                return;
+            }
             ui.separator();
             ui.menu_button("Examples", |ui| {
                 for (i, (name, _)) in EXAMPLES.iter().enumerate() {
@@ -568,8 +619,9 @@ impl Programs {
                         let job = colored(ui, text.as_str());
                         ui.fonts_mut(|f| f.layout_job(job))
                     };
+                    let id = self.id("program text");
                     let shown = egui::TextEdit::multiline(&mut self.text)
-                        .id(egui::Id::unique("program text"))
+                        .id(id)
                         .code_editor()
                         .frame(egui::Frame::NONE)
                         .margin(egui::Margin::symmetric(4, 6))
@@ -621,7 +673,7 @@ impl Programs {
         if !ui.is_rect_visible(area) {
             return;
         }
-        let id = egui::Id::unique("program line").with(line);
+        let id = self.id("program line").with(line);
         let spot = ui.interact(area, id, egui::Sense::click());
         let red = ui.visuals().error_fg_color;
         let dot = area.left_center() + egui::vec2(8.0, 0.0);
@@ -718,6 +770,12 @@ impl Programs {
             ui.label(RichText::new(i.to_string()).monospace().size(15.0));
             ui.add(egui::Label::new(i.meaning(pc)).wrap());
             bits(ui, &i);
+            if let Some((name, code, alt)) = i.op.alu() {
+                let alt = if alt { ", ALT = 1" } else { "" };
+                let text = format!("In your ALU: {name} ({code:03b}{alt})");
+                let tip = "The operation of the ALU from module E11 that this needs";
+                ui.label(RichText::new(text).weak()).on_hover_text(tip);
+            }
         });
     }
 
@@ -817,7 +875,7 @@ impl Programs {
             .id_salt("memory")
             .auto_shrink(false);
         // It opens at the data, which is what programs work with.
-        let first = egui::Id::unique("memory was shown");
+        let first = self.id("memory was shown");
         let new = ui.data_mut(|d| !std::mem::replace(d.get_temp_mut_or(first, false), true));
         let look_at = self.look_at.take().or(new.then_some(DATA));
         if let Some(at) = look_at {
@@ -868,6 +926,11 @@ fn read(path: &Path) -> std::io::Result<String> {
 /// What the last instruction wrote.
 const WRITTEN: Color32 = Color32::from_rgb(240, 160, 50);
 
+/// The instruction that some bits are, whatever its registers.
+pub fn reads_as(word: u32) -> Option<Op> {
+    Instruction::decode(word).map(|i| i.op)
+}
+
 /// The registers that an instruction reads.
 fn reads(i: &Instruction) -> Vec<u8> {
     if i.op.is_bare() {
@@ -893,7 +956,8 @@ fn role(r: u8) -> &'static str {
     }
 }
 
-fn part_color(part: Part) -> Color32 {
+/// The colour of a part of an instruction.
+pub fn part_color(part: Part) -> Color32 {
     match part {
         Part::Opcode => Color32::from_rgb(110, 110, 125),
         Part::Rd => Color32::from_rgb(176, 104, 24),

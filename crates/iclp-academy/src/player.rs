@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Check, Tracing, untraced};
+use crate::code::{Screen, encoding_goals, parse_instruction};
 use crate::sim::Sim;
 use crate::{Design, Fault, Layout, Lesson, RuleTask, Setup, StepKind, Tested, Voltages, Written};
 use iclp_geom::Rect;
+use iclp_riscv::{Machine, Program};
 use iclp_tech::Technology;
 
 /// The levels to put on the inputs, and the wire to click, if there is one.
@@ -20,7 +22,7 @@ pub struct Goal {
 }
 
 impl Goal {
-    fn new(text: String, met: bool) -> Goal {
+    pub(crate) fn new(text: String, met: bool) -> Goal {
         let trouble = None;
         Goal { text, met, trouble }
     }
@@ -74,6 +76,9 @@ pub struct Player {
     before: Vec<(String, Rect)>,
     /// The simulation on show.
     sim: Option<Sim>,
+    /// The program or instruction on show. A program is as it was when the step
+    /// began, and an instruction as the learner has set it.
+    screen: Option<Screen>,
     /// In a number step: the last answer checked was wrong.
     wrong: bool,
     /// In a step with a rule to write: how it did when it was last tried out.
@@ -94,10 +99,12 @@ impl Player {
             ghost: Vec::new(),
             before: Vec::new(),
             sim: None,
+            screen: None,
             wrong: false,
             tested: None,
         };
         p.sim = p.last_experiment(step);
+        p.screen = p.last_screen(step);
         p.enter(step);
         p
     }
@@ -115,7 +122,17 @@ impl Player {
         self.done = matches!(self.kind(), StepKind::Read);
         self.wrong = false;
         self.tested = None;
+        if let Some(screen) = &self.lesson.steps[step].screen {
+            self.screen = Some(screen.clone());
+            self.sim = None;
+        } else if self.lesson.steps[step].needs_canvas()
+            || matches!(self.kind(), StepKind::Experiment { .. })
+        {
+            self.screen = None;
+        }
         match self.kind() {
+            StepKind::Program { task, .. } => self.goals = task.goals(None),
+            StepKind::Encode { .. } => self.mark_bits(),
             StepKind::Experiment { sim, .. } => {
                 self.sim = Some(sim.clone());
                 self.mark_sim();
@@ -183,8 +200,31 @@ impl Player {
             }
             StepKind::Draw { .. } | StepKind::Mistake { .. } => self.sim = None,
             // Stays on show, to look at while reading or answering.
-            StepKind::Read | StepKind::Quiz { .. } | StepKind::Number { .. } => {}
+            StepKind::Read
+            | StepKind::Quiz { .. }
+            | StepKind::Number { .. }
+            | StepKind::Decode { .. } => {}
         }
+    }
+
+    /// The program or instruction a learner would still have on show when `step`
+    /// begins.
+    fn last_screen(&self, step: usize) -> Option<Screen> {
+        for (i, s) in self.lesson.steps[..=step].iter().enumerate().rev() {
+            match &s.kind {
+                StepKind::Experiment { .. } => return None,
+                StepKind::Program { task, .. } if i < step => {
+                    return Some(Screen::Program(task.solution.clone()));
+                }
+                StepKind::Encode { target, .. } if i < step => {
+                    return Some(Screen::Bits(target.encode()));
+                }
+                _ if s.screen.is_some() => return s.screen.clone(),
+                _ if s.needs_canvas() => return None,
+                _ => {}
+            }
+        }
+        None
     }
 
     /// The simulation a learner would still have on show at `step`.
@@ -192,6 +232,7 @@ impl Player {
         for s in self.lesson.steps[..step].iter().rev() {
             match &s.kind {
                 StepKind::Experiment { solution, .. } => return Some(solution.clone()),
+                _ if s.screen.is_some() => return None,
                 StepKind::Draw { .. }
                 | StepKind::Mistake { .. }
                 | StepKind::Probe { .. }
@@ -265,6 +306,71 @@ impl Player {
         self.sim.as_ref()
     }
 
+    /// The program or instruction to show in place of the canvas, if there is one.
+    pub fn screen(&self) -> Option<&Screen> {
+        self.screen.as_ref()
+    }
+
+    /// The instruction to make in this step.
+    pub fn target(&self) -> Option<&iclp_riscv::Instruction> {
+        match self.kind() {
+            StepKind::Encode { target, .. } => Some(target),
+            _ => None,
+        }
+    }
+
+    /// Changes the bits on show. Those of an instruction to read stay as they are.
+    pub fn set_bits(&mut self, word: u32) {
+        if let Some(Screen::Bits(old)) = &mut self.screen
+            && !matches!(
+                self.lesson.steps[self.step].kind,
+                StepKind::Decode { .. } | StepKind::Number { .. } | StepKind::Quiz { .. }
+            )
+        {
+            *old = word;
+            self.mark_bits();
+        }
+    }
+
+    fn mark_bits(&mut self) {
+        if let (Some(target), Some(Screen::Bits(word))) = (self.target(), &self.screen) {
+            let goals = encoding_goals(target, *word);
+            self.done = goals.iter().all(|g| g.met);
+            self.goals = goals;
+        }
+    }
+
+    /// Marks a program that the learner has run to its end.
+    pub fn ran(&mut self, program: &Program, cpu: &Machine) {
+        if let StepKind::Program { task, .. } = self.kind() {
+            let goals = task.goals(Some((program, cpu)));
+            // What was right once is enough. Trying out more is fine.
+            if !self.done {
+                self.done = goals.iter().all(|g| g.met);
+                self.goals = goals;
+            }
+        }
+    }
+
+    /// A program that does what this step asks.
+    pub fn model_program(&self) -> Option<&str> {
+        match self.kind() {
+            StepKind::Program { task, .. } => Some(&task.solution),
+            _ => None,
+        }
+    }
+
+    /// Checks what the learner says an instruction is. If it isn't one, says why.
+    pub fn enter_instruction(&mut self, text: &str) -> Result<bool, String> {
+        let StepKind::Decode { answer, .. } = self.kind() else {
+            return Ok(false);
+        };
+        let right = parse_instruction(text)? == *answer;
+        self.done = right;
+        self.wrong = !right;
+        Ok(right)
+    }
+
     /// The controls to offer, by their place in the simulation's list. In
     /// steps that aren't experiments, there are none.
     pub fn sim_controls(&self) -> &[usize] {
@@ -335,6 +441,9 @@ impl Player {
             | StepKind::Compare { hint, .. }
             | StepKind::Slice { hint, .. }
             | StepKind::WriteRule { hint, .. }
+            | StepKind::Program { hint, .. }
+            | StepKind::Encode { hint, .. }
+            | StepKind::Decode { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
             StepKind::Mistake { hint, .. } if self.broken => Some(hint),
             _ => None,
@@ -526,6 +635,9 @@ impl Player {
             | StepKind::Compare { .. }
             | StepKind::Slice { .. }
             | StepKind::WriteRule { .. }
+            | StepKind::Program { .. }
+            | StepKind::Encode { .. }
+            | StepKind::Decode { .. }
             | StepKind::Number { .. } => return result,
             StepKind::Draw { checks, ghost, .. } => {
                 let tracing = Tracing {
@@ -608,6 +720,7 @@ impl Player {
     pub fn previous_step(&mut self) -> Option<Layout> {
         let step = self.step.checked_sub(1)?;
         self.sim = self.last_experiment(step);
+        self.screen = self.last_screen(step);
         self.enter(step);
         Some(self.lesson.layout_at(step))
     }

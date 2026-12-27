@@ -17,6 +17,7 @@ iclp-drc.workspace = true
 iclp-extract.workspace = true
 iclp-sim.workspace = true
 iclp-schematic.workspace = true
+iclp-riscv.workspace = true
 serde.workspace = true
 toml.workspace = true
 thiserror.workspace = true

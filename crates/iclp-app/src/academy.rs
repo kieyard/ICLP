@@ -34,6 +34,8 @@ pub struct Academy {
     /// What is typed in a number step, and whether it can be read.
     typed: String,
     unreadable: bool,
+    /// Why what was typed isn't an instruction.
+    complaint: String,
     /// The form in a step with a rule to write.
     form: Option<TaskForm>,
     /// Whether the learner's cell is in My Library, in a step that is about
@@ -99,6 +101,7 @@ impl Academy {
             hint: false,
             typed: String::new(),
             unreadable: false,
+            complaint: String::new(),
             form: None,
             kept: None,
             progress: Progress::default(),
@@ -183,6 +186,7 @@ impl Academy {
         self.hint = false;
         self.typed.clear();
         self.unreadable = false;
+        self.complaint.clear();
         self.form = None;
     }
 
@@ -485,6 +489,32 @@ fn lesson(
                     ui.strong("Not quite. Have another go.");
                 }
             }
+            if let StepKind::Decode { reply, .. } = &step.kind {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut typed)
+                            .code_editor()
+                            .desired_width(190.0)
+                            .hint_text("The instruction"),
+                    );
+                    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    entered = ui.button("Check").clicked() || enter;
+                });
+                ui.add_space(4.0);
+                if player.done() {
+                    text(ui, reply);
+                } else if !academy.complaint.is_empty() {
+                    ui.add(egui::Label::new(&academy.complaint).wrap());
+                } else if player.wrong() {
+                    ui.strong("Not quite. Have another go.");
+                }
+            }
+            if let StepKind::Encode { reply, .. } = &step.kind
+                && player.done()
+            {
+                text(ui, reply);
+            }
             if let Some(form) = &mut form {
                 test = form.show(ui, player, tech, session);
             }
@@ -525,7 +555,7 @@ fn lesson(
                         text(ui, h);
                         // Working out a number is the whole point, so the
                         // hint has to do.
-                        if !matches!(step.kind, StepKind::Number { .. })
+                        if !matches!(step.kind, StepKind::Number { .. } | StepKind::Decode { .. })
                             && ui.button("Do it for me").clicked()
                         {
                             action = Some(Action::ShowMe);
@@ -565,7 +595,12 @@ fn lesson(
     }
     academy.form = form;
     if entered && let Some(p) = &mut academy.player {
-        academy.unreadable = p.enter_number(&academy.typed).is_none();
+        if matches!(p.lesson().steps[p.step()].kind, StepKind::Decode { .. }) {
+            let result = p.enter_instruction(&academy.typed);
+            academy.complaint = result.err().unwrap_or_default();
+        } else {
+            academy.unreadable = p.enter_number(&academy.typed).is_none();
+        }
     }
     if finish {
         academy.progress.finish(&id);

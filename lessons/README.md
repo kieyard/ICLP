@@ -177,12 +177,46 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `slice` | cuts through the drawing to see it from the side | `through` (the layers to cut), `line` (a cut that works), `hint` |
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
+| `program` | writes a RISC-V program, and runs it to its end | `solution` and `hint`; can have `gives`, `prints`, `uses` and `[[step.try]]`; see below |
+| `encode` | clicks the bits of an instruction until it is the right one | `shows` (what the bits are at first), `target`, `reply`, `hint` |
+| `decode` | types which instruction some bits are | `shows` (the answer), `reply`, `hint` |
 | `write_rule` | writes a design rule, which is tried out on hidden layouts | `rule` (its name), `solution`, `hint`, one or more `[[step.fine]]` and `[[step.wrong]]`; see below |
 | `experiment` | reaches a goal in a simulation | `sim`, `solution`, `hint`, one or more `[[step.aim]]`; can have `set` and `controls` |
 
 `solution`, `broken` and `fixed` are the *whole* drawing at that point, not only what
 was added. ICLP uses them for "Do it for me", to pick a lesson up in the middle, and to
 test the lesson.
+
+A `program` step looks like this:
+
+```toml
+[[step]]
+kind = "program"
+title = "Twice as much"
+text = "Write a function that doubles a number."
+program = "twice:"                           # what is there at first, if anything
+solution = '''
+twice:  add a0, a0, a0
+        ret
+'''
+gives = { a0 = 0 }                           # what is in some registers at the end
+prints = "42"                                # what the program prints
+uses = ["add"]                               # instructions that have to be in it
+hint = "Add the number to itself."
+
+[[step.try]]                                 # functions to call, to see if they work
+call = "twice"
+with = [21]                                  # a0, a1 and so on
+gives = 42                                   # a0 afterwards
+```
+
+A `try` can also have a `list` of numbers. They are put in memory, with their address in a0 and how
+many there are in a1, and `leaves` is what they should be afterwards. A function also has to leave
+`sp` and the saved registers as they were. A step with nothing to check only has to be run.
+
+A `read`, `quiz` or `number` step can have a `program` as well, or `shows = "add a0, a1, a2"` for the
+bits of an instruction (a number such as `"0x13"` works too). What is on show stays there for the
+steps that follow, until one brings something else. A lesson with none of these shows the canvas.
 
 A `write_rule` step looks like this:
 
