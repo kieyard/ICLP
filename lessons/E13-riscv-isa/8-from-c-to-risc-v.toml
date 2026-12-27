@@ -1,0 +1,274 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.8"
+title = "From C to RISC-V"
+module = "Speaking RISC-V"
+minutes = 25
+technology = "iclp-edu"
+cpu = """
+A compiler for RISC-V doesn't know your CPU, and doesn't have to. Whatever it makes will run on it, as long as all 40 instructions work.
+"""
+
+[[step]]
+kind = "read"
+title = "A language for people"
+text = """
+Hardly anyone writes long programs in assembly. They use a language such as **C**, and a **compiler** turns it into instructions. This is a function in C:
+
+```
+int add(int a, int b) {
+    return a + b;
+}
+```
+
+`int` is a whole number with 32 bits. On the left is what a real compiler, GCC, has made of it. The first four lines are only there to call it.
+
+All functions in this lesson are from GCC, apart from the names of the labels.
+"""
+program = '''
+        li   a0, 30
+        li   a1, 12
+        call add
+        j    end
+
+add:    add  a0, a0, a1
+        ret
+
+end:    nop
+'''
+
+[[step]]
+kind = "quiz"
+title = "Which one was it?"
+text = """
+Now you are the detective. Which function has GCC turned into this?
+"""
+program = '''
+        li   a0, 30
+        li   a1, 12
+        call mystery
+        j    end
+
+mystery:
+        bge  a0, a1, done
+        mv   a0, a1
+done:   ret
+
+end:    nop
+'''
+
+[[step.choice]]
+text = "The larger of two numbers"
+right = true
+reply = "Right. In C, it was *if (a > b) return a; return b;*. It is also just what you wrote yourself."
+
+[[step.choice]]
+text = "The smaller of two numbers"
+reply = "If a0 is the larger one, it stays. So look at what comes out."
+
+[[step.choice]]
+text = "It swaps two numbers"
+reply = "a1 isn't changed at all."
+
+[[step]]
+kind = "quiz"
+title = "A loop"
+text = """
+This adds all the numbers of a list:
+
+```
+int total = 0;
+for (int i = 0; i < n; i++)
+    total += list[i];
+return total;
+```
+
+It counts with i, from 0 to n. But there is no i on the left. What has the compiler done?
+"""
+program = '''
+        .data
+list:   .word 10, 20, 30, 40
+
+        .text
+        la   a0, list
+        li   a1, 4
+        call sum
+        j    end
+
+sum:    ble  a1, zero, empty
+        mv   a5, a0
+        slli a1, a1, 2
+        add  a3, a0, a1
+        li   a0, 0
+loop:   lw   a4, 0(a5)
+        add  a0, a0, a4
+        addi a5, a5, 4
+        bne  a5, a3, loop
+        ret
+empty:  li   a0, 0
+        ret
+
+end:    nop
+'''
+
+[[step.choice]]
+text = "It made a mistake"
+reply = "It adds up to 100. Try it."
+
+[[step.choice]]
+text = "It goes from address to address, and stops at the end of the list"
+right = true
+reply = "Right. a5 is where it is, and a3 is where the list ends: 4 bytes for each number, so n is shifted left by 2. That saves a register, and an addition in each round."
+
+[[step.choice]]
+text = "It counts down in a1"
+reply = "a1 is only used once, to find the end of the list."
+
+[[step]]
+kind = "number"
+title = "Times ten"
+text = """
+In C, this is `return n * 10;`. You had an idea for that, too. The compiler has a different one.
+
+It gets a **7**. What is in a0 after the `add`?
+"""
+program = '''
+        li   a0, 7
+        call times10
+        j    end
+
+times10:
+        slli a5, a0, 2
+        add  a0, a5, a0
+        slli a0, a0, 1
+        ret
+
+end:    nop
+'''
+answer = 35
+reply = "Yes, that is times 5. Then it doubles it. Yours had two shifts and an add as well, so both are equally good."
+hint = "First it shifts left by 2, which is times 4. Then it adds the number once more."
+
+[[step]]
+kind = "quiz"
+title = "Half of −7"
+text = """
+`n / 2` should be one shift. But the compiler needs three instructions for it.
+
+In C, a division leaves out what is behind the point, so −7 / 2 is −3. Run it, and compare a0 with a1, where there is only the shift.
+
+What are the first two for?
+"""
+program = '''
+        li   a0, -7
+        srai a1, a0, 1      # only a shift
+        call half
+        j    end
+
+half:   srli a5, a0, 31
+        add  a0, a5, a0
+        srai a0, a0, 1
+        ret
+
+end:    nop
+'''
+
+[[step.choice]]
+text = "They add 1 if the number is negative"
+right = true
+reply = "Right. A shift rounds down, to −4. The srli gets the sign as a 0 or a 1, and adding that puts it right."
+
+[[step.choice]]
+text = "They remove the sign"
+reply = "The result still has one."
+
+[[step.choice]]
+text = "They aren't needed"
+reply = "Without them, it would give −4."
+
+[[step]]
+kind = "number"
+title = "Without thinking"
+text = """
+A compiler has to be asked to make a program fast. If it isn't, GCC makes this from the same `a + b`.
+
+How many instructions does **add** have now? With thinking, it had two.
+"""
+program = '''
+        li   a0, 30
+        li   a1, 12
+        call add
+        j    end
+
+add:    addi sp, sp, -32
+        sw   s0, 28(sp)
+        addi s0, sp, 32
+        sw   a0, -20(s0)
+        sw   a1, -24(s0)
+        lw   a4, -20(s0)
+        lw   a5, -24(s0)
+        add  a5, a4, a5
+        mv   a0, a5
+        lw   s0, 28(sp)
+        addi sp, sp, 32
+        jr   ra
+
+end:    nop
+'''
+answer = 12
+reply = "Yes, six times as many. It puts every variable in memory, and loads it again whenever it is needed. That is easy to follow when looking for mistakes, but slow."
+hint = "Count the lines from add to jr. That one is the same as ret."
+
+[[step]]
+kind = "program"
+title = "You are the compiler"
+text = """
+Translate this function. It gives back how far apart two numbers are:
+
+```
+int distance(int a, int b) {
+    if (a > b)
+        return a - b;
+    return b - a;
+}
+```
+
+As always, a is in a0, and b is in a1.
+"""
+program = '''
+distance:
+'''
+solution = '''
+distance:
+        bgt  a0, a1, first
+        sub  a0, a1, a0
+        ret
+first:  sub  a0, a0, a1
+        ret
+'''
+hint = "bgt a0, a1, first goes to the label first if a0 is greater. Each of the two ways has a sub and a ret."
+
+[[step.try]]
+call = "distance"
+with = [9, 4]
+gives = 5
+
+[[step.try]]
+call = "distance"
+with = [4, 9]
+gives = 5
+
+[[step.try]]
+call = "distance"
+with = [-3, 3]
+gives = 6
+
+[[step]]
+kind = "read"
+title = "And the other way"
+text = """
+So every program that you have ever used is a long row of such instructions. The compiler doesn't invent anything: what it writes, you can read.
+
+That is also how your CPU will get large programs. You build the processor, GCC writes the instructions, and the instruction set is what you have both agreed on.
+"""

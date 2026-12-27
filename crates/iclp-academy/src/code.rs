@@ -18,6 +18,8 @@ pub enum Screen {
 pub struct ProgramTask {
     /// What has to be in some registers at the end.
     pub gives: Vec<(u8, u32)>,
+    /// Words that have to be in memory at the end, from a label on.
+    pub leaves: Vec<(String, Vec<i32>)>,
     /// What it has to print.
     pub prints: Option<String>,
     /// Instructions that have to be in it.
@@ -58,6 +60,12 @@ fn numbers(list: &[i32]) -> String {
 /// With a proper minus sign.
 fn minus(n: i32) -> String {
     n.to_string().replace('-', "\u{2212}")
+}
+
+/// Words in memory, from an address on.
+fn words(cpu: &Machine, from: u32, count: usize) -> Vec<i32> {
+    let places = (from..).step_by(4).take(count);
+    places.map(|a| cpu.read(a, 4).unwrap_or(0) as i32).collect()
 }
 
 impl Try {
@@ -125,8 +133,7 @@ impl Try {
             }
         }
         if !self.leaves.is_empty() {
-            let got = (LIST..).step_by(4).take(self.leaves.len());
-            let got: Vec<i32> = got.map(|a| cpu.read(a, 4).unwrap_or(0) as i32).collect();
+            let got = words(&cpu, LIST, self.leaves.len());
             if got != self.leaves {
                 return Err(format!("It left {}.", numbers(&got)));
             }
@@ -166,6 +173,19 @@ impl ProgramTask {
             let want = minus(*want as i32);
             goal(format!("At the end, {name} is {want}"), result);
         }
+        for (label, want) in &self.leaves {
+            let result = ended.map(|(p, cpu)| {
+                let Some(at) = p.labels.get(label) else {
+                    return Err(format!("There is no label {label}."));
+                };
+                match words(cpu, *at, want.len()) {
+                    got if got == *want => Ok(()),
+                    got => Err(format!("It was {}.", numbers(&got))),
+                }
+            });
+            let want = numbers(want);
+            goal(format!("At the end, {label} in memory is {want}"), result);
+        }
         if let Some(want) = &self.prints {
             let result = ended.map(|(_, cpu)| match cpu.output().trim() {
                 got if got == want.trim() => Ok(()),
@@ -189,7 +209,11 @@ impl ProgramTask {
             // Whatever happened to the program around it, or if there is none.
             goal(t.text(), ran.map(|(p, _)| t.run(p)));
         }
-        if self.gives.is_empty() && self.prints.is_none() && self.tries.is_empty() {
+        if self.gives.is_empty()
+            && self.leaves.is_empty()
+            && self.prints.is_none()
+            && self.tries.is_empty()
+        {
             goal("Run it to the end".into(), ended.map(|_| Ok(())));
         }
         out

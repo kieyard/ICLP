@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.6"
+title = "Going another way"
+module = "Speaking RISC-V"
+minutes = 35
+technology = "iclp-edu"
+cpu = """
+A branch needs two results at once: whether to go, and where to. Your comparison from module E11 gives the first one, and an adder at the PC gives the second.
+"""
+
+[[step]]
+kind = "read"
+title = "Back to the start"
+text = """
+So far, each program went from top to bottom, once. A **branch** can change that: if something is true, the program goes on somewhere else.
+
+`bne t0, zero, loop` means: if t0 and zero are *not equal*, go to the line that is called **loop**. If they are equal, just go on.
+
+Step through it, and watch the PC jump back.
+"""
+program = '''
+        li   t0, 5
+loop:   addi a0, a0, 2
+        addi t0, t0, -1
+        bne  t0, zero, loop
+'''
+
+[[step]]
+kind = "number"
+title = "How long does it take?"
+text = """
+There are four instructions in this program. How many does the processor **do** until the end?
+"""
+answer = 16
+reply = "Yes: one at the start, and then 5 rounds with 3 each. Programs are short, and what they do is long."
+hint = "The li is done once. The other three are in the loop. How many rounds does it make?"
+
+[[step]]
+kind = "read"
+title = "Six of them"
+text = """
+There are only six branches:
+
+- `beq`: equal
+- `bne`: not equal
+- `blt`: less than
+- `bge`: greater or equal
+- `bltu` and `bgeu`: the same two, for numbers without a sign
+
+*Greater than* isn't missing. If a > b, then b < a, so you just swap the registers. And `bnez t0, loop` is short for `bne t0, zero, loop`.
+"""
+
+[[step]]
+kind = "program"
+title = "One to ten"
+text = """
+Add all the numbers **from 1 to 10**. The sum goes into a0.
+
+Use a loop: one register counts, and another one collects the sum.
+"""
+gives = { a0 = 55 }
+uses = ["add"]
+solution = '''
+        li   t0, 10
+loop:   add  a0, a0, t0
+        addi t0, t0, -1
+        bnez t0, loop
+'''
+hint = "It is easier to count down: begin with 10 in t0. In each round, add t0 to a0, then subtract 1 from t0. Go back as long as it isn't 0."
+
+[[step]]
+kind = "program"
+title = "Stumbling along"
+text = """
+This program should add the four numbers in the list, which is **100**. It goes wrong in the second round.
+
+Run it, read what it says, and correct it.
+"""
+program = '''
+        .data
+list:   .word 10, 20, 30, 40
+
+        .text
+        la   t0, list
+        li   t1, 4          # how many are left
+loop:   lw   t2, 0(t0)
+        add  a0, a0, t2
+        addi t0, t0, 1      # on to the next number
+        addi t1, t1, -1
+        bnez t1, loop
+'''
+gives = { a0 = 100 }
+uses = ["lw"]
+solution = '''
+        .data
+list:   .word 10, 20, 30, 40
+
+        .text
+        la   t0, list
+        li   t1, 4          # how many are left
+loop:   lw   t2, 0(t0)
+        add  a0, a0, t2
+        addi t0, t0, 4      # on to the next number
+        addi t1, t1, -1
+        bnez t1, loop
+'''
+hint = "t0 is an address, and each number takes four bytes."
+
+[[step]]
+kind = "program"
+title = "The larger one"
+text = """
+Two numbers are in a0 and a1. The **larger** one should be in a0 at the end.
+
+Write your part between the label and the `ret`. Here, your program is called several times, with different numbers. How that works comes in a moment.
+"""
+program = '''
+larger:
+        # here
+
+        ret
+'''
+solution = '''
+larger:
+        bge  a0, a1, done
+        mv   a0, a1
+done:
+        ret
+'''
+hint = "If a0 is greater or equal, there is nothing to do: go straight to the ret. Otherwise, copy a1 to a0."
+
+[[step.try]]
+call = "larger"
+with = [3, 8]
+gives = 8
+
+[[step.try]]
+call = "larger"
+with = [8, 3]
+gives = 8
+
+[[step.try]]
+call = "larger"
+with = [-5, 2]
+gives = 2
+
+[[step]]
+kind = "quiz"
+title = "Two questions in one"
+text = """
+A list has 10 numbers, and a0 says which one is wanted. Before loading it, the program checks this:
+
+`bltu a0, t0, good`
+
+with 10 in t0. If a0 is −1, does it go to **good**?
+"""
+
+[[step.choice]]
+text = "Yes, −1 is less than 10"
+reply = "It would with blt. This one takes a0 for a number without a sign."
+
+[[step.choice]]
+text = "No, −1 is a very large number for bltu"
+right = true
+reply = "Right. So one branch finds both mistakes: a number that is too large, and one below zero."
+
+[[step.choice]]
+text = "It stops with a fault"
+reply = "A branch can compare any two numbers."
+
+[[step]]
+kind = "read"
+title = "There and back"
+text = """
+A **jump** always goes. `jal ra, twice` goes to **twice**, and keeps the address of the next instruction in ra. That is the way back.
+
+`jalr` jumps to an address in a register. So `jalr zero, 0(ra)` goes back to where it came from.
+
+That makes a **function**: a piece of program that can be used from many places. There are short forms for both: `call twice` and `ret`.
+
+At the end of the main program, an `ecall` with a 10 stops the processor.
+"""
+program = '''
+        li   a0, 4
+        jal  ra, twice
+        jal  ra, twice
+        li   a7, 10         # the end
+        ecall
+
+twice:  add  a0, a0, a0
+        jalr zero, 0(ra)
+'''
+
+[[step]]
+kind = "number"
+title = "The way back"
+text = """
+The first instruction is at address 0. What is in **ra** when the program gets to **twice** for the first time?
+"""
+answer = 8
+reply = "Yes. The jal is at 4, so the next instruction is at 8."
+hint = "Each instruction takes four bytes. ra gets the address of the one after the jal. You can step there, and look."
+
+[[step]]
+kind = "quiz"
+title = "How far, or where to?"
+text = """
+In a branch, the bits say *how far* to go, and not *where to*. What is that good for?
+"""
+
+[[step.choice]]
+text = "The program works wherever it is in memory"
+right = true
+reply = "Right. The way from one line to the other stays the same. It also takes fewer bits."
+
+[[step.choice]]
+text = "The processor doesn't need an adder"
+reply = "It is the other way round: it has to add it to the PC."
+
+[[step.choice]]
+text = "The program can be longer"
+reply = "A branch only reaches 4 KB each way. For more, there is jal, and then jalr."
+
+[[step]]
+kind = "read"
+title = "The last two"
+text = """
+`auipc` is the one you haven't met. It adds its 20 upper bits to the **PC**, so it can point to a place that is far away.
+
+You have been using it all along: `la t0, list` becomes an `auipc` and an `addi`. Step through it, and see.
+
+With `ecall`, and `ebreak` for pausing a program, that is all of RV32I. Only `fence` is left. It keeps memory in order when there are several processors.
+"""
+program = '''
+        .data
+list:   .word 10, 20
+
+        .text
+        la   t0, list
+        lw   a0, 0(t0)
+'''
+
+[[step]]
+kind = "program"
+title = "How many letters?"
+text = """
+A text is a row of bytes, and after its last letter there is a **0**. That is how a program knows where it ends.
+
+Count the letters of this word, into a0.
+"""
+program = '''
+        .data
+word:   .asciz "silicon"
+
+        .text
+        la   t0, word
+'''
+gives = { a0 = 7 }
+uses = ["lbu"]
+solution = '''
+        .data
+word:   .asciz "silicon"
+
+        .text
+        la   t0, word
+loop:   lbu  t1, 0(t0)
+        beqz t1, done
+        addi a0, a0, 1
+        addi t0, t0, 1
+        j    loop
+done:   nop
+'''
+hint = "In a loop, load a byte. If it is 0, go to the end. Otherwise add 1 to a0 and 1 to the address, and go back with j loop."

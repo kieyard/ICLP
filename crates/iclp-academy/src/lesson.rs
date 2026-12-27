@@ -607,6 +607,8 @@ enum RawStep {
         program: Option<String>,
         #[serde(default)]
         gives: BTreeMap<String, i32>,
+        #[serde(default)]
+        leaves: BTreeMap<String, Vec<i32>>,
         prints: Option<String>,
         #[serde(default)]
         uses: Vec<String>,
@@ -1394,6 +1396,7 @@ impl Loader<'_> {
                 text,
                 program,
                 gives,
+                leaves,
                 prints,
                 uses,
                 tries,
@@ -1414,6 +1417,7 @@ impl Loader<'_> {
                 });
                 let task = ProgramTask {
                     gives: gives.collect(),
+                    leaves: leaves.into_iter().collect(),
                     prints,
                     uses: uses.into_iter().filter_map(|u| self.op(&u)).collect(),
                     tries: tries.into_iter().map(Try::from).collect(),

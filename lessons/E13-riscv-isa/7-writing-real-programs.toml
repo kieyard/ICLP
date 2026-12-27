@@ -1,0 +1,373 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.7"
+title = "Writing real programs"
+module = "Speaking RISC-V"
+minutes = 50
+technology = "iclp-edu"
+cpu = """
+These are the programs that will run on your own CPU at the end. The sort alone uses loads, stores, branches and jumps, so it is a good test of nearly everything.
+"""
+
+[[step]]
+kind = "read"
+title = "Rules for functions"
+text = """
+Whoever writes a function doesn't know who will call it. So there are rules:
+
+- What it gets is in **a0**, a1 and so on.
+- What it gives back is in **a0**.
+- It ends with `ret`.
+- It may change all the **a** and **t** registers. The **s** registers and **sp** have to be the same at the end.
+
+From now on, you write functions, and the lesson calls them with some numbers to see if they work.
+"""
+program = '''
+        li   a0, 5
+        call twice
+        li   a7, 10
+        ecall
+
+twice:  add  a0, a0, a0
+        ret
+'''
+
+[[step]]
+kind = "program"
+title = "Your first function"
+text = """
+Write a function called **triple** that gives back three times the number it gets.
+"""
+program = '''
+triple:
+'''
+solution = '''
+triple: add  t0, a0, a0
+        add  a0, a0, t0
+        ret
+'''
+hint = "Add a0 to itself, into t0. Then add t0 to a0. Don't forget the ret."
+
+[[step.try]]
+call = "triple"
+with = [5]
+gives = 15
+
+[[step.try]]
+call = "triple"
+with = [-2]
+gives = -6
+
+[[step]]
+kind = "read"
+title = "Multiplying on paper"
+text = """
+RV32I has no instruction to multiply. But you can do it as on paper, and in binary it is even easier: each digit is a 0 or a 1, so there is nothing to look up.
+
+To work out 6 × 5, take the 5, which is 101:
+
+1. The lowest digit is 1: add 6.
+2. The next one is 0: add nothing. It would have been 12.
+3. The next one is 1: add 24.
+
+6 + 24 = 30. The 6 **doubles** with each digit, which is a shift to the left.
+"""
+
+[[step]]
+kind = "program"
+title = "Multiply"
+text = """
+Here is most of it. The two numbers are in a0 and a1, and t0 collects the sum. In each round, a0 is doubled, and a1 loses its lowest digit.
+
+Your part is missing: if the **lowest bit of a1** is 1, add a0 to t0.
+"""
+program = '''
+multiply:
+        li   t0, 0          # the sum
+
+again:  # here
+
+        slli a0, a0, 1
+        srli a1, a1, 1
+        bnez a1, again
+
+        mv   a0, t0
+        ret
+'''
+solution = '''
+multiply:
+        li   t0, 0          # the sum
+
+again:  andi t1, a1, 1
+        beqz t1, skip
+        add  t0, t0, a0
+skip:
+        slli a0, a0, 1
+        srli a1, a1, 1
+        bnez a1, again
+
+        mv   a0, t0
+        ret
+'''
+hint = "andi t1, a1, 1 keeps only the lowest bit. If it is 0, a beqz can skip the add."
+
+[[step.try]]
+call = "multiply"
+with = [6, 5]
+gives = 30
+
+[[step.try]]
+call = "multiply"
+with = [9, 0]
+gives = 0
+
+[[step.try]]
+call = "multiply"
+with = [-3, 7]
+gives = -21
+
+[[step.try]]
+call = "multiply"
+with = [1000, 1000]
+gives = 1000000
+
+[[step]]
+kind = "quiz"
+title = "The lost way back"
+text = """
+**times4** calls **twice**, two times. That looks good, but press **Run**: it never gets back to the main program. At the end, the `ret` only jumps to itself.
+
+Step through it, and watch **ra**. What is wrong?
+"""
+program = '''
+        li   a0, 5
+        call times4
+        li   a7, 10
+        ecall
+
+times4: call twice
+        call twice
+        ret
+
+twice:  add  a0, a0, a0
+        ret
+'''
+
+[[step.choice]]
+text = "twice doesn't return"
+reply = "It does, and to the right place, both times."
+
+[[step.choice]]
+text = "Each call writes to ra, so the way back to the main program is lost"
+right = true
+reply = "**You found a trap!** There is only one ra. After the second call, it points to the ret of times4 itself."
+
+[[step.choice]]
+text = "a0 is overwritten"
+reply = "a0 is 20, as it should be."
+
+[[step]]
+kind = "read"
+title = "The stack"
+text = """
+So ra has to go somewhere safe, and that is in memory, on the **stack**. The register sp points to it. Everything below that address is free.
+
+A function that needs some space does this:
+
+1. It subtracts from **sp**. By custom, that is 16, or a multiple of it.
+2. It stores what it wants to keep, with `sw ra, 12(sp)`.
+3. It does its work.
+4. It loads it back, with `lw ra, 12(sp)`.
+5. It adds to sp what it has subtracted.
+
+If it calls another one, that one takes the space below. So functions can call each other as deep as they like.
+"""
+
+[[step]]
+kind = "program"
+title = "Find the way back"
+text = """
+Repair **times4**: keep ra on the stack while it calls the others.
+"""
+program = '''
+        li   a0, 5
+        call times4
+        li   a7, 10
+        ecall
+
+times4: call twice
+        call twice
+        ret
+
+twice:  add  a0, a0, a0
+        ret
+'''
+gives = { a0 = 20 }
+uses = ["sw"]
+solution = '''
+        li   a0, 5
+        call times4
+        li   a7, 10
+        ecall
+
+times4: addi sp, sp, -16
+        sw   ra, 12(sp)
+        call twice
+        call twice
+        lw   ra, 12(sp)
+        addi sp, sp, 16
+        ret
+
+twice:  add  a0, a0, a0
+        ret
+'''
+hint = "Before the first call: addi sp, sp, -16 and sw ra, 12(sp). After the second one: lw ra, 12(sp) and addi sp, sp, 16."
+
+[[step.try]]
+call = "times4"
+with = [3]
+gives = 12
+
+[[step]]
+kind = "quiz"
+title = "Where to keep it?"
+text = """
+A function has worked out a number. Now it calls another function, and it needs its number afterwards. Where is it safe?
+"""
+
+[[step.choice]]
+text = "In t0"
+reply = "The other function may use t0 for something else."
+
+[[step.choice]]
+text = "In s0, after putting the old s0 on the stack"
+right = true
+reply = "Right. The other function has to leave s0 alone, or put it back. And so do you, for the one that called you."
+
+[[step.choice]]
+text = "In a0"
+reply = "That is where the result of the other one will be."
+
+[[step]]
+kind = "program"
+title = "Fibonacci"
+text = """
+In this famous row, each number is the sum of the **two before** it: 0, 1, 1, 2, 3, 5, 8, 13 …
+
+Write a function **fibonacci** that gives back one of them. For 0 it gives the first one, which is 0. For 6 it gives 8.
+
+This time, there is no start.
+"""
+solution = '''
+fibonacci:
+        li   t0, 0          # this number
+        li   t1, 1          # the next one
+loop:   beqz a0, done
+        add  t2, t0, t1
+        mv   t0, t1
+        mv   t1, t2
+        addi a0, a0, -1
+        j    loop
+done:   mv   a0, t0
+        ret
+'''
+hint = "Keep two of them, in t0 and t1, and begin with 0 and 1. In each round, the sum of both goes to t2, t1 goes to t0, and t2 goes to t1. Do that as many times as a0 says. If that is 0, do it not at all."
+
+[[step.try]]
+call = "fibonacci"
+with = [0]
+gives = 0
+
+[[step.try]]
+call = "fibonacci"
+with = [1]
+gives = 1
+
+[[step.try]]
+call = "fibonacci"
+with = [6]
+gives = 8
+
+[[step.try]]
+call = "fibonacci"
+with = [30]
+gives = 832040
+
+[[step]]
+kind = "read"
+title = "Sorting"
+text = """
+Here is a way to sort a list. Go through it, and look at **two neighbours** at a time. If the left one is larger, swap them.
+
+After one pass, the largest number has moved to the end, like a bubble in water. So it is called *bubble sort*. The next pass can stop one earlier. When there are no pairs left, the list is sorted.
+
+It isn't the fastest way, but it is one of the shortest.
+"""
+
+[[step]]
+kind = "program"
+title = "Bubble sort"
+text = """
+**sort** gets the address of a list in a0, and in a1 how many numbers there are, at least two. The two loops are there.
+
+In t2 and t3 are two neighbours. If they are the wrong way round, swap them **in memory**.
+"""
+program = '''
+sort:   addi a1, a1, -1     # how many pairs
+
+pass:   mv   t0, a0         # where we are
+        mv   t1, a1         # how many are left
+
+pair:   lw   t2, 0(t0)
+        lw   t3, 4(t0)
+        # here
+
+next:   addi t0, t0, 4
+        addi t1, t1, -1
+        bnez t1, pair
+
+        addi a1, a1, -1
+        bnez a1, pass
+        ret
+'''
+solution = '''
+sort:   addi a1, a1, -1     # how many pairs
+
+pass:   mv   t0, a0         # where we are
+        mv   t1, a1         # how many are left
+
+pair:   lw   t2, 0(t0)
+        lw   t3, 4(t0)
+        ble  t2, t3, next
+        sw   t3, 0(t0)
+        sw   t2, 4(t0)
+
+next:   addi t0, t0, 4
+        addi t1, t1, -1
+        bnez t1, pair
+
+        addi a1, a1, -1
+        bnez a1, pass
+        ret
+'''
+hint = "If t2 is less than or equal to t3, go to next. Otherwise, store t3 where t2 was, and t2 where t3 was."
+
+[[step.try]]
+call = "sort"
+list = [3, 1, 2]
+leaves = [1, 2, 3]
+
+[[step.try]]
+call = "sort"
+list = [42, 7, -3, 19, 0, 7]
+leaves = [-3, 0, 7, 7, 19, 42]
+
+[[step]]
+kind = "read"
+title = "That was the hard part"
+text = """
+You have written programs that people really use, in the language of the processor.
+
+For your own ideas, there is **Program** in the toolbar, outside of the lessons. It has some examples to start from, and it keeps what you write.
+"""

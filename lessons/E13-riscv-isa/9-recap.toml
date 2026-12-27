@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.9"
+title = "Recap: speaking RISC-V"
+module = "Speaking RISC-V"
+minutes = 15
+technology = "iclp-edu"
+cpu = """
+You know the language. In part F, you build the hardware that understands it.
+"""
+
+[[step]]
+kind = "quiz"
+title = "The contract"
+text = """
+What is written down in an instruction set?
+"""
+
+[[step.choice]]
+text = "How many transistors a processor has"
+reply = "That is up to those who build it."
+
+[[step.choice]]
+text = "What each instruction does, and how its bits are arranged"
+right = true
+reply = "Right. Programs and processors only have that in common."
+
+[[step.choice]]
+text = "How fast each instruction is"
+reply = "That differs from one processor to the next."
+
+[[step]]
+kind = "encode"
+title = "Once more by hand"
+text = """
+Make `lw a0, 4(sp)`.
+"""
+shows = "lw x0, 0(x0)"
+target = "lw a0, 4(sp)"
+reply = "You can now do by hand what an assembler does."
+hint = "rd is a0, which is 01010. rs1 is sp, which is 00010. The number is 4 = 100, on the left."
+
+[[step]]
+kind = "decode"
+title = "And back"
+text = """
+Which instruction is this? The bits of the number are in two pieces.
+"""
+shows = "sw s0, 12(sp)"
+reply = "Yes. It puts s0 on the stack."
+hint = "The opcode is that of a store, and funct3 is 010, which is sw. rs2 is 01000 = 8, which is s0, and rs1 is 2, which is sp. The number is 01100 = 12."
+
+[[step]]
+kind = "quiz"
+title = "What is in ra?"
+text = """
+A function calls another function. What does it have to do first?
+"""
+
+[[step.choice]]
+text = "Set ra to 0"
+reply = "Then it could never return."
+
+[[step.choice]]
+text = "Put ra on the stack"
+right = true
+reply = "Right. The call writes to ra, and the function needs the old one for its own ret."
+
+[[step.choice]]
+text = "Nothing"
+reply = "Then it would lose its own way back."
+
+[[step]]
+kind = "program"
+title = "The largest one"
+text = """
+One last function, with all that you have learned. **largest** gets the address of a list in a0, and how many numbers there are in a1. It gives back the largest of them.
+"""
+program = '''
+largest:
+'''
+solution = '''
+largest:
+        lw   t0, 0(a0)      # the largest so far
+loop:   lw   t1, 0(a0)
+        ble  t1, t0, next
+        mv   t0, t1
+next:   addi a0, a0, 4
+        addi a1, a1, -1
+        bnez a1, loop
+        mv   a0, t0
+        ret
+'''
+hint = "Begin with the first number as the largest so far, in t0. Then go through the list: load a number, and if it is larger than t0, copy it to t0. At the end, move t0 to a0."
+
+[[step.try]]
+call = "largest"
+list = [3, 9, 4]
+gives = 9
+
+[[step.try]]
+call = "largest"
+list = [-8, -2, -5]
+gives = -2
+
+[[step.try]]
+call = "largest"
+list = [6]
+gives = 6
+
+[[step]]
+kind = "read"
+title = "What you can do now"
+text = """
+- You can read, write and debug programs in RISC-V assembly.
+- You know every instruction of RV32I.
+- You can turn an instruction into its 32 bits, and back.
+- You can follow what a compiler has written.
+
+You also have all the parts: the ALU, the register file, memory and a program counter. What is missing is something that looks at those 32 bits, and tells all the others what to do.
+"""

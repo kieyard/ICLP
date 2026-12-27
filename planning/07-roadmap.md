@@ -175,8 +175,8 @@ Split in two, like M4. Each chunk is one pull request, or two for the bigger one
 7. **RISC-V tools:** an assembler, a reference RV32I simulator, and a screen for stepping through
    a program, forwards and backwards. Random programs give the same bits as GNU's assembler and the
    same results as QEMU. ✅ Done.
-8. **Lessons E13:** instructions, their encoding, and real programs. ✅ E13.1–E13.4 are done:
-   registers, arithmetic, and all six formats, bit by bit.
+8. **Lessons E13:** instructions, their encoding, and real programs. ✅ Learners run and
+   write programs in the lessons, and make and read instructions bit by bit.
 9. **Structural Verilog**, read and written, with an event-driven gate-level simulator that has
    delays.
 10. **GF180MCU** technology, and lesson B04.13, which waits for it.

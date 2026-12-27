@@ -137,10 +137,17 @@ fn lesson_text_has_no_stray_markup() {
         }
         for text in texts {
             for block in markdown::parse(text) {
-                let (markdown::Block::Paragraph(s)
-                | markdown::Block::Heading(s)
-                | markdown::Block::Item(_, s)
-                | markdown::Block::Note(s)) = block;
+                let s = match block {
+                    markdown::Block::Paragraph(s)
+                    | markdown::Block::Heading(s)
+                    | markdown::Block::Item(_, s)
+                    | markdown::Block::Note(s) => s,
+                    // The panel is about this wide.
+                    markdown::Block::Code(s) => {
+                        assert!(s.lines().all(|l| l.chars().count() <= 38), "{}: {s}", l.id);
+                        continue;
+                    }
+                };
                 for span in s {
                     let stray =
                         span.style != markdown::Style::Code && span.text.contains(['*', '`', '#']);
@@ -1732,6 +1739,19 @@ fn a_program_is_marked_by_what_it_leaves_and_prints() {
         kind = "program"
         title = "T"
         text = "T"
+        program = ""
+        solution = """
+        .data
+        a: .word 1, 2
+        .text
+        la t0, a
+        sw zero, 4(t0)"""
+        leaves = { a = [1, 0] }
+        hint = "T"
+        [[step]]
+        kind = "program"
+        title = "T"
+        text = "T"
         program = "li a0, 3"
         gives = { a0 = -5 }
         prints = "-5"
@@ -1746,7 +1766,12 @@ fn a_program_is_marked_by_what_it_leaves_and_prints() {
     )
     .unwrap();
     assert_eq!(rehearse(&lesson, &edu()), Vec::<String>::new());
-    let mut p = Player::new(lesson, 0);
+    let mut p = Player::new(lesson.clone(), 0);
+    assert_eq!(p.goals()[0].text, "At the end, a in memory is 1, 0");
+    assert_eq!(run_program(&mut p, "nop"), ["There is no label a."]);
+    let same = ".data\na: .word 1, 2\n.text\nnop";
+    assert_eq!(run_program(&mut p, same), ["It was 1, 2."]);
+    let mut p = Player::new(lesson, 1);
     let open = run_program(&mut p, "li a0, 3");
     assert_eq!(
         open,
