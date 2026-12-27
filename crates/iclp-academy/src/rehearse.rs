@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Design, Fault, Layout, Lesson, Player, Setup, StepKind, Update, Voltages};
+use crate::{Design, Fault, Layout, Lesson, Player, Screen, Setup, StepKind, Update, Voltages};
 use iclp_extract::{Cut, Material, Section};
 use iclp_sim::spice::{Bench, changes, thresholds};
 use iclp_sim::{Pins, Ram, Simulator};
@@ -133,6 +133,49 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                 player.solve_sim();
                 for g in player.goals().iter().filter(|g| !g.met) {
                     problem(format!("the solution doesn't reach {:?}", g.text));
+                }
+            }
+            StepKind::Program { task, .. } => {
+                let Some(Screen::Program(begins)) = player.screen().cloned() else {
+                    problem("there is no program on show".into());
+                    return problems;
+                };
+                let run = |player: &mut Player, text: &str| {
+                    let program = iclp_riscv::assemble(text).map_err(|e| {
+                        let e: Vec<String> = e.iter().map(ToString::to_string).collect();
+                        e.join(" ")
+                    })?;
+                    let mut cpu = iclp_riscv::Machine::new(&program);
+                    if !cpu.run(1_000_000) {
+                        return Err("it doesn't end".to_owned());
+                    }
+                    player.ran(&program, &cpu);
+                    Ok(())
+                };
+                // A program that isn't finished yet may have gaps in it.
+                if begins != task.solution && run(&mut player, &begins).is_ok() && player.done() {
+                    problem("is already complete before anything is written".into());
+                }
+                if let Err(e) = run(&mut player, &task.solution) {
+                    problem(format!("the solution can't be run: {e}"));
+                }
+                for g in player.goals().iter().filter(|g| !g.met) {
+                    let why = g.trouble.as_deref().unwrap_or_default();
+                    problem(format!("the solution doesn't meet {:?}: {why}", g.text));
+                }
+            }
+            StepKind::Encode { target, .. } => {
+                if player.done() {
+                    problem("is already complete before anything is changed".into());
+                }
+                player.set_bits(target.encode());
+            }
+            StepKind::Decode { answer, .. } => {
+                if player.enter_instruction("fence") != Ok(false) {
+                    problem("accepts a wrong answer".into());
+                }
+                if player.enter_instruction(&answer.to_string()) != Ok(true) {
+                    problem("doesn't accept its own answer".into());
                 }
             }
             StepKind::Number { answer, base, .. } => {

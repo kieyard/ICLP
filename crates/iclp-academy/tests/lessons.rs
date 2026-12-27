@@ -2,8 +2,8 @@
 #![allow(missing_docs)]
 
 use iclp_academy::{
-    Check, Design, Fault, LESSON_FILES, Layout, Lesson, Player, Progress, Setup, Sign, StepKind,
-    Tracing, Update, Voltages, bundled, markdown, rehearse,
+    Check, Design, Fault, LESSON_FILES, Layout, Lesson, LessonError, Player, Progress, Screen,
+    Setup, Sign, StepKind, Tracing, Update, Voltages, bundled, markdown, rehearse,
 };
 use iclp_db::{Document, Library, Shape};
 use iclp_geom::Rect;
@@ -128,7 +128,10 @@ fn lesson_text_has_no_stray_markup() {
                     texts.extend(choices.iter().flat_map(|c| [c.text.as_str(), &c.reply]));
                 }
                 StepKind::Experiment { hint, .. } => texts.push(hint),
-                StepKind::Number { hint, reply, .. } => texts.extend([hint.as_str(), reply]),
+                StepKind::Number { hint, reply, .. }
+                | StepKind::Encode { hint, reply, .. }
+                | StepKind::Decode { hint, reply, .. } => texts.extend([hint.as_str(), reply]),
+                StepKind::Program { hint, .. } => texts.push(hint),
                 StepKind::Read => {}
             }
         }
@@ -1636,5 +1639,215 @@ fn the_memory_is_as_the_lessons_say() {
     for r in [zero, one] {
         assert!((r.lifted.2 - answer).abs() < 0.02, "{r:?}");
         assert!(r.line.1.is_some(), "{r:?}");
+    }
+}
+
+/// A lesson about programs with these steps.
+fn code_lesson(steps: &str) -> Result<Lesson, LessonError> {
+    let head = "[lesson]\nid = \"T\"\ntitle = \"T\"\nmodule = \"T\"\nminutes = 1\n\
+                technology = \"iclp-edu\"\n";
+    Lesson::from_toml(&format!("{head}{steps}"), &edu())
+}
+
+/// Runs a program in the current step, and returns what is still wrong.
+fn run_program(player: &mut Player, text: &str) -> Vec<String> {
+    let program = iclp_riscv::assemble(text).unwrap();
+    let mut cpu = iclp_riscv::Machine::new(&program);
+    assert!(cpu.run(10_000));
+    player.ran(&program, &cpu);
+    let open = player.goals().iter().filter(|g| !g.met);
+    open.map(|g| g.trouble.clone().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn a_function_is_called_to_see_if_it_works() {
+    let lesson = code_lesson(
+        r#"
+        [[step]]
+        kind = "program"
+        title = "Twice"
+        text = "Write it"
+        program = "nop"
+        solution = "twice: add a0, a0, a0\nret"
+        hint = "Add"
+        try = [{ call = "twice", with = [21], gives = 42 }]
+        [[step]]
+        kind = "program"
+        title = "Swap"
+        text = "Write it"
+        solution = """
+        swap: lw t0, 0(a0)
+        lw t1, 4(a0)
+        sw t1, 0(a0)
+        sw t0, 4(a0)
+        ret"""
+        hint = "Load both"
+        try = [{ call = "swap", list = [3, -4], leaves = [-4, 3] }]
+        "#,
+    )
+    .unwrap();
+    assert_eq!(rehearse(&lesson, &edu()), Vec::<String>::new());
+    let mut p = Player::new(lesson, 0);
+    assert_eq!(p.goals()[0].text, "twice gives 42 for 21");
+    for (text, why) in [
+        ("nop", "There is no label twice."),
+        ("nop\ntwice: ret", "It gave 21."),
+        ("ret\ntwice: li a7, 10\necall", "It didn't return"),
+        ("ret\ntwice: j twice", "didn't come to an end"),
+        ("ret\ntwice: nop\nj twice", "didn't come to an end"),
+        ("ret\ntwice: lw a0, 1(zero)\nret", "0x1"),
+        (
+            "ret\ntwice: addi sp, sp, -4\nadd a0, a0, a0\nret",
+            "sp isn't back",
+        ),
+        (
+            "ret\ntwice: mv s1, a0\nadd a0, s1, s1\nret",
+            "It changed s1",
+        ),
+    ] {
+        let open = run_program(&mut p, text);
+        assert!(open.len() == 1 && open[0].contains(why), "{text}: {open:?}");
+        assert!(!p.done());
+    }
+    let good = "li a0, 1\ntwice: slli a0, a0, 1\nret";
+    assert!(run_program(&mut p, good).is_empty() && p.done());
+    // Playing on doesn't take it back.
+    run_program(&mut p, "nop");
+    assert!(p.done());
+    p.next_step();
+    assert_eq!(
+        p.goals()[0].text,
+        "swap makes \u{2212}4, 3 for the list 3, \u{2212}4"
+    );
+    let open = run_program(&mut p, "swap: ret");
+    assert_eq!(open, ["It left 3, \u{2212}4."]);
+}
+
+#[test]
+fn a_program_is_marked_by_what_it_leaves_and_prints() {
+    let lesson = code_lesson(
+        r#"
+        [[step]]
+        kind = "program"
+        title = "T"
+        text = "T"
+        program = "li a0, 3"
+        gives = { a0 = -5 }
+        prints = "-5"
+        uses = ["sub"]
+        solution = """
+        li t0, 5
+        sub a0, zero, t0
+        li a7, 1
+        ecall"""
+        hint = "T"
+        "#,
+    )
+    .unwrap();
+    assert_eq!(rehearse(&lesson, &edu()), Vec::<String>::new());
+    let mut p = Player::new(lesson, 0);
+    let open = run_program(&mut p, "li a0, 3");
+    assert_eq!(
+        open,
+        [
+            "It was 3.",
+            "It printed nothing.",
+            "It isn't in your program."
+        ]
+    );
+    // One that went wrong has no result.
+    assert_eq!(
+        run_program(&mut p, "li a0, -5\nlw a1, 2(zero)"),
+        ["", "", ""]
+    );
+}
+
+#[test]
+fn what_is_on_show_stays_until_something_else_comes() {
+    let lesson = code_lesson(
+        r#"
+        [[step]]
+        kind = "read"
+        title = "T"
+        text = "T"
+        [[step]]
+        kind = "program"
+        title = "T"
+        text = "T"
+        program = "nop"
+        solution = "li a0, 1"
+        gives = { a0 = 1 }
+        hint = "T"
+        [[step]]
+        kind = "read"
+        title = "T"
+        text = "T"
+        [[step]]
+        kind = "encode"
+        title = "T"
+        text = "T"
+        shows = "0x13"
+        target = "li a0, -2"
+        reply = "T"
+        hint = "T"
+        [[step]]
+        kind = "read"
+        title = "T"
+        text = "T"
+        [[step]]
+        kind = "decode"
+        title = "T"
+        text = "T"
+        shows = "add a0, a1, a2"
+        reply = "T"
+        hint = "T"
+        "#,
+    )
+    .unwrap();
+    assert_eq!(rehearse(&lesson, &edu()), Vec::<String>::new());
+    let at = |step| Player::new(lesson.clone(), step).screen().cloned();
+    let program = |t: &str| Some(Screen::Program(t.into()));
+    let bits = |w| Some(Screen::Bits(w));
+    assert_eq!(at(0), None);
+    assert_eq!((at(1), at(2)), (program("nop"), program("li a0, 1")));
+    assert_eq!((at(3), at(4)), (bits(0x13), bits(0xffe0_0513)));
+
+    let mut p = Player::new(lesson.clone(), 3);
+    p.set_bits(0xffe0_0013);
+    let met: Vec<bool> = p.goals().iter().map(|g| g.met).collect();
+    assert_eq!(
+        (met, p.done()),
+        (vec![true, true, false, true, true], false)
+    );
+    p.set_bits(0xffe0_0513);
+    assert!(p.done() && p.goals().last().unwrap().text.ends_with("\u{2212}2"));
+    // Bits to play with can be changed, and those to read can't.
+    p.next_step();
+    p.set_bits(1);
+    assert_eq!(p.screen(), Some(&Screen::Bits(1)));
+    p.next_step();
+    p.set_bits(1);
+    assert_eq!(p.screen(), Some(&Screen::Bits(0x00c5_8533)));
+    assert!(p.enter_instruction("add a0, a1").is_err());
+    assert_eq!(p.enter_instruction("add a0, a2, a1"), Ok(false));
+    assert!(p.wrong());
+    assert_eq!(p.enter_instruction("add x10, x11, x12"), Ok(true));
+    // Back at the program, it is there again.
+    let mut p = Player::new(lesson, 3);
+    p.previous_step();
+    assert_eq!(p.screen().cloned(), program("li a0, 1"));
+}
+
+#[test]
+fn mistakes_in_program_steps_are_reported() {
+    let bad = |steps: &str| code_lesson(steps).unwrap_err().to_string();
+    let step = "[[step]]\ntitle = \"T\"\ntext = \"T\"\nhint = \"T\"\n";
+    let text = bad(&format!(
+        "{step}kind = \"program\"\ngives = {{ b7 = 1 }}\nuses = [\"mul\"]\n\
+         {step}kind = \"decode\"\nshows = \"add a0\"\nreply = \"T\"\n"
+    ));
+    for part in ["`solution`", "\"b7\"", "\"mul\"", "step 2: \"add a0\""] {
+        assert!(text.contains(part), "{part}: {text}");
     }
 }

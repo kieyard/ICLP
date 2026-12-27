@@ -122,6 +122,10 @@ lessons![
     "E12-memory-and-register-file/5-three-things-at-once.toml",
     "E12-memory-and-register-file/6-memory-for-the-program.toml",
     "E12-memory-and-register-file/7-recap.toml",
+    "E13-riscv-isa/1-what-is-an-instruction-set.toml",
+    "E13-riscv-isa/2-registers-and-their-names.toml",
+    "E13-riscv-isa/3-working-with-numbers.toml",
+    "E13-riscv-isa/4-an-instruction-in-32-bits.toml",
 ];
 
 /// Loads the lessons built into ICLP.

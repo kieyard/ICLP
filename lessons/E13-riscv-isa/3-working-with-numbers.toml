@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.3"
+title = "Working with numbers"
+module = "Speaking RISC-V"
+minutes = 30
+technology = "iclp-edu"
+cpu = """
+Every instruction here is one operation of the ALU that you built in module E11. Where it says "In your ALU", that is what your control unit will ask it for.
+"""
+
+[[step]]
+kind = "read"
+title = "Result first"
+text = """
+An instruction for the ALU has three registers. The **result comes first**: `sub a0, t0, t1` means a0 = t0 − t1.
+
+Step through this one. On the right, it says which operation of **your ALU** each instruction needs, with the three bits that choose it.
+"""
+program = '''
+        li   t0, 20
+        li   t1, 6
+        add  a0, t0, t1     # a0 = t0 + t1
+        sub  a1, t0, t1     # a1 = t0 - t1
+'''
+
+[[step]]
+kind = "program"
+title = "Three numbers"
+text = """
+There are numbers in t0, t1 and t2. Work out **t0 + t1 − t2**, and put the result in a0.
+"""
+program = '''
+        li   t0, 58
+        li   t1, 7
+        li   t2, 23
+'''
+gives = { a0 = 42 }
+uses = ["sub"]
+solution = '''
+        li   t0, 58
+        li   t1, 7
+        li   t2, 23
+        add  a0, t0, t1
+        sub  a0, a0, t2
+'''
+hint = "First add t0 and t1, into a0. Then subtract t2 from a0. The result may go to a register that is also read."
+
+[[step]]
+kind = "read"
+title = "With a number in it"
+text = """
+Often, one of the two numbers is always the same. Then it can be in the instruction, and there is an **i** at the end of its name, for *immediate*: `addi a0, a0, 1` counts one up.
+
+There is `andi`, `ori`, `xori`, `slti` and so on, but there is no `subi`. Nobody needs it.
+"""
+
+[[step]]
+kind = "program"
+title = "Without sub"
+text = """
+Subtract 30 from t0, with one single instruction. The result goes into a0.
+"""
+program = '''
+        li   t0, 100
+'''
+gives = { a0 = 70 }
+uses = ["addi"]
+solution = '''
+        li   t0, 100
+        addi a0, t0, -30
+'''
+hint = "Subtracting 30 is the same as adding −30."
+
+[[step]]
+kind = "number"
+title = "When a number is too big"
+text = """
+The number in an instruction has only 12 bits, so it goes from −2048 to 2047. For more, there is `lui`: it loads the **upper** 20 bits. Then an `addi` adds the lower 12.
+
+You don't have to work that out. `li` does it for you. How many instructions does the `li` on the left become?
+"""
+program = '''
+        li   a0, 100000
+'''
+answer = 2
+reply = "Yes, lui and addi. For a small number, one is enough."
+hint = "Step through it, and count until the program is over."
+
+[[step]]
+kind = "read"
+title = "Bit by bit"
+text = """
+`and`, `or` and `xor` treat the 32 bits separately, like 32 gates next to each other:
+
+- **AND** with 0 clears a bit. With 1, it stays.
+- **OR** with 1 sets a bit. With 0, it stays.
+- **XOR** with 1 flips a bit. With 0, it stays.
+
+So the second number is a **mask**: it picks the bits that something happens to. Switch the registers on the right to **Binary**, and step through this.
+"""
+program = '''
+        li   t0, 0b11001010
+        andi a0, t0, 0b00001111   # keep the lowest four
+        ori  a1, t0, 0b00001111   # set the lowest four
+        xori a2, t0, 0b00001111   # flip the lowest four
+'''
+
+[[step]]
+kind = "program"
+title = "Capital letters"
+text = """
+In a computer, each letter is a number. `a` is 97, and `A` is 65. For every letter, the small one and the capital one differ in **one bit**: the one that is worth 32.
+
+Turn the small letter in t0 into a capital, into a0. Do it by clearing or flipping that bit.
+"""
+program = '''
+        li   t0, 'r'
+'''
+gives = { a0 = 82 }
+solution = '''
+        li   t0, 'r'
+        xori a0, t0, 32
+'''
+hint = "XOR with 32 flips just that bit."
+
+[[step]]
+kind = "read"
+title = "Shifting"
+text = """
+`slli a0, t0, 3` moves all bits three places to the left, and fills up with zeros. In binary, one place to the left is **times 2**, just as in decimal it is times 10. So this is times 8.
+
+`srli` moves them to the right, which divides by 2 for each place. What falls off at the end is lost.
+"""
+program = '''
+        li   t0, 5
+        slli a0, t0, 3      # 5 x 8
+        srli a1, t0, 1      # 5 / 2, without the half
+'''
+
+[[step]]
+kind = "program"
+title = "Times ten"
+text = """
+RV32I can't multiply. But 10 = 8 + 2, so ten times a number is eight times the number, plus twice the number.
+
+Put ten times t0 in a0, with shifts and an addition.
+"""
+program = '''
+        li   t0, 12
+'''
+gives = { a0 = 120 }
+uses = ["slli"]
+solution = '''
+        li   t0, 12
+        slli t1, t0, 3
+        slli t2, t0, 1
+        add  a0, t1, t2
+'''
+hint = "Shift left by 3 for times 8, into t1. Shift left by 1 for times 2, into t2. Then add those two."
+
+[[step]]
+kind = "quiz"
+title = "Half of −8"
+text = """
+There are two ways to shift right: `srl` and `sra`. Both should halve the −8 here. Step through it.
+
+Why is one of them so far off?
+"""
+program = '''
+        li   t0, -8
+        srli a0, t0, 1
+        srai a1, t0, 1
+'''
+
+[[step.choice]]
+text = "srli fills up with 0, so the sign is lost"
+right = true
+reply = "Right. The A in sra is for arithmetic: it fills up with copies of the sign. Use it for numbers that can be negative."
+
+[[step.choice]]
+text = "srli shifts to the left"
+reply = "It shifts right too."
+
+[[step.choice]]
+text = "−8 can't be halved"
+reply = "It can. srai has it: −4."
+
+[[step]]
+kind = "quiz"
+title = "Less than"
+text = """
+`slt` puts a 1 in its result if the first number is less than the second one. `sltu` does the same, but takes both for numbers **without** a sign.
+
+What will be in a0 and a1? Think first, then run it.
+"""
+program = '''
+        li   t0, -1
+        li   t1, 1
+        slt  a0, t0, t1
+        sltu a1, t0, t1
+'''
+
+[[step.choice]]
+text = "1 and 1"
+reply = "With a sign, −1 is less than 1. But without one, those bits are the largest number there is."
+
+[[step.choice]]
+text = "1 and 0"
+right = true
+reply = "Right. Without a sign, 32 ones are 4,294,967,295, and that isn't less than 1."
+
+[[step.choice]]
+text = "0 and 1"
+reply = "It is the other way round: slt looks at the sign."
+
+[[step]]
+kind = "read"
+title = "That was the ALU"
+text = """
+Ten operations, and you have used nearly all of them. With an immediate or without one, it is the same ten.
+
+They are also all that your ALU can do. Everything else a computer does with numbers is made from these.
+"""

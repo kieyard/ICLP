@@ -115,6 +115,8 @@ check = "extract_devices() == [nmos]"
 | `verify` | Runs DRC, extraction or LVS | Clean results / device match |
 | `explore` | Free play in a sandbox with a goal ("make it smaller") | Optional metrics (area, delay) |
 | `write_rule` | Writes a DRC rule in a form like that of the rule editor | Rule passes/fails hidden test layouts |
+| `program` | Writes a RISC-V program and runs it | Registers and output at the end; functions are called with test values |
+| `encode` / `decode` | Clicks the bits of an instruction, or reads them | The same 32 bits |
 | `checkpoint` | Offers to keep the cell in the learner's personal **component library**. ✅ A `keep` setting on `draw` and `probe` steps (M4) | The step is done |
 
 ### Check language

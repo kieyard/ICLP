@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use crate::check::{Check, known, rule_index};
+use crate::code::{ProgramTask, Screen, Try, parse_instruction};
 use crate::layout::{Layout, Name, Placed, Sign};
 use crate::sim::{Sim, SimKind};
 use crate::task::{RuleTask, Trial, Written};
 use iclp_db::{Array, Label, MOST_WIRES, SchematicPart, Segment, Symbol, is_wire_name};
 use iclp_extract::Known;
 use iclp_geom::{Orientation, Point, Rect, Transform};
+use iclp_riscv::Instruction;
 use iclp_tech::Technology;
 use iclp_tech::own::{ExampleText, LayerText, RuleText};
 use serde::Deserialize;
@@ -42,6 +44,9 @@ pub struct Step {
     pub text: String,
     /// Replaces what is on the canvas when the step begins.
     pub start: Option<Layout>,
+    /// A program or an instruction to show in place of the canvas. Without one, what
+    /// is on show stays.
+    pub screen: Option<Screen>,
     /// What is on show.
     pub view: View,
     /// Show the netlist of what is on the canvas.
@@ -196,6 +201,31 @@ pub enum StepKind {
     WriteRule {
         /// What it has to do.
         task: Box<RuleTask>,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Write a program, or run one.
+    Program {
+        /// What it has to do.
+        task: Box<ProgramTask>,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Set the bits of an instruction.
+    Encode {
+        /// The instruction to make.
+        target: Instruction,
+        /// What to say when it is right.
+        reply: String,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
+    /// Write what the instruction on show does.
+    Decode {
+        /// The instruction.
+        answer: Instruction,
+        /// What to say when it is right.
+        reply: String,
         /// Shown when the learner asks for help.
         hint: String,
     },
@@ -453,6 +483,8 @@ enum RawStep {
         view: View,
         #[serde(default)]
         netlist: bool,
+        program: Option<String>,
+        shows: Option<String>,
     },
     Draw {
         title: String,
@@ -494,6 +526,8 @@ enum RawStep {
         view: View,
         #[serde(default)]
         netlist: bool,
+        program: Option<String>,
+        shows: Option<String>,
         choice: Vec<RawChoice>,
     },
     Experiment {
@@ -567,12 +601,45 @@ enum RawStep {
         wrong: Vec<RawTrial>,
         hint: String,
     },
+    Program {
+        title: String,
+        text: String,
+        program: Option<String>,
+        #[serde(default)]
+        gives: BTreeMap<String, i32>,
+        prints: Option<String>,
+        #[serde(default)]
+        uses: Vec<String>,
+        #[serde(default, rename = "try")]
+        tries: Vec<RawTry>,
+        /// Not needed if the program only has to be run.
+        solution: Option<String>,
+        hint: String,
+    },
+    Encode {
+        title: String,
+        text: String,
+        /// What the bits are at first: an instruction or a number.
+        shows: String,
+        target: String,
+        reply: String,
+        hint: String,
+    },
+    Decode {
+        title: String,
+        text: String,
+        shows: String,
+        reply: String,
+        hint: String,
+    },
     Number {
         title: String,
         text: String,
         start: Option<Vec<RawItem>>,
         #[serde(default)]
         netlist: bool,
+        program: Option<String>,
+        shows: Option<String>,
         answer: f64,
         #[serde(default)]
         tolerance: f64,
@@ -583,6 +650,32 @@ enum RawStep {
         reply: String,
         hint: String,
     },
+}
+
+/// A function to call, and what it should do.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTry {
+    call: String,
+    #[serde(default)]
+    with: Vec<i32>,
+    #[serde(default)]
+    list: Vec<i32>,
+    gives: Option<i32>,
+    #[serde(default)]
+    leaves: Vec<i32>,
+}
+
+impl From<RawTry> for Try {
+    fn from(t: RawTry) -> Try {
+        Try {
+            call: t.call,
+            with: t.with,
+            list: t.list,
+            gives: t.gives,
+            leaves: t.leaves,
+        }
+    }
 }
 
 /// A rule as a learner would write it.
@@ -1002,10 +1095,46 @@ impl Loader<'_> {
         }
     }
 
+    /// What to show in place of the canvas.
+    fn screen(&mut self, program: Option<String>, shows: Option<String>) -> Option<Screen> {
+        match (program, shows) {
+            (Some(_), Some(_)) => {
+                self.problem("only one of `program` and `shows` can be there");
+                None
+            }
+            (Some(text), None) => Some(Screen::Program(text)),
+            (None, Some(text)) => {
+                let digits = text.strip_prefix("0x");
+                let word = match digits.map(|d| u32::from_str_radix(d, 16)) {
+                    Some(Ok(word)) => word,
+                    _ => self.instruction(&text).encode(),
+                };
+                Some(Screen::Bits(word))
+            }
+            (None, None) => None,
+        }
+    }
+
+    fn instruction(&mut self, text: &str) -> Instruction {
+        parse_instruction(text).unwrap_or_else(|e| {
+            self.problem(format!("{text:?}: {e}"));
+            Instruction::decode(0x13).expect("nop")
+        })
+    }
+
+    fn op(&mut self, name: &str) -> Option<iclp_riscv::Op> {
+        let op = iclp_riscv::Op::named(name);
+        if op.is_none() {
+            self.problem(format!("unknown instruction {name:?}"));
+        }
+        op
+    }
+
     fn step(&mut self, raw: RawStep) -> Step {
         let mut shown = false;
         let mut kept = None;
         let mut seen = View::default();
+        let mut screen = None;
         let (title, text, start, kind) = match raw {
             RawStep::Read {
                 title,
@@ -1013,9 +1142,12 @@ impl Loader<'_> {
                 start,
                 view,
                 netlist,
+                program,
+                shows,
             } => {
                 seen = view;
                 shown = netlist;
+                screen = self.screen(program, shows);
                 (title, text, start, StepKind::Read)
             }
             RawStep::Draw {
@@ -1079,10 +1211,13 @@ impl Loader<'_> {
                 start,
                 view,
                 netlist,
+                program,
+                shows,
                 choice,
             } => {
                 seen = view;
                 shown = netlist;
+                screen = self.screen(program, shows);
                 if choice.len() < 2 || choice.iter().filter(|c| c.right).count() != 1 {
                     self.problem("needs at least two choices, exactly one with `right = true`");
                 }
@@ -1254,11 +1389,79 @@ impl Loader<'_> {
                 let task = Box::new(task);
                 (title, text, start, StepKind::WriteRule { task, hint })
             }
+            RawStep::Program {
+                title,
+                text,
+                program,
+                gives,
+                prints,
+                uses,
+                tries,
+                solution,
+                hint,
+            } => {
+                screen = self.screen(program.clone(), None);
+                let solution = solution.or(program).unwrap_or_else(|| {
+                    self.problem("needs a `solution` or a `program`");
+                    String::new()
+                });
+                let gives = gives.into_iter().filter_map(|(name, value)| {
+                    let register = iclp_riscv::register(&name);
+                    if register.is_none() {
+                        self.problem(format!("unknown register {name:?}"));
+                    }
+                    Some((register?, value as u32))
+                });
+                let task = ProgramTask {
+                    gives: gives.collect(),
+                    prints,
+                    uses: uses.into_iter().filter_map(|u| self.op(&u)).collect(),
+                    tries: tries.into_iter().map(Try::from).collect(),
+                    solution,
+                };
+                let task = Box::new(task);
+                (title, text, None, StepKind::Program { task, hint })
+            }
+            RawStep::Encode {
+                title,
+                text,
+                shows,
+                target,
+                reply,
+                hint,
+            } => {
+                screen = self.screen(None, Some(shows));
+                let target = self.instruction(&target);
+                let kind = StepKind::Encode {
+                    target,
+                    reply,
+                    hint,
+                };
+                (title, text, None, kind)
+            }
+            RawStep::Decode {
+                title,
+                text,
+                shows,
+                reply,
+                hint,
+            } => {
+                let answer = self.instruction(&shows);
+                screen = self.screen(None, Some(shows));
+                let kind = StepKind::Decode {
+                    answer,
+                    reply,
+                    hint,
+                };
+                (title, text, None, kind)
+            }
             RawStep::Number {
                 title,
                 text,
                 start,
                 netlist,
+                program,
+                shows,
                 answer,
                 tolerance,
                 base,
@@ -1267,6 +1470,7 @@ impl Loader<'_> {
                 hint,
             } => {
                 shown = netlist;
+                screen = self.screen(program, shows);
                 if ![2, 10, 16].contains(&base) {
                     self.problem("base must be 2, 10 or 16");
                 }
@@ -1288,6 +1492,7 @@ impl Loader<'_> {
             title,
             text,
             start: start.map(|s| self.layout(s)),
+            screen,
             view: seen,
             netlist: shown,
             keep: kept,
@@ -1297,6 +1502,20 @@ impl Loader<'_> {
 }
 
 impl Step {
+    /// Whether the learner does something on the canvas.
+    pub fn needs_canvas(&self) -> bool {
+        match &self.kind {
+            StepKind::Draw { .. }
+            | StepKind::Mistake { .. }
+            | StepKind::Probe { .. }
+            | StepKind::Spice { .. }
+            | StepKind::Compare { .. }
+            | StepKind::Slice { .. } => true,
+            StepKind::WriteRule { task, .. } => task.examples,
+            _ => false,
+        }
+    }
+
     /// The circuit that a drawing step compares the learner's work with.
     pub fn compared_with(&self) -> Option<&'static Known> {
         let (checks, fault) = match &self.kind {

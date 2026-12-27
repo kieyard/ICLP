@@ -3,6 +3,7 @@
 //! status bar, plus file handling and keyboard shortcuts.
 
 use crate::academy::{self, Academy, Action};
+use crate::bits;
 use crate::canvas::{self, Canvas};
 use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT, WATCH_LIMIT};
 use crate::compare::Compare;
@@ -23,7 +24,7 @@ use crate::techs::{self, Techs};
 use crate::volts::Volts;
 use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
-use iclp_academy::{Design, Layout, Player, StepKind, Update, View};
+use iclp_academy::{Design, Layout, Player, Screen, StepKind, Update, View};
 use iclp_db::Library;
 use iclp_edit::{EditSession, Item, Tool, Turn};
 use iclp_io::picture::Picture;
@@ -164,6 +165,8 @@ pub struct IclpApp {
     techs: Techs,
     rules: RuleEditor,
     program: Programs,
+    /// The program of the lesson.
+    practice: Programs,
     palette: Palette,
     session: EditSession,
     canvas: Canvas,
@@ -274,6 +277,7 @@ impl IclpApp {
             techs: Techs::default(),
             rules: RuleEditor::default(),
             program: Programs::new(None),
+            practice: Programs::for_lessons(),
             palette,
             session,
             canvas: Canvas::new(),
@@ -1299,6 +1303,7 @@ impl IclpApp {
         self.name = format!("{} {}", lesson.id, lesson.title);
         self.put_on_canvas(&lesson.layout_at(step));
         self.academy.enter_lesson(index, Player::new(lesson, step));
+        self.begin_program(false);
         self.compare.on = false;
         self.tidy_tools();
         self.fit_step();
@@ -1542,6 +1547,16 @@ impl IclpApp {
         if player.solve_sim() {
             return;
         }
+        if let Some(target) = player.target() {
+            let word = target.encode();
+            player.set_bits(word);
+            return;
+        }
+        if let Some(text) = player.model_program() {
+            self.practice.demonstrate(text);
+            self.mark_program();
+            return;
+        }
         while self.session.leave() {}
         if let StepKind::Compare { circuit, .. } = &player.lesson().steps[player.step()].kind {
             self.compare.on = true;
@@ -1604,7 +1619,39 @@ impl IclpApp {
                 .academy
                 .player
                 .as_ref()
-                .is_some_and(|p| p.sim().is_some())
+                .is_some_and(|p| p.sim().is_some() || p.screen().is_some())
+    }
+
+    /// The screen for programs, if one is in use: the learner's own or a lesson's.
+    fn programs(&mut self) -> Option<&mut Programs> {
+        let player = self.academy.player.as_ref().filter(|_| self.academy.open);
+        let screen = player.and_then(|p| p.screen());
+        match screen {
+            _ if self.program.on => Some(&mut self.program),
+            Some(Screen::Program(_)) => Some(&mut self.practice),
+            _ => None,
+        }
+    }
+
+    /// Shows the program that a step begins with. If it has none of its own and the
+    /// learner has just gone on, theirs stays.
+    fn begin_program(&mut self, went_on: bool) {
+        let Some(player) = &self.academy.player else {
+            return;
+        };
+        let own = player.lesson().steps[player.step()].screen.is_some();
+        if let Some(Screen::Program(text)) = player.screen().filter(|_| own || !went_on) {
+            self.practice.begin(text);
+        }
+    }
+
+    /// Marks a program that has just come to its end.
+    fn mark_program(&mut self) {
+        if let Some((program, cpu)) = self.practice.just_ended()
+            && let Some(player) = &mut self.academy.player
+        {
+            player.ran(program, cpu);
+        }
     }
 
     fn academy_panel(&mut self, ui: &mut egui::Ui) {
@@ -1702,6 +1749,7 @@ impl IclpApp {
             Action::Close => self.academy.open = false,
             Action::Next => {
                 let layout = self.academy.next_step();
+                self.begin_program(true);
                 let changed = layout.is_some();
                 if let Some(layout) = layout {
                     self.put_on_canvas(&layout);
@@ -1713,6 +1761,7 @@ impl IclpApp {
             }
             Action::Back => {
                 let layout = self.academy.previous_step();
+                self.begin_program(false);
                 let changed = layout.is_some();
                 if let Some(layout) = layout {
                     self.put_on_canvas(&layout);
@@ -1996,7 +2045,7 @@ impl IclpApp {
                 }
             }
         });
-        if self.program.on {
+        if self.programs().is_some() {
             // The other keys are for the design, which isn't there to be seen.
             if !typing && ctx.input_mut(|i| i.consume_key(Mods::SHIFT, Key::P)) {
                 out.push(Command::ToggleProgram);
@@ -2426,9 +2475,9 @@ impl IclpApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
-        if self.program.on {
+        if self.programs().is_some() {
             ui.horizontal(|ui| {
-                if self.program.toolbar(ui) {
+                if self.programs().is_some_and(|p| p.toolbar(ui)) {
                     commands.push(Command::ToggleProgram);
                 }
                 self.academy_button(ui, commands);
@@ -2997,8 +3046,16 @@ impl eframe::App for IclpApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                if self.program.on {
-                    self.program.show(ui);
+                if let Some(programs) = self.programs() {
+                    programs.show(ui);
+                    self.mark_program();
+                    return;
+                }
+                if let Some(player) = &mut self.academy.player
+                    && self.academy.open
+                    && player.screen().is_some()
+                {
+                    bits::show(ui, player);
                     return;
                 }
                 if simulating && let Some(player) = &mut self.academy.player {
@@ -3085,8 +3142,8 @@ impl eframe::App for IclpApp {
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(status_rect.shrink2(egui::vec2(8.0, 2.0))),
             |ui| {
-                if self.program.on {
-                    ui.label(self.program.status());
+                if let Some(programs) = self.programs() {
+                    ui.label(programs.status());
                 } else if self.in_schematic() {
                     ui.horizontal(|ui| {
                         ui.label(self.session.message().unwrap_or("Ready"));
@@ -3335,6 +3392,9 @@ mod tests {
                     };
                     let player = app.academy.player.as_mut().unwrap();
                     assert_eq!(player.enter_number(&text), Some(true));
+                } else if let StepKind::Decode { answer, .. } = kind {
+                    let player = app.academy.player.as_mut().unwrap();
+                    assert_eq!(player.enter_instruction(&answer.to_string()), Ok(true));
                 } else if let StepKind::Quiz { choices } = kind {
                     let right = choices.iter().position(|c| c.right).unwrap();
                     app.academy_action(Action::Answer(right));
@@ -3597,6 +3657,25 @@ mod tests {
         app.academy_action(Action::ShowList);
         assert!(app.academy.player.is_none());
         assert_eq!(app.name, "untitled");
+    }
+
+    #[test]
+    fn a_lesson_has_a_program_of_its_own() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        let lesson = app.academy.find("E13.2").unwrap();
+        app.run(Command::ToggleProgram, &ctx);
+        app.start_lesson(lesson, 7);
+        // What the learner has written elsewhere isn't touched.
+        assert!(!app.program.on && app.simulating());
+        assert!(app.programs().unwrap().status().contains("Ready"));
+        app.academy_action(Action::ShowMe);
+        assert!(app.academy.player.as_ref().unwrap().done());
+        assert!(app.practice.status().contains("3 instructions"));
+        assert!(!app.program.status().contains("3 instructions"));
+        // It goes when the lesson does.
+        app.academy_action(Action::ShowList);
+        assert!(app.programs().is_none());
     }
 
     #[test]

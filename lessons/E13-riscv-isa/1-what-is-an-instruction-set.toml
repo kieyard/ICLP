@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "E13.1"
+title = "What is an instruction set?"
+module = "Speaking RISC-V"
+minutes = 20
+technology = "iclp-edu"
+cpu = """
+Your CPU will understand 40 instructions. This module is about every one of them, before you build the hardware that obeys them.
+"""
+
+[[step]]
+kind = "read"
+title = "A list of orders"
+text = """
+A program is a list of very small orders, called **instructions**. *Add these two numbers. Fetch that one. Go back three steps.* A processor does one after the other, and that is all it ever does.
+
+On the left is a program of three instructions. On the right is a processor: its registers, its memory, and the instruction that comes next.
+
+What comes after `#` is a note for people. The processor never sees it.
+"""
+program = '''
+        addi t0, zero, 2    # put 2 in t0
+        addi t1, zero, 3    # put 3 in t1
+        add  a0, t0, t1     # add them, into a0
+'''
+
+[[step]]
+kind = "program"
+title = "Let it run"
+text = """
+Press **Step** three times, and watch the registers on the right. What an instruction has just written is orange.
+
+You can also press **Step Back**, which real processors would love to have.
+"""
+solution = '''
+        addi t0, zero, 2    # put 2 in t0
+        addi t1, zero, 3    # put 3 in t1
+        add  a0, t0, t1     # add them, into a0
+'''
+hint = "Step is at the top, next to Run. The program is over after the third step."
+
+[[step]]
+kind = "read"
+title = "A contract"
+text = """
+Which instructions there are, and what each one does, is written down in an **instruction set**. It is a contract between two groups of people who never meet:
+
+- Those who write **software** only use what is in the list.
+- Those who build **processors** make all of the list work, any way they like.
+
+That is why a program from years ago runs on a new processor, although the chip inside is completely different.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Who may change what?"
+text = """
+A company makes a new processor, with an adder that is twice as fast. What happens to the old programs?
+"""
+
+[[step.choice]]
+text = "They have to be written again"
+reply = "They only know the instruction set, and that is still the same."
+
+[[step.choice]]
+text = "They run as before, only faster"
+right = true
+reply = "Right. How an addition is done isn't part of the contract. Only its result is."
+
+[[step.choice]]
+text = "They run at the old speed"
+reply = "The instructions are the same, but each one is done sooner."
+
+[[step]]
+kind = "read"
+title = "Few and simple"
+text = """
+Some instruction sets have thousands of instructions, and some of those do a lot at once. That is called **CISC**. The processors in most desktop PCs are like that.
+
+Others have few, and each does one small thing. That is **RISC**, with an R for *reduced*. Phones use it.
+
+A CISC program is shorter. But simple instructions need less hardware, and it is easier to make that fast. It is also something that one person can build.
+"""
+
+[[step]]
+kind = "read"
+title = "Registers and memory"
+text = """
+A program works with numbers in two places:
+
+- 32 **registers**, right next to the ALU. You have built them.
+- the **memory**, which is much larger, but further away.
+
+In RISC-V, the ALU only works with registers. If a number is in memory, one instruction loads it into a register first. If the result should be in memory, another one stores it there.
+"""
+
+[[step]]
+kind = "number"
+title = "Count them"
+text = """
+Two numbers are in memory. A program should add them, and the sum should be in memory as well.
+
+How many RISC-V instructions does that take?
+"""
+answer = 4
+reply = "Yes: load, load, add, store."
+hint = "The ALU can't reach the memory. Both numbers have to be loaded, and the sum has to be stored."
+
+[[step]]
+kind = "read"
+title = "Why RISC-V"
+text = """
+Most instruction sets belong to a company, and you have to pay to build a processor for them. **RISC-V** belongs to nobody. Anyone may build one: a student, a university, or you.
+
+It is also made of parts. The base is called **RV32I**: 32 bits, and I for *integer*, which means whole numbers. It has just **40** instructions.
+
+Everything else is extra, with a letter of its own. M is for multiplying, F for numbers with a decimal point, and C for shorter instructions.
+"""
+
+[[step]]
+kind = "quiz"
+title = "Read the label"
+text = """
+A chip is an **RV32IM**. What can it do?
+"""
+
+[[step.choice]]
+text = "Only what RV32I can"
+reply = "The M adds something."
+
+[[step.choice]]
+text = "RV32I, and multiply"
+right = true
+reply = "Right. And a program for RV32I runs on it too."
+
+[[step.choice]]
+text = "It has 32 instructions"
+reply = "32 is how many bits its registers have."
