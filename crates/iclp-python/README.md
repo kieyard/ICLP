@@ -86,7 +86,7 @@ Drawing gives you the shape, label or placed cell, with `move` and `remove`. `ce
 |---|---|
 | `cell.check()` | Problems with the design rules. An empty list means there are none |
 | `cell.circuit_problems()` | Names that are joined or apart, stray labels, and gates that don't work |
-| `cell.compare("nand2")` | Whether it is the circuit it should be (LVS): one of `iclp.circuits()`, a SPICE file, or without a name the cell's own schematic |
+| `cell.compare("nand2")` | Whether it is the circuit it should be (LVS): one of `iclp.circuits()`, a SPICE or Verilog file, or without a name the cell's own schematic |
 
 ### Checks of your own
 
@@ -118,6 +118,7 @@ for t in cell.transistors():
     print(t.name, t.kind, t.width, t.gate, t.source, t.drain)
 
 print(cell.spice())                                         # a netlist
+print(cell.verilog())                                       # the same as Verilog
 
 table = cell.truth_table()
 print(table)

@@ -282,6 +282,8 @@ class Circuits(unittest.TestCase):
         self.assertIn("nand2", iclp.circuits())
         self.assertTrue(cell.compare("nand2"))
         self.assertTrue(cell.compare(cell.spice()))
+        self.assertTrue(cell.compare(cell.verilog()))
+        self.assertTrue(cell.compare("module m(input A, B, output Y);\n  nand (Y, A, B);\nendmodule"))
         wrong = cell.compare("nor2")
         self.assertFalse(wrong.same)
         self.assertTrue(wrong.differences[0].text)

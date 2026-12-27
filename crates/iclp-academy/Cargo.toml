@@ -23,6 +23,7 @@ toml.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+iclp-verilog.workspace = true
 iclp-io.workspace = true
 
 [lints]

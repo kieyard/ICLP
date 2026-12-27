@@ -30,6 +30,7 @@ iclp-io.workspace = true
 iclp-schematic.workspace = true
 iclp-sim.workspace = true
 iclp-tech.workspace = true
+iclp-verilog.workspace = true
 pyo3.workspace = true
 
 [lints]

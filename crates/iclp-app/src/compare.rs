@@ -6,7 +6,7 @@ use crate::checker::Key;
 use crate::nets::Highlight;
 use eframe::egui::{self, Color32, RichText};
 use iclp_db::{CellId, Library};
-use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Netlist, Wanted as About};
+use iclp_extract::{Circuit, Comparison, Difference, KNOWN, Known, Wanted as About};
 use iclp_geom::{Rect, Region};
 use iclp_tech::Technology;
 use std::collections::BTreeMap;
@@ -138,7 +138,7 @@ impl Compare {
             .as_deref()
             .unwrap_or_else(|| lib.cell(cell).map_or("", |c| c.name()));
         let read = match wanted.own {
-            false => Netlist::from_spice(&wanted.text, Some(subcircuit), tech),
+            false => iclp_verilog::wanted(&wanted.text, subcircuit, lib, tech),
             true => iclp_schematic::circuit(lib, cell, tech).map(|d| d.netlist),
         };
         let result = read.map(|n| {
@@ -195,7 +195,7 @@ impl Compare {
                 }
                 ui.separator();
                 own = ui.selectable_label(title == OWN, OWN).clicked();
-                let open = ui.selectable_label(false, "From a SPICE netlist\u{2026}");
+                let open = ui.selectable_label(false, "From SPICE or Verilog\u{2026}");
                 actions.open = open.clicked();
             });
         if let Some(known) = set {

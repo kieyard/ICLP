@@ -592,6 +592,14 @@ impl Cell {
         Ok(shared.read(|lib| iclp_extract::spice(&circuit, lib, self.id, &shared.tech)))
     }
 
+    /// The circuit as structural Verilog: that of its schematic, with a module for
+    /// each cell in it, or else that of its layout.
+    fn verilog(&self) -> PyResult<String> {
+        let shared = &self.shared;
+        let text = shared.read(|lib| iclp_verilog::write(lib, self.id, &shared.tech));
+        text.map_err(error)
+    }
+
     /// Whether it has a schematic.
     #[getter]
     fn has_schematic(&self) -> PyResult<bool> {
@@ -600,7 +608,8 @@ impl Cell {
 
     /// Compares the layout with the circuit that it should be (LVS).
     ///
-    /// `circuit` is one of `iclp.circuits()`, such as `"nand2"`, or a SPICE file,
+    /// `circuit` is one of `iclp.circuits()`, such as `"nand2"`, or a SPICE or
+    /// Verilog file,
     /// or the text of one. Without it, it is the schematic of the cell.
     #[pyo3(signature = (circuit=None))]
     fn compare(&self, py: Python<'_>, circuit: Option<PathBuf>) -> PyResult<Comparison> {

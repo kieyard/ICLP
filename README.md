@@ -69,6 +69,7 @@ to draw on it.
 | [`iclp-gen`](crates/iclp-gen) | Draws transistors, contact and via arrays and taps from a few numbers, following the technology's rules |
 | [`iclp-extract`](crates/iclp-extract) | Works out the circuit in a layout: which shapes are joined into which wires, and where the transistors are. Writes SPICE netlists |
 | [`iclp-schematic`](crates/iclp-schematic) | Schematics: what the symbols look like, what the wires join, and editing them |
+| [`iclp-verilog`](crates/iclp-verilog) | Reads and writes circuits as structural Verilog, so that a layout can be compared with it |
 | [`iclp-sim`](crates/iclp-sim) | Simulates the circuit, treating each transistor as a switch, and explains every level. Also truth tables, state-flow diagrams, how fast a clock can be, and real voltages through ngspice |
 | [`iclp-riscv`](crates/iclp-riscv) | RISC-V (RV32I): an assembler that explains mistakes, and a reference processor that runs programs one instruction at a time, forwards and backwards |
 | [`iclp-academy`](crates/iclp-academy) | The Academy: loads lessons, marks the learner's work and remembers progress |
@@ -114,6 +115,7 @@ To write the circuit as a SPICE netlist, for circuit simulators:
 
 ```
 cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.sp
+cargo run -p iclp-cli -- netlist examples/xor2.iclp xor2.v      # as structural Verilog
 ```
 
 To check that a layout is the circuit you meant (LVS):
