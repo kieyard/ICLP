@@ -44,6 +44,12 @@ allow-wildcard-paths = true
 
 [advisories]
 yanked = "deny"
+ignore = [
+    # On Linux, another program on the same computer can cut ICLP off from the
+    # screen reader. It is fixed in zbus 6.9, but accesskit_unix and atspi still
+    # need version 5. Remove this once they don't.
+    { id = "RUSTSEC-2026-0724", reason = "accesskit_unix and atspi don't allow zbus 6 yet" },
+]
 
 [sources]
 unknown-registry = "deny"
