@@ -19,6 +19,7 @@ iclp-db.workspace = true
 iclp-drc.workspace = true
 iclp-extract.workspace = true
 iclp-schematic.workspace = true
+iclp-cpu.workspace = true
 iclp-riscv.workspace = true
 iclp-sim.workspace = true
 iclp-geom.workspace = true

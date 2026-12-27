@@ -321,6 +321,27 @@ impl GateSim {
         self.work();
     }
 
+    /// Turns the power on: wires that are still unknown get a level one after the
+    /// other, and what depends on each follows at once. So the two sides of a latch
+    /// always end up different, as they do in a real one. Returns false if
+    /// something never settles.
+    pub fn power_on(&mut self, mut level: impl FnMut() -> bool) -> bool {
+        if !self.settle() {
+            return false;
+        }
+        for net in 0..self.plan.nets {
+            if self.codes[net] == UNKNOWN {
+                self.coming[net] = None;
+                self.change(net, code(Some(level())), 0);
+                self.work();
+                if !self.settle() {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Changes a pin from outside, at this moment, or lets it go. Other wires
     /// stay as they are.
     pub fn set(&mut self, net: usize, level: Option<bool>) {

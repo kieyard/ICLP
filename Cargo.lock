@@ -1481,9 +1481,26 @@ name = "iclp-cli"
 version = "0.1.0"
 dependencies = [
  "iclp-academy",
+ "iclp-cpu",
  "iclp-db",
  "iclp-drc",
  "iclp-extract",
+ "iclp-geom",
+ "iclp-io",
+ "iclp-riscv",
+ "iclp-schematic",
+ "iclp-sim",
+ "iclp-tech",
+ "iclp-verilog",
+]
+
+[[package]]
+name = "iclp-cpu"
+version = "0.1.0"
+dependencies = [
+ "iclp-db",
+ "iclp-extract",
+ "iclp-gen",
  "iclp-geom",
  "iclp-io",
  "iclp-riscv",

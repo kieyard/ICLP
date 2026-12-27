@@ -9,6 +9,7 @@
 
 mod circuit;
 mod editor;
+mod memories;
 mod moving;
 mod start;
 mod symbol;
@@ -16,6 +17,7 @@ mod wiring;
 
 pub use circuit::{Drawn, circuit, insert, is_supply, laid_out, netlist, outdated, symbol_of};
 pub use editor::{Edit, Editor, Item, Tool};
+pub use memories::memories;
 pub use start::{Piece, starting_layout};
 pub use symbol::{Stroke, area, is_high, name_at, pin_names, pins, strokes, stubs};
 pub use wiring::{Net, Problem, Wiring, share};

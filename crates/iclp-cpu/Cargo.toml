@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+[package]
+name = "iclp-cpu"
+description = "Runs RISC-V programs on the circuit of a processor, and compares every step with what should happen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+iclp-extract.workspace = true
+iclp-riscv.workspace = true
+iclp-sim.workspace = true
+iclp-tech.workspace = true
+
+[dev-dependencies]
+iclp-gen.workspace = true
+iclp-geom.workspace = true
+iclp-io.workspace = true
+iclp-db.workspace = true
+iclp-schematic.workspace = true
+iclp-verilog.workspace = true
+
+[lints]
+workspace = true

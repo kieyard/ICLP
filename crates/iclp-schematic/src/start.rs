@@ -3,6 +3,7 @@
 
 use crate::wiring::Wiring;
 use iclp_db::{CellId, Library, Schematic, Symbol};
+use iclp_extract::CpuPartKind;
 use iclp_gen::Part;
 use iclp_geom::{Coord, Point, Rect};
 use iclp_tech::{Channel, RuleCheck, Technology};
@@ -62,6 +63,10 @@ pub fn starting_layout(
             }
             Symbol::Cell { cell, copies, .. } => {
                 let name = lib.cell(*cell).map_or("?", |c| c.name());
+                // There is no layout for one.
+                if CpuPartKind::of(name, []).is_some() {
+                    continue;
+                }
                 let around = lib.bbox(*cell).ok_or_else(|| {
                     format!("{} can't be placed, as {name} has no layout yet", names[i])
                 })?;

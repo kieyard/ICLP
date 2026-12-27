@@ -2,7 +2,7 @@
 //! Goes from a Verilog file down to its transistors.
 
 use crate::{Flat, Gate, Kind, read};
-use iclp_extract::{Known, Netlist, Part};
+use iclp_extract::{CpuPart, CpuPartKind, Known, Netlist, Part};
 use iclp_tech::{Channel, Technology};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -125,6 +125,11 @@ pub fn netlist(
                 let names = ["Y", "A", "B"].map(String::from);
                 (name, names[..=inputs].to_vec())
             }
+            Kind::Cell { name, .. }
+                if CpuPartKind::of(name, []).is_some_and(CpuPartKind::is_memory) =>
+            {
+                continue;
+            }
             Kind::Cell { name, pins } => (name.as_str(), pins.clone()),
         };
         let inside = reader.cell(cell).map_err(|e| at(format!("{cell}: {e}")))?;
@@ -140,6 +145,14 @@ pub fn netlist(
     if out.parts.is_empty() {
         return Err("there are no transistors in it".into());
     }
+    for b in &flat.blocks {
+        let pins = b.pins.iter().map(|(n, w)| (n.clone(), place[*w]));
+        out.blocks.push(CpuPart {
+            pins: pins.collect(),
+            ..b.clone()
+        });
+    }
+    out.notes.extend(iclp_extract::left_out(&out.blocks));
     out.find_bodies(tech);
     Ok(out)
 }

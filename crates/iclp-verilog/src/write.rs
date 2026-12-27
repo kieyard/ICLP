@@ -3,8 +3,7 @@
 
 use crate::parse::needs_escape;
 use iclp_db::{CellId, Library, Schematic, Symbol, wire_key, wire_names};
-use iclp_extract::Netlist;
-use iclp_schematic::{Wiring, is_supply, share};
+use iclp_schematic::{Wiring, share};
 use iclp_tech::{Channel, Technology};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
@@ -265,7 +264,7 @@ impl Writer<'_> {
         let c = self.lib.cell(cell).ok_or("a cell in it is gone")?;
         // Which pins are inputs, only the transistors say.
         let circuit = iclp_schematic::netlist(self.lib, cell, self.tech)?;
-        let inputs = self.inputs(&circuit);
+        let inputs = circuit.inputs(self.tech);
         let Some(s) = c.schematic() else {
             let nets = circuit.nets.iter().enumerate();
             let nets: Vec<(String, usize)> = nets
@@ -314,16 +313,6 @@ impl Writer<'_> {
             (_, true, false) => 2,
             _ => 0,
         }
-    }
-
-    fn inputs(&self, circuit: &Netlist) -> Vec<bool> {
-        let nets = circuit.nets.iter();
-        let supply: Vec<bool> = nets.map(|n| is_supply(n, self.tech)).collect();
-        let parts = circuit.parts.iter();
-        let parts: Vec<iclp_extract::Joins> = parts
-            .map(|p| (self.tech.devices[p.device].channel, p.gate, p.ends))
-            .collect();
-        iclp_extract::inputs(&supply, &parts)
     }
 
     /// The source of each transistor, as in [`sources`]. `used` are more wires

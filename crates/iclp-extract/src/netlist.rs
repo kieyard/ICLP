@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Circuit, Nets, Transistor};
+use crate::{Circuit, CpuPart, CpuPartKind, Nets, Transistor};
 use iclp_geom::{Point, Region};
 use iclp_tech::{Channel, Technology};
 use std::collections::{BTreeSet, HashMap};
@@ -23,6 +23,9 @@ pub struct Netlist {
     pub bodies: Vec<usize>,
     /// The transistors.
     pub parts: Vec<Part>,
+    /// The memories and registers of a processor. There are no transistors for
+    /// the memories.
+    pub blocks: Vec<CpuPart>,
     /// What was left out, in sentences.
     pub notes: Vec<String>,
     /// Whether it comes from a schematic rather than from text. Then the parts
@@ -98,6 +101,32 @@ impl Netlist {
             });
         }
         out.find_bodies(tech);
+        out
+    }
+
+    /// The wires that it needs to be told the level of, as [`inputs`](crate::inputs)
+    /// finds them. What a memory drives is also one, as nothing here does.
+    pub fn inputs(&self, tech: &Technology) -> Vec<bool> {
+        let is_supply = |n: &String| tech.devices.iter().any(|d| d.is_body(n));
+        let supply: Vec<bool> = self.nets.iter().map(is_supply).collect();
+        let parts = self.parts.iter();
+        let joins = parts.map(|p| (tech.devices[p.device].channel, p.gate, p.ends));
+        let mut out = crate::inputs(&supply, &joins.collect::<Vec<_>>());
+        let itself = CpuPartKind::of(&self.name, []).filter(|_| self.parts.is_empty());
+        if let Some(kind) = itself {
+            // Seen from outside, it is the other way round.
+            for pin in &self.pins {
+                out[*pin] = !supply[*pin] && !kind.drives(&self.nets[*pin]);
+            }
+        }
+        let mut has_end = vec![false; self.nets.len()];
+        for net in self.parts.iter().flat_map(|p| p.ends) {
+            has_end[net] = true;
+        }
+        let memories = || self.blocks.iter().filter(|b| b.kind.is_memory());
+        for net in memories().flat_map(|b| &b.pins).map(|p| p.1) {
+            out[net] |= !supply[net] && !has_end[net];
+        }
         out
     }
 

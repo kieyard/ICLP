@@ -240,10 +240,10 @@ impl Network {
                 out.supply(i, d.channel == Channel::P);
             }
         }
-        let supply: Vec<bool> = out.supply.iter().map(Option::is_some).collect();
-        let joins = netlist.parts.iter();
-        let joins = joins.map(|p| (tech.devices[p.device].channel, p.gate, p.ends));
-        out.input = iclp_extract::inputs(&supply, &joins.collect::<Vec<_>>());
+        out.input = netlist.inputs(tech);
+        for (_, net) in netlist.blocks.iter().flat_map(|b| &b.pins) {
+            out.seen[*net] = true;
+        }
         netlist.pins.iter().for_each(|p| out.seen[*p] = true);
         out.add(netlist, tech, |net| net);
         // As for a layout.

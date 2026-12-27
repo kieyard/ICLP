@@ -4,6 +4,7 @@
 
 use crate::parse::{Delay, Expr, Item, Joins, Module, Range, What, width};
 use crate::{Direction, Gate, Source};
+use iclp_extract::{CpuPart, CpuPartKind};
 use iclp_tech::Channel;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -73,6 +74,9 @@ pub struct Flat {
     pub pins: Vec<(String, usize, Direction)>,
     /// What is in it.
     pub parts: Vec<Part>,
+    /// The memories and registers of a processor. Memories are also in `parts`,
+    /// unless the file has a module for them.
+    pub blocks: Vec<CpuPart>,
     /// What is odd about it, in sentences.
     pub notes: Vec<String>,
 }
@@ -90,6 +94,7 @@ struct Builder<'a> {
     /// What wires that are always 0 or 1 are called.
     supplies: [Option<String>; 2],
     parts: Vec<Part>,
+    blocks: Vec<CpuPart>,
     opened: usize,
     notes: Vec<String>,
     /// The names of all bits of a module's wires.
@@ -174,6 +179,7 @@ impl Source {
             depth: vec![0; 2],
             supplies: [None, None],
             parts: Vec::new(),
+            blocks: Vec::new(),
             opened: 0,
             notes: Vec::new(),
             known: HashMap::new(),
@@ -252,6 +258,16 @@ impl<'a> Builder<'a> {
     }
 
     /// Adds what is in a module, whose pins are on the `given` wires.
+    /// Remembers what has something to do with a program.
+    fn block(&mut self, cell: &str, name: &str, pins: Vec<(String, usize)>) {
+        let kind = CpuPartKind::of(cell, pins.iter().map(|p| p.0.as_str()));
+        self.blocks.extend(kind.map(|kind| CpuPart {
+            kind,
+            name: name.to_owned(),
+            pins,
+        }));
+    }
+
     fn open(
         &mut self,
         m: &'a Module,
@@ -352,6 +368,9 @@ impl<'a> Builder<'a> {
         for w in self.parts.iter().flat_map(|p| &p.joins) {
             used[roots[*w]] = true;
         }
+        for (_, w) in self.blocks.iter().flat_map(|b| &b.pins) {
+            used[roots[*w]] = true;
+        }
         for (_, w, _) in &pins {
             used[roots[*w]] = true;
         }
@@ -368,6 +387,9 @@ impl<'a> Builder<'a> {
         for p in &mut self.parts {
             p.joins.iter_mut().for_each(|w| *w = at(*w));
         }
+        for (_, w) in self.blocks.iter_mut().flat_map(|b| &mut b.pins) {
+            *w = at(*w);
+        }
         Ok(Flat {
             name,
             nets,
@@ -375,6 +397,7 @@ impl<'a> Builder<'a> {
             high,
             pins,
             parts: self.parts,
+            blocks: self.blocks,
             notes: self.notes,
         })
     }
@@ -748,6 +771,11 @@ impl<'a> Scope<'_, 'a> {
             }
         }
         for (name, given) in titles.iter().zip(given) {
+            let on = given.iter().flat_map(|(port, wires)| {
+                let bits = names[port].iter().cloned();
+                bits.zip(wires.iter().copied())
+            });
+            self.b.block(title, name, on.collect());
             self.b.open(m, &format!("{name}."), given, self.depth + 1)?;
         }
         Ok(())
@@ -785,6 +813,8 @@ impl<'a> Scope<'_, 'a> {
             }
         }
         for (name, joins) in titles.into_iter().zip(on) {
+            let on = pins.iter().cloned().zip(joins.iter().copied());
+            self.b.block(cell, &name, on.collect());
             let kind = Kind::Cell {
                 name: cell.to_owned(),
                 pins: pins.clone(),

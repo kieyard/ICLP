@@ -45,7 +45,7 @@ USAGE:
     iclp-cli lesson <LESSON.toml>...
     iclp-cli rules <TECH>...
     iclp-cli asm <PROGRAM.s> [--json]
-    iclp-cli run <PROGRAM.s> [--trace] [--json]
+    iclp-cli run <PROGRAM.s> [--trace] [--json] [--on <CPU> [--tech <TECH>] [--cell <CELL>]]
 
 `drc` checks each top cell against the technology's design rules and explains
 every mistake it finds. It exits with 0 if the design is clean, 1 if not, and 2
@@ -103,7 +103,9 @@ and exits with 1 if one doesn't turn out as it should.
 
 `run` runs a RISC-V program, and prints what it wrote and what is in the
 registers at the end. With --trace, it prints every step. It exits with 1 if the
-program does something that doesn't work.
+program does something that doesn't work. With --on, it runs on the circuit of
+a processor, such as examples/verilog/riscv32.v, and every step is compared with
+what should happen. The first difference ends it, with 1.
 
 Formats are chosen by extension: .iclp (native), .gds (GDSII), .oas
 (OASIS), .cif (CIF), .txt (files from the original Python ICLP; read only), and
@@ -135,6 +137,9 @@ OPTIONS:
     --load <FF>     What each output has to fill, in femtofarads. Default: 3,
                     which is about one small inverter.
     --trace         Print every instruction that a program runs.
+    --on <CPU>      The circuit to run it on. It needs the inputs CLK and RST, a
+                    register file, and cells called instruction_memory and
+                    data_memory, which ICLP plays.
     --json          Print machine-readable output.
     --geometry      With --json, also list each top cell's flattened, merged
                     geometry per layer as rectangles (for cross-checking with
@@ -149,6 +154,7 @@ struct Args {
     cell: Option<String>,
     json: bool,
     trace: bool,
+    on: Option<PathBuf>,
     geometry: bool,
     netlist: Option<PathBuf>,
     expect: Vec<String>,
@@ -169,6 +175,7 @@ fn parse_args() -> Result<Args, String> {
     let mut cell = None;
     let mut json = false;
     let mut trace = false;
+    let mut on = None;
     let mut geometry = false;
     let mut netlist = None;
     let mut expect = Vec::new();
@@ -190,6 +197,7 @@ fn parse_args() -> Result<Args, String> {
             "-h" | "--help" => return Err(String::new()),
             "--json" => json = true,
             "--trace" => trace = true,
+            "--on" => on = Some(args.next().ok_or("--on needs a file")?.into()),
             "--geometry" => geometry = true,
             "--netlist" => {
                 netlist = Some(args.next().ok_or("--netlist needs a file")?.into());
@@ -216,6 +224,7 @@ fn parse_args() -> Result<Args, String> {
         cell,
         json,
         trace,
+        on,
         geometry,
         netlist,
         expect,

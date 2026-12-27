@@ -2,7 +2,9 @@
 //! Changes the inputs of a circuit step by step.
 
 use crate::{Args, one_cell, read};
+use iclp_cpu::Circuit;
 use iclp_sim::{Bus, GateSim, Level, Network, Pin, Pins, Simulator};
+use iclp_verilog::Model;
 use std::path::Path;
 
 /// The most clock ticks to print a line for in one go.
@@ -126,17 +128,38 @@ fn steps(text: &str, pins: &Pins, signals: &[Signal]) -> Result<Vec<(String, Cha
     Ok(out)
 }
 
+fn verilog(path: &Path, args: &Args) -> Result<Model, String> {
+    let tech = args.tech.as_deref().unwrap_or("iclp-edu");
+    let tech = iclp_io::technology(tech)?;
+    let text = std::fs::read_to_string(path);
+    let text = text.map_err(|e| format!("{}: {e}", path.display()))?;
+    let model = iclp_verilog::simulate(&text, args.cell.as_deref(), &tech, &|_| None)?;
+    for note in &model.notes {
+        eprintln!("note: {note}");
+    }
+    Ok(model)
+}
+
+/// The circuit of a processor.
+pub fn processor(path: &Path, args: &Args) -> Result<Circuit, String> {
+    if iclp_verilog::is_verilog(path) {
+        let model = verilog(path, args)?;
+        return Ok(Circuit {
+            sim: model.sim,
+            pins: model.pins,
+            parts: model.blocks,
+        });
+    }
+    let (loaded, tech) = read(path, args.tech.as_deref())?;
+    let cell = one_cell(args, &loaded.library)?;
+    let drawn = iclp_schematic::circuit(&loaded.library, cell, &tech)?;
+    Ok(Circuit::from_netlist(&drawn.netlist, &tech))
+}
+
 /// The circuit in a file, ready to be simulated, and its pins.
 fn open(path: &Path, args: &Args) -> Result<(GateSim, Pins), String> {
     if iclp_verilog::is_verilog(path) {
-        let tech = args.tech.as_deref().unwrap_or("iclp-edu");
-        let tech = iclp_io::technology(tech)?;
-        let text = std::fs::read_to_string(path);
-        let text = text.map_err(|e| format!("{}: {e}", path.display()))?;
-        let model = iclp_verilog::simulate(&text, args.cell.as_deref(), &tech, &|_| None)?;
-        for note in &model.notes {
-            eprintln!("note: {note}");
-        }
+        let model = verilog(path, args)?;
         return Ok((model.sim, model.pins));
     }
     let (loaded, tech) = read(path, args.tech.as_deref())?;
@@ -153,24 +176,8 @@ fn open(path: &Path, args: &Args) -> Result<(GateSim, Pins), String> {
     }
     let drawn = iclp_schematic::netlist(lib, cell, &tech)?;
     eprintln!("note: there is no layout, so this is the schematic, without delays");
-    let network = Network::from_netlist(&drawn, &tech);
-    let (mut inputs, mut outputs) = (Vec::new(), Vec::new());
-    for net in &drawn.pins {
-        let name = &drawn.nets[*net];
-        if iclp_schematic::is_supply(name, &tech) {
-            continue;
-        }
-        let pin = Pin {
-            name: name.clone(),
-            nets: vec![*net],
-        };
-        let list = match network.is_input(*net) {
-            true => &mut inputs,
-            false => &mut outputs,
-        };
-        list.push(pin);
-    }
-    Ok((network.finish(), Pins::sorted(inputs, outputs)))
+    let out = Circuit::from_netlist(&drawn, &tech);
+    Ok((out.sim, out.pins))
 }
 
 /// Runs the steps and prints them as a table. Returns false if a signal never

@@ -41,6 +41,7 @@ mod known;
 mod lvs;
 mod netlist;
 mod nets;
+mod processor;
 mod section;
 mod spice;
 
@@ -50,5 +51,6 @@ pub use known::{KNOWN, Known};
 pub use lvs::{Comparison, Difference, Kind, Pairs, Wanted, compare};
 pub use netlist::{Netlist, Part};
 pub use nets::{Net, Nets, Problem, nets};
+pub use processor::{CpuPart, CpuPartKind, left_out};
 pub use section::{Block, Cut, Material, Section, section};
 pub use spice::{net_names, spice};
