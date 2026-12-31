@@ -257,6 +257,11 @@ pub struct GateSim {
 }
 
 impl GateSim {
+    /// How many wires the circuit was made with.
+    pub fn wires(&self) -> usize {
+        self.plan.nets
+    }
+
     fn new(plan: Plan) -> GateSim {
         let nets = plan.goes_to.len();
         let parts = plan.elements.len() + plan.groups.len();

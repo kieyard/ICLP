@@ -23,6 +23,8 @@ pub struct Cpu {
     sim: GateSim,
     ports: Ports,
     memory: Vec<u8>,
+    /// What was written to the registers, as far as it is known.
+    registers: [Option<u32>; 32],
     /// How many bytes the program takes.
     size: u32,
     /// An instruction from ICLP instead of from the program.
@@ -69,6 +71,23 @@ struct Now {
     writes: [Option<Write>; 2],
 }
 
+impl Now {
+    /// As others see it.
+    fn cycle(&self, number: u64) -> Cycle {
+        let written = |w: &Option<Write>| {
+            let w = w.as_ref()?;
+            Some((w.place.known()?, w.bytes, w.value.known()?))
+        };
+        Cycle {
+            number,
+            pc: self.pc.known(),
+            instruction: Instruction::decode(self.word),
+            register: written(&self.writes[0]).map(|(r, _, v)| (r as u8, v)),
+            stored: written(&self.writes[1]).and_then(|(at, bytes, v)| Some((at, bytes?, v))),
+        }
+    }
+}
+
 /// `addi` from x0, for numbers below 2048.
 fn load(register: u8, value: u32) -> u32 {
     value << 20 | u32::from(register) << 7 | 0x13
@@ -96,6 +115,7 @@ impl Cpu {
             sim,
             ports,
             memory: Vec::new(),
+            registers: [None; 32],
             size: 4 * program.code.len() as u32,
             given: Some(NOTHING),
             reference: Reference::new(machine.clone()),
@@ -217,6 +237,7 @@ impl Cpu {
                 return Err(format!("{before} {what}"));
             }
             self.depth = depth;
+            self.registers[usize::from(register)] = Some(value);
             // The rest of the instruction may still be on its way.
             for _ in 0..depth {
                 self.tick()?;
@@ -344,17 +365,7 @@ impl Cpu {
             0 => self.at_once(&now),
             _ => self.in_order(&now),
         };
-        let written = |w: &Option<Write>| {
-            let w = w.as_ref()?;
-            Some((w.place.known()?, w.bytes, w.value.known()?))
-        };
-        let out = Cycle {
-            number: self.cycles,
-            pc: now.pc.known(),
-            instruction: Instruction::decode(now.word),
-            register: written(&now.writes[0]).map(|(r, _, v)| (r as u8, v)),
-            stored: written(&now.writes[1]).and_then(|(at, bytes, v)| Some((at, bytes?, v))),
-        };
+        let out = now.cycle(self.cycles);
         if let Some(m) = mistake {
             self.over = Some(Outcome::Wrong(m));
         } else if let Err(why) = self.tick() {
@@ -364,6 +375,9 @@ impl Cpu {
                 why,
             )));
         } else {
+            if let Some((r, value)) = out.register {
+                self.registers[usize::from(r)] = Some(value);
+            }
             self.end();
         }
         Some(out)
@@ -452,6 +466,31 @@ impl Cpu {
             }
         }
         self.over.as_ref()
+    }
+
+    /// The clock cycle that the circuit is in: the instruction that it works on, and
+    /// what will be written when the clock rises. `None` if the program is over. If
+    /// something went wrong, it is the cycle in which it did.
+    pub fn present(&self) -> Option<Cycle> {
+        match self.over {
+            None => Some(self.now().cycle(self.cycles + 1)),
+            Some(Outcome::Wrong(_)) => Some(self.now().cycle(self.cycles)),
+            Some(_) => None,
+        }
+    }
+
+    /// What the circuit has written to a register. `None` if it is one that the
+    /// program hasn't used yet.
+    pub fn register(&self, number: u8) -> Option<u32> {
+        match number {
+            0 => Some(0),
+            n => *self.registers.get(usize::from(n))?,
+        }
+    }
+
+    /// A byte of the memory for data, which the circuit has written to.
+    pub fn read(&self, address: u32) -> Option<u8> {
+        self.memory.get(address as usize).copied()
     }
 
     /// How it ended, if it did.

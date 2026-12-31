@@ -50,8 +50,19 @@ impl Value {
         };
         Some(Value {
             level: all.iter().all(|l| *l == first).then_some(first),
-            text: number.map_or_else(|| "?".into(), |n| bus.text(n)),
+            text: number.map_or_else(|| "?".into(), |n| short(&bus.text(n))),
         })
+    }
+}
+
+/// Without the zeros in front, as there is little room.
+fn short(number: &str) -> String {
+    match number.strip_prefix("0x") {
+        Some(digits) => match digits.trim_start_matches('0') {
+            "" => "0".into(),
+            rest => format!("0x{rest}"),
+        },
+        None => number.to_owned(),
     }
 }
 
@@ -98,6 +109,8 @@ pub struct View {
     placed: usize,
     /// The wire under the pointer.
     pointed: Option<Vec<usize>>,
+    /// A symbol that was clicked twice, to look inside.
+    opened: Option<usize>,
 }
 
 impl Default for View {
@@ -119,6 +132,7 @@ impl Default for View {
             wiring: Wiring::default(),
             placed: 0,
             pointed: None,
+            opened: None,
         }
     }
 }
@@ -253,6 +267,8 @@ struct Colors {
     wire: Color32,
     chosen: Color32,
     pointed: Color32,
+    /// Lines for several wires, of which some have just changed.
+    active: Color32,
     bad: Color32,
     faint: Color32,
 }
@@ -274,6 +290,10 @@ impl Colors {
             pointed: pick(
                 Color32::from_rgb(190, 230, 255),
                 Color32::from_rgb(0, 140, 220),
+            ),
+            active: pick(
+                Color32::from_rgb(90, 200, 120),
+                Color32::from_rgb(20, 135, 60),
             ),
             bad: v.error_fg_color,
             faint: v.weak_text_color(),
@@ -301,6 +321,16 @@ impl View {
     /// Whether there is anything to delete or turn.
     pub fn has_selection(&self) -> bool {
         !self.editor.selection().is_empty()
+    }
+
+    /// The symbol that is selected, if it is the only thing.
+    pub fn chosen_symbol(&self) -> Option<usize> {
+        self.editor.selected_part()
+    }
+
+    /// The symbol that was just clicked twice, to look inside.
+    pub fn take_opened(&mut self) -> Option<usize> {
+        self.opened.take()
     }
 
     pub fn is_wiring(&self) -> bool {
@@ -868,8 +898,19 @@ impl View {
             // A line for several wires is a thick one.
             let thick = if nets.len() > 1 { thick * BUS } else { thick };
             let level = value(nets).and_then(|v| v.level);
+            let is_active = nets.iter().any(|n| lit.active.contains(n));
             match (selected(Item::Wire(i)), level, is_lit(nets)) {
                 (true, _, _) => seg(w, colors.chosen, thick * 1.6),
+                (_, l, false) if is_active => {
+                    // Several wires at once have no colour of their own.
+                    let color = l.map_or(colors.active, probe::color);
+                    let more = if nets.len() > 1 { 1.3 } else { 2.2 };
+                    seg(w, color, thick * more);
+                }
+                (_, l, false) if lit.fade => {
+                    let color = l.map_or(colors.wire, probe::color);
+                    seg(w, color.gamma_multiply(0.35), thick);
+                }
                 (_, Some(l), true) => seg(w, probe::color(l), thick * 3.0),
                 (_, Some(l), _) => seg(w, probe::color(l), thick * 1.6),
                 (_, _, true) => seg(w, colors.pointed, thick * 1.8),
@@ -883,10 +924,18 @@ impl View {
         self.counts(&painter, rect, shown, colors.wire);
         for (i, part) in shown.parts.iter().enumerate() {
             let nets = &self.wiring.parts[i];
-            let lit = lit.parts.contains(&i) || (part.symbol.name().is_some() && is_lit(&nets[0]));
+            let named = part.symbol.name().is_some();
+            let is_active = named && nets[0].iter().any(|n| lit.active.contains(n));
+            let is_quiet = named && lit.fade && !is_active;
+            let lit = lit.parts.contains(&i) || (named && is_lit(&nets[0]));
             let color = match (selected(Item::Part(i)), lit) {
                 (true, _) => colors.chosen,
                 (_, true) => colors.pointed,
+                _ if is_active => {
+                    let level = value(&nets[0]).and_then(|v| v.level);
+                    level.map_or(colors.active, probe::color)
+                }
+                _ if is_quiet => colors.symbol.gamma_multiply(0.5),
                 _ => colors.symbol,
             };
             self.symbol(&painter, rect, tech, part, (color, thick));
@@ -911,6 +960,18 @@ impl View {
         }
         for w in self.editor.wire(&s) {
             seg(&w, colors.chosen, thick);
+        }
+        if let (Some(at), Some(v)) = (pointer, value(&pointed))
+            && !pointed.is_empty()
+        {
+            // What is on the wire that is pointed at.
+            let text = format!("{} = {}", self.wiring.title(&pointed), v.text);
+            let font = FontId::proportional(14.0);
+            let words = painter.layout_no_wrap(text, font, ui.visuals().strong_text_color());
+            let area = Rect::from_min_size(at + egui::vec2(14.0, 14.0), words.size());
+            let behind = ui.visuals().window_fill;
+            painter.rect_filled(area.expand2(egui::vec2(5.0, 3.0)), 3.0, behind);
+            painter.galley(area.min, words, colors.symbol);
         }
         if response.hovered() || self.held {
             // Not over the one that was just put there.
@@ -963,6 +1024,17 @@ impl View {
             let d = response.drag_delta();
             self.center[0] -= f64::from(d.x) / self.zoom;
             self.center[1] += f64::from(d.y) / self.zoom;
+        }
+        if response.double_clicked()
+            && *self.tool() == Tool::Select
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let (s, at) = (drawing(session), self.to_world(rect, p));
+            if let Some(Item::Part(i)) = Editor::pick(&s, tech, at, 5.0 / self.zoom)
+                && matches!(s.parts[i].symbol, Symbol::Cell { .. })
+            {
+                self.opened = Some(i);
+            }
         }
         let events = ui.input(|i| i.events.clone());
         for event in events {

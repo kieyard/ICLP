@@ -5,9 +5,13 @@
 //! There is nothing to build or to save. The program is ready to run whenever
 //! it is right, and what was written last is still there the next time.
 
+mod debug;
+
+pub use debug::{Action, Place};
+
 use crate::files;
 use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, Stroke};
-use iclp_cpu::{Circuit, Cpu, Outcome};
+use iclp_cpu::{Circuit, Cpu, Debugger, Outcome};
 use iclp_riscv::{
     DATA, Effect, Format, Instruction, MEMORY, Machine, Op, Part, Problem, Program, REGISTERS,
     Stop, assemble,
@@ -113,9 +117,20 @@ const FRAME: Duration = Duration::from_millis(12);
 struct Trial {
     /// The name of its cell.
     name: String,
-    cpu: Cpu,
+    cpu: Debugger,
     /// It hasn't been stopped.
     running: bool,
+}
+
+/// What to do with the learner's own processor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    /// Run the whole program on it.
+    Test,
+    /// Go through the program from the start.
+    Debug,
+    /// Look at where it is now.
+    Look,
 }
 
 /// What to do once the learner has said that their program may go.
@@ -142,12 +157,14 @@ pub struct Programs {
     read: Option<String>,
     made: Result<Program, Vec<Problem>>,
     cpu: Machine,
-    /// The learner has asked for their own processor.
-    wanted: bool,
+    /// What the learner has asked of their own processor.
+    wanted: Option<Want>,
     /// Their processor, or why it can't run anything.
     trial: Option<Result<Trial, String>>,
     /// It is going on by itself.
     running: bool,
+    /// The clock is running in the debugger.
+    cycling: bool,
     /// Part of an instruction that is due, when it runs slowly.
     due: f32,
     speed: Speed,
@@ -195,9 +212,10 @@ impl Programs {
             read: None,
             cpu: Machine::new(&empty),
             made: Ok(empty),
-            wanted: false,
+            wanted: None,
             trial: None,
             running: false,
+            cycling: false,
             due: 0.0,
             speed: Speed::Medium,
             base: Base::Decimal,
@@ -313,6 +331,7 @@ impl Programs {
 
     fn restart(&mut self) {
         self.running = false;
+        self.cycling = false;
         self.trial = None;
         self.due = 0.0;
         self.follow = true;
@@ -374,9 +393,9 @@ impl Programs {
         }
     }
 
-    /// Whether the learner has just asked to run the program on their own processor.
-    pub fn wants_circuit(&mut self) -> bool {
-        std::mem::take(&mut self.wanted)
+    /// What the learner has just asked of their own processor.
+    pub fn wants_circuit(&mut self) -> Option<Want> {
+        self.wanted.take()
     }
 
     /// Starts the program on a circuit, whose cell has this name.
@@ -388,7 +407,7 @@ impl Programs {
         let cpu = circuit.and_then(|c| Cpu::new(c, program));
         self.trial = Some(cpu.map(|cpu| Trial {
             name: name.to_owned(),
-            cpu,
+            cpu: Debugger::new(cpu),
             running: true,
         }));
     }
@@ -409,7 +428,7 @@ impl Programs {
         };
         let start = Instant::now();
         while t.running && start.elapsed() < time {
-            t.running = t.cpu.run(5).is_none();
+            t.running = t.cpu.step() && t.cpu.outcome().is_none();
         }
         if !t.running {
             self.follow = true;
@@ -428,18 +447,18 @@ impl Programs {
     }
 
     /// What the learner's processor has done.
-    fn trial(&self, ui: &mut egui::Ui, trial: &Result<Trial, String>) {
+    fn trial(&self, ui: &mut egui::Ui, trial: &Result<Trial, String>) -> Option<Want> {
         let red = ui.visuals().error_fg_color;
         let t = match trial {
             Ok(t) => t,
             Err(why) => {
                 ui.strong("Your CPU can't run a program yet");
                 ui.colored_label(red, why);
-                return;
+                return None;
             }
         };
         ui.strong(format!("On your CPU, {}", t.name));
-        let done = t.cpu.reference();
+        let done = t.cpu.cpu().reference();
         if !done.output().is_empty() {
             ui.add(egui::Label::new(RichText::new(done.output()).monospace()).extend());
         }
@@ -447,7 +466,7 @@ impl Programs {
             1 => format!("1 {what}"),
             n => format!("{n} {what}s"),
         };
-        let cycles = count(t.cpu.cycles(), "clock cycle");
+        let cycles = count(t.cpu.cpu().cycles(), "clock cycle");
         match t.cpu.outcome() {
             None if t.running => ui.label(format!("{cycles} so far, and all is right")),
             None => ui.label(format!("Stopped after {cycles}. All was right so far.")),
@@ -468,9 +487,13 @@ impl Programs {
                 if !m.instruction.is_empty() {
                     ui.monospace(&m.instruction);
                 }
-                ui.add(egui::Label::new(&m.what).wrap())
+                ui.add(egui::Label::new(&m.what).wrap());
+                let tip = "See the wires of your CPU as they were when it went wrong";
+                let look = ui.button("Show Me on My CPU").on_hover_text(tip);
+                return look.clicked().then_some(Want::Look);
             }
         };
+        None
     }
 
     /// Goes on, if it is running. `time` is what has passed since the last time.
@@ -611,15 +634,7 @@ impl Programs {
                 self.restart();
             }
             ui.separator();
-            let shown = Speed::ALL.iter().find(|s| s.0 == self.speed);
-            egui::ComboBox::from_id_salt("program speed")
-                .selected_text(shown.map_or("", |s| s.1))
-                .width(90.0)
-                .show_ui(ui, |ui| {
-                    for (speed, name) in Speed::ALL {
-                        ui.selectable_value(&mut self.speed, speed, name);
-                    }
-                });
+            self.speeds(ui, "program speed");
             if self.lesson {
                 return;
             }
@@ -634,7 +649,15 @@ impl Programs {
                 let mine = ui.add_enabled(ready, egui::Button::new("Test My CPU"));
                 let tip = "Run the program on the CPU in the open schematic, and compare every \
                            step with what should happen";
-                self.wanted |= mine.on_hover_text(tip).clicked();
+                if mine.on_hover_text(tip).clicked() {
+                    self.wanted = Some(Want::Test);
+                }
+            }
+            let slowly = ui.add_enabled(ready, egui::Button::new("Debug My CPU"));
+            let tip = "Go through the program one clock cycle at a time, and see the wires of \
+                       your CPU light up";
+            if slowly.on_hover_text(tip).clicked() {
+                self.wanted = Some(Want::Debug);
             }
             ui.separator();
             ui.menu_button("Examples", |ui| {
@@ -856,7 +879,8 @@ impl Programs {
                     return;
                 }
                 if let Some(trial) = &self.trial {
-                    self.trial(ui, trial);
+                    let wanted = self.trial(ui, trial);
+                    self.wanted = wanted.or(self.wanted);
                     return;
                 }
                 ui.strong("Output");

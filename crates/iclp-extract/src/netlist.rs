@@ -63,6 +63,21 @@ struct Subcircuit {
 }
 
 impl Netlist {
+    /// Which wire of [`from_circuit`](Self::from_circuit) each wire of a layout is.
+    pub fn places(circuit: &Circuit) -> Vec<usize> {
+        let mut known: HashMap<String, usize> = HashMap::new();
+        let mut next = 0;
+        let place = circuit.nets.iter().map(|net| {
+            let at = match net.names.first() {
+                Some(n) => *known.entry(n.to_ascii_lowercase()).or_insert(next),
+                None => next,
+            };
+            next += usize::from(at == next);
+            at
+        });
+        place.collect()
+    }
+
     /// The circuit of a layout. Wires with the same name count as one, as they
     /// do for whoever uses the cell.
     pub fn from_circuit(circuit: &Circuit, name: &str, tech: &Technology) -> Netlist {
@@ -71,16 +86,10 @@ impl Netlist {
             name: name.to_owned(),
             ..Netlist::default()
         };
-        let mut known: HashMap<String, usize> = HashMap::new();
-        let mut place = Vec::new();
+        let place = Netlist::places(circuit);
         for (i, net) in nets.iter().enumerate() {
-            let next = out.nets.len();
-            let at = match net.names.first() {
-                Some(n) => *known.entry(n.to_ascii_lowercase()).or_insert(next),
-                None => next,
-            };
-            place.push(at);
-            if at == next {
+            let at = place[i];
+            if at == out.nets.len() {
                 let name = net.names.first().cloned();
                 out.nets.push(name.unwrap_or_else(|| format!("net{i}")));
             }

@@ -15,7 +15,9 @@ mod start;
 mod symbol;
 mod wiring;
 
-pub use circuit::{Drawn, circuit, insert, is_supply, laid_out, netlist, outdated, symbol_of};
+pub use circuit::{
+    Drawn, Placed, circuit, insert, is_supply, laid_out, netlist, outdated, symbol_of, wires_inside,
+};
 pub use editor::{Edit, Editor, Item, Tool};
 pub use memories::memories;
 pub use start::{Piece, starting_layout};

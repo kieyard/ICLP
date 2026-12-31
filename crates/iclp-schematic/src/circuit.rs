@@ -21,6 +21,19 @@ pub struct Drawn {
     pub parts: Vec<usize>,
     /// How many of the wires are drawn in it. The rest are inside its cells.
     pub wires: usize,
+    /// The cells in it, with every copy.
+    pub cells: Vec<Placed>,
+}
+
+/// A cell in a schematic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placed {
+    /// Its symbol, by its place in the list.
+    pub part: usize,
+    /// Which one, if the symbol stands for several.
+    pub copy: usize,
+    /// Which wire of the outer circuit each wire of its own circuit is.
+    pub wires: Vec<usize>,
 }
 
 /// Whether a wire of this name is a supply, which symbols of cells leave out.
@@ -76,7 +89,7 @@ fn expand(
         drawn: true,
         ..Netlist::default()
     };
-    let mut parts = Vec::new();
+    let (mut parts, mut cells) = (Vec::new(), Vec::new());
     for (i, part) in s.parts.iter().enumerate() {
         let (title, joins) = (&wiring.names[i], &wiring.parts[i]);
         match &part.symbol {
@@ -122,7 +135,12 @@ fn expand(
                         1 => title.clone(),
                         _ => format!("{title}[{copy}]"),
                     };
-                    insert(&mut out, &sub, &title, &pins, tech)?;
+                    let wires = insert(&mut out, &sub, &title, &pins, tech)?;
+                    cells.push(Placed {
+                        part: i,
+                        copy,
+                        wires,
+                    });
                     out.blocks.extend(kind.map(|kind| CpuPart {
                         kind,
                         name: title,
@@ -146,18 +164,20 @@ fn expand(
         netlist: out,
         parts,
         wires: wiring.nets.len(),
+        cells,
     })
 }
 
 /// Adds everything in a cell to a circuit. Each of `pins` is the name of a pin,
-/// and the wire of `out` that it is on. Supplies are joined by name.
+/// and the wire of `out` that it is on. Supplies are joined by name. Returns which
+/// wire of `out` each wire of the cell is.
 pub fn insert(
     out: &mut Netlist,
     sub: &Netlist,
     title: &str,
     pins: &[(String, usize)],
     tech: &Technology,
-) -> Result<(), String> {
+) -> Result<Vec<usize>, String> {
     let mut place: Vec<Option<usize>> = vec![None; sub.nets.len()];
     let find = |name: &str| {
         let mut on = sub.pins.iter();
@@ -206,7 +226,37 @@ pub fn insert(
         ends: p.ends.map(|e| place[e]),
         ..p.clone()
     }));
-    Ok(())
+    Ok(place)
+}
+
+/// Which wire of a cell's circuit each wire of a cell deep inside it is. `path`
+/// says which cell: the symbol to look into and which of its copies, again and
+/// again from the outermost schematic.
+///
+/// The wires are those of [`netlist`], for both of the cells.
+pub fn wires_inside(
+    lib: &Library,
+    cell: CellId,
+    path: &[(usize, usize)],
+    tech: &Technology,
+) -> Result<Vec<usize>, String> {
+    let mut known = Known::new();
+    let mut at = cell;
+    let mut wires: Vec<usize> = (0..inside(lib, cell, tech, &mut known)?.nets.len()).collect();
+    for (part, copy) in path {
+        let c = lib.cell(at).ok_or("the cell is gone")?;
+        let s = c.schematic().ok_or("a cell has no schematic")?;
+        let drawn = expand(lib, c.name(), s, tech, &mut known)?;
+        let mut cells = drawn.cells.into_iter();
+        let placed = cells.find(|p| (p.part, p.copy) == (*part, *copy));
+        let placed = placed.ok_or("the symbol is gone")?;
+        wires = placed.wires.into_iter().map(|w| wires[w]).collect();
+        match s.parts[*part].symbol {
+            Symbol::Cell { cell, .. } => at = cell,
+            _ => return Err("the symbol is something else now".into()),
+        }
+    }
+    Ok(wires)
 }
 
 /// The circuit of a cell: what its schematic says, or else its layout.
