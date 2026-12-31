@@ -141,6 +141,15 @@ fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
 hint = "Moving it up by one square is enough."
 ```
 
+The learner's progress is kept under the lesson's `id`. If a finished lesson moves and gets another
+`id`, give it a `key` with the one it had before: `key = "D09.6"`. Otherwise everybody who has done it loses
+the tick, or another lesson gets it. A new lesson that takes over an `id` needs a `key` of its own, such as
+`key = "D09.faster-8"`. Each `key` can be there only once.
+
+If you change a lesson so much that it's worth doing again, count its `edition` up: `edition = 2`. It's 1
+if the lesson doesn't say. Whoever finished it before keeps the tick, and sees **updated** next to it until
+they've done it again. For a typo or a clearer sentence, leave it as it is.
+
 A drawing is a list of these. Positions are in lambda, or in micrometres in a lesson with
 `technology = "sky130"`:
 
@@ -155,6 +164,8 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 | `{ pin = "A", at = [-6, 5] }` | a pin of the schematic, with its tip there; `flip = true` for one on the right. `A[7:0]` is eight pins |
 | `{ name = "A[6:0],GND", at = [-6, 5] }` | a name for a wire of the schematic, or for several |
 | `{ wire = [[-6, 5], [1, 5]] }` | a wire of the schematic, through these corners |
+
+If the cell has a schematic and no layout, `truth`, `adds` and `subtracts` test the schematic.
 
 The schematic has a grid of its own, in whole steps. A symbol with two pins on its left has them 3
 to the left of its middle, 1 above it and 1 below.
@@ -351,6 +362,8 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `adders` | `kind` (0 ripple, 1 carry-select), `bits`, `block` (0 for 4 bits, 1 for 8, 2 for 16) | `delay`, `transistors`, `cost` |
 | `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
 | `lambda` | `lambda` | `kept` (of 7 rules), `wire`, `room` |
+| `chooser` | `a`, `b`, `sel` | `from` (0 for A, 1 for B), `out` |
+| `carry_select` | `a`, `b` (0 to 99) | `carry`, `sum` |
 | `datapath` | `instruction` (0 to 5: add, addi, lw, sw, beq, jal) | `writes`, `memory` (0 not used, 1 read, 2 written), `jumps` |
 | `combs` | `wafers` (0 for 10, 1 for 100, 2 for 1,000), `gap` | `tested`, `shorts`, `yield`, `good` |
 

@@ -2,9 +2,10 @@
 
 [lesson]
 id = "D09.5"
+edition = 2
 title = "An 8-bit adder"
 module = "Building adders"
-minutes = 25
+minutes = 30
 technology = "sky130"
 cpu = """
 The first processors on a single chip worked with 8 bits or fewer at a time. Yours works with 32, which is four of these.
@@ -194,3 +195,25 @@ A full adder has 38 transistors. How many are there in your 8-bit adder?
 answer = 304
 reply = "Right: 8 × 38. You drew each of them only once, at most, and none of them today."
 hint = "Eight tiles, with a full adder in each."
+
+[[step]]
+kind = "quiz"
+title = "Who waits longest?"
+text = """
+All eight full adders begin at the same time. But a sum bit is only right once the right carry has come in, and that comes from the bit before.
+
+So when you add 255 + 1, which bit of the answer is right last?
+"""
+
+[[step.choice]]
+text = "S0, because it is the first"
+reply = "S0 does not have to wait for anybody but CIN. It is right first."
+
+[[step.choice]]
+text = "They are all right at the same time"
+reply = "They would be, if every carry were known at the start. But each one is made by the bit before."
+
+[[step.choice]]
+text = "S7, at the far end"
+right = true
+reply = "Right. The carry has to come through all the bits before it. In your layout, the last carry is there after 1.5 ns. Soon you will find a way not to wait for it."

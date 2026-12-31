@@ -60,7 +60,7 @@ impl<'a> Design<'a> {
         read.as_ref()
     }
 
-    /// The schematic as a processor, or a part of one.
+    /// The schematic, ready to be simulated.
     fn cpu(&self) -> Result<&iclp_cpu::Circuit, String> {
         let read = || iclp_cpu::Circuit::from_netlist(self.schematic()?, self.tech).into();
         let read = self.cpu.get_or_init(read);
@@ -76,10 +76,36 @@ impl<'a> Design<'a> {
         })
     }
 
+    /// The schematic, if there is no layout yet, and how many transistors it has.
+    /// Then what the circuit does is asked of the schematic.
+    fn only_schematic(&self) -> Option<(&iclp_cpu::Circuit, usize)> {
+        if self.lib.flat_shape_count(self.cell) > 0 {
+            return None;
+        }
+        Some((self.cpu().ok()?, self.schematic()?.parts.len()))
+    }
+
     fn truth(&self) -> Option<&TruthTable> {
-        self.truth
-            .get_or_init(|| TruthTable::new(self.circuit(), self.tech).ok())
-            .as_ref()
+        let read = || match self.only_schematic() {
+            Some((c, count)) => TruthTable::of(&c.sim, c.pins.clone(), count),
+            None => TruthTable::new(self.circuit(), self.tech),
+        };
+        self.truth.get_or_init(|| read().ok()).as_ref()
+    }
+
+    /// Whether this is an adder that gets every sum right.
+    fn adds(&self, bits: usize, subtracts: bool) -> bool {
+        let find = |pins: &Pins| {
+            Adder::new(pins).filter(|a| a.bits() == bits && a.subtracts() == subtracts)
+        };
+        if let Some((c, count)) = self.only_schematic() {
+            let adder = find(&c.pins).filter(|_| count > 0);
+            return adder.is_some_and(|a| a.test(&c.sim, &c.pins, count).wrong == 0);
+        }
+        let (start, pins) = self.simulator();
+        let count = self.circuit().transistors.len();
+        let adder = find(pins).filter(|_| count > 0);
+        adder.is_some_and(|a| a.test(start, pins, count).wrong == 0)
     }
 
     /// Whether this is the same circuit as a ready-made one, which is what LVS
@@ -630,15 +656,7 @@ impl Check {
                 let mut rows = t.rows.iter().zip(want);
                 rows.all(|(row, want)| row.outputs[output].bit() == Some(want))
             }),
-            Check::Adds { bits, subtracts } => {
-                let (start, pins) = d.simulator();
-                let adder = Adder::new(pins);
-                let adder = adder.filter(|a| a.bits() == *bits && a.subtracts() == *subtracts);
-                adder.is_some_and(|a| {
-                    let count = d.circuit().transistors.len();
-                    count > 0 && a.test(start, pins, count).wrong == 0
-                })
-            }
+            Check::Adds { bits, subtracts } => d.adds(*bits, *subtracts),
             Check::Stores {
                 words,
                 bits,

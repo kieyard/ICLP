@@ -135,7 +135,7 @@ Split in two, as ADR-019 allows. Each chunk is one pull request, or two for the 
    parts:
    - ✅ D09.1 to D09.4: adding in binary, the half adder, the full adder and a 2-bit adder. Lessons
      can now have a schematic, and in a simulation it shows the level of every wire.
-   - ✅ D09.5 to D09.9: 8 and 32 bits, a carry-select adder and subtraction. ICLP tries hundreds of
+   - ✅ D09.5 to D09.11: an 8-bit adder, how a multiplexer chooses, a carry-select adder of 8 bits, then both kinds with 32 bits, and subtraction. ICLP tries hundreds of
      sums on an adder that has too many inputs for a truth table, and takes its inputs as numbers.
      The copies in an array touch at the outline of the cell.
 

@@ -107,6 +107,147 @@ pub fn playground(s: &Sheet, sim: &Sim) {
     table(s, (423.0, 115.0), &rows, here);
 }
 
+/// A gate that lets a signal through or not, with a word under it.
+fn door(s: &Sheet, r: Rect, open: bool) {
+    gate(s, r, "");
+    let fill = if open {
+        HERE
+    } else {
+        FAINT.gamma_multiply(0.5)
+    };
+    let inside = s.rect(r).shrink(2.0 * s.scale);
+    s.painter.rect_filled(inside, 5.0 * s.scale, fill);
+    let (x, y) = (r.center().x, r.center().y);
+    middle(s, x, y - 9.0, 17.0, "AND");
+    middle(s, x, y + 12.0, 14.0, if open { "open" } else { "closed" });
+}
+
+/// A multiplexer, as two doors and a gate that brings both ways together.
+pub fn chooser(s: &Sheet, sim: &Sim) {
+    let v = sim.values();
+    let (a, b, sel) = (v[0] == 1.0, v[1] == 1.0, v[2] == 1.0);
+    let (from_a, from_b) = (a && !sel, b && sel);
+    let wire = |points: &[(f32, f32)], on: bool, used: bool| {
+        s.line(points, if used { 6.0 } else { 3.0 }, level(on));
+    };
+    wire(&[(80.0, 90.0), (270.0, 90.0)], a, !sel);
+    wire(&[(80.0, 290.0), (270.0, 290.0)], b, sel);
+    // SEL goes to one door as it is, and to the other one turned over.
+    wire(
+        &[
+            (80.0, 190.0),
+            (120.0, 190.0),
+            (120.0, 250.0),
+            (270.0, 250.0),
+        ],
+        sel,
+        false,
+    );
+    wire(
+        &[(120.0, 190.0), (120.0, 130.0), (150.0, 130.0)],
+        sel,
+        false,
+    );
+    s.painter
+        .circle_filled(s.at(120.0, 190.0), 5.0 * s.scale, level(sel));
+    wire(&[(210.0, 130.0), (270.0, 130.0)], !sel, false);
+    wire(
+        &[
+            (360.0, 110.0),
+            (400.0, 110.0),
+            (400.0, 170.0),
+            (430.0, 170.0),
+        ],
+        from_a,
+        !sel,
+    );
+    wire(
+        &[
+            (360.0, 270.0),
+            (400.0, 270.0),
+            (400.0, 210.0),
+            (430.0, 210.0),
+        ],
+        from_b,
+        sel,
+    );
+    wire(&[(500.0, 190.0), (530.0, 190.0)], from_a || from_b, true);
+    gate(s, area(150.0, 112.0, 210.0, 148.0), "NOT");
+    door(s, area(270.0, 75.0, 360.0, 145.0), !sel);
+    door(s, area(270.0, 235.0, 360.0, 305.0), sel);
+    gate(s, area(430.0, 150.0, 500.0, 230.0), "OR");
+    for (y, name, on) in [(90.0, "A", a), (290.0, "B", b), (190.0, "SEL", sel)] {
+        let text = format!("{name} = {}", bit(on));
+        s.text(72.0, y, Align2::RIGHT_CENTER, 18.0, text);
+    }
+    let y = bit(from_a || from_b);
+    s.text(536.0, 190.0, Align2::LEFT_CENTER, 20.0, format!("Y = {y}"));
+    s.text(275.0, 58.0, Align2::LEFT_CENTER, 14.0, "Door of A");
+    s.text(275.0, 322.0, Align2::LEFT_CENTER, 14.0, "Door of B");
+    let (open, shut) = if sel { ("B", "A") } else { ("A", "B") };
+    let text = format!("{open} gets through. The door of {shut} gives 0, whatever {shut} is.");
+    middle(s, 300.0, 365.0, 16.0, text);
+}
+
+/// Adding two numbers of two digits. The tens are added for both carries.
+pub fn carry_select(s: &Sheet, sim: &Sim) {
+    let v = sim.values();
+    let (a, b) = (v[0] as u32, v[1] as u32);
+    let ones = a % 10 + b % 10;
+    let carry = ones >= 10;
+    let both = [a / 10 + b / 10, a / 10 + b / 10 + 1];
+    let chosen = usize::from(carry);
+    middle(s, 125.0, 24.0, 16.0, "The tens, both ways at once");
+    middle(s, 500.0, 24.0, 16.0, "The ones");
+    let names = ["If there is no carry", "If there is a carry"];
+    for (i, sum) in both.into_iter().enumerate() {
+        let y = 45.0 + 105.0 * i as f32;
+        let r = area(20.0, y, 230.0, y + 85.0);
+        gate(s, r, "");
+        if i == chosen {
+            let inside = s.rect(r).shrink(2.0 * s.scale);
+            s.painter.rect_filled(inside, 5.0 * s.scale, HERE);
+        }
+        middle(s, 125.0, y + 22.0, 14.0, names[i]);
+        let text = format!("{} + {} + {i} = {sum}", a / 10, b / 10);
+        middle(s, 125.0, y + 55.0, 22.0, text);
+        let (width, color) = if i == chosen {
+            (5.0, INK)
+        } else {
+            (2.0, FAINT)
+        };
+        s.line(&[(230.0, y + 42.0), (290.0, y + 42.0)], width, color);
+    }
+    gate(s, area(290.0, 60.0, 370.0, 220.0), "");
+    middle(s, 330.0, 122.0, 15.0, "Chooser");
+    middle(s, 330.0, 148.0, 22.0, both[chosen]);
+    gate(s, area(420.0, 45.0, 580.0, 130.0), "");
+    middle(
+        s,
+        500.0,
+        87.0,
+        22.0,
+        format!("{} + {} = {ones}", a % 10, b % 10),
+    );
+    // The carry comes out of the ones, and is what the chooser listens to.
+    let on = level(carry);
+    s.line(
+        &[
+            (500.0, 130.0),
+            (500.0, 262.0),
+            (330.0, 262.0),
+            (330.0, 220.0),
+        ],
+        5.0,
+        on,
+    );
+    middle(s, 420.0, 280.0, 16.0, format!("Carry = {}", bit(carry)));
+    s.text(338.0, 240.0, Align2::LEFT_CENTER, 14.0, "SEL");
+    let digits = format!("Tens: {}, ones: {}", both[chosen], ones % 10);
+    middle(s, 300.0, 322.0, 16.0, digits);
+    middle(s, 300.0, 358.0, 26.0, format!("{a} + {b} = {}", a + b));
+}
+
 pub fn nands(s: &Sheet, sim: &Sim) {
     let picks = sim.values();
     let source = |i: usize| match picks[i] as usize {

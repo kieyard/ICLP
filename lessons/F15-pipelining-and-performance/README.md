@@ -37,7 +37,7 @@
 ### F15.6: Timing closure
 - **Duration:** ~40 min
 - **Hands-on:** Find the new critical path; rebalance stages; upsize drivers;
-  swap in your fast adder (D09.7).
+  swap in your fast adder (D09.9).
 - **Check:** clock frequency improvement vs F14 reported
 
 ### F15.7: Power and area trade-offs

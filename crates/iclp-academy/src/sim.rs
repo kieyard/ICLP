@@ -72,6 +72,10 @@ pub enum SimKind {
     Combs,
     /// What an instruction needs in a processor.
     Datapath,
+    /// Two doors, of which one wire opens one: a multiplexer.
+    Chooser,
+    /// Adding two digits at once, with both possible carries.
+    CarrySelect,
 }
 
 /// What kind of knob a control is.
@@ -175,7 +179,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 29] = [
+    pub const ALL: [(&'static str, SimKind); 31] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -205,12 +209,31 @@ impl SimKind {
         ("factories", SimKind::Factories),
         ("combs", SimKind::Combs),
         ("datapath", SimKind::Datapath),
+        ("chooser", SimKind::Chooser),
+        ("carry_select", SimKind::CarrySelect),
     ];
 
     /// What the learner can change.
     pub fn controls(self) -> &'static [Control] {
         match self {
             SimKind::Datapath => const { &[choice("instruction", "Instruction", &cpu::NAMES)] },
+            SimKind::Chooser => {
+                const {
+                    &[
+                        choice("a", "A", &["0", "1"]),
+                        choice("b", "B", &["0", "1"]),
+                        choice("sel", "SEL", &["0", "1"]),
+                    ]
+                }
+            }
+            SimKind::CarrySelect => {
+                const {
+                    &[
+                        slider("a", "First number", "", (0.0, 99.0, 1.0), 42.0),
+                        slider("b", "Second number", "", (0.0, 99.0, 1.0), 35.0),
+                    ]
+                }
+            }
             SimKind::Circuit => {
                 const {
                     &[
@@ -524,6 +547,26 @@ impl SimKind {
                         text: ["not used", "is read", "is written"][memory as usize].into(),
                     },
                     on_off("jumps", "Can go somewhere else", has(cpu::Block::Target)),
+                ]
+            }
+            SimKind::Chooser => {
+                let y = if v[2] == 1.0 { v[1] } else { v[0] };
+                let from = usize::from(v[2] == 1.0);
+                vec![
+                    Reading {
+                        name: "from",
+                        label: "Gets through",
+                        value: from as f64,
+                        text: ["A", "B"][from].into(),
+                    },
+                    reading("out", "Y", y, ""),
+                ]
+            }
+            SimKind::CarrySelect => {
+                let carry = v[0] % 10.0 + v[1] % 10.0 >= 10.0;
+                vec![
+                    reading("carry", "Carry of the ones", f64::from(carry), ""),
+                    reading("sum", "Sum", v[0] + v[1], ""),
                 ]
             }
             SimKind::Circuit => {

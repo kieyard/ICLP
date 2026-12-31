@@ -156,7 +156,7 @@ impl Academy {
     }
 
     pub fn enter_lesson(&mut self, index: usize, player: Player) {
-        self.progress.reach(&player.lesson().id, player.step());
+        self.progress.reach(player.lesson(), player.step());
         self.current = index;
         self.player = Some(player);
         self.fresh_step();
@@ -168,7 +168,7 @@ impl Academy {
     pub fn can_generate(&self) -> bool {
         let taught = |l: &&Lesson| l.has_generator(l.steps.len());
         let mut lessons = self.lessons.iter().filter(taught);
-        lessons.any(|l| self.progress.finished.contains(&l.id))
+        lessons.any(|l| self.progress.has_finished(l))
             || self.player.as_ref().is_some_and(|p| {
                 p.lesson().has_generator(p.step()) || p.lesson().has_cells(p.step())
             })
@@ -208,7 +208,7 @@ impl Academy {
     pub fn next_step(&mut self) -> Option<Layout> {
         let player = self.player.as_mut()?;
         let layout = player.next_step();
-        self.progress.reach(&player.lesson().id, player.step());
+        self.progress.reach(player.lesson(), player.step());
         self.fresh_step();
         layout
     }
@@ -236,7 +236,8 @@ impl Academy {
 
     #[cfg(test)]
     pub fn finish(&mut self, id: &str) {
-        self.progress.finish(id);
+        let lesson = self.find(id).unwrap();
+        self.progress.finish(&self.lessons[lesson]);
     }
 
     #[cfg(test)]
@@ -275,6 +276,15 @@ fn good(ui: &egui::Ui) -> Color32 {
     }
 }
 
+/// For what is new, such as a lesson that was updated.
+fn news(ui: &egui::Ui) -> Color32 {
+    if ui.visuals().dark_mode {
+        Color32::from_rgb(240, 180, 80)
+    } else {
+        Color32::from_rgb(150, 85, 0)
+    }
+}
+
 fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let mut action = None;
     ui.horizontal(|ui| {
@@ -290,7 +300,7 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let finished = academy
         .lessons
         .iter()
-        .filter(|l| progress.finished.contains(&l.id))
+        .filter(|l| progress.has_finished(l))
         .count();
     ui.add_space(6.0);
     ui.label(format!(
@@ -318,7 +328,7 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let next = academy
         .lessons
         .iter()
-        .position(|l| !progress.finished.contains(&l.id));
+        .position(|l| !progress.has_finished(l));
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .show(ui, |ui| {
@@ -329,12 +339,14 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
                     ui.add_space(10.0);
                     ui.strong(module);
                 }
-                let done = progress.finished.contains(&l.id);
-                let step = progress.reached.get(&l.id).copied();
-                let step = step.filter(|s| *s > 0 && *s < l.steps.len());
+                let done = progress.has_finished(l);
+                let step = progress.resume(l);
+                let updated = progress.updated(l);
                 let note = match step {
                     Some(s) => format!("carry on at step {} of {}", s + 1, l.steps.len()),
+                    None if done && updated => "finished, updated".into(),
                     None if done => "finished".into(),
+                    None if updated => format!("updated, {} min", l.minutes),
                     None => format!("{} min", l.minutes),
                 };
                 let mut text = LayoutJob::default();
@@ -345,7 +357,11 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
                     (l.title.clone(), v.strong_text_color()),
                     (
                         format!("  {note}"),
-                        if done { good(ui) } else { v.weak_text_color() },
+                        match (updated && step.is_none(), done) {
+                            (true, _) => news(ui),
+                            (false, true) => good(ui),
+                            (false, false) => v.weak_text_color(),
+                        },
                     ),
                 ] {
                     text.append(&part, 0.0, TextFormat::simple(font.clone(), color));
@@ -353,7 +369,20 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
                 let button = egui::Button::selectable(next == Some(i), text)
                     .wrap()
                     .min_size(egui::vec2(ui.available_width(), 0.0));
-                if ui.add(button).clicked() {
+                let mut button = ui.add(button);
+                if updated {
+                    button = button.on_hover_text(match done {
+                        true => {
+                            "This lesson has changed since you finished it. It still counts as \
+                             finished, but it's worth another look."
+                        }
+                        false => {
+                            "This lesson has changed since you were in the middle of it, so it \
+                             begins at the first step."
+                        }
+                    });
+                }
+                if button.clicked() {
                     action = Some(Action::Start(i, step.unwrap_or(0)));
                 }
             }
@@ -587,7 +616,6 @@ fn lesson(
                 });
             }
         });
-    let id = lesson.id.clone();
     academy.hint = hint;
     academy.typed = typed;
     if test && let (Some(p), Some(form)) = (&mut academy.player, &form) {
@@ -603,7 +631,7 @@ fn lesson(
         }
     }
     if finish {
-        academy.progress.finish(&id);
+        academy.progress.finish(&academy.lessons[academy.current]);
         // Straight on to the next lesson, or back to the list after the last.
         let next = academy.current + 1;
         action = Some(if next < academy.lessons.len() {
@@ -705,10 +733,36 @@ mod tests {
         std::fs::write(&file, "finished = oops").unwrap();
         let mut c = Academy::new();
         assert!(c.load_progress(Some(file.clone())).is_err());
-        c.progress.finish("A00.1");
+        c.finish("A00.1");
         c.save_progress().unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "finished = oops");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The adder lessons were put in another order, and two came between them.
+    #[test]
+    fn a_lesson_that_moved_is_still_finished() {
+        let mut a = Academy::new();
+        a.progress = Progress::from_text(
+            "finished = [\"D09.5\", \"D09.6\"]\nrules_met = []\n[reached]\n\"D09.7\" = 4\n",
+        )
+        .unwrap();
+        let ticked: Vec<&str> = a
+            .lessons
+            .iter()
+            .filter(|l| a.progress.has_finished(l))
+            .map(|l| l.title.as_str())
+            .collect();
+        assert_eq!(ticked, ["An 8-bit adder", "32 bits and the carry"]);
+        let moved = a.find("D09.9").unwrap();
+        assert_eq!(a.progress.reached.get(&a.lessons[moved].key), Some(&4));
+        // It has changed too, so the old step isn't the one to carry on at.
+        assert_eq!(a.progress.resume(&a.lessons[moved]), None);
+        assert!(a.progress.updated(&a.lessons[moved]));
+        // Doing it again still counts for the same lesson.
+        let lesson = a.lessons[moved].clone();
+        a.enter_lesson(moved, Player::new(lesson, 2));
+        assert_eq!(a.progress.reached.get("D09.7"), Some(&2));
     }
 
     #[test]

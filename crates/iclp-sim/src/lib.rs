@@ -42,4 +42,4 @@ pub use memory::{Memory, Next, When};
 pub use ram::{Ram, Stored};
 pub use simulator::{Level, Path, Simulator, Step, Switch, Timed};
 pub use speed::{Clocked, Speed, Stop};
-pub use table::{Bus, MOST_INPUTS, Pin, Pins, Row, TruthTable, join_levels};
+pub use table::{Bus, MOST_INPUTS, Pin, Pins, Row, Settles, TruthTable, join_levels};

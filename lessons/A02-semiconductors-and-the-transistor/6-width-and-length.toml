@@ -7,7 +7,7 @@ module = "The transistor"
 minutes = 15
 technology = "iclp-edu"
 cpu = """
-The size of each transistor decides how quickly it can fill the next wire. In module D09, you'll use this to speed up the slowest path in your adder.
+The size of each transistor decides how quickly it can fill the next wire. In C06.4 you'll choose the sizes for an inverter, and see how they change its speed.
 """
 
 [[step]]

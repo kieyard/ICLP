@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 [lesson]
-id = "D09.7"
-title = "A faster adder"
+id = "D09.9"
+key = "D09.7"
+edition = 2
+title = "A faster 32-bit adder"
 module = "Building adders"
-minutes = 45
+minutes = 35
 technology = "sky130"
 cpu = """
 A CPU like yours can use either adder. If the adder is on the critical path, this one lets the clock run about twice as fast.
@@ -12,160 +14,112 @@ A CPU like yours can use either adder. If the adder is on the critical path, thi
 
 [[step]]
 kind = "read"
-title = "See the carry coming"
+title = "The same trick again"
 text = """
-A ripple adder is slow because every bit waits for the one before. Can a bit know its carry sooner?
+Your 32-bit adder takes 6 ns, because the last block can only finish when the carry has come through the 24 bits before it.
 
-You already know when a column makes a carry. It **generates** one if A and B are both 1. It **propagates** one, if just one of them is 1. Call these **G** and **P**. Every column can work them out at once, without waiting.
+You know what to do about that. Cut the number into **four blocks** of 8 bits:
 
-Then bit 2 gets a carry if
+- The first block gets the real carry at once. It's a plain `adder8`.
+- The other three each work out both answers, and then choose. That's the cell `select8`.
 
-- bit 1 generates one: `G1`
-- or bit 0 does and bit 1 passes it on: `P1 and G0`
-- or it comes in, and both pass it on: `P1 and P0 and CIN`
-
-That's two steps, however many bits there are. It's called **carry-lookahead**.
+`select8` is the upper half of your fast 8-bit adder, only with eight tiles in a row in place of four. In it are two rows of full adders, one for carry 0 and one for carry 1, and a row of multiplexers. From outside, there's just one new pin: **SEL**, for the real carry.
 """
-
-[[step]]
-kind = "quiz"
-title = "The catch"
-text = """
-Why not do that for all 32 bits?
-"""
-
-[[step.choice]]
-text = "It would give wrong answers"
-reply = "It is exactly right for any number of bits."
-
-[[step.choice]]
-text = "The formulas get too long"
-right = true
-reply = "Right. The one for bit 32 has 33 parts, and the longest is an AND of 33 inputs. Big gates are slow and take a lot of space. So lookahead is used for groups of about 4 bits, and then again for groups of groups."
-
-[[step.choice]]
-text = "G and P are not known in time"
-reply = "They only need A and B, which are there from the beginning."
-
-[[step]]
-kind = "read"
-title = "Do both, then choose"
-text = """
-Here's another trick, and it only needs what you already have. It's called **carry-select**.
-
-You don't know if the carry will be 0 or 1. But those are the only two possibilities! So add **both ways at once**, and when the carry comes, just choose the right answer.
-
-This is one bit of it. The two rows below are two of your `adder_bit` tiles. They get the same A and B, on `met3`. The third row is a `mux2`, a chooser: S is the first answer if SEL is 0, and the second if it's 1.
-"""
-view = "layout"
-start = [
-    { cell = "select_bit", at = [0, 0] }, { label = "A", on = "li1", at = [7.13, 1.16] },
-    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "SEL", on = "met1", at = [12, 5.99] },
-    { label = "S", on = "li1", at = [14.95, 6.6] },
-]
-
-[[step]]
-kind = "probe"
-title = "The chooser"
-text = """
-Try the chooser on its own. It's one inverter and three NANDs.
-
-Click **Simulate**, then **Y**. A stays 0 and B stays 1, so you can see which one gets through.
-"""
-view = "layout"
-start = [
-    { cell = "mux2", at = [0, 0] }, { label = "SEL", on = "li1", at = [0.23, 1.16] },
-    { label = "A", on = "li1", at = [2.99, 1.16] }, { label = "B", on = "li1", at = [3.91, 1.16] },
-    { label = "Y", on = "li1", at = [7.13, 1.16] }, { label = "VDD", on = "met1", at = [4.6, 2.72] },
-    { label = "GND", on = "met1", at = [4.6, 0] },
-]
-rows = ["A=0, B=1, SEL=0", "A=0, B=1, SEL=1"]
-wire = "Y"
-gives = ["0", "1"]
-hint = "Y is near the right end. Switch SEL in the panel on the right."
 
 [[step]]
 kind = "draw"
-title = "One of each"
+title = "Who tells whom?"
 text = """
-Eight of those tiles make a block. At the left end, one more chooser picks the carry that goes out.
+Here are the four blocks. Three wires have no name yet: the **SEL** of each `select8`.
 
-The rows still have to be told what to add. At the right end, trace the wires that hold their carries:
-
-- the lower row's is always **0**: join it to GND, right below it
-- the upper row's is always **1**: join it to VDD, between the two rows
-
-From outside, the block is an 8-bit adder like any other. Only its CIN goes to the choosers now.
+SEL is always the real carry that comes out of the block before. Find its name there, and give it to the free end with **Wire name**.
 """
-view = "layout"
+view = "schematic"
 start = [
-    { cell = "select_bit", at = [0, 0], columns = 8, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
-    ["prbndry", 0, 0, 176.64, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
-    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
-    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
-    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
-    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
-    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
-    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
-    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
-    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
-    { label = "S0", on = "li1", at = [169.51, 6.6] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
-    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [147.43, 6.6] },
-    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
-    { label = "S2", on = "li1", at = [125.35, 6.6] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
-    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [103.27, 6.6] },
-    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
-    { label = "S4", on = "li1", at = [81.19, 6.6] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
-    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [59.11, 6.6] },
-    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
-    { label = "S6", on = "li1", at = [37.03, 6.6] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
-    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [14.95, 6.6] },
-    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
-    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
-    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    { spare = "adder8" }, { spare = "select8" }, { pin = "A[31:0]", at = [-22, 8] },
+    { pin = "B[31:0]", at = [-8, 8] }, { pin = "CIN", at = [6, 8] }, { symbol = "adder8", at = [0, 0] },
+    { wire = [[-11, 2], [-5, 2]] }, { name = "A[7:0]", at = [-11, 2] }, { wire = [[-11, 0], [-5, 0]] },
+    { name = "B[7:0]", at = [-11, 0] }, { wire = [[-11, -2], [-5, -2]] }, { name = "CIN", at = [-11, -2] },
+    { wire = [[5, 1], [7, 1]] }, { name = "C8", at = [7, 1] }, { wire = [[5, -1], [7, -1]] },
+    { name = "S[7:0]", at = [7, -1] }, { symbol = "select8", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] },
+    { name = "A[15:8]", at = [-11, -7] }, { wire = [[-11, -9], [-5, -9]] }, { name = "B[15:8]", at = [-11, -9] },
+    { wire = [[-11, -11], [-5, -11]] }, { wire = [[5, -8], [7, -8]] }, { name = "C16", at = [7, -8] },
+    { wire = [[5, -10], [7, -10]] }, { name = "S[15:8]", at = [7, -10] }, { symbol = "select8", at = [0, -18] },
+    { wire = [[-12, -16], [-5, -16]] }, { name = "A[23:16]", at = [-12, -16] }, { wire = [[-12, -18], [-5, -18]] },
+    { name = "B[23:16]", at = [-12, -18] }, { wire = [[-12, -20], [-5, -20]] }, { wire = [[5, -17], [7, -17]] },
+    { name = "C24", at = [7, -17] }, { wire = [[5, -19], [7, -19]] }, { name = "S[23:16]", at = [7, -19] },
+    { symbol = "select8", at = [0, -27] }, { wire = [[-12, -25], [-5, -25]] },
+    { name = "A[31:24]", at = [-12, -25] }, { wire = [[-12, -27], [-5, -27]] },
+    { name = "B[31:24]", at = [-12, -27] }, { wire = [[-12, -29], [-5, -29]] }, { wire = [[5, -26], [7, -26]] },
+    { name = "COUT", at = [7, -26] }, { wire = [[5, -28], [7, -28]] }, { name = "S[31:24]", at = [7, -28] },
+    { pin = "S[31:0]", at = [26, -9], flip = true }, { pin = "COUT", at = [26, -13], flip = true },
 ]
-ghost = [
-    ["met1", 176.39, 0, 176.64, 0.665], ["met1", 176.76, 2.605, 176.99, 5.005], ["met1", 176.64, 2.48, 176.99, 2.96],
-    ["met1", 176.64, 4.775, 176.76, 5.005],
-]
-check = ["matches_ghost()", "no_violations()", "adds(bits=8)"]
-hint = "Zoom in on the lower right corner. One piece is a small block of met1 between the rail and the carry wire. The other three go round the outside, from the rail up to the wire in the upper row."
+check = ["adds(bits=32)"]
 solution = [
-    { cell = "select_bit", at = [0, 0], columns = 8, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
-    ["prbndry", 0, 0, 176.64, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
-    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
-    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
-    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
-    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
-    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
-    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
-    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
-    { label = "A0", on = "li1", at = [161.69, 1.16] }, { label = "B0", on = "li1", at = [160.31, 1.16] },
-    { label = "S0", on = "li1", at = [169.51, 6.6] }, { label = "A1", on = "li1", at = [139.61, 1.16] },
-    { label = "B1", on = "li1", at = [138.23, 1.16] }, { label = "S1", on = "li1", at = [147.43, 6.6] },
-    { label = "A2", on = "li1", at = [117.53, 1.16] }, { label = "B2", on = "li1", at = [116.15, 1.16] },
-    { label = "S2", on = "li1", at = [125.35, 6.6] }, { label = "A3", on = "li1", at = [95.45, 1.16] },
-    { label = "B3", on = "li1", at = [94.07, 1.16] }, { label = "S3", on = "li1", at = [103.27, 6.6] },
-    { label = "A4", on = "li1", at = [73.37, 1.16] }, { label = "B4", on = "li1", at = [71.99, 1.16] },
-    { label = "S4", on = "li1", at = [81.19, 6.6] }, { label = "A5", on = "li1", at = [51.29, 1.16] },
-    { label = "B5", on = "li1", at = [49.91, 1.16] }, { label = "S5", on = "li1", at = [59.11, 6.6] },
-    { label = "A6", on = "li1", at = [29.21, 1.16] }, { label = "B6", on = "li1", at = [27.83, 1.16] },
-    { label = "S6", on = "li1", at = [37.03, 6.6] }, { label = "A7", on = "li1", at = [7.13, 1.16] },
-    { label = "B7", on = "li1", at = [5.75, 1.16] }, { label = "S7", on = "li1", at = [14.95, 6.6] },
-    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
-    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
-    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
-    ["met1", 176.39, 0, 176.64, 0.665], ["met1", 176.76, 2.605, 176.99, 5.005], ["met1", 176.64, 2.48, 176.99, 2.96],
-    ["met1", 176.64, 4.775, 176.76, 5.005],
+    { spare = "adder8" }, { spare = "select8" }, { pin = "A[31:0]", at = [-22, 8] },
+    { pin = "B[31:0]", at = [-8, 8] }, { pin = "CIN", at = [6, 8] }, { symbol = "adder8", at = [0, 0] },
+    { wire = [[-11, 2], [-5, 2]] }, { name = "A[7:0]", at = [-11, 2] }, { wire = [[-11, 0], [-5, 0]] },
+    { name = "B[7:0]", at = [-11, 0] }, { wire = [[-11, -2], [-5, -2]] }, { name = "CIN", at = [-11, -2] },
+    { wire = [[5, 1], [7, 1]] }, { name = "C8", at = [7, 1] }, { wire = [[5, -1], [7, -1]] },
+    { name = "S[7:0]", at = [7, -1] }, { symbol = "select8", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] },
+    { name = "A[15:8]", at = [-11, -7] }, { wire = [[-11, -9], [-5, -9]] }, { name = "B[15:8]", at = [-11, -9] },
+    { wire = [[-11, -11], [-5, -11]] }, { name = "C8", at = [-11, -11] }, { wire = [[5, -8], [7, -8]] },
+    { name = "C16", at = [7, -8] }, { wire = [[5, -10], [7, -10]] }, { name = "S[15:8]", at = [7, -10] },
+    { symbol = "select8", at = [0, -18] }, { wire = [[-12, -16], [-5, -16]] },
+    { name = "A[23:16]", at = [-12, -16] }, { wire = [[-12, -18], [-5, -18]] },
+    { name = "B[23:16]", at = [-12, -18] }, { wire = [[-12, -20], [-5, -20]] }, { name = "C16", at = [-12, -20] },
+    { wire = [[5, -17], [7, -17]] }, { name = "C24", at = [7, -17] }, { wire = [[5, -19], [7, -19]] },
+    { name = "S[23:16]", at = [7, -19] }, { symbol = "select8", at = [0, -27] }, { wire = [[-12, -25], [-5, -25]] },
+    { name = "A[31:24]", at = [-12, -25] }, { wire = [[-12, -27], [-5, -27]] },
+    { name = "B[31:24]", at = [-12, -27] }, { wire = [[-12, -29], [-5, -29]] }, { name = "C24", at = [-12, -29] },
+    { wire = [[5, -26], [7, -26]] }, { name = "COUT", at = [7, -26] }, { wire = [[5, -28], [7, -28]] },
+    { name = "S[31:24]", at = [7, -28] }, { pin = "S[31:0]", at = [26, -9], flip = true },
+    { pin = "COUT", at = [26, -13], flip = true },
+]
+hint = "From top to bottom: C8, C16 and C24. Each is at the COUT of the block above."
+
+[[step]]
+kind = "read"
+title = "What happens when"
+text = """
+Now follow it in time:
+
+1. All four blocks add **at the same time**. That takes 1.5 ns, as long as 8 bits take.
+2. The first block has **C8** now. It's the SEL of the second block, which chooses, and that makes **C16**.
+3. C16 chooses in the third block, and C24 in the last one.
+
+So the carry doesn't go through 24 more full adders. It only goes through three multiplexers, and those are quick.
+"""
+view = "schematic"
+start = [
+    { spare = "adder8" }, { spare = "select8" }, { pin = "A[31:0]", at = [-22, 8] },
+    { pin = "B[31:0]", at = [-8, 8] }, { pin = "CIN", at = [6, 8] }, { symbol = "adder8", at = [0, 0] },
+    { wire = [[-11, 2], [-5, 2]] }, { name = "A[7:0]", at = [-11, 2] }, { wire = [[-11, 0], [-5, 0]] },
+    { name = "B[7:0]", at = [-11, 0] }, { wire = [[-11, -2], [-5, -2]] }, { name = "CIN", at = [-11, -2] },
+    { wire = [[5, 1], [7, 1]] }, { name = "C8", at = [7, 1] }, { wire = [[5, -1], [7, -1]] },
+    { name = "S[7:0]", at = [7, -1] }, { symbol = "select8", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] },
+    { name = "A[15:8]", at = [-11, -7] }, { wire = [[-11, -9], [-5, -9]] }, { name = "B[15:8]", at = [-11, -9] },
+    { wire = [[-11, -11], [-5, -11]] }, { name = "C8", at = [-11, -11] }, { wire = [[5, -8], [7, -8]] },
+    { name = "C16", at = [7, -8] }, { wire = [[5, -10], [7, -10]] }, { name = "S[15:8]", at = [7, -10] },
+    { symbol = "select8", at = [0, -18] }, { wire = [[-12, -16], [-5, -16]] },
+    { name = "A[23:16]", at = [-12, -16] }, { wire = [[-12, -18], [-5, -18]] },
+    { name = "B[23:16]", at = [-12, -18] }, { wire = [[-12, -20], [-5, -20]] }, { name = "C16", at = [-12, -20] },
+    { wire = [[5, -17], [7, -17]] }, { name = "C24", at = [7, -17] }, { wire = [[5, -19], [7, -19]] },
+    { name = "S[23:16]", at = [7, -19] }, { symbol = "select8", at = [0, -27] }, { wire = [[-12, -25], [-5, -25]] },
+    { name = "A[31:24]", at = [-12, -25] }, { wire = [[-12, -27], [-5, -27]] },
+    { name = "B[31:24]", at = [-12, -27] }, { wire = [[-12, -29], [-5, -29]] }, { name = "C24", at = [-12, -29] },
+    { wire = [[5, -26], [7, -26]] }, { name = "COUT", at = [7, -26] }, { wire = [[5, -28], [7, -28]] },
+    { name = "S[31:24]", at = [7, -28] }, { pin = "S[31:0]", at = [26, -9], flip = true },
+    { pin = "COUT", at = [26, -13], flip = true },
 ]
 
 [[step]]
 kind = "draw"
 title = "32 bits, twice as fast"
 text = """
-At the bottom is a plain 8-bit adder. It has no choice to make, because it gets the real carry at once. Above it are three blocks with choosers.
+And this is all of it in silicon. The plain 8-bit adder is at the bottom, and the three blocks with multiplexers are above it. They're folded like a snake again.
 
-Trace the last link: it takes the carry out of the first adder to the choosers of the next block.
+One wire is missing: **C8**, from the carry out of the first adder to SEL of the block above it. Trace it at the left end.
 """
 view = "layout"
 start = [
@@ -336,6 +290,46 @@ max = 3
 text = "Costs 7.1 or less"
 reading = "cost"
 max = 7.1
+
+[[step]]
+kind = "read"
+title = "Another way"
+text = """
+There are other fast adders. This is only to have a look, and you don't need it for your CPU.
+
+Instead of preparing both answers, you can work out the carry itself sooner. Look at one column:
+
+- If A and B are both 1, it **generates** a carry, whatever comes in. Call that **G**.
+- If just one of them is 1, it **propagates** a carry: one goes out if one comes in. Call that **P**.
+
+All columns know their G and P at once. So bit 2 gets a carry if
+
+- bit 1 generates one: `G1`
+- or bit 0 does and bit 1 passes it on: `P1 and G0`
+- or one comes in, and both pass it on: `P1 and P0 and CIN`
+
+It doesn't have to wait for anybody. That's called **carry-lookahead**.
+"""
+
+[[step]]
+kind = "quiz"
+title = "The catch"
+text = """
+Why not do that for all 32 bits?
+"""
+
+[[step.choice]]
+text = "It would give wrong answers"
+reply = "It is exactly right for any number of bits."
+
+[[step.choice]]
+text = "The formulas get too long"
+right = true
+reply = "Right. The one for bit 32 has 33 parts, and the longest is an AND of 33 inputs. Big gates are slow and take a lot of space. So lookahead is used for groups of about 4 bits, and then again for groups of groups."
+
+[[step.choice]]
+text = "G and P are not known in time"
+reply = "They only need A and B, which are there from the beginning."
 
 [[step]]
 kind = "quiz"

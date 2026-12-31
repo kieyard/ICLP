@@ -1,0 +1,356 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.7"
+key = "D09.faster-8"
+title = "A faster 8-bit adder"
+module = "Building adders"
+minutes = 45
+technology = "sky130"
+cpu = """
+The adder is one of the slowest parts of a simple CPU. If it does not have to wait for the carry, everything can run faster.
+"""
+
+[[step]]
+kind = "read"
+title = "Do not wait: prepare"
+text = """
+Your 8-bit adder takes 1.5 ns, because every bit waits for the carry of the one before. The upper four bits can only finish when it has come through the lower four.
+
+Think of adding 47 + 38 by hand, with a friend. You do the ones, and your friend does the tens. But your friend has to wait: is there a carry from you, or not?
+
+Here's a trick. A carry can only be 0 or 1. So your friend works out **both** answers while you're still busy:
+
+- without a carry: 4 + 3 = 7
+- with a carry: 4 + 3 + 1 = 8
+
+You find 7 + 8 = 15, so you call out "carry!" Your friend already has the answer to that: **8**. Together that's 85.
+
+An adder that works like this is called a **carry-select** adder.
+"""
+
+[[step]]
+kind = "experiment"
+title = "The carry chooses"
+text = """
+Here's the same thing as a circuit. The two boxes on the left always work out both answers for the tens. The **chooser** is the multiplexer from the last lesson.
+
+And its **SEL** is simply the carry from the ones! It is 0 or 1, and that is exactly the question: which of the two answers is right?
+
+Change the numbers until the ones make a carry, and watch the lower answer get used.
+"""
+sim = "carry_select"
+solution = { b = 38 }
+hint = "The last digits together have to make 10 or more."
+
+[[step.aim]]
+text = "The ones make a carry"
+reading = "carry"
+min = 1
+
+[[step]]
+kind = "quiz"
+title = "Why is that never wrong?"
+text = """
+The chooser does not check any answer. How can you be sure that it takes the right one?
+"""
+
+[[step.choice]]
+text = "It takes the bigger one"
+reply = "With no carry, the smaller one is right."
+
+[[step.choice]]
+text = "One answer was made for carry 0 and one for carry 1, and SEL is the carry"
+right = true
+reply = "Right. The upper box assumed that there is no carry, and the lower box that there is one. The real carry says who was right."
+
+[[step.choice]]
+text = "It is wrong now and then"
+reply = "Never. The carry has to be 0 or 1, and there is an answer ready for both."
+
+[[step]]
+kind = "draw"
+title = "Draw it"
+text = """
+Now with bits in place of digits. Cut the 8 bits into two halves of 4.
+
+- The **top** adder does bits 0 to 3, once. Its carry out is **C4**.
+- The two adders **below** both do bits 4 to 7. The upper one's sum is called X, and the lower one's Z.
+- `mux2 ×4` stands for four multiplexers, one for each bit of the sum. The one below them chooses the carry that goes out.
+
+Four wires have no name yet. Choose **Wire name**, and give them these:
+
+- **CIN** of the middle adder: `GND`, so its carry is always 0
+- **CIN** of the bottom adder: `VDD`, so its carry is always 1
+- **SEL** of the four multiplexers: `C4*4`, the real carry, four times
+- **SEL** of the last one: `C4`
+"""
+view = "schematic"
+start = [
+    { spare = "adder4" }, { spare = "mux2" }, { pin = "A[7:0]", at = [-20, 16] }, { pin = "B[7:0]", at = [-8, 16] },
+    { pin = "CIN", at = [4, 16] }, { symbol = "adder4", at = [0, 9] }, { wire = [[-11, 11], [-5, 11]] },
+    { name = "A[3:0]", at = [-11, 11] }, { wire = [[-11, 9], [-5, 9]] }, { name = "B[3:0]", at = [-11, 9] },
+    { wire = [[-11, 7], [-5, 7]] }, { name = "CIN", at = [-11, 7] }, { wire = [[5, 10], [7, 10]] },
+    { name = "C4", at = [7, 10] }, { wire = [[5, 8], [7, 8]] }, { name = "S[3:0]", at = [7, 8] },
+    { symbol = "adder4", at = [0, 0] }, { wire = [[-11, 2], [-5, 2]] }, { name = "A[7:4]", at = [-11, 2] },
+    { wire = [[-11, 0], [-5, 0]] }, { name = "B[7:4]", at = [-11, 0] }, { wire = [[-11, -2], [-5, -2]] },
+    { wire = [[5, 1], [7, 1]] }, { name = "K0", at = [7, 1] }, { wire = [[5, -1], [7, -1]] },
+    { name = "X[3:0]", at = [7, -1] }, { symbol = "adder4", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] },
+    { name = "A[7:4]", at = [-11, -7] }, { wire = [[-11, -9], [-5, -9]] }, { name = "B[7:4]", at = [-11, -9] },
+    { wire = [[-11, -11], [-5, -11]] }, { wire = [[5, -8], [7, -8]] }, { name = "K1", at = [7, -8] },
+    { wire = [[5, -10], [7, -10]] }, { name = "Z[3:0]", at = [7, -10] },
+    { symbol = "mux2", at = [30, -1], copies = 4 }, { wire = [[21, 1], [27, 1]] }, { name = "X[3:0]", at = [21, 1] },
+    { wire = [[21, -1], [27, -1]] }, { name = "Z[3:0]", at = [21, -1] }, { wire = [[21, -3], [27, -3]] },
+    { wire = [[33, -1], [35, -1]] }, { name = "S[7:4]", at = [35, -1] }, { symbol = "mux2", at = [30, -10] },
+    { wire = [[23, -8], [27, -8]] }, { name = "K0", at = [23, -8] }, { wire = [[23, -10], [27, -10]] },
+    { name = "K1", at = [23, -10] }, { wire = [[23, -12], [27, -12]] }, { wire = [[33, -10], [35, -10]] },
+    { pin = "COUT", at = [35, -10], flip = true }, { pin = "S[7:0]", at = [36, 8], flip = true },
+]
+check = ["adds(bits=8)"]
+solution = [
+    { spare = "adder4" }, { spare = "mux2" }, { pin = "A[7:0]", at = [-20, 16] }, { pin = "B[7:0]", at = [-8, 16] },
+    { pin = "CIN", at = [4, 16] }, { symbol = "adder4", at = [0, 9] }, { wire = [[-11, 11], [-5, 11]] },
+    { name = "A[3:0]", at = [-11, 11] }, { wire = [[-11, 9], [-5, 9]] }, { name = "B[3:0]", at = [-11, 9] },
+    { wire = [[-11, 7], [-5, 7]] }, { name = "CIN", at = [-11, 7] }, { wire = [[5, 10], [7, 10]] },
+    { name = "C4", at = [7, 10] }, { wire = [[5, 8], [7, 8]] }, { name = "S[3:0]", at = [7, 8] },
+    { symbol = "adder4", at = [0, 0] }, { wire = [[-11, 2], [-5, 2]] }, { name = "A[7:4]", at = [-11, 2] },
+    { wire = [[-11, 0], [-5, 0]] }, { name = "B[7:4]", at = [-11, 0] }, { wire = [[-11, -2], [-5, -2]] },
+    { name = "GND", at = [-11, -2] }, { wire = [[5, 1], [7, 1]] }, { name = "K0", at = [7, 1] },
+    { wire = [[5, -1], [7, -1]] }, { name = "X[3:0]", at = [7, -1] }, { symbol = "adder4", at = [0, -9] },
+    { wire = [[-11, -7], [-5, -7]] }, { name = "A[7:4]", at = [-11, -7] }, { wire = [[-11, -9], [-5, -9]] },
+    { name = "B[7:4]", at = [-11, -9] }, { wire = [[-11, -11], [-5, -11]] }, { name = "VDD", at = [-11, -11] },
+    { wire = [[5, -8], [7, -8]] }, { name = "K1", at = [7, -8] }, { wire = [[5, -10], [7, -10]] },
+    { name = "Z[3:0]", at = [7, -10] }, { symbol = "mux2", at = [30, -1], copies = 4 },
+    { wire = [[21, 1], [27, 1]] }, { name = "X[3:0]", at = [21, 1] }, { wire = [[21, -1], [27, -1]] },
+    { name = "Z[3:0]", at = [21, -1] }, { wire = [[21, -3], [27, -3]] }, { name = "C4*4", at = [21, -3] },
+    { wire = [[33, -1], [35, -1]] }, { name = "S[7:4]", at = [35, -1] }, { symbol = "mux2", at = [30, -10] },
+    { wire = [[23, -8], [27, -8]] }, { name = "K0", at = [23, -8] }, { wire = [[23, -10], [27, -10]] },
+    { name = "K1", at = [23, -10] }, { wire = [[23, -12], [27, -12]] }, { name = "C4", at = [23, -12] },
+    { wire = [[33, -10], [35, -10]] }, { pin = "COUT", at = [35, -10], flip = true },
+    { pin = "S[7:0]", at = [36, 8], flip = true },
+]
+hint = "There is one free end at each of the two lower adders, and one at each multiplexer. It is the lowest wire on the left of each."
+
+[[step]]
+kind = "read"
+title = "One bit of it, in silicon"
+text = """
+This is **one bit** of the upper half, in silicon. There are three rows:
+
+- **Bottom:** the full adder that assumes carry 0.
+- **Middle:** the full adder that assumes carry 1. Both get the same A and B, on `met3`.
+- **Top:** the multiplexer. Its A is the sum from the bottom row, its B is the sum from the middle row, and Y is the sum that's used, **S**.
+
+**SEL** runs along the top row on `met1`, from edge to edge. So all the bits next to each other get the same SEL.
+"""
+view = "layout"
+start = [
+    { cell = "select_bit", at = [0, 0] }, { label = "A", on = "li1", at = [7.13, 1.16] },
+    { label = "B", on = "li1", at = [5.75, 1.16] }, { label = "SEL", on = "met1", at = [12, 5.99] },
+    { label = "S", on = "li1", at = [14.95, 6.6] },
+]
+
+[[step]]
+kind = "draw"
+title = "0 for one, 1 for the other"
+text = """
+Four of those tiles make the upper half. At the left end is the multiplexer for the carry that goes out.
+
+Two things are missing, at the right end: `GND` and `VDD` for the first carry of each row. You named those wires in the schematic. Trace them now:
+
+- the bottom row's carry is always **0**: join it to GND, right below it
+- the middle row's carry is always **1**: join it to VDD, between the two rows
+
+The real carry only goes to the multiplexers. It's called CIN here, because from outside this block is an adder like any other.
+"""
+view = "layout"
+start = [
+    { cell = "select_bit", at = [0, 0], columns = 4, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
+    ["prbndry", 0, 0, 88.32, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
+    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
+    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
+    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
+    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
+    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
+    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
+    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
+    { label = "A0", on = "li1", at = [73.37, 1.16] }, { label = "B0", on = "li1", at = [71.99, 1.16] },
+    { label = "S0", on = "li1", at = [81.19, 6.6] }, { label = "A1", on = "li1", at = [51.29, 1.16] },
+    { label = "B1", on = "li1", at = [49.91, 1.16] }, { label = "S1", on = "li1", at = [59.11, 6.6] },
+    { label = "A2", on = "li1", at = [29.21, 1.16] }, { label = "B2", on = "li1", at = [27.83, 1.16] },
+    { label = "S2", on = "li1", at = [37.03, 6.6] }, { label = "A3", on = "li1", at = [7.13, 1.16] },
+    { label = "B3", on = "li1", at = [5.75, 1.16] }, { label = "S3", on = "li1", at = [14.95, 6.6] },
+    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+]
+ghost = [
+    ["met1", 88.07, 0, 88.32, 0.665], ["met1", 88.44, 2.605, 88.67, 5.005], ["met1", 88.32, 2.48, 88.67, 2.96],
+    ["met1", 88.32, 4.775, 88.44, 5.005],
+]
+check = ["matches_ghost()", "no_violations()", "adds(bits=4)"]
+solution = [
+    { cell = "select_bit", at = [0, 0], columns = 4, pitch = 22.08 }, { cell = "mux2", at = [0, 5.44] },
+    ["prbndry", 0, 0, 88.32, 8.16], ["mcon", 0.145, 1.075, 0.315, 1.245], ["met1", 0.07, 1.03, 0.39, 1.29],
+    ["via", 0.155, 1.085, 0.305, 1.235], ["met2", 0.07, 1.02, 0.39, 1.3], ["mcon", 0.145, 4.195, 0.315, 4.365],
+    ["met1", 0.07, 4.15, 0.39, 4.41], ["via", 0.155, 4.205, 0.305, 4.355], ["met2", 0.07, 4.14, 0.39, 4.42],
+    ["mcon", 2.905, 6.515, 3.075, 6.685], ["met1", 2.83, 6.47, 3.15, 6.73], ["via", 2.915, 6.525, 3.065, 6.675],
+    ["met2", 2.83, 6.46, 3.15, 6.74], ["mcon", 3.825, 6.515, 3.995, 6.685], ["met1", 3.75, 6.47, 4.07, 6.73],
+    ["via", 3.835, 6.525, 3.985, 6.675], ["met2", 3.75, 6.46, 4.07, 6.74], ["met2", 0.16, 1.09, 0.77, 1.23],
+    ["met2", 0.63, 1.09, 0.77, 6.67], ["met2", 0.63, 6.53, 3.06, 6.67], ["met2", 0.16, 4.21, 0.3, 7.17],
+    ["met2", 0.16, 7.03, 3.98, 7.17], ["met2", 3.84, 6.53, 3.98, 7.17],
+    { label = "A0", on = "li1", at = [73.37, 1.16] }, { label = "B0", on = "li1", at = [71.99, 1.16] },
+    { label = "S0", on = "li1", at = [81.19, 6.6] }, { label = "A1", on = "li1", at = [51.29, 1.16] },
+    { label = "B1", on = "li1", at = [49.91, 1.16] }, { label = "S1", on = "li1", at = [59.11, 6.6] },
+    { label = "A2", on = "li1", at = [29.21, 1.16] }, { label = "B2", on = "li1", at = [27.83, 1.16] },
+    { label = "S2", on = "li1", at = [37.03, 6.6] }, { label = "A3", on = "li1", at = [7.13, 1.16] },
+    { label = "B3", on = "li1", at = [5.75, 1.16] }, { label = "S3", on = "li1", at = [14.95, 6.6] },
+    { label = "CIN", on = "met1", at = [12, 5.99] }, { label = "COUT", on = "li1", at = [7.13, 6.6] },
+    { label = "VDD", on = "met1", at = [3.68, 2.72] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "GND", on = "met1", at = [3.68, 5.44] },
+    ["met1", 88.07, 0, 88.32, 0.665], ["met1", 88.44, 2.605, 88.67, 5.005], ["met1", 88.32, 2.48, 88.67, 2.96],
+    ["met1", 88.32, 4.775, 88.44, 5.005],
+]
+hint = "Zoom in on the lower right corner. One piece is a small block of met1 between the rail and the carry wire. The other three go round the outside, from the rail up to the wire in the upper row."
+
+[[step]]
+kind = "draw"
+title = "Put the halves together"
+text = """
+At the bottom is a plain adder for bits 0 to 3. Above it is the block you've just made, for bits 4 to 7. It's turned right round, so that it begins at the left end.
+
+One wire is missing: **C4**, from the carry out of the lower half to SEL of the upper half. Trace it at the left end.
+"""
+view = "layout"
+start = [
+    { cell = "adder4", at = [0, 0] }, { cell = "select4", at = [88.32, 10.88], turn = "around" },
+    { label = "A0", on = "li1", at = [73.37, 1.16] }, { label = "B0", on = "li1", at = [71.99, 1.16] },
+    { label = "S0", on = "li1", at = [88.09, 1.16] }, { label = "A1", on = "li1", at = [51.29, 1.16] },
+    { label = "B1", on = "li1", at = [49.91, 1.16] }, { label = "S1", on = "li1", at = [66.01, 1.16] },
+    { label = "A2", on = "li1", at = [29.21, 1.16] }, { label = "B2", on = "li1", at = [27.83, 1.16] },
+    { label = "S2", on = "li1", at = [43.93, 1.16] }, { label = "A3", on = "li1", at = [7.13, 1.16] },
+    { label = "B3", on = "li1", at = [5.75, 1.16] }, { label = "S3", on = "li1", at = [21.85, 1.16] },
+    { label = "A4", on = "li1", at = [14.95, 9.72] }, { label = "A5", on = "li1", at = [37.03, 9.72] },
+    { label = "A6", on = "li1", at = [59.11, 9.72] }, { label = "A7", on = "li1", at = [81.19, 9.72] },
+    { label = "B4", on = "li1", at = [16.33, 9.72] }, { label = "B5", on = "li1", at = [38.41, 9.72] },
+    { label = "B6", on = "li1", at = [60.49, 9.72] }, { label = "B7", on = "li1", at = [82.57, 9.72] },
+    { label = "S4", on = "li1", at = [7.13, 4.28] }, { label = "S5", on = "li1", at = [29.21, 4.28] },
+    { label = "S6", on = "li1", at = [51.29, 4.28] }, { label = "S7", on = "li1", at = [73.37, 4.28] },
+    { label = "CIN", on = "li1", at = [81.19, 1.16] }, { label = "COUT", on = "li1", at = [81.19, 4.28] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 10.88] },
+]
+ghost = [
+    ["met1", -0.565, 0.435, -0.335, 5.005], ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+]
+check = ["matches_ghost()", "no_violations()", "adds(bits=8)"]
+solution = [
+    { cell = "adder4", at = [0, 0] }, { cell = "select4", at = [88.32, 10.88], turn = "around" },
+    { label = "A0", on = "li1", at = [73.37, 1.16] }, { label = "B0", on = "li1", at = [71.99, 1.16] },
+    { label = "S0", on = "li1", at = [88.09, 1.16] }, { label = "A1", on = "li1", at = [51.29, 1.16] },
+    { label = "B1", on = "li1", at = [49.91, 1.16] }, { label = "S1", on = "li1", at = [66.01, 1.16] },
+    { label = "A2", on = "li1", at = [29.21, 1.16] }, { label = "B2", on = "li1", at = [27.83, 1.16] },
+    { label = "S2", on = "li1", at = [43.93, 1.16] }, { label = "A3", on = "li1", at = [7.13, 1.16] },
+    { label = "B3", on = "li1", at = [5.75, 1.16] }, { label = "S3", on = "li1", at = [21.85, 1.16] },
+    { label = "A4", on = "li1", at = [14.95, 9.72] }, { label = "A5", on = "li1", at = [37.03, 9.72] },
+    { label = "A6", on = "li1", at = [59.11, 9.72] }, { label = "A7", on = "li1", at = [81.19, 9.72] },
+    { label = "B4", on = "li1", at = [16.33, 9.72] }, { label = "B5", on = "li1", at = [38.41, 9.72] },
+    { label = "B6", on = "li1", at = [60.49, 9.72] }, { label = "B7", on = "li1", at = [82.57, 9.72] },
+    { label = "S4", on = "li1", at = [7.13, 4.28] }, { label = "S5", on = "li1", at = [29.21, 4.28] },
+    { label = "S6", on = "li1", at = [51.29, 4.28] }, { label = "S7", on = "li1", at = [73.37, 4.28] },
+    { label = "CIN", on = "li1", at = [81.19, 1.16] }, { label = "COUT", on = "li1", at = [81.19, 4.28] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 10.88] }, ["met1", -0.565, 0.435, -0.335, 5.005],
+    ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+]
+hint = "It is at the lower left: three pieces of met1. One goes up along the outside, and a short one at each end reaches the edge of the row."
+keep = "my_fast_add8"
+
+[[step]]
+kind = "probe"
+title = "C4 decides"
+text = """
+Click **Simulate**, then the wire **C4** at the left end: the one you've just drawn.
+
+1. 15 + 0. The lower half makes no carry, so C4 is 0.
+2. 15 + 1. Now it does make one, and C4 is 1. The answer is 16, so S4 goes from 0 to 1.
+
+But in the upper half, nothing about A and B has changed: it's still adding 0 + 0. Its two rows had their answers ready both times, 0 and 1. C4 only decided which one gets out.
+"""
+view = "layout"
+start = [
+    { cell = "adder4", at = [0, 0] }, { cell = "select4", at = [88.32, 10.88], turn = "around" },
+    { label = "A0", on = "li1", at = [73.37, 1.16] }, { label = "B0", on = "li1", at = [71.99, 1.16] },
+    { label = "S0", on = "li1", at = [88.09, 1.16] }, { label = "A1", on = "li1", at = [51.29, 1.16] },
+    { label = "B1", on = "li1", at = [49.91, 1.16] }, { label = "S1", on = "li1", at = [66.01, 1.16] },
+    { label = "A2", on = "li1", at = [29.21, 1.16] }, { label = "B2", on = "li1", at = [27.83, 1.16] },
+    { label = "S2", on = "li1", at = [43.93, 1.16] }, { label = "A3", on = "li1", at = [7.13, 1.16] },
+    { label = "B3", on = "li1", at = [5.75, 1.16] }, { label = "S3", on = "li1", at = [21.85, 1.16] },
+    { label = "A4", on = "li1", at = [14.95, 9.72] }, { label = "A5", on = "li1", at = [37.03, 9.72] },
+    { label = "A6", on = "li1", at = [59.11, 9.72] }, { label = "A7", on = "li1", at = [81.19, 9.72] },
+    { label = "B4", on = "li1", at = [16.33, 9.72] }, { label = "B5", on = "li1", at = [38.41, 9.72] },
+    { label = "B6", on = "li1", at = [60.49, 9.72] }, { label = "B7", on = "li1", at = [82.57, 9.72] },
+    { label = "S4", on = "li1", at = [7.13, 4.28] }, { label = "S5", on = "li1", at = [29.21, 4.28] },
+    { label = "S6", on = "li1", at = [51.29, 4.28] }, { label = "S7", on = "li1", at = [73.37, 4.28] },
+    { label = "CIN", on = "li1", at = [81.19, 1.16] }, { label = "COUT", on = "li1", at = [81.19, 4.28] },
+    { label = "GND", on = "met1", at = [3.68, 0] }, { label = "VDD", on = "met1", at = [3.68, 2.72] },
+    { label = "GND", on = "met1", at = [3.68, 5.44] }, { label = "VDD", on = "met1", at = [3.68, 8.16] },
+    { label = "GND", on = "met1", at = [3.68, 10.88] }, ["met1", -0.565, 0.435, -0.335, 5.005],
+    ["met1", -0.335, 0.435, 0, 0.665], ["met1", -0.335, 4.775, 0, 5.005],
+    { label = "C4", on = "met1", at = [-0.45, 2.72] },
+]
+rows = ["A[8]=15, B[8]=0, CIN=0", "A[8]=15, B[8]=1, CIN=0"]
+gives = ["0", "1"]
+wire = "C4"
+hint = "Type the numbers for A and B in the panel on the right, and leave CIN at 0."
+
+[[step]]
+kind = "experiment"
+title = "Was it worth it?"
+text = """
+Each bar is one bit of the sum, and shows when it's right. This is the plain 8-bit adder. An adder like that, where the carry goes from bit to bit, is called a **ripple** adder.
+
+Switch to **Carry-select**, with **4** bits in a block. Look at the upper four bits: they no longer go up like a staircase. They're all right at the same time, when C4 has chosen.
+"""
+sim = "adders"
+controls = ["kind", "block"]
+solution = { kind = 1 }
+hint = "Choose Carry-select, and leave the blocks at 4 bits."
+
+[[step.aim]]
+text = "Ready in less than 1.1 ns"
+reading = "delay"
+max = 1.1
+
+[[step]]
+kind = "quiz"
+title = "What did it cost?"
+text = """
+The plain adder has 304 transistors, and the new one has 526. What are the others for?
+"""
+
+[[step.choice]]
+text = "A second adder for the upper half, and the multiplexers"
+right = true
+reply = "Right. One of the two upper answers is always thrown away. That is the price for not waiting."
+
+[[step.choice]]
+text = "A second adder for the lower half"
+reply = "The lower half gets the real carry at once, so one adder is enough."
+
+[[step.choice]]
+text = "Wires that make the carry faster"
+reply = "The carry is no faster than before. There are just fewer full adders in its way."
+
+[[step]]
+kind = "read"
+title = "What you know now"
+text = """
+- The slow part of an adder is waiting for the carry.
+- So the upper half works out both answers, one for carry 0 and one for carry 1.
+- When the real carry comes, it's the **SEL** that picks one.
+
+It takes 1.0 ns now in place of 1.5. With more bits you win much more, and that's what comes next: numbers of 32 bits.
+"""
