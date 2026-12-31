@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{Formula, Level, Simulator};
+use crate::{Formula, GateSim, Level, Simulator};
 use iclp_extract::Circuit;
 use std::ops::RangeInclusive;
 
@@ -183,6 +183,12 @@ impl TruthTable {
     pub fn new(circuit: &Circuit, tech: &iclp_tech::Technology) -> Result<TruthTable, String> {
         let start = Simulator::new(circuit, tech);
         let pins = Pins::new(circuit, &start);
+        TruthTable::of(&start, pins, circuit.transistors.len())
+    }
+
+    /// The same for a circuit that is ready to be simulated, with this many
+    /// transistors.
+    pub fn of<S: Settles>(start: &S, pins: Pins, transistors: usize) -> Result<TruthTable, String> {
         let n = pins.inputs.len();
         if n == 0 {
             return Err(
@@ -203,7 +209,7 @@ impl TruthTable {
                 "This cell has {n} inputs. That is too many to try every combination."
             ));
         }
-        if circuit.transistors.len() << n > MOST_WORK {
+        if transistors << n > MOST_WORK {
             return Err("This cell is too big to try every combination of its inputs.".into());
         }
         let rows = (0..1usize << n).map(|bits| {
@@ -217,7 +223,7 @@ impl TruthTable {
             sim.settle();
             Row {
                 inputs,
-                outputs: pins.outputs.iter().map(|p| sim.pin_level(p)).collect(),
+                outputs: pins.outputs.iter().map(|p| sim.see(p)).collect(),
             }
         });
         Ok(TruthTable {
@@ -296,6 +302,47 @@ impl Simulator {
     /// The level of a pin. If it is in several parts, one that is driven.
     pub fn pin_level(&self, pin: &Pin) -> Level {
         join_levels(pin.nets.iter().map(|n| self.level(*n)))
+    }
+}
+
+/// A circuit whose inputs can be set, to see what comes out: one of switches, or
+/// one of whole gates.
+pub trait Settles: Clone {
+    /// Sets a wire from outside.
+    fn set(&mut self, net: usize, level: Option<bool>);
+    /// Waits until nothing changes any more.
+    fn settle(&mut self);
+    /// The level of a pin.
+    fn see(&self, pin: &Pin) -> Level;
+}
+
+impl Settles for Simulator {
+    fn set(&mut self, net: usize, level: Option<bool>) {
+        self.set(net, level);
+    }
+
+    fn settle(&mut self) {
+        self.settle();
+    }
+
+    fn see(&self, pin: &Pin) -> Level {
+        self.pin_level(pin)
+    }
+}
+
+impl Settles for GateSim {
+    fn set(&mut self, net: usize, level: Option<bool>) {
+        self.set(net, level);
+    }
+
+    fn settle(&mut self) {
+        // Wires that never come to rest have a wrong level or none, in any case.
+        self.settle();
+    }
+
+    fn see(&self, pin: &Pin) -> Level {
+        let level = |n: &usize| self.level(*n).unwrap_or(Level::Unknown);
+        join_levels(pin.nets.iter().map(level))
     }
 }
 

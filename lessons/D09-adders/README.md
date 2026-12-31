@@ -50,8 +50,8 @@
 - **Where this goes in the CPU:** close to what early 8-bit processors used.
 
 ### D09.6: 32 bits and the carry ✅
-- **Duration:** ~30 min
-- **Hands-on:** Fold the adder into four rows: turn the last one round, and trace its carry.
+- **Duration:** ~40 min
+- **Hands-on:** Pass the carry on in a schematic of four 8-bit adders. Then fold them into four rows: turn the last one round, and trace its carry.
 - **Live probe:** the worst case, `0xFFFFFFFF + 1`.
 - **Predict step:** how long will it take compared with 8 bits?
 - **Simulation:** `adders`: when each bit is right. The times were measured with ngspice on
@@ -59,16 +59,28 @@
 - **Concepts:** the critical path; delay grows linearly with width in a ripple adder.
 - **Check:** random tests; kept as `my_add32`
 
-### D09.7: A faster adder ✅
-- **Duration:** ~45 min
-- **Learning objectives:** Explain generate/propagate signals, carry-lookahead and
-  carry-select (and mention prefix adders such as Kogge–Stone) as area-for-speed trade-offs.
-- **Hands-on:** The two carries of an 8-bit carry-select block, and then the link that completes
-  the 32-bit adder. It takes 2.8 ns.
-- **Explore step:** the lowest delay × transistors, for every size of block.
-- **Check:** random tests; kept as `my_fast_add32`
+### D09.7: Choosing with one wire ✅
+- **Duration:** ~25 min
+- **Learning objectives:** Explain how a multiplexer works: an AND gate as a door, one of them open
+  and the other closed. It doesn't know which input is right; SEL says so.
+- **Simulation:** `chooser`: change only SEL, and see the other input get through.
+- **Hands-on:** Build one as a schematic from an inverter, two ANDs and an OR. Then see why three NANDs
+  do the same.
+- **Live probe:** the layout of `mux2`, with A = 0 and B = 1.
+- **Check:** all eight combinations, on the schematic
 
-### D09.8: Subtraction ✅
+### D09.8: A faster adder ✅
+- **Duration:** ~50 min
+- **Learning objectives:** Explain why a carry-select adder is never wrong: one answer is made for
+  carry 0 and one for carry 1, and the real carry is the SEL. Know that carry-lookahead and prefix
+  adders exist, and what generate and propagate mean.
+- **Simulation:** `carry_select`: 47 + 38 in decimal, with both answers for the tens.
+- **Hands-on:** An 8-bit block as a schematic, by naming its carries and SEL. Then the same in silicon:
+  its two carries, and the link that completes the 32-bit adder. It takes 2.8 ns.
+- **Explore step:** the lowest delay × transistors, for every size of block.
+- **Check:** random tests, on the schematic and on the layout; kept as `my_fast_add32`
+
+### D09.9: Subtraction ✅
 - **Duration:** ~25 min
 - **Learning objectives:** Represent negative numbers in two's complement;
   A − B = A + ~B + 1; build an add/sub unit with XORs on B and carry-in = 1.
@@ -78,7 +90,7 @@
 - **Where this goes in the CPU:** RISC-V `add`, `sub`, `addi`, and also branch
   comparisons (`beq`, `blt`) and address calculation for loads/stores.
 
-### D09.9: Recap ✅
+### D09.10: Recap ✅
 - **You can now:** build arithmetic hierarchically from single gates up to 32 bits,
   find critical paths, and trade area for speed. **My Library** gains
   `my_half_adder`, `my_full_adder`, `my_add8`, `my_add32`, `my_addsub32`.

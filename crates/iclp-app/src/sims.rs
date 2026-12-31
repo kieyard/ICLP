@@ -118,6 +118,8 @@ pub fn show(ui: &mut egui::Ui, player: &mut Player) {
         SimKind::Lambda => rules::lambda(&sheet, &sim),
         SimKind::Factories => rules::factories(&sheet, &sim),
         SimKind::Combs => rules::combs(&sheet, &sim),
+        SimKind::Chooser => logic::chooser(&sheet, &sim),
+        SimKind::CarrySelect => logic::carry_select(&sheet, &sim),
         SimKind::Datapath => cpu::datapath(&sheet, &sim),
         SimKind::Binary => {
             let can_change = !player.sim_controls().is_empty();

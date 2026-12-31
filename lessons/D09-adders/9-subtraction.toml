@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 [lesson]
-id = "D09.8"
+id = "D09.9"
 title = "Subtraction"
 module = "Building adders"
 minutes = 25

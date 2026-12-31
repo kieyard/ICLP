@@ -156,6 +156,8 @@ A drawing is a list of these. Positions are in lambda, or in micrometres in a le
 | `{ name = "A[6:0],GND", at = [-6, 5] }` | a name for a wire of the schematic, or for several |
 | `{ wire = [[-6, 5], [1, 5]] }` | a wire of the schematic, through these corners |
 
+If the cell has a schematic and no layout, `truth`, `adds` and `subtracts` test the schematic.
+
 The schematic has a grid of its own, in whole steps. A symbol with two pins on its left has them 3
 to the left of its middle, 1 above it and 1 below.
 
@@ -351,6 +353,8 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `adders` | `kind` (0 ripple, 1 carry-select), `bits`, `block` (0 for 4 bits, 1 for 8, 2 for 16) | `delay`, `transistors`, `cost` |
 | `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
 | `lambda` | `lambda` | `kept` (of 7 rules), `wire`, `room` |
+| `chooser` | `a`, `b`, `sel` | `from` (0 for A, 1 for B), `out` |
+| `carry_select` | `a`, `b` (0 to 99) | `carry`, `sum` |
 | `datapath` | `instruction` (0 to 5: add, addi, lw, sw, beq, jal) | `writes`, `memory` (0 not used, 1 read, 2 written), `jumps` |
 | `combs` | `wafers` (0 for 10, 1 for 100, 2 for 1,000), `gap` | `tested`, `shorts`, `yield`, `good` |
 

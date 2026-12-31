@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Tests adders that have too many inputs to try every combination.
 
-use crate::{Level, Pin, Pins, Simulator};
+use crate::{Level, Pin, Pins, Settles};
 
 /// The widest adder that is tested.
 const MOST_BITS: usize = 64;
@@ -270,7 +270,7 @@ impl Adder {
 
     /// Tries many sums, or all if there are few. `start` is the circuit with
     /// nothing on its inputs.
-    pub fn test(&self, start: &Simulator, pins: &Pins, transistors: usize) -> Tested {
+    pub fn test<S: Settles>(&self, start: &S, pins: &Pins, transistors: usize) -> Tested {
         let random = (MOST_WORK / transistors.max(1)).min(RANDOM);
         let (sums, all) = self.sums(random);
         let mut out = Tested {
@@ -289,7 +289,7 @@ impl Adder {
             sim.settle();
             let outputs = self.sum.iter().chain(&self.carry_out).enumerate();
             s.got = outputs
-                .map(|(i, p)| match sim.pin_level(&pins.outputs[*p]) {
+                .map(|(i, p)| match sim.see(&pins.outputs[*p]) {
                     Level::One => Some(1 << i),
                     Level::Zero => Some(0),
                     _ => None,

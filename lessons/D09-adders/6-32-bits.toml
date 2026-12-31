@@ -4,7 +4,7 @@
 id = "D09.6"
 title = "32 bits and the carry"
 module = "Building adders"
-minutes = 30
+minutes = 40
 technology = "sky130"
 cpu = """
 Your CPU adds in one tick of its clock. So the clock can't tick faster than the longest carry through the adder.
@@ -12,13 +12,83 @@ Your CPU adds in one tick of its clock. So the clock can't tick faster than the 
 
 [[step]]
 kind = "read"
+title = "Four in a chain"
+text = """
+RISC-V has numbers of 32 bits. That's four of your 8-bit adders, each for 8 of the bits.
+
+Here they are as symbols. The top one adds bits 0 to 7, and the next one bits 8 to 15. Look at the names on the wires: **C8** comes out of the first adder, and goes into the second one. It's the carry from bit 7 to bit 8.
+
+So this is the same idea as in your 2-bit adder. Only the pieces are bigger.
+"""
+view = "schematic"
+start = [
+    { spare = "adder8" }, { pin = "A[31:0]", at = [-22, 8] }, { pin = "B[31:0]", at = [-8, 8] },
+    { pin = "CIN", at = [6, 8] }, { symbol = "adder8", at = [0, 0] }, { wire = [[-11, 2], [-5, 2]] },
+    { name = "A[7:0]", at = [-11, 2] }, { wire = [[-11, 0], [-5, 0]] }, { name = "B[7:0]", at = [-11, 0] },
+    { wire = [[-11, -2], [-5, -2]] }, { name = "CIN", at = [-11, -2] }, { wire = [[5, 1], [7, 1]] },
+    { name = "C8", at = [7, 1] }, { wire = [[5, -1], [7, -1]] }, { name = "S[7:0]", at = [7, -1] },
+    { symbol = "adder8", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] }, { name = "A[15:8]", at = [-11, -7] },
+    { wire = [[-11, -9], [-5, -9]] }, { name = "B[15:8]", at = [-11, -9] }, { wire = [[-11, -11], [-5, -11]] },
+    { name = "C8", at = [-11, -11] }, { wire = [[5, -8], [7, -8]] }, { name = "C16", at = [7, -8] },
+    { wire = [[5, -10], [7, -10]] }, { name = "S[15:8]", at = [7, -10] }, { symbol = "adder8", at = [0, -18] },
+    { wire = [[-12, -16], [-5, -16]] }, { name = "A[23:16]", at = [-12, -16] }, { wire = [[-12, -18], [-5, -18]] },
+    { name = "B[23:16]", at = [-12, -18] }, { wire = [[-12, -20], [-5, -20]] }, { name = "C16", at = [-12, -20] },
+    { wire = [[5, -17], [7, -17]] }, { name = "C24", at = [7, -17] }, { wire = [[5, -19], [7, -19]] },
+    { name = "S[23:16]", at = [7, -19] }, { symbol = "adder8", at = [0, -27] }, { wire = [[-12, -25], [-5, -25]] },
+    { name = "A[31:24]", at = [-12, -25] }, { wire = [[-12, -27], [-5, -27]] },
+    { name = "B[31:24]", at = [-12, -27] }, { wire = [[-12, -29], [-5, -29]] }, { wire = [[5, -26], [7, -26]] },
+    { name = "COUT", at = [7, -26] }, { wire = [[5, -28], [7, -28]] }, { name = "S[31:24]", at = [7, -28] },
+    { pin = "S[31:0]", at = [26, -9], flip = true }, { pin = "COUT", at = [26, -13], flip = true },
+]
+
+[[step]]
+kind = "draw"
+title = "Pass it on"
+text = """
+The last adder has no carry yet. Its **CIN** should be the carry that comes out of the third one.
+
+Choose **Wire name** on the left, type that name, and click the free end of the wire.
+
+Then ICLP adds numbers of 32 bits with your schematic, and looks at the sums.
+"""
+view = "schematic"
+check = ["adds(bits=32)"]
+solution = [
+    { spare = "adder8" }, { pin = "A[31:0]", at = [-22, 8] }, { pin = "B[31:0]", at = [-8, 8] },
+    { pin = "CIN", at = [6, 8] }, { symbol = "adder8", at = [0, 0] }, { wire = [[-11, 2], [-5, 2]] },
+    { name = "A[7:0]", at = [-11, 2] }, { wire = [[-11, 0], [-5, 0]] }, { name = "B[7:0]", at = [-11, 0] },
+    { wire = [[-11, -2], [-5, -2]] }, { name = "CIN", at = [-11, -2] }, { wire = [[5, 1], [7, 1]] },
+    { name = "C8", at = [7, 1] }, { wire = [[5, -1], [7, -1]] }, { name = "S[7:0]", at = [7, -1] },
+    { symbol = "adder8", at = [0, -9] }, { wire = [[-11, -7], [-5, -7]] }, { name = "A[15:8]", at = [-11, -7] },
+    { wire = [[-11, -9], [-5, -9]] }, { name = "B[15:8]", at = [-11, -9] }, { wire = [[-11, -11], [-5, -11]] },
+    { name = "C8", at = [-11, -11] }, { wire = [[5, -8], [7, -8]] }, { name = "C16", at = [7, -8] },
+    { wire = [[5, -10], [7, -10]] }, { name = "S[15:8]", at = [7, -10] }, { symbol = "adder8", at = [0, -18] },
+    { wire = [[-12, -16], [-5, -16]] }, { name = "A[23:16]", at = [-12, -16] }, { wire = [[-12, -18], [-5, -18]] },
+    { name = "B[23:16]", at = [-12, -18] }, { wire = [[-12, -20], [-5, -20]] }, { name = "C16", at = [-12, -20] },
+    { wire = [[5, -17], [7, -17]] }, { name = "C24", at = [7, -17] }, { wire = [[5, -19], [7, -19]] },
+    { name = "S[23:16]", at = [7, -19] }, { symbol = "adder8", at = [0, -27] }, { wire = [[-12, -25], [-5, -25]] },
+    { name = "A[31:24]", at = [-12, -25] }, { wire = [[-12, -27], [-5, -27]] },
+    { name = "B[31:24]", at = [-12, -27] }, { wire = [[-12, -29], [-5, -29]] }, { name = "C24", at = [-12, -29] },
+    { wire = [[5, -26], [7, -26]] }, { name = "COUT", at = [7, -26] }, { wire = [[5, -28], [7, -28]] },
+    { name = "S[31:24]", at = [7, -28] }, { pin = "S[31:0]", at = [26, -9], flip = true },
+    { pin = "COUT", at = [26, -13], flip = true },
+]
+hint = "The third adder is the one for bits 16 to 23. The name at its COUT is C24."
+
+[[step]]
+kind = "read"
 title = "Fold it"
 text = """
-RISC-V has numbers of 32 bits. That's four of your 8-bit adders.
+Now the same in silicon. In one row, the four adders would be 700 µm long and not even 3 µm high. Nobody wants a chip like that, so the row is **folded**, like a snake.
 
-In one row they'd be 700 µm long and not even 3 µm high. Nobody wants a chip like that, so the row is **folded**, like a snake: the first eight bits go from right to left, and the next eight back from left to right, one row up.
+This shows the first three. Follow the carry with your finger:
 
-Every other row is turned right round. That puts its GND at the top, so two rows that touch share a rail. And its carry in is right above the carry out of the row below.
+1. Bottom row, from right to left: bits 0 to 7.
+2. At the left end, a wire takes **C8** up to the next row.
+3. Second row, from left to right: bits 8 to 15.
+4. At the right end, **C16** goes up to the third row, and so on.
+
+The second row has to run the other way, so it's turned right round. That also puts its GND at the top, and two rows that touch can share a rail.
 """
 view = "layout"
 start = [
@@ -32,9 +102,12 @@ start = [
 kind = "draw"
 title = "Turn it round"
 text = """
-Now there are four rows, but the one on top hasn't been turned. Its GND lies on the VDD of the row below, and that's a **short circuit**. The design rules don't mind: they only look at shapes.
+Now there are four rows, but the one on top hasn't been turned. Two things are wrong with that:
 
-Press **S** and click the top row. Then press **R** twice, to turn it right round.
+- Its carry would go in at the wrong end.
+- Its GND lies on the VDD of the row below. That's a **short circuit**! The design rules don't mind, because they only look at shapes.
+
+Press **S** and click the top row. Then press **R** twice, to turn it right round. Everything in it turns along, so it's still the same adder.
 """
 view = "layout"
 start = [
@@ -57,7 +130,7 @@ solution = [
 kind = "draw"
 title = "The last link"
 text = """
-The carry still has to get from the third row to the fourth: from bit 23 to bit 24. Trace the wire at the left end.
+This is the wire that you named in the schematic: **C24**, from the third row to the fourth. Trace it at the left end.
 
 All the pins have their names. As soon as the wire is right, ICLP starts to add numbers of 32 bits.
 """

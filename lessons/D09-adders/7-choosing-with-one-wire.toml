@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "D09.7"
+title = "Choosing with one wire"
+module = "Building adders"
+minutes = 25
+technology = "sky130"
+cpu = """
+Every instruction makes your CPU choose: this number or that one, this result or another. Each time, a multiplexer does it.
+"""
+
+[[step]]
+kind = "read"
+title = "One wire decides"
+text = """
+Your next adder will work out two answers, and then use only one of them. So it needs a circuit that **chooses**. That's what this lesson is about.
+
+It has two data inputs, **A** and **B**, and one output, **Y**. A third input, **SEL** (for *select*), says which one to use:
+
+- SEL is 0: Y is the same as **A**
+- SEL is 1: Y is the same as **B**
+
+Think of the points on a railway. Two tracks come in and one goes out. The lever doesn't know anything about the trains. It only sets the way.
+
+This circuit is called a **multiplexer**, or **mux** for short.
+"""
+
+[[step]]
+kind = "experiment"
+title = "Two doors"
+text = """
+How can a wire set the way? With an **AND** gate as a door.
+
+- If one input of an AND is 1, the output is the same as the other input. The door is **open**.
+- If it's 0, the output is always 0. The door is **closed**.
+
+SEL goes to the door of B. It also goes through a **NOT** to the door of A. So one door is always open, and the other one is closed. The OR passes on what comes through.
+
+Now A is 0 and B is 1. Leave them like that, and change **only SEL**. Watch what Y does.
+
+Then play with all three.
+"""
+sim = "chooser"
+set = { a = 0, b = 1, sel = 0 }
+controls = ["a", "b", "sel"]
+solution = { sel = 1 }
+hint = "Set SEL to 1. That opens the door of B and closes the one of A."
+
+[[step.aim]]
+text = "B gets through"
+reading = "from"
+min = 1
+
+[[step.aim]]
+text = "Y is 1"
+reading = "out"
+min = 1
+
+[[step]]
+kind = "quiz"
+title = "Which one gets through?"
+text = """
+SEL is 0, A is 0 and B is 1. What is Y?
+"""
+
+[[step.choice]]
+text = "1, because B is 1"
+reply = "The door of B is closed: SEL is 0. An AND with a 0 gives 0, whatever B is."
+
+[[step.choice]]
+text = "0, because A is 0"
+right = true
+reply = "Right. The door of A is open, so Y is whatever A is."
+
+[[step.choice]]
+text = "It cannot tell"
+reply = "It can. Exactly one door is open, and here it is the one of A."
+
+[[step]]
+kind = "quiz"
+title = "Does it know the answer?"
+text = """
+How does a multiplexer find out whether A or B is the right one?
+"""
+
+[[step.choice]]
+text = "It compares A and B"
+reply = "No gate in it compares them. A and B never even meet before the OR."
+
+[[step.choice]]
+text = "It takes the one that is 1"
+reply = "If A is 0 and SEL is 0, then Y is 0, even if B is 1."
+
+[[step.choice]]
+text = "It does not: SEL tells it"
+right = true
+reply = "Right! It has no idea what A and B mean. Something else has to make SEL, and that is the whole trick of the next lesson."
+
+[[step]]
+kind = "draw"
+title = "Build one"
+text = """
+Here it is as a schematic. The door of A is there, with the NOT in front of it. Add the rest:
+
+1. the door of B: an **and2** where the two loose wires end
+2. an **or2** to the right of the two doors
+3. wires from both doors to the OR, and from there to **Y**
+
+ICLP tries all eight combinations of A, B and SEL.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "and2" }, { spare = "or2" }, { pin = "A", at = [-10, 5] },
+    { pin = "B", at = [-10, -5] }, { pin = "SEL", at = [-10, 0] }, { pin = "Y", at = [30, 0], flip = true },
+    { symbol = "inv", at = [0, 3] }, { wire = [[-10, 0], [-6, 0], [-6, 3], [-3, 3]] },
+    { symbol = "and2", at = [10, 4] }, { wire = [[-10, 5], [7, 5]] }, { wire = [[3, 3], [7, 3]] },
+    { wire = [[-6, 0], [-6, -3], [7, -3]] }, { wire = [[-10, -5], [7, -5]] },
+]
+check = ["truth(wire='Y', is='(A and not SEL) or (B and SEL)')"]
+solution = [
+    { spare = "inv" }, { spare = "and2" }, { spare = "or2" }, { pin = "A", at = [-10, 5] },
+    { pin = "B", at = [-10, -5] }, { pin = "SEL", at = [-10, 0] }, { pin = "Y", at = [30, 0], flip = true },
+    { symbol = "inv", at = [0, 3] }, { wire = [[-10, 0], [-6, 0], [-6, 3], [-3, 3]] },
+    { symbol = "and2", at = [10, 4] }, { wire = [[-10, 5], [7, 5]] }, { wire = [[3, 3], [7, 3]] },
+    { wire = [[-6, 0], [-6, -3], [7, -3]] }, { wire = [[-10, -5], [7, -5]] }, { symbol = "and2", at = [10, -4] },
+    { symbol = "or2", at = [22, 0] }, { wire = [[13, 4], [16, 4], [16, 1], [19, 1]] },
+    { wire = [[13, -4], [16, -4], [16, -1], [19, -1]] }, { wire = [[25, 0], [30, 0]] },
+]
+hint = "Choose and2 in the list of cells, and click so that its two pins on the left touch the ends of the wires. Then press W to draw wires."
+
+[[step]]
+kind = "read"
+title = "The same with NANDs"
+text = """
+In silicon, the cell `mux2` has a **NAND** in each of the three places. Why does that still work?
+
+An AND is a NAND with a NOT behind it. So the cheap way is to leave out that NOT behind both doors. Now the two signals arrive **turned over**. But a NAND at the end turns them back:
+
+- a closed door gives 1 now, in place of 0
+- the last NAND gives 1 if any of its inputs is 0
+
+It's the same chooser, with 14 transistors instead of 20.
+"""
+view = "schematic"
+start = [
+    { spare = "inv" }, { spare = "nand2" }, { pin = "A", at = [-10, 5] }, { pin = "B", at = [-10, -5] },
+    { pin = "SEL", at = [-10, 0] }, { pin = "Y", at = [30, 0], flip = true }, { symbol = "inv", at = [0, 3] },
+    { wire = [[-10, 0], [-6, 0], [-6, 3], [-3, 3]] }, { symbol = "nand2", at = [10, 4] },
+    { wire = [[-10, 5], [7, 5]] }, { wire = [[3, 3], [7, 3]] }, { wire = [[-6, 0], [-6, -3], [7, -3]] },
+    { wire = [[-10, -5], [7, -5]] }, { symbol = "nand2", at = [10, -4] }, { symbol = "nand2", at = [22, 0] },
+    { wire = [[13, 4], [16, 4], [16, 1], [19, 1]] }, { wire = [[13, -4], [16, -4], [16, -1], [19, -1]] },
+    { wire = [[25, 0], [30, 0]] },
+]
+
+[[step]]
+kind = "probe"
+title = "In silicon"
+text = """
+This is that cell, `mux2`, in silicon. It's one inverter and three NANDs in a row.
+
+Click **Simulate**, then **Y**. A stays 0 and B stays 1, so you can see which one gets through:
+
+1. SEL = 0. The door of **A** is open.
+2. SEL = 1. Now it's the door of **B**.
+
+Only SEL has changed.
+"""
+view = "layout"
+start = [
+    { cell = "mux2", at = [0, 0] }, { label = "SEL", on = "li1", at = [0.23, 1.16] },
+    { label = "A", on = "li1", at = [2.99, 1.16] }, { label = "B", on = "li1", at = [3.91, 1.16] },
+    { label = "Y", on = "li1", at = [7.13, 1.16] }, { label = "VDD", on = "met1", at = [4.6, 2.72] },
+    { label = "GND", on = "met1", at = [4.6, 0] },
+]
+rows = ["A=0, B=1, SEL=0", "A=0, B=1, SEL=1"]
+wire = "Y"
+gives = ["0", "1"]
+hint = "Y is near the right end. Switch SEL in the panel on the right."
+
+[[step]]
+kind = "quiz"
+title = "Choosing whole numbers"
+text = """
+You have two numbers of 8 bits, and want to choose one of them. What do you need?
+"""
+
+[[step.choice]]
+text = "Eight of these, all with the same SEL"
+right = true
+reply = "Right. Each one takes care of one bit. They all get the same SEL, so all the bits come from the same number."
+
+[[step.choice]]
+text = "One of these"
+reply = "It has room for one bit only."
+
+[[step.choice]]
+text = "Eight of these, each with its own SEL"
+reply = "Then you could get some bits from one number and some from the other. That would be neither."
+
+[[step]]
+kind = "read"
+title = "What you know now"
+text = """
+- A multiplexer has two doors. SEL opens one and closes the other.
+- It doesn't know which input is right. It does what SEL says.
+- For a number, use one for each bit, all with the same SEL.
+
+You'll meet it again and again: a CPU is full of them.
+"""

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 [lesson]
-id = "D09.9"
+id = "D09.10"
 title = "Recap"
 module = "Building adders"
 minutes = 5
@@ -99,6 +99,7 @@ text = """
 - build a big block from small ones: from a gate to 32 bits in five steps
 - make tiles that join when they touch, and repeat them in arrays
 - test what is too big to try completely
+- choose between two numbers with a multiplexer
 - find the critical path, and trade space for time
 
 If you kept them, **My Library** now has `my_half_adder`, `my_full_adder`, `my_add8`, `my_add32` and `my_addsub32`. The last one is what your CPU will calculate with.
