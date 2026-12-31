@@ -4,7 +4,7 @@
 use crate::netlist::{Reader, always, check_pins};
 use crate::{Direction, Gate, Kind, read};
 use iclp_db::wire_key;
-use iclp_extract::Netlist;
+use iclp_extract::{CpuPart, CpuPartKind, Netlist};
 use iclp_sim::{Function, GateSim, Network, Pin, Pins, Transistor};
 use iclp_tech::{Channel, Technology};
 use std::collections::HashMap;
@@ -19,6 +19,9 @@ pub struct Model {
     pub pins: Pins,
     /// The names of its wires.
     pub nets: Vec<String>,
+    /// The memories and registers of a processor. Nothing simulates the
+    /// memories here: their outputs are to be set from outside.
+    pub blocks: Vec<CpuPart>,
     /// What is odd about it, in sentences.
     pub notes: Vec<String>,
 }
@@ -71,6 +74,7 @@ pub fn simulate(
             net
         })
     });
+    let mut blocks = flat.blocks;
     let mut reader = Reader {
         tech,
         find,
@@ -92,6 +96,8 @@ pub fn simulate(
                     delays: [delay[1], delay[0]],
                 });
             }
+            Kind::Cell { name, .. }
+                if CpuPartKind::of(name, []).is_some_and(CpuPartKind::is_memory) => {}
             Kind::Cell { name, pins } => {
                 let inside = reader.cell(name).map_err(|e| at(format!("{name}: {e}")))?;
                 check_pins(name, &inside, pins).map_err(at)?;
@@ -109,6 +115,15 @@ pub fn simulate(
                     })
                     .collect();
                 network.add(&inside, tech, |net| place[net]);
+                blocks.extend(inside.blocks.iter().map(|b| b.inside(&p.name, &place)));
+            }
+        }
+    }
+    for b in &blocks {
+        for (pin, net) in &b.pins {
+            network.watch(*net);
+            if b.kind.drives(pin) {
+                network.input(*net);
             }
         }
     }
@@ -138,6 +153,7 @@ pub fn simulate(
         sim: network.finish(),
         pins: Pins::sorted(inputs, outputs),
         nets: flat.nets,
+        blocks,
         notes: flat.notes,
     })
 }

@@ -59,6 +59,7 @@ iclp/
 │   ├── iclp-io/            # file formats
 │   ├── iclp-edit/          # editing commands, tools, undo/redo, selection
 │   ├── iclp-riscv/         # RISC-V assembler and reference processor
+│   ├── iclp-cpu/           # runs programs on the circuit of a processor
 │   ├── iclp-python/        # the `iclp` Python package
 │   ├── iclp-render/        # GPU renderer for layouts
 │   ├── iclp-academy/       # lesson engine

@@ -21,6 +21,7 @@ iclp-gen = { path = "crates/iclp-gen" }
 iclp-schematic = { path = "crates/iclp-schematic" }
 iclp-extract = { path = "crates/iclp-extract" }
 iclp-riscv = { path = "crates/iclp-riscv" }
+iclp-cpu = { path = "crates/iclp-cpu" }
 iclp-sim = { path = "crates/iclp-sim" }
 iclp-verilog = { path = "crates/iclp-verilog" }
 iclp-academy = { path = "crates/iclp-academy" }

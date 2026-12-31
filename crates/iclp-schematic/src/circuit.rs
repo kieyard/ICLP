@@ -3,7 +3,7 @@
 
 use crate::wiring::{Wiring, share};
 use iclp_db::{CellId, Library, Schematic, Symbol, short_name, wire_key, wire_names};
-use iclp_extract::{Circuit, Netlist, Part};
+use iclp_extract::{Circuit, CpuPart, CpuPartKind, Netlist, Part};
 use iclp_tech::Technology;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -106,6 +106,8 @@ fn expand(
             } => {
                 let sub = inside(lib, *cell, tech, known)?;
                 let copies = *copies as usize;
+                let names = sub.pins.iter().map(|n| sub.nets[*n].as_str());
+                let kind = CpuPartKind::of(&sub.name, names);
                 for copy in 0..copies {
                     let mut pins = Vec::new();
                     for (pin, wires) in left.iter().chain(right).zip(joins) {
@@ -121,6 +123,11 @@ fn expand(
                         _ => format!("{title}[{copy}]"),
                     };
                     insert(&mut out, &sub, &title, &pins, tech)?;
+                    out.blocks.extend(kind.map(|kind| CpuPart {
+                        kind,
+                        name: title,
+                        pins,
+                    }));
                     if out.parts.len() > MOST {
                         break;
                     }
@@ -133,6 +140,7 @@ fn expand(
         }
         parts.resize(out.parts.len(), i);
     }
+    out.notes = iclp_extract::left_out(&out.blocks);
     out.find_bodies(tech);
     Ok(Drawn {
         netlist: out,
@@ -190,6 +198,8 @@ pub fn insert(
             })
         })
         .collect();
+    let blocks = sub.blocks.iter().map(|b| b.inside(title, &place));
+    out.blocks.extend(blocks);
     out.parts.extend(sub.parts.iter().map(|p| Part {
         name: format!("{title}.{}", p.name),
         gate: place[p.gate],
@@ -275,12 +285,7 @@ pub fn symbol_of(lib: &Library, cell: CellId, tech: &Technology) -> Result<Symbo
         let what = "it has no pins to join it by. Give its inputs and outputs a name first";
         return Err(what.into());
     }
-    let supply: Vec<bool> = sub.nets.iter().map(|n| is_supply(n, tech)).collect();
-    let parts = sub.parts.iter();
-    let parts: Vec<iclp_extract::Joins> = parts
-        .map(|p| (tech.devices[p.device].channel, p.gate, p.ends))
-        .collect();
-    let is_input = iclp_extract::inputs(&supply, &parts);
+    let is_input = sub.inputs(tech);
     let (left, right): (Vec<usize>, Vec<usize>) = pins.into_iter().partition(|n| is_input[*n]);
     let names = |nets: Vec<usize>| match nets.is_empty() {
         true => Vec::new(),

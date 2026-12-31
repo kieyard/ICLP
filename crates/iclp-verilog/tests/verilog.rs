@@ -357,6 +357,27 @@ fn examples_are_the_same_when_read_back() {
     assert!(text.contains("output [7:0] S"), "{text}");
 }
 
+#[test]
+fn memories_are_only_modelled() {
+    let tech = edu();
+    let (lib, _) = example("riscv32");
+    let top = lib.find_cell("riscv32").unwrap();
+    let text = write(&lib, top, &tech).unwrap();
+    let port = "module instruction_memory(\n    input [31:0] A,\n    output [31:0] I\n);";
+    assert!(text.contains(port), "{text}");
+    let read = netlist(&text, None, &tech, &|_| None).unwrap();
+    let drawn = iclp_schematic::circuit(&lib, top, &tech).unwrap().netlist;
+    assert_eq!(read.parts.len(), drawn.parts.len());
+    let kinds = |n: &Netlist| {
+        let mut out: Vec<_> = n.blocks.iter().map(|b| format!("{:?}", b.kind)).collect();
+        out.sort();
+        out
+    };
+    assert_eq!(kinds(&read), ["Data", "Program", "Registers"]);
+    assert_eq!(kinds(&read), kinds(&drawn));
+    assert_eq!(read.notes.len(), 2, "{:?}", read.notes);
+}
+
 /// The source is the end nearer to the supply. Whether that works is checked
 /// with `check_verilog_with_icarus.py`.
 #[test]

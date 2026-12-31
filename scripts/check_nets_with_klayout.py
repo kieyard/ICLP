@@ -205,7 +205,11 @@ def main():
 
         for d in designs:
             info = subprocess.run([cli, "info", "--json", d], check=True, capture_output=True, text=True)
-            technology = json.loads(info.stdout)["technology"]
+            info = json.loads(info.stdout)
+            technology = info["technology"]
+            if not any(c["flat_shapes"] for c in info["cells"]):
+                print(f"skip {d}: it is only a schematic")
+                continue
             if technology in ("sky130", "gf180mcu"):
                 print(f"skip {d}: check_{technology}.py is for its technology")
                 continue

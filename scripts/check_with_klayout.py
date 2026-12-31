@@ -205,6 +205,9 @@ def main():
     print(f"KLayout {getattr(kdb, '__version__', '')}".strip())
     for source in sources:
         info = iclp_info(cli, source)
+        if not any(c["flat_shapes"] for c in info["cells"]):
+            print(f"skip {source}: it is only a schematic")
+            continue
         ours = iclp_summary(info)
         with tempfile.TemporaryDirectory() as tmp:
             good = True

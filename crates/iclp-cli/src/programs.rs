@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! `asm` and `run`: RISC-V programs.
 
-use crate::{Args, json_str};
+use crate::{Args, json_str, simulate};
+use iclp_cpu::{Cpu, Outcome};
 use iclp_riscv::{Instruction, Machine, Program, REGISTERS, Stop, assemble};
+use std::path::Path;
 
+/// The same for a circuit, which is much slower.
+const MOST_CYCLES: u64 = 1_000_000;
 /// A program that takes longer has most likely lost its way.
 const MOST_STEPS: u64 = 100_000_000;
 
@@ -59,6 +63,9 @@ pub fn asm(args: &Args) -> Result<(), String> {
 /// Runs a program to its end. Returns false if it doesn't get there.
 pub fn run(args: &Args) -> Result<bool, String> {
     let (_, program) = read(args)?;
+    if let Some(file) = &args.on {
+        return run_on(args, file, &program);
+    }
     let mut cpu = Machine::new(&program);
     if args.trace {
         while cpu.steps() < MOST_STEPS {
@@ -96,6 +103,17 @@ pub fn run(args: &Args) -> Result<bool, String> {
         );
         return Ok(good);
     }
+    show(&cpu);
+    println!("{stop} {} instructions.", cpu.steps());
+    if matches!(cpu.stop(), Some(Stop::Fault(_))) {
+        let line = program.at(cpu.pc()).map(|p| format!(" in line {}", p.line));
+        println!("That was at 0x{:X}{}.", cpu.pc(), line.unwrap_or_default());
+    }
+    Ok(good)
+}
+
+/// Prints what a program printed, and the registers that aren't 0.
+fn show(cpu: &Machine) {
     if !cpu.output().is_empty() {
         println!("{}", cpu.output().trim_end_matches('\n'));
         println!();
@@ -108,10 +126,61 @@ pub fn run(args: &Args) -> Result<bool, String> {
             n as i32
         );
     }
-    println!("{stop} {} instructions.", cpu.steps());
-    if matches!(cpu.stop(), Some(Stop::Fault(_))) {
-        let line = program.at(cpu.pc()).map(|p| format!(" in line {}", p.line));
-        println!("That was at 0x{:X}{}.", cpu.pc(), line.unwrap_or_default());
+}
+
+/// Runs a program on the circuit of a processor. Returns false if that does
+/// something else than it should.
+fn run_on(args: &Args, file: &Path, program: &Program) -> Result<bool, String> {
+    let model = simulate::processor(file, args)?;
+    let mut cpu = Cpu::new(model, program)?;
+    while cpu.cycles() < MOST_CYCLES {
+        let Some(c) = cpu.step() else { break };
+        if args.trace {
+            let mut line = match (c.pc, c.instruction) {
+                (Some(pc), Some(i)) => format!("{:>5}  {pc:04X}  {i}", c.number),
+                (Some(pc), None) => format!("{:>5}  {pc:04X}", c.number),
+                (None, _) => format!("{:>5}  ?", c.number),
+            };
+            if let Some((r, n)) = c.register {
+                line = format!("{line:<39}{} = {}", REGISTERS[usize::from(r)], n as i32);
+            }
+            if let Some((at, _, n)) = c.stored {
+                line = format!("{line:<39}{n} to 0x{at:X}");
+            }
+            println!("{line}");
+        }
     }
+    let (good, text) = match cpu.outcome() {
+        None => (false, "It is still running.".into()),
+        Some(Outcome::Done(stop)) => (true, stop.to_string()),
+        Some(Outcome::Fault(why)) => (false, why.clone()),
+        Some(Outcome::Wrong(m)) => (false, m.to_string()),
+    };
+    let done = cpu.reference();
+    if args.json {
+        let all: Vec<String> = (0..32).map(|r| done.register(r).to_string()).collect();
+        println!(
+            r#"{{"registers":[{}],"output":{},"steps":{},"cycles":{},"stop":{},"good":{good}}}"#,
+            all.join(","),
+            json_str(done.output()),
+            done.steps(),
+            cpu.cycles(),
+            json_str(&text)
+        );
+        return Ok(good);
+    }
+    show(done);
+    println!("{text}");
+    if let Some(Outcome::Wrong(m)) = cpu.outcome() {
+        if let Some(p) = program.at(m.pc) {
+            println!("That is in line {}.", p.line);
+        }
+        return Ok(false);
+    }
+    println!(
+        "{} instructions in {} clock cycles.",
+        done.steps(),
+        cpu.cycles()
+    );
     Ok(good)
 }

@@ -197,11 +197,34 @@ Two choices behind this order:
 - In the big blocks, the learner lays out one bit by hand, and joins the copies in the schematic.
 
 ## M6: The CPU capstone
-- LEF/DEF I/O (moved from M5, as place-and-route tools need it first).
-- Integration with Yosys/OpenLane (optional, detected); view/explain their results.
-- Mixed hand-made + automated blocks.
-- Cycle-by-cycle CPU debugger linked to layout (click a signal in the waveform → highlight the net).
-- **Lessons shippable:** F14–F16 (single-cycle RV32I, pipelining, HDL & automated flow).
+Split in two, like M4 and M5. Each chunk is one pull request, or two for the bigger ones.
+
+**M6a: a CPU from your own parts**
+1. **Program runner:** ready-made instruction and data memories to place in a schematic. ICLP runs a
+   RISC-V program on the circuit, and compares every step with its reference simulator. ✅ Done, with
+   a whole processor as an example (`examples/riscv32.iclp`).
+2. **CPU debugger:** step through a program one clock cycle at a time, forwards and backwards. It
+   shows the registers and the instruction, and lights up the active wires in the schematic and the
+   layout.
+3. **Lessons F14.1–F14.5:** fetch, decode, the control unit, execute and write-back, with a helper
+   that turns a truth table into gates.
+4. **Lessons F14.6–F14.10:** the first program, tests of every instruction, the physical layout, and
+   the fastest clock.
+5. **Lessons F15:** pipelining, in two halves.
+
+**M6b: letting tools do the work**
+
+6. **LEF/DEF** files (moved from M5), which place-and-route tools use.
+7. **Yosys and OpenLane:** found if they are installed, run, and their results explained.
+8. **Lessons F16:** the CPU in Verilog, its automatic layout, and that layout combined with the
+   learner's own register file, in two halves.
+
+Three choices behind this plan:
+- The layout of the CPU is guided. Learners plan where the blocks go and connect some of them by
+  hand, and ICLP has the finished version, as routing a 32-bit CPU by hand takes far too long.
+- Yosys and OpenLane stay optional (ADR-005). The lessons come with finished results.
+- Verilog that describes what a circuit does goes through Yosys first, which turns it into gates
+  that ICLP can simulate. So there is no second simulator to build.
 
 ## M7: Tape-out
 - Tiny Tapeout project template export; full sign-off checklist UI.
