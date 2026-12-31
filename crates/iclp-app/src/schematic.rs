@@ -1199,7 +1199,7 @@ impl View {
             if let (Some((_, name)), true) = (title.split_once(' '), large) {
                 let name = name.replace('_', "\n").replace(" \u{d7}", "\n\u{d7}");
                 let words = painter.layout_no_wrap(name, FontId::proportional(10.0), color);
-                let [_, b, _, t] = iclp_schematic::area(part, tech).map(|v| v as f32);
+                let [_, b, _, t] = iclp_schematic::area(part, tech);
                 let (room, height) = ((t - b) * self.zoom as f32, words.size().y);
                 // A box that is too low for it has it on top.
                 let up = if height > room {

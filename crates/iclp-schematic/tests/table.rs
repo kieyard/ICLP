@@ -2,6 +2,7 @@
 #![allow(missing_docs)]
 
 use iclp_db::{CellId, Document, Library};
+use iclp_schematic::TableRow;
 use iclp_schematic::{Logic, Table, circuit, gate_cells, simple_gates};
 use proptest::prelude::*;
 
@@ -137,5 +138,39 @@ proptest! {
         if t.problem().is_none() {
             right(&t);
         }
+    }
+}
+
+/// As large as a table can be.
+#[test]
+fn a_large_table_is_right() {
+    let mut n = 1_u32;
+    let mut bits = |count: usize| -> Vec<Option<bool>> {
+        let one = |_| {
+            n = n.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            Some(n >> 16 & 1 == 1)
+        };
+        (0..count).map(one).collect()
+    };
+    let names = |c: char, n: usize| (0..n).map(|i| format!("{c}{i}")).collect();
+    let rows = (0..40).map(|_| TableRow {
+        name: String::new(),
+        inputs: bits(12),
+        outputs: bits(32),
+    });
+    let mut t = Table {
+        rows: rows.collect(),
+        inputs: names('A', 12),
+        outputs: names('Y', 32),
+        others: Some(false),
+    };
+    t.rows.sort_by(|a, b| a.inputs.cmp(&b.inputs));
+    t.rows.dedup_by(|a, b| a.inputs == b.inputs);
+    let logic = Logic::new(&t).unwrap();
+    for r in &t.rows {
+        let on = |i: usize, l: &Option<bool>| usize::from(*l == Some(true)) << (11 - i);
+        let at = r.inputs.iter().enumerate().map(|(i, l)| on(i, l)).sum();
+        let want: Vec<bool> = r.outputs.iter().map(|l| *l == Some(true)).collect();
+        assert_eq!(logic.outputs(at), want);
     }
 }
