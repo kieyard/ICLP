@@ -139,6 +139,8 @@ lessons![
     "F14-single-cycle-riscv/3-decode.toml",
     "F14-single-cycle-riscv/4-the-control-unit.toml",
     "F14-single-cycle-riscv/5-execute-memory-write-back.toml",
+    "F14-single-cycle-riscv/6-first-program.toml",
+    "F14-single-cycle-riscv/7-does-it-do-everything-right.toml",
 ];
 
 /// Loads the lessons built into ICLP.

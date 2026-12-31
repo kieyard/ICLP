@@ -94,6 +94,30 @@ fn try_rows(player: &mut Player, canvas: &Layout, tech: &Technology) -> Vec<Stri
     problems
 }
 
+/// Takes the processor on the canvas through a program. Returns how many clock cycles
+/// it was.
+fn try_program(
+    player: &mut Player,
+    canvas: &Layout,
+    program: &str,
+    tech: &Technology,
+) -> Result<u64, String> {
+    let (lib, cell) = canvas.to_library(tech);
+    let circuit = iclp_schematic::circuit(&lib, cell, tech)?;
+    let circuit = iclp_cpu::Circuit::from_netlist(&circuit.netlist, tech);
+    let program = iclp_riscv::assemble(program).map_err(|_| "the program has mistakes")?;
+    let mut cpu = iclp_cpu::Cpu::new(circuit, &program)?;
+    player.debugged(1, None);
+    if player.done() {
+        return Err("is already complete before anything is run".into());
+    }
+    while cpu.outcome().is_none() && cpu.cycles() < 2_000 {
+        cpu.step();
+        player.debugged(cpu.cycles() + 1, cpu.outcome());
+    }
+    Ok(cpu.cycles())
+}
+
 /// Plays a lesson from start to finish with its own model answers. Returns
 /// everything that would confuse or block a learner.
 pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
@@ -162,6 +186,15 @@ pub fn rehearse(lesson: &Lesson, tech: &Technology) -> Vec<String> {
                 for g in player.goals().iter().filter(|g| !g.met) {
                     let why = g.trouble.as_deref().unwrap_or_default();
                     problem(format!("the solution doesn't meet {:?}: {why}", g.text));
+                }
+            }
+            StepKind::Debug { program, until, .. } => {
+                match try_program(&mut player, &canvas, program, tech) {
+                    Ok(cycles) if !player.done() => problem(format!(
+                        "the program never gets that far: {until:?} in {cycles} clock cycles"
+                    )),
+                    Ok(_) => {}
+                    Err(e) => problem(e),
                 }
             }
             StepKind::Encode { target, .. } => {

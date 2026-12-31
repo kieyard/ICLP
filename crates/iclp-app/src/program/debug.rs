@@ -4,6 +4,7 @@
 
 use super::{Base, Programs, STEP, Speed, WRITTEN, colored, role};
 use eframe::egui::{self, Color32, Modifiers, RichText, Stroke};
+use iclp_academy::Until;
 use iclp_cpu::{Cycle, Debugger, Outcome};
 use iclp_riscv::REGISTERS;
 
@@ -55,6 +56,19 @@ impl Programs {
         self.cycling = false;
         if let Some(d) = self.debugger_mut() {
             d.step();
+        }
+    }
+
+    /// Goes on as far as a step of a lesson asks.
+    pub fn debug_until(&mut self, until: Until) {
+        self.cycling = false;
+        let Some(d) = self.debugger_mut() else { return };
+        // Further than any program of a lesson.
+        for _ in 0..10_000 {
+            let there = matches!(until, Until::Cycle(n) if d.cpu().cycles() + 1 >= n);
+            if there || !d.step() {
+                break;
+            }
         }
     }
 
@@ -127,12 +141,23 @@ impl Programs {
         if self.cycling {
             ctx.request_repaint();
         }
-        let Some(Ok(t)) = &self.trial else {
-            return Some(Action::Close);
+        let t = match &self.trial {
+            Some(Ok(t)) => t,
+            Some(Err(why)) if self.lesson => {
+                ui.strong("This CPU can't run a program yet");
+                ui.colored_label(ui.visuals().error_fg_color, why);
+                return None;
+            }
+            _ => return Some(Action::Close),
         };
+        let lesson = self.lesson;
         let name = t.name.clone();
         ui.add_space(4.0);
         ui.horizontal(|ui| {
+            if lesson {
+                ui.strong("Running on this CPU");
+                return;
+            }
             ui.strong(format!("Running on {name}"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Close").clicked() {
@@ -183,8 +208,13 @@ impl Programs {
                            it had in the cycle before";
                 ui.checkbox(fade, "Fade wires that didn't change")
                     .on_hover_text(tip);
-                let hint = "Double-click a symbol to look inside it. Point at a wire to see its \
-                            number.";
+                let hint = match lesson {
+                    true => "Point at a wire to see its number.",
+                    false => {
+                        "Double-click a symbol to look inside it. Point at a wire to see its \
+                         number."
+                    }
+                };
                 ui.add(egui::Label::new(RichText::new(hint).small().weak()).wrap());
             });
         action
@@ -279,6 +309,11 @@ impl Programs {
                 Some(Outcome::Done(stop)) => {
                     ui.strong(format!("After {} clock cycles", d.cpu().cycles()));
                     ui.label(stop.to_string());
+                    let output = d.cpu().reference().output();
+                    if !output.is_empty() {
+                        let text = RichText::new(format!("It printed: {}", output.trim_end()));
+                        ui.add(egui::Label::new(text).truncate());
+                    }
                     let good = Color32::from_rgb(60, 160, 80);
                     ui.colored_label(good, "Every step was right.");
                 }

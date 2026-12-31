@@ -189,6 +189,7 @@ Outlines (`ghost`) can only have shapes. Every step has a `title` and `text`, an
 | `quiz` | picks an answer | two or more `[[step.choice]]` with `text` and `reply`, one with `right = true` |
 | `number` | types a number | `answer`, `reply`, `hint`; can have `tolerance`, `unit` and `base` (2, 10 or 16) |
 | `program` | writes a RISC-V program, and runs it to its end | `solution` and `hint`; can have `gives`, `leaves`, `prints`, `uses` and `[[step.try]]`; see below |
+| `debug` | takes the processor in the schematic through a RISC-V program, one clock cycle at a time | `program`, `hint`, and `until`: the number of a clock cycle, `"end"`, or `"wrong"` for a processor with a mistake in it. The debugger stays on show in the `read`, `quiz` and `number` steps after it |
 | `encode` | clicks the bits of an instruction until it is the right one | `shows` (what the bits are at first), `target`, `reply`, `hint` |
 | `decode` | types which instruction some bits are | `shows` (the answer), `reply`, `hint` |
 | `write_rule` | writes a design rule, which is tried out on hidden layouts | `rule` (its name), `solution`, `hint`, one or more `[[step.fine]]` and `[[step.wrong]]`; see below |

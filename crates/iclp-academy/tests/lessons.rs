@@ -156,7 +156,9 @@ fn lesson_text_has_no_stray_markup() {
                 StepKind::Number { hint, reply, .. }
                 | StepKind::Encode { hint, reply, .. }
                 | StepKind::Decode { hint, reply, .. } => texts.extend([hint.as_str(), reply]),
-                StepKind::Program { hint, .. } => texts.push(hint),
+                StepKind::Program { hint, .. } | StepKind::Debug { hint, .. } => {
+                    texts.push(hint);
+                }
                 StepKind::Read => {}
             }
         }

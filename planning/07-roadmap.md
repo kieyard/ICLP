@@ -209,8 +209,10 @@ Split in two, like M4 and M5. Each chunk is one pull request, or two for the big
 3. **Lessons F14.1–F14.5:** fetch, decode, the control unit, execute and write-back, with a helper
    that turns a truth table into gates. ✅ Done. Learners end with a processor that runs every
    instruction of RV32I, as a schematic. Its layout follows in F14.8.
-4. **Lessons F14.6–F14.10:** the first program, tests of every instruction, the physical layout, and
-   the fastest clock.
+4. **Lessons F14.6–F14.10**, in two halves:
+   - ✅ F14.6 and F14.7: the first program, and finding mistakes with tests. A lesson can take the
+     processor in its schematic through a program, one clock cycle at a time.
+   - F14.8 to F14.10: the physical layout, the fastest clock, and a recap.
 5. **Lessons F15:** pipelining, in two halves.
 
 **M6b: letting tools do the work**

@@ -43,21 +43,23 @@
   Learners do this in six stages: numbers, registers, memory, branches, jumps, and the upper numbers.
 - **Check:** a short program for each stage, compared with the reference simulator in every cycle
 
-### F14.6: First program on YOUR CPU
+### F14.6: The first program on your CPU ✅
 - **Duration:** ~30 min
-- **Hands-on:** Load the "sum 1..10" program from E13.6. Run it on the logic simulation of
-  your extracted CPU, with a cycle-by-cycle debugger: registers, PC, current instruction,
-  and the active datapath highlighted on the layout.
-- **Check:** a0 = 55. 🎉
-- **Reflection:** the transistor counter now reads in the tens of thousands.
+- **Hands-on:** Take the finished schematic through a program that adds up 1 to 10, one clock cycle at
+  a time: the registers, the PC, the instruction, and every wire that changes. Then a program that
+  prints Fibonacci numbers.
+- **Check:** the program gets to its end with every step right: a0 = 55, after 33 clock cycles
+- **Reflection:** about 32,000 transistors, and the same circuit runs any program.
 
-### F14.7: Compliance testing
+### F14.7: Does it do everything right? ✅
 - **Duration:** ~45 min
-- **Learning objectives:** Verify against the spec using an instruction test
-  suite (in the style of riscv-tests); compare against the built-in reference ISA simulator.
-- **Hands-on:** Run the suite; a mismatch report shows the first diverging
-  instruction and cycle. Fix the bugs (a few are planted in the provided starter control unit).
-- **Check:** all RV32I tests pass
+- **Learning objectives:** Explain why a program that works doesn't show that a processor is right.
+  Choose good test values, and find the first step that differs from a reference.
+- **Hands-on:** Two processors with a planted mistake each. In the first, `addi` subtracts, but only
+  for some numbers. The second doesn't clear the lowest bit of a `jalr` address. Find the clock cycle,
+  explain it, and fix the schematic.
+- **Check:** ICLP's test programs for all 37 instructions that calculate, load, store or jump
+- **Concepts:** corner cases, random tests, riscv-tests
 
 ### F14.8: Physical assembly
 - **Duration:** ~60 min

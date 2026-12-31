@@ -29,8 +29,13 @@ struct Known {
 #[derive(Default)]
 pub struct Debug {
     pub on: bool,
+    /// The lesson and the step that it belongs to. Then the program is the one of
+    /// the lesson.
+    pub lesson: Option<(String, usize)>,
     /// The processor's cell, and the state of the design that its circuit is from.
     pub of: Option<Key>,
+    /// Its panel in a lesson has been there, so the drawing has its room.
+    pub placed: bool,
     /// Wires that keep their level step back.
     pub fade: bool,
     known: Option<Known>,

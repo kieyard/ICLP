@@ -2,7 +2,10 @@
 use crate::check::{Check, Tracing, untraced};
 use crate::code::{Screen, encoding_goals, parse_instruction};
 use crate::sim::Sim;
-use crate::{Design, Fault, Layout, Lesson, RuleTask, Setup, StepKind, Tested, Voltages, Written};
+use crate::{
+    Design, Fault, Layout, Lesson, RuleTask, Setup, StepKind, Tested, Until, Voltages, Written,
+};
+use iclp_cpu::Outcome;
 use iclp_geom::Rect;
 use iclp_riscv::{Machine, Program};
 use iclp_tech::Technology;
@@ -132,6 +135,15 @@ impl Player {
         }
         match self.kind() {
             StepKind::Program { task, .. } => self.goals = task.goals(None),
+            StepKind::Debug { until, .. } => {
+                let text = match until {
+                    Until::Cycle(n) => format!("Go on to clock cycle {n}"),
+                    Until::End => "Run the program to its end".into(),
+                    Until::Wrong => "Find the clock cycle that goes wrong".into(),
+                };
+                self.goals = vec![Goal::new(text, false)];
+                self.sim = None;
+            }
             StepKind::Encode { .. } => self.mark_bits(),
             StepKind::Experiment { sim, .. } => {
                 self.sim = Some(sim.clone());
@@ -238,6 +250,7 @@ impl Player {
                 | StepKind::Probe { .. }
                 | StepKind::Spice { .. }
                 | StepKind::Compare { .. }
+                | StepKind::Debug { .. }
                 | StepKind::Slice { .. } => return None,
                 StepKind::WriteRule { task, .. } if task.examples => return None,
                 _ => {}
@@ -352,6 +365,60 @@ impl Player {
         }
     }
 
+    /// Marks how far the learner's processor has come: the clock cycle that it is
+    /// in, and how the program ended, if it did.
+    pub fn debugged(&mut self, cycle: u64, outcome: Option<&Outcome>) {
+        let StepKind::Debug { until, .. } = self.kind() else {
+            return;
+        };
+        let met = match (until, outcome) {
+            (Until::Cycle(n), None) => cycle >= *n,
+            (Until::End, Some(Outcome::Done(_))) | (Until::Wrong, Some(Outcome::Wrong(_))) => true,
+            _ => false,
+        };
+        // Going back again to look at something is fine.
+        if met {
+            self.goals.iter_mut().for_each(|g| g.met = true);
+            self.done = true;
+        }
+    }
+
+    /// How far the learner has already taken the processor when this step begins.
+    pub fn debugged_until(&self) -> Option<Until> {
+        let (first, _) = self.debugging()?;
+        let steps = self.lesson.steps[first..self.step].iter();
+        steps.rev().find_map(|s| match &s.kind {
+            StepKind::Debug { until, .. } => Some(*until),
+            _ => None,
+        })
+    }
+
+    /// The program that the processor in the schematic is taken through, and the step
+    /// that it began in. It stays where it is while the learner reads or answers a
+    /// question about it.
+    pub fn debugging(&self) -> Option<(usize, &str)> {
+        let mut found = None;
+        for i in (0..=self.step).rev() {
+            let step = &self.lesson.steps[i];
+            match &step.kind {
+                StepKind::Debug { program, .. } => {
+                    // Several steps can go through the same program.
+                    if found.is_some_and(|(_, p)| p != program) {
+                        return found;
+                    }
+                    found = Some((i, program.as_str()));
+                    if step.start.is_some() {
+                        return found;
+                    }
+                }
+                StepKind::Read | StepKind::Quiz { .. } | StepKind::Number { .. }
+                    if step.start.is_none() && step.screen.is_none() => {}
+                _ => return found,
+            }
+        }
+        found
+    }
+
     /// A program that does what this step asks.
     pub fn model_program(&self) -> Option<&str> {
         match self.kind() {
@@ -442,6 +509,7 @@ impl Player {
             | StepKind::Slice { hint, .. }
             | StepKind::WriteRule { hint, .. }
             | StepKind::Program { hint, .. }
+            | StepKind::Debug { hint, .. }
             | StepKind::Encode { hint, .. }
             | StepKind::Decode { hint, .. }
             | StepKind::Number { hint, .. } => Some(hint),
@@ -636,6 +704,7 @@ impl Player {
             | StepKind::Slice { .. }
             | StepKind::WriteRule { .. }
             | StepKind::Program { .. }
+            | StepKind::Debug { .. }
             | StepKind::Encode { .. }
             | StepKind::Decode { .. }
             | StepKind::Number { .. } => return result,

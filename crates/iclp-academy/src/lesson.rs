@@ -220,6 +220,16 @@ pub enum StepKind {
         /// Shown when the learner asks for help.
         hint: String,
     },
+    /// Take the processor in the schematic through a program, one clock cycle at a
+    /// time.
+    Debug {
+        /// The program.
+        program: String,
+        /// How far to go.
+        until: Until,
+        /// Shown when the learner asks for help.
+        hint: String,
+    },
     /// Set the bits of an instruction.
     Encode {
         /// The instruction to make.
@@ -253,6 +263,17 @@ pub enum StepKind {
         /// Shown when the learner asks for help.
         hint: String,
     },
+}
+
+/// How far to go in a [`StepKind::Debug`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Until {
+    /// To this clock cycle, counted from 1.
+    Cycle(u64),
+    /// To the end of the program, with every step right.
+    End,
+    /// To where the processor does something wrong.
+    Wrong,
 }
 
 /// What goes wrong in a [`StepKind::Mistake`].
@@ -640,6 +661,14 @@ enum RawStep {
         solution: Option<String>,
         hint: String,
     },
+    Debug {
+        title: String,
+        text: String,
+        start: Option<Vec<RawItem>>,
+        program: String,
+        until: RawUntil,
+        hint: String,
+    },
     Encode {
         title: String,
         text: String,
@@ -674,6 +703,24 @@ enum RawStep {
         reply: String,
         hint: String,
     },
+}
+
+/// A clock cycle, or `"end"` or `"wrong"`.
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "until should be the number of a clock cycle, \"end\" or \"wrong\""
+)]
+enum RawUntil {
+    Cycle(u64),
+    Word(RawEnd),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RawEnd {
+    End,
+    Wrong,
 }
 
 /// A function to call, and what it should do.
@@ -1457,6 +1504,32 @@ impl Loader<'_> {
                 let task = Box::new(task);
                 (title, text, None, StepKind::Program { task, hint })
             }
+            RawStep::Debug {
+                title,
+                text,
+                start,
+                program,
+                until,
+                hint,
+            } => {
+                seen = View::Schematic;
+                if let Err(e) = iclp_riscv::assemble(&program) {
+                    let e: Vec<String> = e.iter().map(ToString::to_string).collect();
+                    self.problem(format!("the program has mistakes: {}", e.join(" ")));
+                }
+                let until = match until {
+                    RawUntil::Cycle(n) => Until::Cycle(n),
+                    RawUntil::Word(RawEnd::End) => Until::End,
+                    RawUntil::Word(RawEnd::Wrong) => Until::Wrong,
+                };
+                let program = program.trim_start_matches('\n').to_owned();
+                let kind = StepKind::Debug {
+                    program,
+                    until,
+                    hint,
+                };
+                (title, text, start, kind)
+            }
             RawStep::Encode {
                 title,
                 text,
@@ -1546,6 +1619,7 @@ impl Step {
             | StepKind::Probe { .. }
             | StepKind::Spice { .. }
             | StepKind::Compare { .. }
+            | StepKind::Debug { .. }
             | StepKind::Slice { .. } => true,
             StepKind::WriteRule { task, .. } => task.examples,
             _ => false,

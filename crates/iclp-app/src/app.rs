@@ -803,7 +803,7 @@ impl IclpApp {
                 | Command::LeaveCell
         );
         if command == Command::CheckNow && self.debugging() {
-            self.program.cycle_or_pause();
+            self.debugged_mut().cycle_or_pause();
             return;
         }
         if edits && self.simulating() {
@@ -1085,7 +1085,7 @@ impl IclpApp {
     fn cross_light(&self) -> (Option<Highlight>, Lit) {
         let (light, mut lit) = self.cross_picked();
         if self.debugging()
-            && let Some(d) = self.program.debugger()
+            && let Some(d) = self.debugged().debugger()
         {
             self.debug.light(&mut lit, d);
             return (light, lit);
@@ -1299,6 +1299,56 @@ impl IclpApp {
         self.debug.on && !self.simulating() && !self.program.on
     }
 
+    /// The programs that the debugger takes its processor from: the learner's own, or
+    /// those of a lesson.
+    fn debugged(&self) -> &Programs {
+        match self.debug.lesson {
+            Some(_) => &self.practice,
+            None => &self.program,
+        }
+    }
+
+    fn debugged_mut(&mut self) -> &mut Programs {
+        match self.debug.lesson {
+            Some(_) => &mut self.practice,
+            None => &mut self.program,
+        }
+    }
+
+    /// Starts and stops the debugger of a lesson, and marks how far it has come.
+    fn follow_lesson_debugger(&mut self) {
+        let player = self.academy.player.as_ref();
+        let player = player.filter(|_| self.academy.open && !self.program.on);
+        let wanted = player.and_then(|p| Some((p.lesson(), p.debugging()?)));
+        let Some((lesson, (step, program))) = wanted else {
+            if self.debug.lesson.take().is_some() {
+                self.debug.on = false;
+            }
+            return;
+        };
+        let now = Some((lesson.id.clone(), step));
+        let until = player.and_then(|p| p.debugged_until());
+        if self.debug.lesson != now || !self.debug.on {
+            let program = program.to_owned();
+            // The next step may begin with what the learner has just done.
+            self.practice.begin(&program);
+            self.debug.lesson = now.clone();
+            self.try_cpu();
+            self.debug.open();
+            self.debug.lesson = now;
+            self.practice.take_over();
+            if let Some(until) = until {
+                self.practice.debug_until(until);
+            }
+            self.probe.stop();
+            self.schematic.on = true;
+            self.both = false;
+        }
+        if let (Some(d), Some(player)) = (self.practice.debugger(), &mut self.academy.player) {
+            player.debugged(d.cpu().cycles() + 1, d.outcome());
+        }
+    }
+
     fn shows_debugged_layout(&self) -> bool {
         self.debugging() && (self.both || !self.schematic.on)
     }
@@ -1308,8 +1358,9 @@ impl IclpApp {
         if !self.debugging() {
             return;
         }
-        if self.program.debugger().is_none() {
-            self.debug.on = false;
+        if self.debugged().debugger().is_none() {
+            // In a lesson, the panel says why.
+            self.debug.on = self.debug.lesson.is_some();
             return;
         }
         let key = self.check_key();
@@ -1318,8 +1369,11 @@ impl IclpApp {
         let lib = self.session.library();
         self.debug.follow(lib, key, path, &self.tech);
         let has_layout = self.shows_debugged_layout();
-        if let (true, Some(c), Some(d)) = (has_layout, self.nets.circuit(), self.program.debugger())
-        {
+        let programs = match self.debug.lesson {
+            Some(_) => &self.practice,
+            None => &self.program,
+        };
+        if let (true, Some(c), Some(d)) = (has_layout, self.nets.circuit(), programs.debugger()) {
             self.debug
                 .light_layout(c, self.cross.wires(), d, &self.tech);
         }
@@ -1327,6 +1381,7 @@ impl IclpApp {
 
     /// Does what the learner asked of their own processor.
     fn use_cpu(&mut self, want: program::Want) {
+        self.debug.lesson = None;
         let stale = self.debug.is_stale(self.check_key());
         if want != program::Want::Look || stale {
             self.try_cpu();
@@ -1362,12 +1417,18 @@ impl IclpApp {
             inside: self.debug.knows_cell(),
         };
         let fade = self.debug.fade;
-        let action = self.program.debugger_panel(ui, place, &mut self.debug.fade);
+        let programs = match self.debug.lesson {
+            Some(_) => &mut self.practice,
+            None => &mut self.program,
+        };
+        let action = programs.debugger_panel(ui, place, &mut self.debug.fade);
         if fade != self.debug.fade {
             self.debug.again();
         }
         match action {
             None => {}
+            // It begins again with the circuit as it is now.
+            Some(_) if self.debug.lesson.is_some() => self.debug.on = false,
             Some(program::Action::Close) => self.debug.on = false,
             Some(program::Action::ShowProgram) => {
                 self.program.take_over();
@@ -1758,6 +1819,10 @@ impl IclpApp {
             self.mark_program();
             return;
         }
+        if let StepKind::Debug { until, .. } = &player.lesson().steps[player.step()].kind {
+            self.practice.debug_until(*until);
+            return;
+        }
         while self.session.leave() {}
         if let StepKind::Compare { circuit, .. } = &player.lesson().steps[player.step()].kind {
             self.compare.on = true;
@@ -1860,7 +1925,7 @@ impl IclpApp {
             )),
         };
         self.debug.of = Some(self.check_key());
-        self.program.try_on(&name, circuit);
+        self.debugged_mut().try_on(&name, circuit);
     }
 
     /// Marks a program that has just come to its end.
@@ -3191,7 +3256,17 @@ impl eframe::App for IclpApp {
         // A simulation takes the place of the canvas. Closing the Academy
         // brings the canvas back.
         let simulating = self.simulating() || self.program.on;
-        if !simulating {
+        if self.debugging() && self.debug.lesson.is_some() {
+            // The lesson is on the right.
+            if !std::mem::replace(&mut self.debug.placed, true) {
+                self.schematic.fit();
+            }
+            egui::Panel::left("lesson debugger")
+                .resizable(true)
+                .default_size(330.0)
+                .min_size(300.0)
+                .show(ui, |ui| self.debugger_panel(ui));
+        } else if !simulating {
             egui::Panel::left("layers")
                 .resizable(true)
                 .default_size(190.0)
@@ -3220,6 +3295,7 @@ impl eframe::App for IclpApp {
         self.follow_scripts(&ctx);
         self.live_check(&ctx);
         self.follow_slice();
+        self.follow_lesson_debugger();
         self.follow_nets();
         self.follow_volts(ui.ctx());
         self.mark_lesson(&ctx);
@@ -3638,6 +3714,7 @@ mod tests {
             app.live_check(&ctx);
         }
         app.follow_slice();
+        app.follow_lesson_debugger();
         app.follow_nets();
         app.follow_volts(&ctx);
         app.mark_lesson(&ctx);
@@ -4056,6 +4133,51 @@ mod tests {
         let shapes = app.academy.find("B04.6").unwrap();
         app.start_lesson(shapes, 1);
         assert_eq!((app.schematic.on, app.both), (false, false));
+    }
+
+    #[test]
+    fn a_lesson_takes_its_processor_through_a_program() {
+        let mut app = app();
+        let first = app.academy.find("F14.6").unwrap();
+        let cycles = |app: &IclpApp| app.practice.debugger().unwrap().cpu().cycles();
+        let done = |app: &IclpApp| app.academy.player.as_ref().unwrap().done();
+        app.start_lesson(first, 1);
+        app.follow_lesson_debugger();
+        assert!(app.debugging() && cycles(&app) == 0 && !done(&app));
+        for _ in 0..3 {
+            app.practice.step_cycle();
+        }
+        app.follow_lesson_debugger();
+        assert!(done(&app));
+        // It stays there for the question, and goes on from there in the next step.
+        for _ in 0..2 {
+            app.academy_action(Action::Next);
+            app.follow_lesson_debugger();
+            assert_eq!(cycles(&app), 3);
+        }
+        assert!(!done(&app));
+        app.show_me();
+        app.follow_lesson_debugger();
+        assert!(done(&app) && cycles(&app) == 5);
+        // Begun again in the middle, it is as far as it would be.
+        app.start_lesson(first, 6);
+        app.follow_lesson_debugger();
+        assert_eq!(cycles(&app), 33);
+        // The learner's own program was never touched.
+        assert!(app.program.debugger().is_none());
+
+        // The one that goes wrong is wrong in the panel too, until it is fixed.
+        let second = app.academy.find("F14.7").unwrap();
+        app.start_lesson(second, 2);
+        app.follow_lesson_debugger();
+        app.show_me();
+        app.follow_lesson_debugger();
+        assert!(done(&app));
+        let lesson = app.academy.lessons[second].clone();
+        let mending = |s: &iclp_academy::Step| matches!(s.kind, StepKind::Draw { .. });
+        app.start_lesson(second, lesson.steps.iter().position(mending).unwrap());
+        app.follow_lesson_debugger();
+        assert!(!app.debugging() && app.debug.lesson.is_none());
     }
 
     #[test]

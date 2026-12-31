@@ -27,7 +27,7 @@ pub use check::{Check, CpuCheck, Design, Tracing};
 pub use code::{ProgramTask, Screen, Try, parse_instruction};
 pub use layout::{Layout, Name, Placed, Sign};
 pub use lesson::{
-    Aim, Choice, Fault, Lesson, LessonError, Setting, Setup, Step, StepKind, View, Voltages,
+    Aim, Choice, Fault, Lesson, LessonError, Setting, Setup, Step, StepKind, Until, View, Voltages,
 };
 pub use player::{Goal, Marks, Player, RowToTry, Update};
 pub use progress::Progress;
