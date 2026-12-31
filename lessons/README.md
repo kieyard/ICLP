@@ -251,6 +251,18 @@ it's unlocked everywhere.
 A `draw` or `probe` step with `keep = "my_inv"` offers, once it's done, to keep the cell in
 **My Library** under that name.
 
+A `draw` step can bring a truth table for the window **Gates from a Truth Table**, perhaps with
+something missing. `-` means that a level doesn't matter:
+
+```toml
+table = """
+A B | Y Z
+both: 11 | 10
+only B: 01 | -1
+others: 0
+"""
+```
+
 The results of `spice` steps are in [`spice`](spice). They belong to one exact circuit, so make them again
 after changing the drawing of such a step, `iclp-edu`'s electrical numbers or what ICLP writes for
 ngspice. For a new step, also add its name to the list in `crates/iclp-academy/src/saved.rs`. With ngspice installed:
@@ -293,6 +305,10 @@ on the canvas, and keeps it up to date.
 | `stores(words=8, bits=8)` | with pins A0 to A2, D0 to D7, WE, CLK and Q0 to Q7, it gives back what was written last to each address. A single memory cell, with BL, BLB and WL, is `stores(words=1, bits=1)` |
 | `registers(words=32, bits=32)` | the registers of RISC-V, with pins RA0 to RA4, RB0 to RB4, RD0 to RD4, D0 to D31, WE, CLK, A0 to A31 and B0 to B31: A is register RA, B is register RB, and D goes into register RD when CLK rises. x0 is always 0 |
 | `runs_at(ns=2.5)` | the clock can tick this often, by ICLP's own estimate of the delays |
+| `fetches()` | the schematic has an instruction memory and reads one instruction after the other from it, from address 0 after a reset |
+| `immediate(formats='I S')` | the schematic, with pins I31 to I7 and IMM31 to IMM0, finds the number in instructions of these formats; the pins STORE, BRANCH, JAL and UPPER say which it is |
+| `controls(signals='WE STORE')` | the schematic makes these signals right for every instruction, from pins such as I6 to I2. All of them are in `SIGNALS` in `crates/iclp-cpu/src/parts.rs` |
+| `runs(program='memory')` | the schematic is a processor that runs one of ICLP's test programs: `numbers`, `registers`, `memory`, `branches`, `jumps` or `upper`. Each needs only the instructions that it's about, and `addi` |
 | `matches(circuit='nand2')` | it's the same circuit as one of [`examples/netlists`](../examples/netlists); the learner sees the differences |
 | `drawn(circuit='half_adder')` | the *schematic* is that circuit |
 | `agrees()` | the layout is the same circuit as its own schematic |
@@ -335,6 +351,7 @@ a control) and a `min`, a `max` or both. The simulation stays on show through an
 | `adders` | `kind` (0 ripple, 1 carry-select), `bits`, `block` (0 for 4 bits, 1 for 8, 2 for 16) | `delay`, `transistors`, `cost` |
 | `supply` | `clock`, `leak` | `switching`, `leaking`, `share` |
 | `lambda` | `lambda` | `kept` (of 7 rules), `wire`, `room` |
+| `datapath` | `instruction` (0 to 5: add, addi, lw, sw, beq, jal) | `writes`, `memory` (0 not used, 1 read, 2 written), `jumps` |
 | `combs` | `wafers` (0 for 10, 1 for 100, 2 for 1,000), `gap` | `tested`, `shorts`, `yield`, `good` |
 
 The text can use `**bold**`, `*italic*`, `` `code` ``, `##` headings, `-` and `1.` lists, and

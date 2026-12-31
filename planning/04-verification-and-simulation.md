@@ -84,6 +84,8 @@ let LVS check the layout against the drawing, which is how professional flows wo
   starting point.
 - The circuit of a cell's symbol comes from that cell's schematic, or from its layout if it
   has none. Supplies are joined by name, so symbols leave them out.
+- **Gates from a Truth Table** (Edit menu) finds a small circuit for a table of up to 12 inputs
+  and 32 outputs, and draws it with the design's own inverter, AND and OR cells
 - The Academy uses it from D08 onward: learners draw the adder's schematic before
   laying it out.
 

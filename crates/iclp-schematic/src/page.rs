@@ -106,7 +106,7 @@ impl Page {
             let mut y = self.at[1];
             for ((symbol, wires), r) in column.iter().zip(&rooms) {
                 self.put_named(symbol.clone(), Point::new(x, y - r.up), wires);
-                y -= r.up + r.down + 3;
+                y -= r.up + r.down + 4;
             }
             self.at[0] = x + widest(|r| r.right) + 1;
             self.tall = self.tall.max(self.at[1] - y);

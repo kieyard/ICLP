@@ -54,7 +54,7 @@ fn cell(ui: &mut egui::Ui, level: &mut Option<bool>, name: &str, what: &str) {
         text = text.strong().color(ui.visuals().hyperlink_color);
     }
     let button = egui::Button::new(text).min_size(egui::vec2(26.0, 22.0));
-    let shown = ui.vertical_centered(|ui| ui.add(button)).inner;
+    let shown = ui.add(button);
     let label = format!("{name}, {what}");
     shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if shown.on_hover_text(label).clicked() {
@@ -174,8 +174,8 @@ impl Form {
         egui::Window::new("Gates from a Truth Table")
             .open(&mut open)
             .collapsible(false)
-            .default_width(620.0)
-            .default_pos([260.0, 90.0])
+            .default_width(800.0)
+            .default_pos([230.0, 90.0])
             .show(ctx, |ui| {
                 ui.label(
                     "Click a level to change it. A dash means that it doesn't matter. ICLP \
@@ -220,29 +220,38 @@ impl Form {
             others,
         } = &mut self.table;
         let mut gone = None;
-        egui::Grid::new("truth table").striped(true).show(ui, |ui| {
+        let table = egui::Grid::new("truth table")
+            .striped(true)
+            .min_col_width(28.0)
+            .spacing([5.0, 4.0]);
+        table.show(ui, |ui| {
             ui.label("");
             for name in inputs.iter() {
-                ui.vertical_centered(|ui| ui.strong(name));
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Label::new(RichText::new(name).strong()).extend())
+                });
             }
             ui.label("");
             for name in outputs.iter() {
-                ui.vertical_centered(|ui| ui.strong(name));
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Label::new(RichText::new(name).strong()).extend())
+                });
             }
             ui.end_row();
             for (i, row) in rows.iter_mut().enumerate() {
-                let name = TextEdit::singleline(&mut row.name).desired_width(84.0);
-                ui.add(name.hint_text(format!("row {}", i + 1)));
+                let name = TextEdit::singleline(&mut row.name);
+                let hint = name.hint_text(format!("row {}", i + 1));
+                ui.add_sized([84.0, 20.0], hint);
                 let what = match row.name.as_str() {
                     "" => format!("row {}", i + 1),
                     name => name.to_owned(),
                 };
                 for (name, level) in inputs.iter().zip(&mut row.inputs) {
-                    cell(ui, level, name, &what);
+                    ui.vertical_centered(|ui| cell(ui, level, name, &what));
                 }
                 ui.weak("|");
                 for (name, level) in outputs.iter().zip(&mut row.outputs) {
-                    cell(ui, level, name, &what);
+                    ui.vertical_centered(|ui| cell(ui, level, name, &what));
                 }
                 let tip = format!("Remove {what}");
                 if ui.small_button("×").on_hover_text(tip).clicked() {

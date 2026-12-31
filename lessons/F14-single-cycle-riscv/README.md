@@ -7,39 +7,41 @@
 
 ---
 
-### F14.1: The big picture
+### F14.1: The big picture ✅
 - **Duration:** ~20 min
 - **Hands-on:** Interactive RV32I single-cycle datapath diagram. Every block is
   labelled with the module where you built it (PC: E10, adder: D09, regfile: E12, ALU: E11, muxes: E11).
-- **Check:** match blocks to My Library cells
+- **Check:** find the instruction that writes to memory, and the one that jumps and writes a register
 
-### F14.2: Fetch
+### F14.2: Fetch ✅
 - **Duration:** ~30 min
 - **Hands-on:** PC register + PC+4 adder + instruction memory model. Simulate
   fetching a program word by word.
 - **Check:** fetched instruction stream matches the program
 
-### F14.3: Decode and immediate generation
+### F14.3: Decode and immediate generation ✅
 - **Duration:** ~45 min
 - **Hands-on:** Wire instruction fields to the register file read ports; build the
   immediate generator for I/S/B/U/J formats (bit shuffling + sign extension).
 - **Planned mistake:** forgetting sign extension. `addi x1, x0, -1` gives `0x00000FFF` instead of `0xFFFFFFFF`.
 - **Check:** immediate test vectors
 
-### F14.4: The control unit
+### F14.4: The control unit ✅
 - **Duration:** ~60 min
 - **Learning objectives:** Derive control signals (RegWrite, ALUSrc, MemRead,
   MemWrite, MemToReg, Branch, Jump, ALUOp) from opcode/funct3/funct7 as a truth table;
   implement it in gates.
-- **Hands-on:** Fill in the control truth table; generate the logic (hand-minimised or
-  using ICLP's truth-table → gates helper); lay it out from your standard cells.
+- **Hands-on:** Fill in the control truth table; generate the logic with ICLP's
+  truth-table → gates helper. Its layout comes in F14.8 and F16.
+- **Planned mistake:** `addi` subtracts if bit 30 of the instruction is set, which is a part of its number.
 - **Check:** control truth table test
 
-### F14.5: Execute, memory and write-back
+### F14.5: Execute, memory and write-back ✅
 - **Duration:** ~45 min
 - **Hands-on:** Connect the ALU with its input muxes, the data memory model, the write-back
   mux, and the branch/jump next-PC logic.
-- **Check:** single-instruction tests for each instruction class
+  Learners do this in six stages: numbers, registers, memory, branches, jumps, and the upper numbers.
+- **Check:** a short program for each stage, compared with the reference simulator in every cycle
 
 ### F14.6: First program on YOUR CPU
 - **Duration:** ~30 min
@@ -60,7 +62,7 @@
 ### F14.8: Physical assembly
 - **Duration:** ~60 min
 - **Hands-on:** Floorplan the core: datapath bit-slices, register file block,
-  control logic, power rails/grid. Route between blocks. Full hierarchical DRC/LVS.
+  control logic (made from the gates of F14.4), power rails/grid. Route between blocks. Full hierarchical DRC/LVS.
 - **Concepts:** floorplanning, power distribution, why hand-routing a whole CPU is painful (motivates F16).
 - **Check:** DRC + LVS clean core (with memory models as black-box abstracts)
 
