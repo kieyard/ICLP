@@ -31,6 +31,6 @@ The curriculum itself lives in [`../lessons`](../lessons/README.md).
 
 ## Status
 
-Planning. None of this is set in stone: these documents are meant to be
+ICLP is being built along the [roadmap](07-roadmap.md), which shows what is done. None of this is set in stone: these documents are meant to be
 argued with, changed and grown. Record significant changes of direction as a
 new entry in [08-decisions.md](08-decisions.md).

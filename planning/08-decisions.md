@@ -240,8 +240,9 @@ version 3.
 **Decision:** ICLP's code is licensed **GPL-2.0-or-later**: GPL version 2, or at
 the recipient's option any later version. The licence text in `/LICENSE` stays
 GPL v2, `LICENSES/GPL-3.0.txt` holds GPL v3, and every SPDX header reads
-`GPL-2.0-or-later`. Only the project owner and Claude had contributed when this
-changed, so no other contributor's agreement was needed.
+`GPL-2.0-or-later`. Only the project owner and Claude had written code of the
+Rust version when this changed, so no other contributor's agreement was needed. The test designs from
+the Python version (`crates/iclp-io/tests/fixtures/legacy`) keep its MIT licence (`legacy-LICENSE.txt` beside them), which is compatible.
 
 **Consequences:**
 - The source code can still be used under GPL v2, like the Linux kernel.
@@ -377,3 +378,25 @@ other rules. In the tech file, each `[[device]]` can name its `tap` and `well`.
 - Nothing requires a tap yet. The `tap_distance` rule is still to come.
 - Extraction treats a tap as a wire, but doesn't follow the well or the wafer, so a tap
   wired to the wrong supply isn't reported yet.
+
+---
+
+## ADR-022: Going public: website and releases
+**Status:** Accepted
+
+**Context:** ICLP becomes a public repository, so that others can use it and help. People who
+want to learn chip design shouldn't have to build a program first.
+
+**Decision:**
+- A version tag such as `v0.1.0` builds packages for Linux, Windows and macOS, and publishes them with
+  that version's text from `CHANGELOG.md`. This changes the part of ADR-020 about releases: standard
+  runners are free for public repositories. Tests of pull requests stay as ADR-020 describes.
+- The website is one page in `site/`, without a build step or anything loaded from elsewhere.
+  `.github/workflows/pages.yml` publishes it when it changes on `master`.
+- Packages aren't signed yet. The README says how to open them all the same.
+- Security problems are reported in private through GitHub (`SECURITY.md`).
+
+**Consequences:**
+- To release: set the version in `Cargo.toml`, write its section in `CHANGELOG.md`, merge, and push
+  the tag.
+- The number of lessons is in `README.md` and `site/index.html`, and should be updated for a release.
