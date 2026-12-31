@@ -141,6 +141,11 @@ fixed = [["metal1", 0, 0, 20, 4], ["metal1", 0, 7, 20, 11]]
 hint = "Moving it up by one square is enough."
 ```
 
+The learner's progress is kept under the lesson's `id`. If a finished lesson moves and gets another
+`id`, give it a `key` with the one it had before: `key = "D09.6"`. Otherwise everybody who has done it loses
+the tick, or another lesson gets it. A new lesson that takes over an `id` needs a `key` of its own, such as
+`key = "D09.faster-8"`. Each `key` can be there only once.
+
 A drawing is a list of these. Positions are in lambda, or in micrometres in a lesson with
 `technology = "sky130"`:
 

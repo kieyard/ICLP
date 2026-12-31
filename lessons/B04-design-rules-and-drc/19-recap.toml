@@ -75,5 +75,7 @@ text = """
 
 At the top of the list of lessons, you can see how many of the design rules you've broken and fixed yourself. Rest the mouse on it to see which.
 
-You've finished every lesson there is for now. Until there are more, open **Check > My Rules** and make a technology of your own. Which rule would have saved you the most trouble so far?
+Open **Check > My Rules** whenever you like, and make a technology of your own. Which rule would have saved you the most trouble so far?
+
+Next, you'll go back to circuits. Your adder forgets everything as soon as its inputs change. A CPU has to **remember**, and that takes a new kind of circuit.
 """

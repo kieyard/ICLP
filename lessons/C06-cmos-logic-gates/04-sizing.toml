@@ -114,6 +114,6 @@ text = """
 In your inverter the PMOS is 8λ wide and the NMOS 6λ. That's less than 2.5 times, so its output rises more slowly than it falls. It's a
 compromise: it works just as well, and it's smaller. Real cell libraries do the same.
 
-> The full story: this simulation treats each transistor as a simple resistor. Exact timing needs a SPICE simulation of your own layout,
-> and that's coming in a later version of ICLP.
+> The full story: this simulation treats each transistor as a simple resistor. Exact timing needs a SPICE simulation of your own layout.
+> You'll do that in C07.5.
 """

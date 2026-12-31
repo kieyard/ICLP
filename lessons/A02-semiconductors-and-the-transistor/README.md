@@ -68,7 +68,7 @@
   (square-law model, labelled as a simplification).
 - **Check:** predict + quiz
 - **Where this goes in the CPU:** sizing transistors trades speed against area and
-  power. It decides how fast your ALU's carry chain runs (D09).
+  power. It decides how quickly a gate can drive the next one (C06.4).
 
 ### A02.7: The limits: leakage, short channels and tunnelling
 - **Duration:** ~20 min

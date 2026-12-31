@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 [lesson]
-id = "D09.6"
+id = "D09.8"
+key = "D09.6"
 title = "32 bits and the carry"
 module = "Building adders"
 minutes = 40
@@ -14,7 +15,7 @@ Your CPU adds in one tick of its clock. So the clock can't tick faster than the 
 kind = "read"
 title = "Four in a chain"
 text = """
-RISC-V has numbers of 32 bits. That's four of your 8-bit adders, each for 8 of the bits.
+RISC-V has numbers of 32 bits. That's four 8-bit adders, each for 8 of the bits. Take the plain ones first, `adder8`. You'll see why you want something faster.
 
 Here they are as symbols. The top one adds bits 0 to 7, and the next one bits 8 to 15. Look at the names on the wires: **C8** comes out of the first adder, and goes into the second one. It's the carry from bit 7 to bit 8.
 
@@ -282,7 +283,7 @@ hint = "Type the numbers in the panel on the right. COUT is at the right end of 
 kind = "quiz"
 title = "How long does it take?"
 text = """
-ngspice says that the 8-bit adder needs 1.5 ns for its longest carry. That's with the transistors and wires of your layout.
+The plain 8-bit adder needs 1.5 ns for its longest carry. That's with the transistors and wires of your layout.
 
 What would you guess for 32 bits?
 """
@@ -305,7 +306,7 @@ reply = "Right. Four times as many full adders in a row take four times as long.
 kind = "experiment"
 title = "The staircase"
 text = """
-Each bar is one bit of the sum, and shows when it's right. The times are those of the layouts in these lessons.
+Here are the bars again: one for each bit of the sum. The times are those of the layouts in these lessons.
 
 Make the adder **32 bits** wide, and watch the last bit.
 """

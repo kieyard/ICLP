@@ -156,7 +156,7 @@ impl Academy {
     }
 
     pub fn enter_lesson(&mut self, index: usize, player: Player) {
-        self.progress.reach(&player.lesson().id, player.step());
+        self.progress.reach(&player.lesson().key, player.step());
         self.current = index;
         self.player = Some(player);
         self.fresh_step();
@@ -168,7 +168,7 @@ impl Academy {
     pub fn can_generate(&self) -> bool {
         let taught = |l: &&Lesson| l.has_generator(l.steps.len());
         let mut lessons = self.lessons.iter().filter(taught);
-        lessons.any(|l| self.progress.finished.contains(&l.id))
+        lessons.any(|l| self.progress.finished.contains(&l.key))
             || self.player.as_ref().is_some_and(|p| {
                 p.lesson().has_generator(p.step()) || p.lesson().has_cells(p.step())
             })
@@ -208,7 +208,7 @@ impl Academy {
     pub fn next_step(&mut self) -> Option<Layout> {
         let player = self.player.as_mut()?;
         let layout = player.next_step();
-        self.progress.reach(&player.lesson().id, player.step());
+        self.progress.reach(&player.lesson().key, player.step());
         self.fresh_step();
         layout
     }
@@ -290,7 +290,7 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let finished = academy
         .lessons
         .iter()
-        .filter(|l| progress.finished.contains(&l.id))
+        .filter(|l| progress.finished.contains(&l.key))
         .count();
     ui.add_space(6.0);
     ui.label(format!(
@@ -318,7 +318,7 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
     let next = academy
         .lessons
         .iter()
-        .position(|l| !progress.finished.contains(&l.id));
+        .position(|l| !progress.finished.contains(&l.key));
     egui::ScrollArea::vertical()
         .auto_shrink(false)
         .show(ui, |ui| {
@@ -329,8 +329,8 @@ fn list(ui: &mut egui::Ui, academy: &Academy) -> Option<Action> {
                     ui.add_space(10.0);
                     ui.strong(module);
                 }
-                let done = progress.finished.contains(&l.id);
-                let step = progress.reached.get(&l.id).copied();
+                let done = progress.finished.contains(&l.key);
+                let step = progress.reached.get(&l.key).copied();
                 let step = step.filter(|s| *s > 0 && *s < l.steps.len());
                 let note = match step {
                     Some(s) => format!("carry on at step {} of {}", s + 1, l.steps.len()),
@@ -587,7 +587,7 @@ fn lesson(
                 });
             }
         });
-    let id = lesson.id.clone();
+    let key = lesson.key.clone();
     academy.hint = hint;
     academy.typed = typed;
     if test && let (Some(p), Some(form)) = (&mut academy.player, &form) {
@@ -603,7 +603,7 @@ fn lesson(
         }
     }
     if finish {
-        academy.progress.finish(&id);
+        academy.progress.finish(&key);
         // Straight on to the next lesson, or back to the list after the last.
         let next = academy.current + 1;
         action = Some(if next < academy.lessons.len() {
@@ -709,6 +709,29 @@ mod tests {
         c.save_progress().unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "finished = oops");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The adder lessons were put in another order, and two came between them.
+    #[test]
+    fn a_lesson_that_moved_is_still_finished() {
+        let mut a = Academy::new();
+        a.progress = Progress::from_text(
+            "finished = [\"D09.5\", \"D09.6\"]\nrules_met = []\n[reached]\n\"D09.7\" = 4\n",
+        )
+        .unwrap();
+        let ticked: Vec<&str> = a
+            .lessons
+            .iter()
+            .filter(|l| a.progress.finished.contains(&l.key))
+            .map(|l| l.title.as_str())
+            .collect();
+        assert_eq!(ticked, ["An 8-bit adder", "32 bits and the carry"]);
+        let moved = a.find("D09.9").unwrap();
+        assert_eq!(a.progress.reached.get(&a.lessons[moved].key), Some(&4));
+        // Doing it again still counts for the same lesson.
+        let lesson = a.lessons[moved].clone();
+        a.enter_lesson(moved, Player::new(lesson, 2));
+        assert_eq!(a.progress.reached.get("D09.7"), Some(&2));
     }
 
     #[test]

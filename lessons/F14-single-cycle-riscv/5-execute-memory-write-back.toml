@@ -943,5 +943,5 @@ It runs every instruction of RV32I. Each of its parts goes down to transistors t
 - Multiplexers choose, and the control unit tells them what.
 - One part at a time, with a test for each: that is how large designs get done.
 
-`my_cpu` is in **My Library**. In the next lesson, it runs its first real program.
+`my_cpu` is in **My Library**. Next, it will run its first real program.
 """

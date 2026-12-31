@@ -240,9 +240,9 @@ What would help the most?
 view = "layout"
 
 [[step.choice]]
-text = "The carry-select adder from D09.8"
+text = "The carry-select adder from D09.9"
 right = true
-reply = "Right. Nearly all of the time goes into the carry. For 32 bits, ICLP gives about 4 ns for that adder, and 7 ns for this kind."
+reply = "Right. Nearly all of the time goes into the carry. For 32 bits, ICLP estimates about 4 ns for that adder, and 7 ns for this kind. (ngspice is more exact: 2.8 ns and 6 ns.)"
 
 [[step.choice]]
 text = "Faster flip-flops"

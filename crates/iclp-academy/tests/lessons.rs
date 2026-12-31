@@ -70,6 +70,31 @@ fn every_lesson_file_is_built_in_and_ids_are_unique() {
     assert_eq!(ids.len(), LESSON_FILES.len());
 }
 
+/// Progress is kept under a lesson's key. A lesson that moves keeps its key, or
+/// everybody who finished it would lose it, or have another one ticked instead.
+#[test]
+fn lessons_that_moved_keep_their_progress() {
+    let lessons = bundled();
+    let keys: BTreeSet<&str> = lessons.iter().map(|l| l.key.as_str()).collect();
+    assert_eq!(keys.len(), lessons.len());
+    let moved: Vec<(&str, &str)> = lessons
+        .iter()
+        .filter(|l| l.key != l.id)
+        .map(|l| (l.key.as_str(), l.title.as_str()))
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            ("D09.choosing", "Choosing with one wire"),
+            ("D09.faster-8", "A faster 8-bit adder"),
+            ("D09.6", "32 bits and the carry"),
+            ("D09.7", "A faster 32-bit adder"),
+            ("D09.8", "Subtraction"),
+            ("D09.9", "Recap"),
+        ]
+    );
+}
+
 #[test]
 fn the_design_rules_module_breaks_every_kind_of_rule() {
     let tech = edu();
@@ -1233,7 +1258,9 @@ start = [
 fn ready_made_adders_add() {
     let sky = iclp_tech::bundled("sky130").unwrap();
     for (cell, transistors, bits, subtracts) in [
+        ("adder4", 152, 4, false),
         ("adder8", 304, 8, false),
+        ("fast8", 526, 8, false),
         ("adder32", 1216, 32, false),
         ("fast32", 2506, 32, false),
         ("addsub32", 1536, 32, true),

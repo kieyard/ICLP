@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 [lesson]
-id = "D09.7"
+id = "D09.6"
+key = "D09.choosing"
 title = "Choosing with one wire"
 module = "Building adders"
 minutes = 25
@@ -14,16 +15,16 @@ Every instruction makes your CPU choose: this number or that one, this result or
 kind = "read"
 title = "One wire decides"
 text = """
-Your next adder will work out two answers, and then use only one of them. So it needs a circuit that **chooses**. That's what this lesson is about.
+Your next adder will work out two answers, and then use only one of them. So it needs a circuit that **chooses**.
 
-It has two data inputs, **A** and **B**, and one output, **Y**. A third input, **SEL** (for *select*), says which one to use:
+You've built one already, at the end of the module about gates: the **multiplexer**, or **mux** for short. Now you'll look closely at how it does that.
+
+It has two data inputs, **A** and **B**, and one output, **Y**. A third input says which one to use. In that lesson it was called S. But in an adder S is the sum, so from now on it's **SEL**, for *select*:
 
 - SEL is 0: Y is the same as **A**
 - SEL is 1: Y is the same as **B**
 
 Think of the points on a railway. Two tracks come in and one goes out. The lever doesn't know anything about the trains. It only sets the way.
-
-This circuit is called a **multiplexer**, or **mux** for short.
 """
 
 [[step]]

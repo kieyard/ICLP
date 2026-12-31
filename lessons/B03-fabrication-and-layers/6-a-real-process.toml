@@ -32,7 +32,7 @@ You'll recognise almost everything. There's simply more of it:
 - **Five layers of metal**, instead of two.
 - **Local interconnect**, called `li1`: an extra layer for short wires, between the silicon and the first metal.
 - Diffusion is drawn as one layer, with *another* layer to say whether it's n-type or p-type.
-- Hundreds of rules, instead of about thirty.
+- Hundreds of rules, instead of about 40.
 - Rules in nanometres. The shortest gate is 150 nm.
 
 The *ideas* are the same: wells, diffusion, gates, contacts and metal, from the bottom up.

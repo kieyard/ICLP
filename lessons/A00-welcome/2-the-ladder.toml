@@ -48,4 +48,4 @@ reply = "Exactly. You know what it does, so you can stop worrying about how. Tha
 
 [[step.choice]]
 text = "As every transistor inside it"
-reply = "You could, but a 32-bit adder has hundreds of transistors. The ladder lets you forget them once the adder works."
+reply = "You could, but a 32-bit adder has more than a thousand transistors. The ladder lets you forget them once the adder works."

@@ -140,6 +140,8 @@ title = "One of four"
 text = """
 So a switch needs both: a **transmission gate**. The cell `switches` has two of them, and lets **A** or **B** through to Y.
 
+Watch out: in this cell it's **A** that gets through when S is 1, and B when S is 0. In your `mux2` it was the other way round.
+
 Now choose one of **four**, with two bits. Do it in two steps, like in a tournament:
 
 1. **S0** picks one of D3 and D2, and also one of D1 and D0.
