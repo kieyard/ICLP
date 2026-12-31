@@ -21,6 +21,10 @@ pub struct Lit {
     pub parts: BTreeSet<usize>,
     /// The levels of the wires in a simulation of the layout.
     pub levels: BTreeMap<usize, Level>,
+    /// The wires that have just changed.
+    pub active: BTreeSet<usize>,
+    /// The others step back.
+    pub fade: bool,
 }
 
 /// Something picked in the schematic.
@@ -54,6 +58,11 @@ impl Cross {
 
     fn known(&self) -> Option<&(Drawn, Pairs)> {
         self.found.as_ref()?.1.as_ref()
+    }
+
+    /// Which wire of the schematic's circuit each wire of the layout is.
+    pub fn wires(&self) -> Option<&[(usize, usize)]> {
+        self.known().map(|(_, pairs)| &pairs.nets[..])
     }
 
     /// The levels of the wires in the schematic, from those in the layout.

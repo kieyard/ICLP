@@ -167,6 +167,8 @@ pub struct Probe {
     shapes: Shapes,
     /// Goes up whenever the shapes change.
     version: u64,
+    /// Wires that step back, as nothing happens on them.
+    quiet: Vec<bool>,
     /// The wire being explained, by a place on it.
     asked: Option<(LayerIndex, Point)>,
     /// The ways that current takes to it.
@@ -246,6 +248,37 @@ impl Probe {
         self.shapes = Shapes::new(circuit);
         self.version += 1;
         self.trace(circuit, tech);
+    }
+
+    /// Shows levels that come from elsewhere, instead of simulating. Wires in `quiet`
+    /// step back. What has no level is worked out from the others.
+    pub fn show_levels(
+        &mut self,
+        now: Key,
+        circuit: &Circuit,
+        tech: &Technology,
+        levels: &[Option<Level>],
+        quiet: Vec<bool>,
+    ) {
+        self.on = true;
+        if self.sim.as_ref().is_none_or(|s| s.0 != now) {
+            self.sim = Some((now, Simulator::new(circuit, tech)));
+            self.shapes = Shapes::new(circuit);
+            self.version += 1;
+        }
+        self.quiet = quiet;
+        let Some((_, sim)) = &mut self.sim else {
+            return;
+        };
+        for (net, level) in levels.iter().enumerate() {
+            sim.set(net, level.and_then(Level::bit));
+        }
+        sim.settle();
+        let mut all = sim.levels().to_vec();
+        for (level, given) in all.iter_mut().zip(levels) {
+            *level = given.unwrap_or(*level);
+        }
+        sim.restore(&all);
     }
 
     fn asked_net(&self, circuit: &Circuit) -> Option<usize> {
@@ -1264,16 +1297,24 @@ impl<'a> View<'a> {
         self.probe.version
     }
 
-    /// Every wire's rectangles, from the bottom layer up.
-    pub fn rects(self) -> impl Iterator<Item = (Level, LayerIndex, &'a Rect)> {
-        let rects = self.shapes.rects.iter();
-        rects.map(move |(net, l, r)| (self.sim.level(*net), *l, r))
+    /// How strongly a wire is drawn.
+    fn strength(self, net: usize) -> f32 {
+        match self.probe.quiet.get(net) {
+            Some(true) => 0.3,
+            _ => 1.0,
+        }
     }
 
-    /// The edges of every wire.
-    pub fn outlines(self) -> impl Iterator<Item = (Level, LayerIndex, &'a [(Point, Point)])> {
+    /// Every wire's rectangles, from the bottom layer up, and how strong they are.
+    pub fn rects(self) -> impl Iterator<Item = (Level, LayerIndex, &'a Rect, f32)> {
+        let rects = self.shapes.rects.iter();
+        rects.map(move |(net, l, r)| (self.sim.level(*net), *l, r, self.strength(*net)))
+    }
+
+    /// The edges of every wire, and how strong they are.
+    pub fn outlines(self) -> impl Iterator<Item = (Level, LayerIndex, &'a [(Point, Point)], f32)> {
         let outlines = self.shapes.outlines.iter();
-        outlines.map(move |(net, l, o)| (self.sim.level(*net), *l, &o[..]))
+        outlines.map(move |(net, l, o)| (self.sim.level(*net), *l, &o[..], self.strength(*net)))
     }
 
     /// The edges of the wires that the slowest signal goes through.

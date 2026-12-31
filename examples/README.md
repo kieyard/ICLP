@@ -18,7 +18,7 @@ teaching process. They go from a single transistor to an 8-bit adder, a counter 
 | [`adder8.iclp`](adder8.iclp) | Adds two 8-bit numbers and a carry: eight `full_adder` cells. Press **K** to see them as black boxes | 256 | A0–A7, B0–B7, CIN → S0–S7, COUT |
 | [`counter4.iclp`](counter4.iclp) | A 4-bit counter, all of `nand2` cells: it goes up by one every time the clock rises. Press **Simulate**, set RST to 1, press **Tick**, set RST back to 0, and tick on | 256 | CLK, RST (back to 0) → Q0–Q3 |
 | [`sky130_pc32.iclp`](sky130_pc32.iclp) | The program counter of a 32-bit CPU, for `sky130`: it adds 4 every time the clock rises. Its schematic is one symbol that stands for 32 cells | 2176 | CLK, RST → PC0–PC31 |
-| [`riscv32.iclp`](riscv32.iclp) | A whole RISC-V processor (RV32I) as a schematic, without a layout. Press **Shift+P** and then **Test My CPU** to run a program on it | 32,320 | CLK, RST |
+| [`riscv32.iclp`](riscv32.iclp) | A whole RISC-V processor (RV32I) as a schematic, without a layout. Press **Shift+P** and then **Test My CPU** to run a program on it, or **Debug My CPU** to see its wires light up in every clock cycle | 32,320 | CLK, RST |
 | [`sky130_inverter.iclp`](sky130_inverter.iclp) | The NOT gate again, drawn for SkyWater's real `sky130` process | 2 | A → Y |
 | [`gf180mcu_inverter.iclp`](gf180mcu_inverter.iclp) | And once more, for GlobalFoundries' real `gf180mcu` process, with 3.3 V transistors | 2 | A → Y |
 

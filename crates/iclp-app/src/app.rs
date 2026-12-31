@@ -9,12 +9,14 @@ use crate::checker::{Checker, FOLLOW_LIMIT, Key as CheckKey, LIVE_LIMIT, WATCH_L
 use crate::compare::Compare;
 use crate::console::{self, Console};
 use crate::cross::{Cross, Lit};
+use crate::debug::Debug;
 use crate::generate::{self, Generate};
+use crate::inside::{self, Inside};
 use crate::labels::{self, Choice};
 use crate::nets::{Highlight, NetView};
 use crate::own::{self, Own};
 use crate::probe::Probe;
-use crate::program::Programs;
+use crate::program::{self, Programs};
 use crate::python::Code;
 use crate::recorder::Recorder;
 use crate::rules::{self, RuleEditor};
@@ -168,6 +170,10 @@ pub struct IclpApp {
     techs: Techs,
     rules: RuleEditor,
     program: Programs,
+    /// The learner's processor, one clock cycle at a time.
+    debug: Debug,
+    /// How the open cell was reached from the symbols around it.
+    inside: Inside,
     /// The program of the lesson.
     practice: Programs,
     palette: Palette,
@@ -280,6 +286,8 @@ impl IclpApp {
             techs: Techs::default(),
             rules: RuleEditor::default(),
             program: Programs::new(None),
+            debug: Debug::default(),
+            inside: Inside::default(),
             practice: Programs::for_lessons(),
             palette,
             session,
@@ -789,6 +797,10 @@ impl IclpApp {
                 | Command::EnterCell
                 | Command::LeaveCell
         );
+        if command == Command::CheckNow && self.debugging() {
+            self.program.cycle_or_pause();
+            return;
+        }
         if edits && self.simulating() {
             // Nobody wants a drawing they can't see to change.
             return;
@@ -838,7 +850,9 @@ impl IclpApp {
                 None => self.session.say("Select a placed cell to edit it"),
             },
             Command::LeaveCell => {
-                self.session.leave();
+                if !self.session.leave() {
+                    self.leave_symbol(1);
+                }
             }
             // One thing at a time: what is being drawn, then the light, then the
             // selection.
@@ -906,7 +920,11 @@ impl IclpApp {
             // In a lesson, you do everything yourself.
             Command::ToggleConsole | Command::RunScript | Command::RunAgain | Command::Record
                 if self.academy.player.is_some() => {}
-            Command::ToggleProgram => self.program.on = true,
+            Command::ToggleProgram => {
+                self.program.on = true;
+                self.program.take_over();
+                self.debug.on = false;
+            }
             Command::ToggleConsole => match self.console.on {
                 true => self.console.on = false,
                 false => self.console.open(),
@@ -1017,6 +1035,22 @@ impl IclpApp {
     /// has nothing to do with what is on show.
     fn run_in_schematic(&mut self, command: Command) -> bool {
         use iclp_schematic::Tool as Symbols;
+        match command {
+            Command::EnterCell => {
+                match self.schematic.chosen_symbol() {
+                    Some(part) => self.enter_symbol(part),
+                    None => self
+                        .session
+                        .say("Select the symbol of a cell to look inside it"),
+                }
+                return true;
+            }
+            Command::LeaveCell => {
+                self.leave_symbol(1);
+                return true;
+            }
+            _ => {}
+        }
         let (view, session) = (&mut self.schematic, &mut self.session);
         match command {
             Command::Undo if view.is_wiring() => view.delete(session),
@@ -1032,8 +1066,6 @@ impl IclpApp {
             Command::Tool(Tool::Wire) => view.set_tool(Symbols::Wire),
             // These are about the layout.
             Command::Tool(_)
-            | Command::EnterCell
-            | Command::LeaveCell
             | Command::CheckNow
             | Command::ToggleTransistors
             | Command::ToggleBoxes
@@ -1046,6 +1078,12 @@ impl IclpApp {
     /// What to light up in the two drawings, and the levels of a simulation.
     fn cross_light(&self) -> (Option<Highlight>, Lit) {
         let (light, mut lit) = self.cross_picked();
+        if self.debugging()
+            && let Some(d) = self.program.debugger()
+        {
+            self.debug.light(&mut lit, d);
+            return (light, lit);
+        }
         if let (true, Some(sim)) = (self.both, self.probe.view()) {
             lit.levels = self.cross.levels(|net| sim.level(net));
         }
@@ -1186,6 +1224,7 @@ impl IclpApp {
     /// Starts simulating, or stops. If another tool is in use, the first press
     /// only takes the probe up again.
     fn toggle_probe(&mut self) {
+        self.debug.on = false;
         if !self.probe.is_on() {
             self.nets.clear();
             self.probe.start();
@@ -1210,6 +1249,7 @@ impl IclpApp {
         let watching = self.nets.is_on()
             || self.nets.transistors
             || self.probe.is_on()
+            || self.shows_debugged_layout()
             || self.compare.on
             || self.both
             || self.slice.is_on();
@@ -1228,10 +1268,11 @@ impl IclpApp {
         if let Some(c) = self.nets.circuit() {
             let lib = self.session.library();
             self.compare.refresh(key, (lib, key.cell), c, &self.tech);
-            if self.both {
+            if self.both || self.shows_debugged_layout() {
                 self.cross.refresh(key, lib, c, &self.tech);
             }
         }
+        self.follow_debugger();
         if let Some(p) = clicked {
             let hidden = |name: &str| self.hidden.contains(name);
             if self.session.tool() == Tool::Probe {
@@ -1245,6 +1286,125 @@ impl IclpApp {
                 self.nets.click(p, tolerance, &self.tech, &hidden);
             }
         }
+    }
+
+    /// Whether the learner's processor is being taken through a program.
+    fn debugging(&self) -> bool {
+        self.debug.on && !self.simulating() && !self.program.on
+    }
+
+    fn shows_debugged_layout(&self) -> bool {
+        self.debugging() && (self.both || !self.schematic.on)
+    }
+
+    /// Finds the wires of the debugger's processor in what is on show.
+    fn follow_debugger(&mut self) {
+        if !self.debugging() {
+            return;
+        }
+        if self.program.debugger().is_none() {
+            self.debug.on = false;
+            return;
+        }
+        let key = self.check_key();
+        let of = self.debug.of.map(|k| k.cell);
+        let path = of.and_then(|c| self.inside.path_from(self.design, &self.session, c));
+        let lib = self.session.library();
+        self.debug.follow(lib, key, path, &self.tech);
+        let has_layout = self.shows_debugged_layout();
+        if let (true, Some(c), Some(d)) = (has_layout, self.nets.circuit(), self.program.debugger())
+        {
+            self.debug
+                .light_layout(c, self.cross.wires(), d, &self.tech);
+        }
+    }
+
+    /// Does what the learner asked of their own processor.
+    fn use_cpu(&mut self, want: program::Want) {
+        let stale = self.debug.is_stale(self.check_key());
+        if want != program::Want::Look || stale {
+            self.try_cpu();
+        }
+        if want == program::Want::Test || self.program.debugger().is_none() {
+            return;
+        }
+        self.program.take_over();
+        self.program.close();
+        self.debug.open();
+        self.probe.stop();
+        self.academy.open = false;
+        self.rules.on = false;
+        self.schematic.on = true;
+        self.show_cpu();
+        self.another_cell();
+    }
+
+    /// Opens the cell of the processor that is being debugged.
+    fn show_cpu(&mut self) {
+        let cell = self.debug.of.map(|k| k.cell);
+        if let Some(cell) = cell.filter(|c| *c != self.session.cell()) {
+            self.session.set_cell(cell);
+            self.schematic.on = true;
+            self.canvas.fit_next_frame();
+        }
+    }
+
+    /// The panel of the debugger.
+    fn debugger_panel(&mut self, ui: &mut egui::Ui) {
+        let place = program::Place {
+            stale: self.debug.is_stale(self.check_key()),
+            inside: self.debug.knows_cell(),
+        };
+        let fade = self.debug.fade;
+        let action = self.program.debugger_panel(ui, place, &mut self.debug.fade);
+        if fade != self.debug.fade {
+            self.debug.again();
+        }
+        match action {
+            None => {}
+            Some(program::Action::Close) => self.debug.on = false,
+            Some(program::Action::ShowProgram) => {
+                self.program.take_over();
+                self.program.on = true;
+                self.debug.on = false;
+            }
+            Some(program::Action::ShowCpu) => self.show_cpu(),
+            Some(program::Action::Refresh) => {
+                self.show_cpu();
+                self.use_cpu(program::Want::Debug);
+                if self.program.debugger().is_none() {
+                    // Why it can't run is said there.
+                    self.debug.on = false;
+                    self.program.on = true;
+                }
+            }
+        }
+    }
+
+    /// Looks inside a symbol of the schematic.
+    fn enter_symbol(&mut self, part: usize) {
+        if self.academy.player.is_some() {
+            self.session
+                .say("In a lesson, only its own drawing is open");
+            return;
+        }
+        match self.inside.enter(self.design, &mut self.session, part) {
+            Ok(()) => self.another_cell(),
+            Err(why) => self.session.say(&why),
+        }
+    }
+
+    /// Goes back out of symbols.
+    fn leave_symbol(&mut self, levels: usize) {
+        if self.inside.leave(self.design, &mut self.session, levels) {
+            self.another_cell();
+        }
+    }
+
+    fn another_cell(&mut self) {
+        self.arrange();
+        self.canvas.fit_next_frame();
+        self.schematic.fit();
     }
 
     /// Keeps the layout in view when the voltages are about to open under it.
@@ -1292,6 +1452,7 @@ impl IclpApp {
     fn slice_panel(&mut self, ui: &mut egui::Ui) {
         // Copied, as the panel may change it.
         let own = self.slice.highlight().cloned();
+        let debugging = self.debugging();
         let look = Look {
             tech: &self.tech,
             lib: self.session.library(),
@@ -1301,7 +1462,10 @@ impl IclpApp {
                 .highlight()
                 .or(self.nets.highlight())
                 .or(own.as_ref()),
-            probe: self.probe.view(),
+            probe: match debugging {
+                true => self.debug.view(),
+                false => self.probe.view(),
+            },
             hidden: &self.hidden,
         };
         match self.slice.panel(ui, &look) {
@@ -1689,6 +1853,7 @@ impl IclpApp {
                  whose schematic has the two memories in it."
             )),
         };
+        self.debug.of = Some(self.check_key());
         self.program.try_on(&name, circuit);
     }
 
@@ -2275,12 +2440,16 @@ impl IclpApp {
                 }
                 ui.separator();
                 let layout = !self.in_schematic();
-                let cell = layout && self.session.selected_cell().is_some();
+                let cell = match layout {
+                    true => self.session.selected_cell().is_some(),
+                    false => self.schematic.chosen_symbol().is_some(),
+                };
                 let enter = egui::Button::new("Edit Placed Cell").shortcut_text("E");
                 if ui.add_enabled(cell, enter).clicked() {
                     commands.push(Command::EnterCell);
                 }
-                let inside = layout && self.session.open_cells().len() > 1;
+                let inside = self.session.open_cells().len() > 1
+                    || self.inside.is_deep(self.design, &self.session);
                 let leave = egui::Button::new("Leave Placed Cell").shortcut_text("Shift+E");
                 if ui.add_enabled(inside, leave).clicked() {
                     commands.push(Command::LeaveCell);
@@ -2534,8 +2703,8 @@ impl IclpApp {
                 if self.programs().is_some_and(|p| p.toolbar(ui)) {
                     commands.push(Command::ToggleProgram);
                 }
-                if self.program.wants_circuit() {
-                    self.try_cpu();
+                if let Some(want) = self.program.wants_circuit() {
+                    self.use_cpu(want);
                 }
                 self.academy_button(ui, commands);
             });
@@ -3032,6 +3201,12 @@ impl eframe::App for IclpApp {
                 .show(ui, |ui| self.academy_panel(ui));
         } else if self.program.on {
             // It has its own panel there.
+        } else if self.debugging() {
+            egui::Panel::right("debugger")
+                .resizable(true)
+                .default_size(330.0)
+                .min_size(300.0)
+                .show(ui, |ui| self.debugger_panel(ui));
         } else if self.rules.on && !self.in_schematic() {
             let shown = egui::Panel::right("rules")
                 .resizable(true)
@@ -3120,8 +3295,18 @@ impl eframe::App for IclpApp {
                     return;
                 }
                 let (light, lit) = self.cross_light();
+                let area = ui.available_rect_before_wrap();
+                let way = self.inside.show(ui.ctx(), area, self.design, &self.session);
                 if self.both || self.schematic.on {
                     self.show_schematic(ui, &lit);
+                }
+                if let Some(part) = self.schematic.take_opened() {
+                    self.enter_symbol(part);
+                }
+                match way {
+                    Some(inside::Action::Leave(levels)) => self.leave_symbol(levels),
+                    Some(inside::Action::Copy(n)) => self.inside.choose_copy(n),
+                    None => {}
                 }
                 if self.schematic.on && !self.both {
                     return;
@@ -3140,7 +3325,9 @@ impl eframe::App for IclpApp {
                 let key = self.check_key();
                 // What differs is told by the transistors' numbers.
                 let comparing = self.compare.highlight().is_some();
+                let debugging = self.debugging();
                 let marks = canvas::Marks {
+                    debugging,
                     violations: self.checker.report().map_or(&[], |r| &r.violations),
                     selected: self.checker.selected(),
                     outdated: !self.checker.busy() && !self.checker.is_current(key),
@@ -3153,13 +3340,15 @@ impl eframe::App for IclpApp {
                         .or(light.as_ref())
                         .or(self.nets.highlight())
                         .or(self.slice.highlight()),
-                    circuit: self
-                        .nets
-                        .circuit()
-                        .filter(|_| self.nets.transistors || self.probe.is_on() || comparing),
+                    circuit: self.nets.circuit().filter(|_| {
+                        self.nets.transistors || self.probe.is_on() || self.debugging() || comparing
+                    }),
                     numbers: comparing && !self.nets.transistors,
                     cut: self.slice.mark(),
-                    probe: self.probe.view(),
+                    probe: match debugging {
+                        true => self.debug.view(),
+                        false => self.probe.view(),
+                    },
                     boxes: &self.boxes,
                     picked: self.nets.picked(),
                     shown: self.console.shown(self.design),
@@ -3853,6 +4042,169 @@ mod tests {
         let levels: Vec<_> = app.cross_light().1.levels.into_values().collect();
         let ones = levels.iter().filter(|l| **l == iclp_sim::Level::One);
         assert_eq!((levels.len(), ones.count()), (4, 3));
+    }
+
+    /// The example processor, whose NAND gate also has a layout.
+    fn with_processor() -> IclpApp {
+        let load = |name: &str| {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/");
+            let file = format!("{folder}{name}.iclp");
+            iclp_io::native::load(file.as_ref()).unwrap().library
+        };
+        let gate = load("nand2");
+        let mut doc = iclp_db::Document::new(load("riscv32"));
+        let from = gate.cell(gate.find_cell("nand2").unwrap()).unwrap();
+        let to = doc.library().find_cell("nand2").unwrap();
+        let mut edit = doc.edit("Draw a gate");
+        for (_, layer, shape) in from.shapes() {
+            let layer = edit.layer(gate.layer_name(layer).unwrap());
+            edit.add_shape(to, layer, shape.clone()).unwrap();
+        }
+        for (_, label) in from.labels() {
+            let layer = edit.layer(gate.layer_name(label.layer).unwrap());
+            let label = iclp_db::Label {
+                layer,
+                ..label.clone()
+            };
+            edit.add_label(to, label).unwrap();
+        }
+        edit.commit();
+        let mut app = app();
+        app.session = EditSession::open(doc.library().clone(), "metal1");
+        app.design += 1;
+        let top = app.session.library().find_cell("riscv32").unwrap();
+        app.session.set_cell(top);
+        app.schematic.open(&app.session);
+        app
+    }
+
+    /// The first symbol of a cell in the open schematic.
+    fn symbol(app: &IclpApp, name: &str) -> usize {
+        let lib = app.session.library();
+        let s = lib.cell(app.session.cell()).unwrap().schematic().unwrap();
+        let is = |p: &iclp_db::SchematicPart| match p.symbol {
+            iclp_db::Symbol::Cell { cell, .. } => lib.cell(cell).unwrap().name() == name,
+            _ => false,
+        };
+        s.parts.iter().position(is).unwrap()
+    }
+
+    #[test]
+    fn a_cpu_is_debugged_with_its_wires_lit() {
+        let mut app = with_processor();
+        app.program
+            .begin("li a0, 5\nadd a1, a0, a0\nadd a2, a1, a0\n");
+        app.program.on = true;
+        app.use_cpu(program::Want::Debug);
+        assert!(app.debugging() && app.schematic.on && !app.program.on);
+        app.follow_nets();
+        let lit = app.cross_light().1;
+        assert!(lit.levels.len() > 100 && lit.active.is_empty() && !lit.fade);
+        app.program.step_cycle();
+        let lit = app.cross_light().1;
+        assert!(lit.fade && !lit.active.is_empty() && lit.active.len() < lit.levels.len());
+
+        // Into the ALU, and on until there is a gate with a layout.
+        let top = app.session.cell();
+        app.enter_symbol(symbol(&app, "alu32"));
+        app.follow_nets();
+        assert!(app.debug.knows_cell());
+        assert_eq!(
+            app.session
+                .library()
+                .cell(app.session.cell())
+                .unwrap()
+                .name(),
+            "alu32"
+        );
+        let lib = app.session.library().clone();
+        let alu = lib.cell(app.session.cell()).unwrap().schematic().unwrap();
+        let wiring = iclp_schematic::Wiring::new(alu, &app.tech);
+        let bus = |app: &IclpApp, name: &str| {
+            let levels = app.cross_light().1.levels;
+            let at = |i| {
+                let name = format!("{name}{i}");
+                wiring
+                    .nets
+                    .iter()
+                    .position(|n| n.name.replace(['[', ']'], "") == name)
+            };
+            (0..32).fold(0_u32, |n, i| {
+                n | u32::from(levels[&at(i).unwrap()] == iclp_sim::Level::One) << i
+            })
+        };
+        // add a1, a0, a0 is there now, and then add a2, a1, a0.
+        assert_eq!([bus(&app, "A"), bus(&app, "B"), bus(&app, "Y")], [5, 5, 10]);
+        app.program.step_cycle();
+        assert_eq!(
+            [bus(&app, "A"), bus(&app, "B"), bus(&app, "Y")],
+            [10, 5, 15]
+        );
+        app.program.step_cycle_back();
+        assert_eq!([bus(&app, "A"), bus(&app, "B"), bus(&app, "Y")], [5, 5, 10]);
+        app.leave_symbol(1);
+        assert_eq!(app.session.cell(), top);
+
+        // What is changed isn't the circuit that runs.
+        app.session
+            .set_schematic("Clear", Default::default())
+            .unwrap();
+        app.follow_nets();
+        assert!(app.debug.is_stale(app.check_key()) && app.cross_light().1.levels.is_empty());
+        app.session.undo();
+        app.follow_nets();
+        app.run(Command::ToggleProgram, &egui::Context::default());
+        assert!(!app.debugging() && app.program.on);
+    }
+
+    #[test]
+    fn the_layout_of_a_gate_shows_what_the_cpu_does() {
+        let mut app = with_processor();
+        app.program.begin("li a0, 5\nadd a1, a0, a0\n");
+        app.use_cpu(program::Want::Debug);
+        // Down through an AND gate in the branch unit or the control unit.
+        let mut way = vec!["nand2".to_owned()];
+        let lib = app.session.library().clone();
+        while way.last().unwrap() != "riscv32" {
+            let cell = lib.find_cell(way.last().unwrap()).unwrap();
+            let above = lib.cells().find(|(_, c)| {
+                let parts = c.schematic().into_iter().flat_map(|s| &s.parts);
+                let mut cells = parts.map(|p| &p.symbol);
+                cells.any(|s| matches!(s, iclp_db::Symbol::Cell { cell: c, .. } if *c == cell))
+            });
+            way.push(above.unwrap().1.name().to_owned());
+        }
+        for name in way.iter().rev().skip(1) {
+            app.enter_symbol(symbol(&app, name));
+        }
+        app.both = true;
+        app.follow_nets();
+        assert!(app.debug.knows_cell(), "{way:?}");
+        let cell = lib.cell(lib.find_cell("nand2").unwrap()).unwrap();
+        let mut seen = BTreeSet::new();
+        for _ in 0..3 {
+            let view = app.debug.view().unwrap();
+            let level = |name: &str| {
+                let mut labels = cell.labels();
+                let id = labels.find(|(_, l)| l.text == name).unwrap().0;
+                view.label(id).unwrap().bit().unwrap()
+            };
+            let [a, b, y] = ["A", "B", "Y"].map(level);
+            assert_eq!(y, !(a && b));
+            assert!(level("VDD") && !level("GND"));
+            // The schematic beside it says the same.
+            let s = cell.schematic().unwrap();
+            let wiring = iclp_schematic::Wiring::new(s, &app.tech);
+            let at = wiring.nets.iter().position(|n| n.name == "Y").unwrap();
+            assert_eq!(app.cross_light().1.levels[&at].bit(), Some(y));
+            seen.insert((a, b));
+            app.program.step_cycle();
+            app.follow_nets();
+        }
+        assert!(!seen.is_empty());
+        // The transistors are switched as well.
+        let circuit = app.nets.circuit().unwrap();
+        assert_eq!(circuit.transistors.len(), 4);
     }
 
     // ------------------------------------------------- Python (ADR-019)

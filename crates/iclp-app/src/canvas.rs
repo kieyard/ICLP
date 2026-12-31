@@ -121,6 +121,8 @@ pub struct Marks<'a> {
     /// Where the layout is cut to be seen from the side, and the place along it
     /// that is being pointed at there.
     pub cut: Option<(iclp_extract::Cut, Option<i64>)>,
+    /// The levels come from a processor that runs a program.
+    pub debugging: bool,
     /// The levels of the wires, while simulating.
     pub probe: Option<probe::View<'a>>,
     /// Which placed cells are black boxes.
@@ -355,7 +357,7 @@ impl Canvas {
             .and_then(|c| self.draw_transistors(&painter, rect, c, marks, palette, pointer));
         self.draw_pins(&painter, rect, session, marks, palette, hidden, pointer);
         self.draw_labels(&painter, rect, session, palette, hidden, marks.probe);
-        if marks.probe.is_some() && marks.net.is_none() {
+        if marks.probe.is_some() && marks.net.is_none() && !marks.debugging {
             let text = match session.tool() {
                 Tool::Probe => "Simulating  ·  click an input to switch it  ·  Esc to stop",
                 _ => "Simulating  ·  P to use the probe again",
@@ -759,15 +761,15 @@ impl Canvas {
         hidden: &BTreeSet<String>,
     ) {
         let shown = |layer| !hidden.contains(tech.layer_name(layer));
-        let outlines = view.outlines().filter(|(_, layer, _)| shown(*layer));
-        let outlines = outlines.flat_map(|(level, _, outline)| {
-            let line = Stroke::new(1.5, probe::color(level));
+        let outlines = view.outlines().filter(|(_, layer, ..)| shown(*layer));
+        let outlines = outlines.flat_map(|(level, _, outline, strong)| {
+            let line = Stroke::new(1.5, probe::color(level).gamma_multiply(strong));
             outline.iter().map(move |e| (e, line))
         });
         let edges = self.edges(rect, outlines);
         let strength = if edges.is_some() { 0.4 } else { 0.8 };
         let mut fill = egui::Mesh::default();
-        for (level, layer, area) in view.rects() {
+        for (level, layer, area, strong) in view.rects() {
             let r = self.screen_rect(rect, area);
             let is_speck = r.width().max(r.height()) < SPECK;
             if !shown(layer) || !r.intersects(rect) || is_speck {
@@ -775,7 +777,7 @@ impl Canvas {
             }
             match level {
                 Level::One | Level::Zero => {
-                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(strength));
+                    fill.add_colored_rect(r, probe::color(level).gamma_multiply(strength * strong));
                 }
                 Level::Floating => {}
                 _ if edges.is_none() => {
@@ -1593,6 +1595,7 @@ mod tests {
             };
             let mut output = self.ctx.run_ui(input, |ui| {
                 let marks = Marks {
+                    debugging: false,
                     violations: &self.violations,
                     selected: None,
                     outdated: false,
@@ -1729,6 +1732,7 @@ mod tests {
         });
         let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
         let marks = Marks {
+            debugging: false,
             violations: &h.violations,
             selected: Some(0),
             outdated: false,

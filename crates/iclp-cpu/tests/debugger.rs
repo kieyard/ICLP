@@ -119,8 +119,15 @@ fn a_mistake_can_be_looked_at() {
     let now = d.cpu().present().unwrap();
     assert_eq!((now.number, now.pc), (m.cycle, Some(m.pc)));
     assert_eq!(now.register, Some((11, 0x1000)));
+    // What led to it is still there, and it wasn't written.
+    assert!(look(&d).changed > 0);
+    assert_eq!(d.last().unwrap().register, Some((10, 5)));
+    assert_eq!(d.cpu().register(11), None);
+    let was = look(&d);
     assert!(d.step_back());
-    assert_eq!(d.outcome(), None);
-    assert!(d.step());
+    assert_eq!((d.outcome(), d.cpu().present().unwrap().number), (None, 1));
+    assert!(!d.step_back());
+    assert!(d.step() && d.outcome().is_none() && d.step());
+    assert!(look(&d) == was);
     assert!(matches!(d.outcome(), Some(Outcome::Wrong(n)) if *n == m));
 }

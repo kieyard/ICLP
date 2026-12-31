@@ -54,9 +54,18 @@ impl Debugger {
             self.thin_out();
         }
         let sim = self.cpu.circuit();
-        self.before = (0..sim.wires()).map(|n| sim.level(n)).collect();
-        self.last = self.cpu.step();
+        let levels = (0..sim.wires()).map(|n| sim.level(n)).collect();
+        let last = self.cpu.step();
+        // The clock doesn't rise in a cycle that goes wrong, so nothing was written
+        // and the wires are the same.
+        if !self.is_wrong() {
+            (self.before, self.last) = (levels, last);
+        }
         true
+    }
+
+    fn is_wrong(&self) -> bool {
+        matches!(self.cpu.outcome(), Some(Outcome::Wrong(_)))
     }
 
     /// Forgets states that are close together but long ago.
@@ -73,9 +82,12 @@ impl Debugger {
         }
     }
 
-    /// Takes the last clock cycle back. Returns false if there is none.
+    /// Goes back to the clock cycle before this one. Returns false if this is the
+    /// first.
     pub fn step_back(&mut self) -> bool {
-        let Some(to) = self.cpu.cycles().checked_sub(1) else {
+        // A cycle that went wrong counts already, but it is still the one on show.
+        let one = 1 + u64::from(self.is_wrong());
+        let Some(to) = self.cpu.cycles().checked_sub(one) else {
             return false;
         };
         // One more, as the cycle before says what has changed since.

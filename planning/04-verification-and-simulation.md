@@ -179,7 +179,10 @@ need it are ignored there, and are run with
   logic simulation of the learner's datapath, and step cycle by cycle, watching
   register values, the PC and memory. ✅ The runner is in `iclp-cpu`: **Test My CPU** on the program
   screen, and `iclp-cli run PROGRAM --on CIRCUIT`. It plays the two memories, and gives the registers
-  their first values by feeding the CPU instructions. Stepping through cycles comes with the debugger.
+  their first values by feeding the CPU instructions. ✅ **Debug My CPU** goes through the program one
+  clock cycle at a time, forwards and backwards, beside the CPU's schematic or layout. Wires that
+  have just changed stand out. A double click on a symbol looks inside it, down to one gate and its
+  transistors. When a test goes wrong, **Show Me on My CPU** opens the cycle in which it did.
 - **Reference model:** a built-in RV32I instruction-set simulator runs the same program. A
   mismatch shows exactly which instruction and cycle diverged. ✅ The simulator and its
   assembler are in `iclp-riscv`; `scripts/check_riscv_with_gnu.py` compares both with GNU's
