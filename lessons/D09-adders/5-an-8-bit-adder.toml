@@ -2,6 +2,7 @@
 
 [lesson]
 id = "D09.5"
+edition = 2
 title = "An 8-bit adder"
 module = "Building adders"
 minutes = 30

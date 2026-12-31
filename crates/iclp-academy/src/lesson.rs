@@ -22,6 +22,9 @@ pub struct Lesson {
     /// What a learner's progress is kept under. It stays the same if the lesson moves
     /// and gets another id, so that nobody loses what they have finished.
     pub key: String,
+    /// Goes up when the lesson has changed so much that it's worth doing again.
+    /// Whoever finished an earlier edition sees that it was updated.
+    pub edition: u32,
     /// Title.
     pub title: String,
     /// The module it belongs to, e.g. `"Welcome to chip design"`.
@@ -468,11 +471,18 @@ struct RawFile {
     step: Vec<RawStep>,
 }
 
+/// The edition of a lesson that doesn't say.
+fn first() -> u32 {
+    1
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawLesson {
     id: String,
     key: Option<String>,
+    #[serde(default = "first")]
+    edition: u32,
     title: String,
     module: String,
     minutes: u32,
@@ -1602,6 +1612,7 @@ impl Lesson {
         Ok(Lesson {
             key: raw.lesson.key.unwrap_or_else(|| raw.lesson.id.clone()),
             id: raw.lesson.id,
+            edition: raw.lesson.edition,
             title: raw.lesson.title,
             module: raw.lesson.module,
             minutes: raw.lesson.minutes,

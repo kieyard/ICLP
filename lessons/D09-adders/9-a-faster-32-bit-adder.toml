@@ -3,6 +3,7 @@
 [lesson]
 id = "D09.9"
 key = "D09.7"
+edition = 2
 title = "A faster 32-bit adder"
 module = "Building adders"
 minutes = 35

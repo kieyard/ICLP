@@ -3,6 +3,7 @@
 [lesson]
 id = "D09.8"
 key = "D09.6"
+edition = 2
 title = "32 bits and the carry"
 module = "Building adders"
 minutes = 40

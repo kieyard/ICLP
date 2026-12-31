@@ -366,20 +366,52 @@ fn every_problem_in_a_lesson_file_is_listed() {
 
 #[test]
 fn progress_survives_a_round_trip() {
+    let lessons = bundled();
+    let lesson = |id: &str| lessons.iter().find(|l| l.id == id).unwrap();
     let mut p = Progress::default();
-    p.reach("A00.3", 2);
-    p.reach("A00.4", 1);
-    p.finish("A00.3");
+    p.reach(lesson("A00.3"), 2);
+    p.reach(lesson("A00.4"), 1);
+    p.reach(lesson("D09.9"), 3);
+    p.finish(lesson("A00.3"));
+    p.finish(lesson("D09.8"));
     p.rules_met.insert("metal1.spacing".into());
     let back = Progress::from_text(&p.to_text()).unwrap();
     assert_eq!(back, p);
     assert!(back.finished.contains("A00.3") && !back.reached.contains_key("A00.3"));
+    assert_eq!(back.resume(lesson("D09.9")), Some(3));
     // From a newer version, or empty.
     assert_eq!(
         Progress::from_text("streak = 4").unwrap(),
         Progress::default()
     );
     assert!(Progress::from_text("finished = 3").is_err());
+}
+
+#[test]
+fn a_lesson_that_changed_says_so_until_it_is_finished_again() {
+    let old = bundled().swap_remove(3);
+    let new = Lesson {
+        edition: old.edition + 1,
+        ..old.clone()
+    };
+    let mut p = Progress::default();
+    // Nobody has to know who hasn't been there yet, or only had a look.
+    assert!(!p.updated(&new));
+    p.reach(&old, 0);
+    assert!(!p.updated(&new));
+    // Left in the middle: the steps are no longer the same.
+    p.reach(&old, 2);
+    assert_eq!((p.resume(&old), p.updated(&old)), (Some(2), false));
+    assert_eq!((p.resume(&new), p.updated(&new)), (None, true));
+    // Finished: it stays finished.
+    p.finish(&old);
+    assert!(!p.updated(&old));
+    assert!(p.updated(&new) && p.has_finished(&new));
+    // A look at the new one isn't enough, but doing it is.
+    p.reach(&new, 1);
+    assert!(p.updated(&new) && p.resume(&new) == Some(1));
+    p.finish(&new);
+    assert!(!p.updated(&new) && p.has_finished(&new));
 }
 
 const TRY_IT: &str = r#"

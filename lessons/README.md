@@ -146,6 +146,10 @@ The learner's progress is kept under the lesson's `id`. If a finished lesson mov
 the tick, or another lesson gets it. A new lesson that takes over an `id` needs a `key` of its own, such as
 `key = "D09.faster-8"`. Each `key` can be there only once.
 
+If you change a lesson so much that it's worth doing again, count its `edition` up: `edition = 2`. It's 1
+if the lesson doesn't say. Whoever finished it before keeps the tick, and sees **updated** next to it until
+they've done it again. For a typo or a clearer sentence, leave it as it is.
+
 A drawing is a list of these. Positions are in lambda, or in micrometres in a lesson with
 `technology = "sky130"`:
 
