@@ -207,7 +207,8 @@ Split in two, like M4 and M5. Each chunk is one pull request, or two for the big
    shows the registers and the instruction, and lights up the active wires in the schematic and the
    layout. ✅ Done. Symbols in a schematic can now be opened to look inside them.
 3. **Lessons F14.1–F14.5:** fetch, decode, the control unit, execute and write-back, with a helper
-   that turns a truth table into gates.
+   that turns a truth table into gates. ✅ Done. Learners end with a processor that runs every
+   instruction of RV32I, as a schematic. Its layout follows in F14.8.
 4. **Lessons F14.6–F14.10:** the first program, tests of every instruction, the physical layout, and
    the fastest clock.
 5. **Lessons F15:** pipelining, in two halves.

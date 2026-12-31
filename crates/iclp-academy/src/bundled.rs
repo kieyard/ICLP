@@ -132,6 +132,11 @@ lessons![
     "E13-riscv-isa/7-writing-real-programs.toml",
     "E13-riscv-isa/8-from-c-to-risc-v.toml",
     "E13-riscv-isa/9-recap.toml",
+    "F14-single-cycle-riscv/1-the-big-picture.toml",
+    "F14-single-cycle-riscv/2-fetch.toml",
+    "F14-single-cycle-riscv/3-decode.toml",
+    "F14-single-cycle-riscv/4-the-control-unit.toml",
+    "F14-single-cycle-riscv/5-execute-memory-write-back.toml",
 ];
 
 /// Loads the lessons built into ICLP.

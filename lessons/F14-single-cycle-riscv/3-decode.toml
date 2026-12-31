@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "F14.3"
+title = "Decode"
+module = "A single-cycle CPU"
+minutes = 45
+technology = "sky130"
+cpu = """
+Your processor learns to take an instruction apart.
+"""
+
+[[step]]
+kind = "read"
+title = "Bits that go nowhere special"
+text = """
+In E13, you took instructions apart by hand. In a chip, that costs nothing: the wires just go to the right place.
+
+- `I[19:15]` says which register goes to **A**
+- `I[24:20]` says which goes to **B**
+- `I[11:7]` says which gets the result
+
+No gates at all. That is why these fields are always in the same place.
+"""
+
+[[step]]
+kind = "quiz"
+title = "What if there is none?"
+text = """
+`addi` has no second register. But I[24:20] still goes to the register file. What happens?
+"""
+
+[[step.choice]]
+text = "The program stops"
+reply = "Nothing checks it."
+
+[[step.choice]]
+text = "It reads some register, and nobody uses it"
+right = true
+reply = "Right. Reading does no harm. Later, a multiplexer takes the number instead."
+
+[[step.choice]]
+text = "It reads x0"
+reply = "Those bits are a part of the number, so it can be any register."
+
+[[step]]
+kind = "read"
+title = "The number inside"
+text = """
+The number in an instruction is harder. It is in another place for every format:
+
+- **I**: `I[31:20]`
+- **S**: `I[31:25]`, then `I[11:7]`
+- **B**: like S, but with two bits moved, and a 0 at the end
+- **U**: `I[31:12]`, then twelve zeros
+- **J**: many pieces, and a 0 at the end
+
+So you need all five, and multiplexers to choose. Here they are in a chain: each one can put its own number in place of the one before.
+"""
+view = "schematic"
+start = [
+    { spare = "mux2" }, { symbol = "mux2", at = [0, 0], copies = 32 }, { wire = [[-18, 2], [-3, 2]] },
+    { name = "GND*20,I[31:20]", at = [-18, 2] }, { wire = [[-18, 0], [-3, 0]] },
+    { name = "I31*20,I[31:25],I[11:7]", at = [-18, 0] }, { wire = [[-18, -2], [-3, -2]] },
+    { name = "STORE*32", at = [-18, -2] }, { wire = [[3, 0], [5, 0]] }, { name = "P[31:0]", at = [5, 0] },
+    { symbol = "mux2", at = [0, -9], copies = 32 }, { wire = [[-22, -7], [-3, -7]] },
+    { name = "P[31:0]", at = [-22, -7] }, { wire = [[-22, -9], [-3, -9]] },
+    { name = "I31*20,I7,I[30:25],I[11:8],GND", at = [-22, -9] }, { wire = [[-22, -11], [-3, -11]] },
+    { name = "BRANCH*32", at = [-22, -11] }, { wire = [[3, -9], [5, -9]] }, { name = "Q[31:0]", at = [5, -9] },
+    { symbol = "mux2", at = [0, -18], copies = 32 }, { wire = [[-23, -16], [-3, -16]] },
+    { name = "Q[31:0]", at = [-23, -16] }, { wire = [[-23, -18], [-3, -18]] },
+    { name = "I31*12,I[19:12],I20,I[30:21],GND", at = [-23, -18] }, { wire = [[-23, -20], [-3, -20]] },
+    { name = "JAL*32", at = [-23, -20] }, { wire = [[3, -18], [5, -18]] }, { name = "R[31:0]", at = [5, -18] },
+    { symbol = "mux2", at = [0, -27], copies = 32 }, { wire = [[-14, -25], [-3, -25]] },
+    { name = "R[31:0]", at = [-14, -25] }, { wire = [[-14, -27], [-3, -27]] },
+    { name = "I[31:12],GND*12", at = [-14, -27] }, { wire = [[-14, -29], [-3, -29]] },
+    { name = "UPPER*32", at = [-14, -29] }, { wire = [[3, -27], [5, -27]] },
+    { pin = "IMM[31:0]", at = [5, -27], flip = true }, { pin = "I[31:7]", at = [-38, 1] },
+    { pin = "STORE", at = [-38, -2] }, { pin = "BRANCH", at = [-38, -5] }, { pin = "JAL", at = [-38, -8] },
+    { pin = "UPPER", at = [-38, -11] },
+]
+
+[[step]]
+kind = "draw"
+title = "Minus one is 4095?"
+text = """
+This one has a mistake. For `addi x1, x0, -1`, it gives 4095.
+
+The number has 12 bits: all of them are 1. Somebody has filled the other 20 with zeros. They should be copies of the sign, which is `I31`. That is **sign extension**.
+
+Double-click the name `GND*20,I[31:20]`, and make it `I31*20,I[31:20]`.
+"""
+view = "schematic"
+check = ["immediate(formats='I')"]
+solution = [
+    { spare = "mux2" }, { symbol = "mux2", at = [0, 0], copies = 32 }, { wire = [[-18, 2], [-3, 2]] },
+    { name = "I31*20,I[31:20]", at = [-18, 2] }, { wire = [[-18, 0], [-3, 0]] },
+    { name = "I31*20,I[31:25],I[11:7]", at = [-18, 0] }, { wire = [[-18, -2], [-3, -2]] },
+    { name = "STORE*32", at = [-18, -2] }, { wire = [[3, 0], [5, 0]] }, { name = "P[31:0]", at = [5, 0] },
+    { symbol = "mux2", at = [0, -9], copies = 32 }, { wire = [[-22, -7], [-3, -7]] },
+    { name = "P[31:0]", at = [-22, -7] }, { wire = [[-22, -9], [-3, -9]] },
+    { name = "I31*20,I7,I[30:25],I[11:8],GND", at = [-22, -9] }, { wire = [[-22, -11], [-3, -11]] },
+    { name = "BRANCH*32", at = [-22, -11] }, { wire = [[3, -9], [5, -9]] }, { name = "Q[31:0]", at = [5, -9] },
+    { symbol = "mux2", at = [0, -18], copies = 32 }, { wire = [[-23, -16], [-3, -16]] },
+    { name = "Q[31:0]", at = [-23, -16] }, { wire = [[-23, -18], [-3, -18]] },
+    { name = "I31*12,I[19:12],I20,I[30:21],GND", at = [-23, -18] }, { wire = [[-23, -20], [-3, -20]] },
+    { name = "JAL*32", at = [-23, -20] }, { wire = [[3, -18], [5, -18]] }, { name = "R[31:0]", at = [5, -18] },
+    { symbol = "mux2", at = [0, -27], copies = 32 }, { wire = [[-14, -25], [-3, -25]] },
+    { name = "R[31:0]", at = [-14, -25] }, { wire = [[-14, -27], [-3, -27]] },
+    { name = "I[31:12],GND*12", at = [-14, -27] }, { wire = [[-14, -29], [-3, -29]] },
+    { name = "UPPER*32", at = [-14, -29] }, { wire = [[3, -27], [5, -27]] },
+    { pin = "IMM[31:0]", at = [5, -27], flip = true }, { pin = "I[31:7]", at = [-38, 1] },
+    { pin = "STORE", at = [-38, -2] }, { pin = "BRANCH", at = [-38, -5] }, { pin = "JAL", at = [-38, -8] },
+    { pin = "UPPER", at = [-38, -11] },
+]
+hint = "It is the name on input A of the first multiplexer. You can also select it and change it in the panel."
+
+[[step]]
+kind = "draw"
+title = "Stores and branches"
+text = """
+Now the two names are gone where the numbers for S and B come in. Fill them in:
+
+- S: `I31*20,I[31:25],I[11:7]`
+- B: `I31*20,I7,I[30:25],I[11:8],GND`
+
+In B, the last bit is always 0, because instructions are never at an odd address. So bit I7 was free for something better.
+"""
+view = "schematic"
+start = [
+    { spare = "mux2" }, { symbol = "mux2", at = [0, 0], copies = 32 }, { wire = [[-18, 2], [-3, 2]] },
+    { name = "I31*20,I[31:20]", at = [-18, 2] }, { wire = [[-18, 0], [-3, 0]] }, { wire = [[-18, -2], [-3, -2]] },
+    { name = "STORE*32", at = [-18, -2] }, { wire = [[3, 0], [5, 0]] }, { name = "P[31:0]", at = [5, 0] },
+    { symbol = "mux2", at = [0, -9], copies = 32 }, { wire = [[-22, -7], [-3, -7]] },
+    { name = "P[31:0]", at = [-22, -7] }, { wire = [[-22, -9], [-3, -9]] }, { wire = [[-22, -11], [-3, -11]] },
+    { name = "BRANCH*32", at = [-22, -11] }, { wire = [[3, -9], [5, -9]] }, { name = "Q[31:0]", at = [5, -9] },
+    { symbol = "mux2", at = [0, -18], copies = 32 }, { wire = [[-23, -16], [-3, -16]] },
+    { name = "Q[31:0]", at = [-23, -16] }, { wire = [[-23, -18], [-3, -18]] },
+    { name = "I31*12,I[19:12],I20,I[30:21],GND", at = [-23, -18] }, { wire = [[-23, -20], [-3, -20]] },
+    { name = "JAL*32", at = [-23, -20] }, { wire = [[3, -18], [5, -18]] }, { name = "R[31:0]", at = [5, -18] },
+    { symbol = "mux2", at = [0, -27], copies = 32 }, { wire = [[-14, -25], [-3, -25]] },
+    { name = "R[31:0]", at = [-14, -25] }, { wire = [[-14, -27], [-3, -27]] },
+    { name = "I[31:12],GND*12", at = [-14, -27] }, { wire = [[-14, -29], [-3, -29]] },
+    { name = "UPPER*32", at = [-14, -29] }, { wire = [[3, -27], [5, -27]] },
+    { pin = "IMM[31:0]", at = [5, -27], flip = true }, { pin = "I[31:7]", at = [-38, 1] },
+    { pin = "STORE", at = [-38, -2] }, { pin = "BRANCH", at = [-38, -5] }, { pin = "JAL", at = [-38, -8] },
+    { pin = "UPPER", at = [-38, -11] },
+]
+check = ["immediate(formats='I S B U J')"]
+solution = [
+    { spare = "mux2" }, { symbol = "mux2", at = [0, 0], copies = 32 }, { wire = [[-18, 2], [-3, 2]] },
+    { name = "I31*20,I[31:20]", at = [-18, 2] }, { wire = [[-18, 0], [-3, 0]] },
+    { name = "I31*20,I[31:25],I[11:7]", at = [-18, 0] }, { wire = [[-18, -2], [-3, -2]] },
+    { name = "STORE*32", at = [-18, -2] }, { wire = [[3, 0], [5, 0]] }, { name = "P[31:0]", at = [5, 0] },
+    { symbol = "mux2", at = [0, -9], copies = 32 }, { wire = [[-22, -7], [-3, -7]] },
+    { name = "P[31:0]", at = [-22, -7] }, { wire = [[-22, -9], [-3, -9]] },
+    { name = "I31*20,I7,I[30:25],I[11:8],GND", at = [-22, -9] }, { wire = [[-22, -11], [-3, -11]] },
+    { name = "BRANCH*32", at = [-22, -11] }, { wire = [[3, -9], [5, -9]] }, { name = "Q[31:0]", at = [5, -9] },
+    { symbol = "mux2", at = [0, -18], copies = 32 }, { wire = [[-23, -16], [-3, -16]] },
+    { name = "Q[31:0]", at = [-23, -16] }, { wire = [[-23, -18], [-3, -18]] },
+    { name = "I31*12,I[19:12],I20,I[30:21],GND", at = [-23, -18] }, { wire = [[-23, -20], [-3, -20]] },
+    { name = "JAL*32", at = [-23, -20] }, { wire = [[3, -18], [5, -18]] }, { name = "R[31:0]", at = [5, -18] },
+    { symbol = "mux2", at = [0, -27], copies = 32 }, { wire = [[-14, -25], [-3, -25]] },
+    { name = "R[31:0]", at = [-14, -25] }, { wire = [[-14, -27], [-3, -27]] },
+    { name = "I[31:12],GND*12", at = [-14, -27] }, { wire = [[-14, -29], [-3, -29]] },
+    { name = "UPPER*32", at = [-14, -29] }, { wire = [[3, -27], [5, -27]] },
+    { pin = "IMM[31:0]", at = [5, -27], flip = true }, { pin = "I[31:7]", at = [-38, 1] },
+    { pin = "STORE", at = [-38, -2] }, { pin = "BRANCH", at = [-38, -5] }, { pin = "JAL", at = [-38, -8] },
+    { pin = "UPPER", at = [-38, -11] },
+]
+hint = "They go on input B of the first two multiplexers. STORE chooses the first, and BRANCH the second."
+keep = "my_immediate"
+
+[[step]]
+kind = "quiz"
+title = "Always the same bit"
+text = """
+In every format, the sign is in I31. Why did they do that?
+"""
+
+[[step.choice]]
+text = "It looks tidy"
+reply = "It does. But there is a better reason."
+
+[[step.choice]]
+text = "Programs get shorter"
+reply = "They are 32 bits for each instruction either way."
+
+[[step.choice]]
+text = "Its copies need no multiplexer"
+right = true
+reply = "Right. That wire goes to 20 places, and it is ready before anybody knows the format."
+
+[[step]]
+kind = "read"
+title = "What you know now"
+text = """
+- Taking an instruction apart is mostly wiring.
+- The number is in another place for each format, so multiplexers choose.
+- Sign extension copies the highest bit, so that -1 stays -1.
+
+`my_immediate` is in **My Library**. But who sets STORE, BRANCH, JAL and UPPER?
+"""

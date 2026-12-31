@@ -253,6 +253,7 @@ rather than in the layout editor:
 - PN junction depletion region vs applied voltage
 - MOSFET I–V curves with a draggable gate voltage
 - Lithography blur demo (feature size vs wavelength)
+- What each instruction uses in a single-cycle CPU ✅
 - Logic gate truth table playground (each row links to its state-flow diagram)
 - Binary/hex converter and adder visualiser
 - RISC-V instruction encoder/decoder

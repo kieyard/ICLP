@@ -3,6 +3,7 @@
 //! layout: a circuit, the resistance of a wire, and so on. This module does
 //! the sums; the app draws the pictures.
 
+pub mod cpu;
 pub mod devices;
 pub mod factory;
 pub mod logic;
@@ -69,6 +70,8 @@ pub enum SimKind {
     Factories,
     /// Test structures with different gaps, and how many of them fail.
     Combs,
+    /// What an instruction needs in a processor.
+    Datapath,
 }
 
 /// What kind of knob a control is.
@@ -172,7 +175,7 @@ const SWITCHED_NF: f64 = 5.0;
 
 impl SimKind {
     /// Every simulation with its name in lesson files.
-    pub const ALL: [(&'static str, SimKind); 28] = [
+    pub const ALL: [(&'static str, SimKind); 29] = [
         ("circuit", SimKind::Circuit),
         ("wire", SimKind::Wire),
         ("rc", SimKind::Rc),
@@ -201,11 +204,13 @@ impl SimKind {
         ("lambda", SimKind::Lambda),
         ("factories", SimKind::Factories),
         ("combs", SimKind::Combs),
+        ("datapath", SimKind::Datapath),
     ];
 
     /// What the learner can change.
     pub fn controls(self) -> &'static [Control] {
         match self {
+            SimKind::Datapath => const { &[choice("instruction", "Instruction", &cpu::NAMES)] },
             SimKind::Circuit => {
                 const {
                     &[
@@ -502,6 +507,25 @@ impl SimKind {
             },
         };
         match self {
+            SimKind::Datapath => {
+                let used = cpu::used(v[0] as usize);
+                let has = |b: cpu::Block| used.contains(&b);
+                let memory = match v[0] as usize {
+                    cpu::LOAD => 1.0,
+                    cpu::STORE => 2.0,
+                    _ => 0.0,
+                };
+                vec![
+                    on_off("writes", "Writes to a register", has(cpu::Block::Back)),
+                    Reading {
+                        name: "memory",
+                        label: "Data memory",
+                        value: memory,
+                        text: ["not used", "is read", "is written"][memory as usize].into(),
+                    },
+                    on_off("jumps", "Can go somewhere else", has(cpu::Block::Target)),
+                ]
+            }
             SimKind::Circuit => {
                 let current = v[0] / v[1];
                 vec![

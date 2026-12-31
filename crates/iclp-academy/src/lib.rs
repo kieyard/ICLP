@@ -23,7 +23,7 @@ pub mod sim;
 mod task;
 
 pub use bundled::{LESSON_FILES, bundled};
-pub use check::{Check, Design, Tracing};
+pub use check::{Check, CpuCheck, Design, Tracing};
 pub use code::{ProgramTask, Screen, Try, parse_instruction};
 pub use layout::{Layout, Name, Placed, Sign};
 pub use lesson::{

@@ -8,6 +8,7 @@ use iclp_db::{Array, Label, MOST_WIRES, SchematicPart, Segment, Symbol, is_wire_
 use iclp_extract::Known;
 use iclp_geom::{Orientation, Point, Rect, Transform};
 use iclp_riscv::Instruction;
+use iclp_schematic::Table;
 use iclp_tech::Technology;
 use iclp_tech::own::{ExampleText, LayerText, RuleText};
 use serde::Deserialize;
@@ -54,6 +55,8 @@ pub struct Step {
     /// Once the step is done, offer to keep the cell in My Library under this
     /// name.
     pub keep: Option<String>,
+    /// A truth table to turn into gates, which may have mistakes in it.
+    pub table: Option<Table>,
     /// What the learner does.
     pub kind: StepKind,
 }
@@ -321,9 +324,13 @@ enum RawItem {
     Wire(RawWire),
 }
 
-/// Whether this names a wire that isn't a supply.
+/// Whether this names a wire that isn't a supply, for a symbol.
 fn is_pin(item: &RawItem) -> bool {
-    matches!(item, RawItem::Label(l) if !["VDD", "GND"].contains(&l.label.as_str()))
+    match item {
+        RawItem::Label(l) => !["VDD", "GND"].contains(&l.label.as_str()),
+        RawItem::Pin(_) => true,
+        _ => false,
+    }
 }
 
 /// A cell that is there to be placed.
@@ -502,6 +509,7 @@ enum RawStep {
         #[serde(default)]
         generator: bool,
         keep: Option<String>,
+        table: Option<String>,
     },
     Mistake {
         title: String,
@@ -1135,6 +1143,7 @@ impl Loader<'_> {
     fn step(&mut self, raw: RawStep) -> Step {
         let mut shown = false;
         let mut kept = None;
+        let mut table = None;
         let mut seen = View::default();
         let mut screen = None;
         let (title, text, start, kind) = match raw {
@@ -1164,10 +1173,18 @@ impl Loader<'_> {
                 hint,
                 generator,
                 keep,
+                table: given,
             } => {
                 seen = view;
                 shown = netlist;
                 kept = keep;
+                table = given.and_then(|t| match Table::parse(&t) {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        self.problem(format!("in the table, {e}"));
+                        None
+                    }
+                });
                 let ghost = Box::new(self.ghost(ghost));
                 let checks = self.checks(&check, &ghost);
                 if check.is_empty() {
@@ -1500,6 +1517,7 @@ impl Loader<'_> {
             view: seen,
             netlist: shown,
             keep: kept,
+            table,
             kind,
         }
     }

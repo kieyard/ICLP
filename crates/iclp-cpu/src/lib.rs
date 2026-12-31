@@ -11,12 +11,13 @@
 //! finishes them in order. How many it takes is measured before the program starts,
 //! while the registers get the values that they begin with.
 //!
-//! [`Debugger`] goes through a program one clock cycle at a time, and back again.
+//! [`parts`] tests what isn't a whole processor yet. [`Debugger`] goes through a program one clock cycle at a time, and back again.
 
 mod circuit;
 mod cpu;
 mod debugger;
 mod expect;
+pub mod parts;
 mod ports;
 
 pub use circuit::Circuit;

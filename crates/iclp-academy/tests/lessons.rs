@@ -917,6 +917,20 @@ fn cells_worth_keeping_are_finished() {
                 _ => lesson.layout_at(i),
             };
             let (lib, cell) = layout.to_library(&tech);
+            assert!(name.starts_with("my_"), "{at}: {name}");
+            names.push(name.clone());
+            if lib.bbox(cell).is_none() {
+                // The parts of the processor only have a schematic at first.
+                let drawn = lib.cell(cell).unwrap().schematic();
+                let drawn = drawn.unwrap_or_else(|| panic!("{at}: empty"));
+                let wiring = iclp_schematic::Wiring::new(drawn, &tech);
+                let odd: Vec<&str> = wiring.problems.iter().map(|p| p.text.as_str()).collect();
+                assert!(odd.is_empty(), "{at}: {odd:?}");
+                let is_pin =
+                    |p: &iclp_db::SchematicPart| matches!(p.symbol, iclp_db::Symbol::Pin(_));
+                assert!(drawn.parts.iter().any(is_pin), "{at}: no pins");
+                continue;
+            }
             let report = iclp_drc::check(&lib, cell, &tech).unwrap();
             assert!(
                 report.violations.is_empty(),
@@ -940,8 +954,6 @@ fn cells_worth_keeping_are_finished() {
             .iter()
             .any(|p| pins.contains(p));
             assert!(out, "{at}: no output");
-            assert!(name.starts_with("my_"), "{at}: {name}");
-            names.push(name.clone());
         }
     }
     let all = names.len();

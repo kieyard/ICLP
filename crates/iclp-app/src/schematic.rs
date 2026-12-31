@@ -1160,6 +1160,10 @@ impl View {
                 true => (egui::vec2(0.0, z * 0.35), Align2::CENTER_TOP),
                 false => (egui::vec2(z * 0.4, 0.0), Align2::LEFT_CENTER),
             };
+            if z < 12.0 {
+                // There is only room for the names.
+                continue;
+            }
             let font = FontId::proportional((z * 0.5).clamp(9.0, 15.0));
             let count = self.wiring.wires[i].len();
             painter.text(at + beside, way, count, font, color);
@@ -1190,6 +1194,23 @@ impl View {
         (color, title): (Color32, &str),
     ) {
         if self.zoom < READABLE {
+            // From far away, only what each cell is.
+            let large = self.zoom > 3.0 && matches!(part.symbol, Symbol::Cell { .. });
+            if let (Some((_, name)), true) = (title.split_once(' '), large) {
+                let name = name.replace('_', "\n").replace(" \u{d7}", "\n\u{d7}");
+                let words = painter.layout_no_wrap(name, FontId::proportional(10.0), color);
+                let [_, b, _, t] = iclp_schematic::area(part, tech);
+                let (room, height) = ((t - b) * self.zoom as f32, words.size().y);
+                // A box that is too low for it has it on top.
+                let up = if height > room {
+                    (height + room) / 2.0
+                } else {
+                    0.0
+                };
+                let at = part.place.offset;
+                let at = self.to_screen(rect, [at.x as f64, at.y as f64]);
+                painter.galley(at - words.size() / 2.0 - egui::vec2(0.0, up), words, color);
+            }
             return;
         }
         let text = match &part.symbol {
