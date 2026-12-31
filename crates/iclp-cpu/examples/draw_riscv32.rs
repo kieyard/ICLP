@@ -6,72 +6,15 @@
 //! cargo run -p iclp-cpu --example draw_riscv32 examples/riscv32.iclp
 //! ```
 
-use iclp_db::{Document, Library, Schematic, SchematicPart, Segment, Symbol, wire_names};
-use iclp_geom::{Orientation, Point, Transform};
-use iclp_schematic::{memories, pins, symbol_of};
+use iclp_db::{Document, Library, Symbol, wire_names};
+use iclp_geom::Point;
+use iclp_schematic::{Page, memories, symbol_of};
 use iclp_tech::Technology;
 
 /// The cells, from the smallest to the processor. After the name come the pins,
 /// and then one line for each part: a cell, how many there are if it's more than
 /// one, and which wire is on each pin.
 const CELLS: &str = include_str!("riscv32.txt");
-
-struct Page {
-    s: Schematic,
-    at: [i64; 2],
-    tall: i64,
-}
-
-impl Page {
-    fn put(&mut self, symbol: Symbol, at: Point) {
-        self.s.parts.push(SchematicPart {
-            symbol,
-            place: Transform::new(Orientation::R0, at),
-        });
-    }
-
-    /// Places a part after the last one, with a name on each pin.
-    fn add(&mut self, symbol: Symbol, wires: &[String]) {
-        let part = SchematicPart {
-            symbol: symbol.clone(),
-            place: Transform::new(Orientation::R0, Point::ORIGIN),
-        };
-        let own = pins(&part);
-        // About as wide as the names are when they are written.
-        let long = |left: bool| {
-            let mut most = 2;
-            for (p, w) in own.iter().zip(wires) {
-                if (p.x < 0) == left {
-                    most = most.max(w.len() as i64 * 2 / 3 + 2);
-                }
-            }
-            most
-        };
-        let reach = |f: fn(&Point) -> i64| own.iter().map(f).max().unwrap_or(0);
-        let (x0, x1) = (reach(|p| -p.x), reach(|p| p.x));
-        let (y0, y1) = (reach(|p| -p.y), reach(|p| p.y));
-        let width = long(true) + x0 + x1 + long(false);
-        if self.at[0] > 0 && self.at[0] + width > 110 {
-            self.at = [0, self.at[1] - self.tall - 3];
-            self.tall = 0;
-        }
-        let at = Point::new(self.at[0] + long(true) + x0, self.at[1] - y1);
-        self.at[0] += width;
-        self.tall = self.tall.max(y0 + y1 + 2);
-        self.put(symbol, at);
-        for (p, w) in own.iter().zip(wires) {
-            let on = Point::new(at.x + p.x, at.y + p.y);
-            // A name is written to the right, so on the left there is a line for it.
-            let away = match p.x < 0 {
-                true => w.len() as i64 / 2 + 1,
-                false => 0,
-            };
-            let end = Point::new(on.x - away, on.y);
-            self.s.wires.extend(Segment::new(end, on));
-            self.put(Symbol::Name(w.clone()), end);
-        }
-    }
-}
 
 /// The wire for every pin of a cell's symbol.
 fn joined(symbol: &Symbol, joins: &[(&str, &str)]) -> Vec<String> {
@@ -106,11 +49,7 @@ fn draw(tech: &Technology) -> Library {
         let mut lines = text.lines().filter(|l| !l.trim().is_empty());
         let mut words = lines.next().unwrap_or("").split_whitespace();
         let name = words.next().expect("a name");
-        let mut page = Page {
-            s: Schematic::default(),
-            at: [0, 0],
-            tall: 0,
-        };
+        let mut page = Page::new(110);
         for (i, pin) in words.enumerate() {
             page.put(Symbol::Pin(pin.into()), Point::new(8 * i as i64, 6));
         }
@@ -146,7 +85,8 @@ fn draw(tech: &Technology) -> Library {
         let mut doc = Document::new(lib);
         let mut edit = doc.edit("Draw");
         let cell = edit.create_cell(name).expect("a new name");
-        edit.set_schematic(cell, Some(page.s)).expect("a schematic");
+        edit.set_schematic(cell, Some(page.finish()))
+            .expect("a schematic");
         edit.commit();
         lib = doc.into_library();
     }

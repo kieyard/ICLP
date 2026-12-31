@@ -6,7 +6,7 @@ use iclp_db::{CellId, Library, Schematic, Symbol, short_name, wire_key, wire_nam
 use iclp_extract::{Circuit, CpuPart, CpuPartKind, Netlist, Part};
 use iclp_tech::Technology;
 use std::collections::{BTreeSet, HashMap};
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// The most transistors in one circuit.
 const MOST: usize = 100_000;
@@ -42,7 +42,7 @@ pub fn is_supply(name: &str, tech: &Technology) -> bool {
 }
 
 /// The circuits of cells that were worked out already.
-type Known = HashMap<CellId, Rc<Netlist>>;
+type Known = HashMap<CellId, Arc<Netlist>>;
 
 fn schematic(lib: &Library, cell: CellId) -> Option<&Schematic> {
     lib.cell(cell)?.schematic()
@@ -54,7 +54,7 @@ fn inside(
     cell: CellId,
     tech: &Technology,
     known: &mut Known,
-) -> Result<Rc<Netlist>, String> {
+) -> Result<Arc<Netlist>, String> {
     if let Some(n) = known.get(&cell) {
         return Ok(n.clone());
     }
@@ -62,11 +62,10 @@ fn inside(
     let found = match schematic(lib, cell) {
         Some(s) => {
             let drawn = expand(lib, name, s, tech, known);
-            drawn.map_err(|e| format!("in {name}, {e}"))?.netlist
+            Arc::new(drawn.map_err(|e| format!("in {name}, {e}"))?.netlist)
         }
-        None => Netlist::from_circuit(&iclp_extract::circuit(lib, cell, tech), name, tech),
+        None => crate::known::from_layout(lib, cell, tech),
     };
-    let found = Rc::new(found);
     known.insert(cell, found.clone());
     Ok(found)
 }
@@ -262,7 +261,7 @@ pub fn wires_inside(
 /// The circuit of a cell: what its schematic says, or else its layout.
 pub fn netlist(lib: &Library, cell: CellId, tech: &Technology) -> Result<Netlist, String> {
     let found = inside(lib, cell, tech, &mut Known::new())?;
-    Ok(Rc::unwrap_or_clone(found))
+    Ok(Arc::unwrap_or_clone(found))
 }
 
 /// The circuit of a cell's schematic. Cells in it are looked into: at their

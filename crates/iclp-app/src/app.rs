@@ -24,7 +24,7 @@ use crate::shelf::{self, Shelf};
 use crate::slice::{Clicked, Look, Slice};
 use crate::techs::{self, Techs};
 use crate::volts::Volts;
-use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, what_happens};
+use crate::{Args, bar, boxes, files, palette, problems, schematic, sims, truth, what_happens};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers as Mods};
 use iclp_academy::{Design, Layout, Player, Screen, StepKind, Update, View};
 use iclp_cpu::Circuit;
@@ -111,6 +111,8 @@ enum Command {
     ToggleCompare,
     /// Go from the layout to the schematic, or back.
     ToggleSchematic,
+    /// Make gates from a truth table.
+    TruthTable,
     /// Show the two side by side, or only the one in use.
     ToggleBoth,
     ToggleRules,
@@ -217,6 +219,8 @@ pub struct IclpApp {
     close_up: bool,
     cross: Cross,
     generate: Generate,
+    /// The window that makes gates from a truth table.
+    truth: truth::Form,
     /// My Library.
     shelf: Shelf,
     /// What the Place tool puts down.
@@ -323,6 +327,7 @@ impl IclpApp {
             close_up: false,
             cross: Cross::default(),
             generate: Generate::default(),
+            truth: truth::Form::default(),
             shelf: Shelf::default(),
             placing: Placing::Parts,
             own: Own::default(),
@@ -899,6 +904,7 @@ impl IclpApp {
                     self.compare.set_own();
                 }
             }
+            Command::TruthTable => self.truth.open = !self.truth.open,
             Command::ToggleSchematic => {
                 self.session.cancel();
                 self.schematic.on = !self.schematic.on;
@@ -2067,6 +2073,23 @@ impl IclpApp {
         ui.separator();
     }
 
+    /// The window with the truth table, which a step of a lesson can bring along.
+    fn truth_window(&mut self, ctx: &egui::Context) {
+        let player = self.academy.player.as_ref().filter(|_| self.academy.open);
+        let given = player.and_then(|p| {
+            let step = p.lesson().steps.get(p.step())?;
+            Some(((p.lesson().id.as_str(), p.step()), step.table.as_ref()?))
+        });
+        self.truth.follow(given);
+        let table = given.map(|g| g.1);
+        let (truth, session) = (&mut self.truth, &mut self.session);
+        let made = truth.window(ctx, session, &self.tech, table);
+        if made {
+            self.schematic.on = true;
+            self.schematic.fit();
+        }
+    }
+
     fn generate_panel(&mut self, ui: &mut egui::Ui) {
         if self.session.tool() == Tool::Place {
             let before = self.placing;
@@ -2453,6 +2476,13 @@ impl IclpApp {
                 let leave = egui::Button::new("Leave Placed Cell").shortcut_text("Shift+E");
                 if ui.add_enabled(inside, leave).clicked() {
                     commands.push(Command::LeaveCell);
+                }
+                ui.separator();
+                let text = "Gates from a Truth Table…";
+                let button = ui.button(text);
+                let tip = "Draws a schematic that does what a table says";
+                if button.on_hover_text(tip).clicked() {
+                    commands.push(Command::TruthTable);
                 }
             });
             ui.menu_button("View", |ui| {
@@ -3052,6 +3082,8 @@ impl IclpApp {
                 });
             }
         }
+
+        self.truth_window(ctx);
 
         let mut about = self.about;
         egui::Window::new("About ICLP")

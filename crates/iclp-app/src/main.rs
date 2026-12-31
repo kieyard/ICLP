@@ -47,6 +47,7 @@ mod sims;
 mod slice;
 mod speed;
 mod techs;
+mod truth;
 mod volts;
 mod waves;
 mod what_happens;

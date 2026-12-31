@@ -2,10 +2,12 @@
 //! The check language: small questions about a design, such as
 //! `exists(layer='metal1', min_w='3 lambda', min_h='20 lambda')`.
 
+use iclp_cpu::parts;
 use iclp_db::{CellId, Library};
 use iclp_drc::{Report, describe_length};
 use iclp_extract::{Circuit, KNOWN, Known, Netlist, Transistor};
 use iclp_geom::{Coord, Orientation, Rect, Region};
+use iclp_riscv::Format;
 use iclp_sim::{Adder, Alu, Formula, Memory, Next, Pins, Ram, Simulator, TruthTable, When};
 use iclp_tech::Technology;
 use iclp_tech::units::{Units, parse_length};
@@ -26,6 +28,7 @@ pub struct Design<'a> {
     circuit: OnceCell<Circuit>,
     truth: OnceCell<Option<TruthTable>>,
     schematic: OnceCell<Option<Netlist>>,
+    cpu: OnceCell<Option<iclp_cpu::Circuit>>,
     simulator: OnceCell<(Simulator, Pins)>,
 }
 
@@ -40,6 +43,7 @@ impl<'a> Design<'a> {
             circuit: OnceCell::new(),
             truth: OnceCell::new(),
             schematic: OnceCell::new(),
+            cpu: OnceCell::new(),
             simulator: OnceCell::new(),
         }
     }
@@ -54,6 +58,13 @@ impl<'a> Design<'a> {
         let read = || iclp_schematic::circuit(self.lib, self.cell, self.tech).ok();
         let read = self.schematic.get_or_init(|| read().map(|d| d.netlist));
         read.as_ref()
+    }
+
+    /// The schematic as a processor, or a part of one.
+    fn cpu(&self) -> Result<&iclp_cpu::Circuit, String> {
+        let read = || iclp_cpu::Circuit::from_netlist(self.schematic()?, self.tech).into();
+        let read = self.cpu.get_or_init(read);
+        read.as_ref().ok_or("There is no circuit yet.".into())
     }
 
     /// The circuit with nothing on its inputs, and its pins.
@@ -258,6 +269,10 @@ pub enum Check {
         /// The time from one tick to the next, in nanoseconds.
         ns: f64,
     },
+    /// `fetches()`, `immediate(formats='I S')`, `controls(signals='WE STORE')` or
+    /// `runs(program='memory')`: the schematic is a part of a processor, or
+    /// a whole one, that does this right.
+    Cpu(CpuCheck),
     /// `placed(cell='nand2', count=2)`: this many of a cell.
     Placed {
         /// The cell's name.
@@ -302,6 +317,67 @@ pub enum Check {
         /// Only this rule: an index into the technology's rules.
         rule: Option<usize>,
     },
+}
+
+/// What a processor or a part of one should do. See [`iclp_cpu::parts`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum CpuCheck {
+    /// It reads one instruction after the other.
+    Fetches,
+    /// It puts the numbers of instructions in these formats together.
+    Immediate(Vec<Format>),
+    /// It makes these signals.
+    Controls(Vec<&'static str>),
+    /// It runs one of ICLP's programs.
+    Runs(&'static str),
+}
+
+impl CpuCheck {
+    fn test(&self, d: &Design) -> Result<(), String> {
+        let circuit = d.cpu()?;
+        match self {
+            CpuCheck::Fetches => parts::fetches(circuit),
+            CpuCheck::Immediate(formats) => parts::immediate(circuit, formats),
+            CpuCheck::Controls(signals) => parts::controls(circuit, signals),
+            CpuCheck::Runs(program) => parts::runs(circuit, program),
+        }
+    }
+
+    fn goal(&self) -> String {
+        match self {
+            CpuCheck::Fetches => "Fetches one instruction after the other, from address 0".into(),
+            CpuCheck::Immediate(formats) => {
+                let letters: Vec<&str> = formats.iter().map(|f| f.letter()).collect();
+                format!(
+                    "Finds the number in instructions of format {}",
+                    letters.join(", ")
+                )
+            }
+            CpuCheck::Controls(signals) => {
+                format!("{} right for every instruction", signals.join(", "))
+            }
+            CpuCheck::Runs(program) => match *program {
+                "numbers" => "Runs addi, andi, slli and the others with a number",
+                "registers" => "Runs add, sub, sll and the others with two registers",
+                "memory" => "Runs lw, sw, and the other loads and stores",
+                "branches" => "Runs beq, blt, and the other branches",
+                "jumps" => "Runs jal and jalr",
+                _ => "Runs lui and auipc",
+            }
+            .into(),
+        }
+    }
+}
+
+/// The words in a setting, each found in a list.
+fn words<T>(text: &str, find: impl Fn(&str) -> Option<T>) -> Result<Vec<T>, String> {
+    let words = text.split_whitespace();
+    let found = words.map(|w| find(w).ok_or_else(|| format!("unknown name {w:?}")));
+    let found: Vec<T> = found.collect::<Result<_, _>>()?;
+    match found.is_empty() {
+        true => Err("needs at least one name".into()),
+        false => Ok(found),
+    }
 }
 
 impl Check {
@@ -416,6 +492,23 @@ impl Check {
                 }
                 Check::RunsAt { ns }
             }
+            "fetches" => Check::Cpu(CpuCheck::Fetches),
+            "immediate" => {
+                let formats = [Format::I, Format::S, Format::B, Format::U, Format::J];
+                let find = |w: &str| formats.into_iter().find(|f| f.letter() == w);
+                Check::Cpu(CpuCheck::Immediate(words(&args.need("formats")?, find)?))
+            }
+            "controls" => {
+                let find = |w: &str| parts::SIGNALS.into_iter().find(|s| *s == w);
+                Check::Cpu(CpuCheck::Controls(words(&args.need("signals")?, find)?))
+            }
+            "runs" => {
+                let name = args.need("program")?;
+                let mut all = parts::PROGRAMS.iter();
+                let found = all.find(|p| p.0 == name);
+                let found = found.ok_or_else(|| format!("unknown program {name:?}"))?;
+                Check::Cpu(CpuCheck::Runs(found.0))
+            }
             "placed" => Check::Placed {
                 cell: args.need("cell")?,
                 count: args.count()?.ok_or("needs `count`")?,
@@ -454,7 +547,7 @@ impl Check {
                 return Err(format!(
                     "unknown check {name:?}; use exists, pieces, crosses, transistors, wired, \
                      side_by_side, label, joined, apart, whole, split, truth, adds, subtracts, \
-                     clocked, follows, counts, runs_at, placed, fits, \
+                     clocked, follows, counts, runs_at, fetches, immediate, controls, runs, placed, fits, \
                      matches, differs, drawn, agrees, matches_ghost or no_violations"
                 ));
             }
@@ -568,6 +661,7 @@ impl Check {
             }
             Check::Remembers { memory, .. } => remembers(d, memory).is_ok(),
             Check::RunsAt { ns } => runs_at(d, *ns).is_ok(),
+            Check::Cpu(c) => c.test(d).is_ok(),
             Check::Placed {
                 cell,
                 count,
@@ -610,6 +704,7 @@ impl Check {
         match self {
             Check::Remembers { memory, .. } => remembers(d, memory).err(),
             Check::RunsAt { ns } => runs_at(d, *ns).err(),
+            Check::Cpu(c) => c.test(d).err(),
             _ => None,
         }
     }
@@ -709,6 +804,7 @@ impl Check {
             Check::Calculates { bits, all: true } => {
                 format!("Gets all ten calculations right, with numbers of {bits} bits")
             }
+            Check::Cpu(c) => c.goal(),
             Check::RunsAt { ns } => format!("Its clock can tick every {ns} ns"),
             Check::Remembers { memory, text } => {
                 let (next, when) = text;

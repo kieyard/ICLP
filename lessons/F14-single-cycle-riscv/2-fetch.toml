@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+
+[lesson]
+id = "F14.2"
+title = "Fetch"
+module = "A single-cycle CPU"
+minutes = 30
+technology = "sky130"
+cpu = """
+This is the front of the processor. It finds the next instruction, forever.
+"""
+
+[[step]]
+kind = "read"
+title = "Where am I?"
+text = """
+The **PC**, the program counter, holds the address of the instruction that runs now. Three parts work together:
+
+- a 32-bit register for the PC
+- the instruction memory, which gives the instruction at that address
+- an adder for the next address
+
+The memory is only a box here. It has pins but nothing inside, and ICLP plays its part when it runs a program.
+"""
+
+[[step]]
+kind = "quiz"
+title = "The next one"
+text = """
+The PC is 12. What is the address of the next instruction?
+"""
+
+[[step.choice]]
+text = "16"
+right = true
+reply = "Right. An instruction has 32 bits, which is 4 bytes, and every byte has an address."
+
+[[step.choice]]
+text = "13"
+reply = "That is the next byte, in the middle of this instruction."
+
+[[step.choice]]
+text = "44"
+reply = "32 bits are 4 bytes. Addresses count bytes."
+
+[[step]]
+kind = "draw"
+title = "Close the loop"
+text = """
+The adder has no names on its wires yet. Choose **Wire name**, and give it
+
+- `PC[31:0]` for **A**
+- `GND*29,VDD,GND*2` for **B**. That is the number 4: 29 zeros, a 1 and two zeros.
+- `NEXT[31:0]` for **S**
+
+Then the sum goes to the register, and the next tick makes it the new PC.
+"""
+view = "schematic"
+start = [
+    { spare = "reg32" }, { spare = "adder32" }, { spare = "instruction_memory" }, { symbol = "reg32", at = [0, 0] },
+    { wire = [[-13, 3], [-5, 3]] }, { pin = "CLK", at = [-13, 3] }, { wire = [[-13, 1], [-5, 1]] },
+    { name = "NEXT[31:0]", at = [-13, 1] }, { wire = [[-13, -1], [-5, -1]] }, { name = "VDD", at = [-13, -1] },
+    { wire = [[-13, -3], [-5, -3]] }, { pin = "RST", at = [-13, -3] }, { wire = [[5, 0], [7, 0]] },
+    { name = "PC[31:0]", at = [7, 0] }, { symbol = "adder32", at = [38, 0] }, { wire = [[22, 2], [33, 2]] },
+    { wire = [[22, 0], [33, 0]] }, { wire = [[22, -2], [33, -2]] }, { name = "GND", at = [22, -2] },
+    { wire = [[43, -1], [45, -1]] }, { symbol = "instruction_memory", at = [0, -9] },
+    { wire = [[-12, -9], [-5, -9]] }, { name = "PC[31:0]", at = [-12, -9] }, { wire = [[5, -9], [7, -9]] },
+    { name = "I[31:0]", at = [7, -9] },
+]
+check = ["fetches()"]
+solution = [
+    { spare = "reg32" }, { spare = "adder32" }, { spare = "instruction_memory" }, { symbol = "reg32", at = [0, 0] },
+    { wire = [[-13, 3], [-5, 3]] }, { pin = "CLK", at = [-13, 3] }, { wire = [[-13, 1], [-5, 1]] },
+    { name = "NEXT[31:0]", at = [-13, 1] }, { wire = [[-13, -1], [-5, -1]] }, { name = "VDD", at = [-13, -1] },
+    { wire = [[-13, -3], [-5, -3]] }, { pin = "RST", at = [-13, -3] }, { wire = [[5, 0], [7, 0]] },
+    { name = "PC[31:0]", at = [7, 0] }, { symbol = "adder32", at = [38, 0] }, { wire = [[22, 2], [33, 2]] },
+    { name = "PC[31:0]", at = [22, 2] }, { wire = [[22, 0], [33, 0]] }, { name = "GND*29,VDD,GND*2", at = [22, 0] },
+    { wire = [[22, -2], [33, -2]] }, { name = "GND", at = [22, -2] }, { wire = [[43, -1], [45, -1]] },
+    { name = "NEXT[31:0]", at = [45, -1] }, { symbol = "instruction_memory", at = [0, -9] },
+    { wire = [[-12, -9], [-5, -9]] }, { name = "PC[31:0]", at = [-12, -9] }, { wire = [[5, -9], [7, -9]] },
+    { name = "I[31:0]", at = [7, -9] },
+]
+hint = "The names go on the free ends of the wires at the adder: A and B on the left, S on the right."
+keep = "my_fetch"
+
+[[step]]
+kind = "quiz"
+title = "Why RST?"
+text = """
+The register has a reset. What would happen without it?
+"""
+
+[[step.choice]]
+text = "The PC would stay at 0"
+reply = "It would count, but from where?"
+
+[[step.choice]]
+text = "It would count by 1"
+reply = "The adder decides that."
+
+[[step.choice]]
+text = "Nobody knows where it starts"
+right = true
+reply = "Right. A flip-flop wakes up with anything in it. The reset makes the first address 0."
+
+[[step]]
+kind = "number"
+title = "How far?"
+text = """
+After the reset, the PC is 0. The clock ticks 25 times. What is the PC now?
+"""
+reply = "Yes. 25 instructions have gone by, and none of them did anything yet."
+answer = 100
+hint = "It grows by 4 in every tick."
+
+[[step]]
+kind = "read"
+title = "What you know now"
+text = """
+- The PC holds the address of the instruction that runs now.
+- The next one is 4 further, unless there is a jump.
+- A reset gives the program its beginning.
+
+`my_fetch` is in **My Library**.
+"""
