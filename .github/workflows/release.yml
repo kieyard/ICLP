@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Builds the ICLP packages. A version tag builds Linux, Windows and macOS
-# (ADR-022); while the repository is private, only Linux, unless you start this
-# workflow by hand and tick the box. Every run uploads the packages as
+# Builds the ICLP packages for Linux, Windows and macOS (ADR-022). In a private
+# repository it only builds Linux, unless you start this workflow by hand and
+# tick the box. Every run uploads the packages as
 # workflow artifacts; pushing a tag such as v0.1.0 also publishes a GitHub
 # release, with the text about that version from CHANGELOG.md. Each package holds the binaries, LICENSE (GPL v2),
 # LICENSES/GPL-3.0.txt, and THIRD-PARTY-NOTICES.txt with the licence and
@@ -48,10 +48,11 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON((inputs.all_platforms
-          || (startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private))
+          || !github.event.repository.private)
           && '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"},
                {"os":"windows-latest","target":"x86_64-pc-windows-msvc"},
-               {"os":"macos-latest","target":"aarch64-apple-darwin"}]'
+               {"os":"macos-latest","target":"aarch64-apple-darwin"},
+               {"os":"macos-15-intel","target":"x86_64-apple-darwin"}]'
           || '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -59,6 +60,12 @@ jobs:
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p iclp-app -p iclp-cli -p iclp-python
+      # A program that builds may still not run. This uses the files that go into the package.
+      - name: Try the command-line tool
+        shell: bash
+        run: |
+          target/release/iclp-cli drc examples/inverter.iclp
+          target/release/iclp-cli run examples/programs/sum.s --on examples/riscv32.iclp
       - name: Check that it starts on Linux systems from 2024 on
         if: runner.os == 'Linux'
         run: |

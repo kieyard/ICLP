@@ -388,15 +388,20 @@ other rules. In the tech file, each `[[device]]` can name its `tap` and `well`.
 want to learn chip design shouldn't have to build a program first.
 
 **Decision:**
-- A version tag such as `v0.1.0` builds packages for Linux, Windows and macOS, and publishes them with
-  that version's text from `CHANGELOG.md`. This changes the part of ADR-020 about releases: standard
+- A version tag such as `v0.1.0` builds packages for Linux, Windows and macOS (Apple silicon and Intel),
+  and publishes them with that version's text from `CHANGELOG.md`. This changes the part of ADR-020
+  about releases: standard
   runners are free for public repositories. Tests of pull requests stay as ADR-020 describes.
 - The website is one page in `site/`, without a build step or anything loaded from elsewhere.
   `.github/workflows/pages.yml` publishes it when it changes on `master`.
+- Linux is built on Ubuntu 24.04, as a program doesn't start on systems older than the one it was built
+  on. Pull requests that change the release set-up build all packages, as a rehearsal.
 - Packages aren't signed yet. The README says how to open them all the same.
 - Security problems are reported in private through GitHub (`SECURITY.md`).
 
 **Consequences:**
 - To release: set the version in `Cargo.toml`, write its section in `CHANGELOG.md`, merge, and push
   the tag.
+- GitHub will stop offering Intel Macs in autumn 2027. Packages for them then have to be built on
+  Apple silicon, or end.
 - The number of lessons is in `README.md` and `site/index.html`, and should be updated for a release.
