@@ -44,7 +44,7 @@ USAGE:
                    [--step <NS>] [--load <FF>] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lesson <LESSON.toml>...
     iclp-cli rules <TECH>...
-    iclp-cli asm <PROGRAM.s> [--json]
+    iclp-cli asm <PROGRAM.s> [--json | <OUTPUT.hex>]
     iclp-cli run <PROGRAM.s> [--trace] [--json] [--on <CPU> [--tech <TECH>] [--cell <CELL>]]
 
 `drc` checks each top cell against the technology's design rules and explains
@@ -100,6 +100,8 @@ anything that would stop a learner from finishing them.
 and exits with 1 if one doesn't turn out as it should.
 
 `asm` turns a RISC-V program into instructions, and prints them with their bits.
+Give it a .hex file to write one 32-bit word per line for Verilog's $readmemh.
+For programs with data, use --json to get both instructions and data.
 
 `run` runs a RISC-V program, and prints what it wrote and what is in the
 registers at the end. With --trace, it prints every step. It exits with 1 if the

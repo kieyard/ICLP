@@ -11,10 +11,7 @@ const MOST_CYCLES: u64 = 1_000_000;
 /// A program that takes longer has most likely lost its way.
 const MOST_STEPS: u64 = 100_000_000;
 
-fn read(args: &Args) -> Result<(String, Program), String> {
-    let [file] = &args.files[..] else {
-        return Err(format!("{} needs one program, such as sum.s", args.command));
-    };
+fn read(file: &Path) -> Result<(String, Program), String> {
     let shown = file.display();
     let text = std::fs::read_to_string(file).map_err(|e| format!("{shown}: {e}"))?;
     match assemble(&text) {
@@ -26,9 +23,39 @@ fn read(args: &Args) -> Result<(String, Program), String> {
     }
 }
 
-/// Prints every instruction with its address and its bits.
+/// Prints the instructions or writes their words for Verilog's `$readmemh`.
 pub fn asm(args: &Args) -> Result<(), String> {
-    let (text, program) = read(args)?;
+    let (input, output) = match &args.files[..] {
+        [input] => (input, None),
+        [_, _] if args.json => return Err("choose either --json or a .hex file".into()),
+        [input, output] => (input, Some(output)),
+        _ => return Err("asm needs one program and can take a .hex output file".into()),
+    };
+    let (text, program) = read(input)?;
+    if let Some(path) = output {
+        if path
+            .extension()
+            .is_none_or(|e| !e.eq_ignore_ascii_case("hex"))
+        {
+            return Err("asm can only write .hex files".into());
+        }
+        if !program.data.is_empty() {
+            return Err(".hex holds only instructions. Use --json to include the data".into());
+        }
+        if let Ok(dest) = path.canonicalize()
+            && input.canonicalize().is_ok_and(|source| source == dest)
+        {
+            return Err("choose a .hex file different from the program".into());
+        }
+        let hex: String = program
+            .code
+            .iter()
+            .map(|p| format!("{:08x}\n", p.word))
+            .collect();
+        std::fs::write(path, hex).map_err(|e| format!("{}: {e}", path.display()))?;
+        eprintln!("wrote {}", path.display());
+        return Ok(());
+    }
     if args.json {
         let words: Vec<String> = program.code.iter().map(|p| p.word.to_string()).collect();
         let data: Vec<String> = program.data.iter().map(u8::to_string).collect();
@@ -62,7 +89,10 @@ pub fn asm(args: &Args) -> Result<(), String> {
 
 /// Runs a program to its end. Returns false if it doesn't get there.
 pub fn run(args: &Args) -> Result<bool, String> {
-    let (_, program) = read(args)?;
+    let [file] = &args.files[..] else {
+        return Err("run needs one program, such as sum.s".into());
+    };
+    let (_, program) = read(file)?;
     if let Some(file) = &args.on {
         return run_on(args, file, &program);
     }
