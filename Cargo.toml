@@ -29,6 +29,7 @@ iclp-io = { path = "crates/iclp-io" }
 iclp-edit = { path = "crates/iclp-edit" }
 iclp-render = { path = "crates/iclp-render" }
 rstar = "0.14"
+same-file = "1"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"

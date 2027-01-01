@@ -67,7 +67,18 @@ iclp-cli run examples/programs/fibonacci.s
 iclp-cli asm examples/programs/fibonacci.s
 ```
 
-To run it on the circuit of a processor, a schematic or structural Verilog, and compare every step
+To load the instructions into a Verilog simulator with `$readmemh`, give
+`asm` a `.hex` output file. It writes one 32-bit word per line, in order,
+as eight hexadecimal digits.
+
+```sh
+iclp-cli asm examples/programs/fibonacci.s fibonacci.hex
+```
+
+If the program has data, `asm` leaves the file untouched. Use
+`iclp-cli asm examples/programs/hello.s --json` to get both code and data.
+
+To run a program on the circuit of a processor, a schematic or structural Verilog, and compare every step
 with what should happen:
 
 ```sh

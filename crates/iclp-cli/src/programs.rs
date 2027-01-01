@@ -4,6 +4,8 @@
 use crate::{Args, json_str, simulate};
 use iclp_cpu::{Cpu, Outcome};
 use iclp_riscv::{Instruction, Machine, Program, REGISTERS, Stop, assemble};
+use same_file::Handle;
+use std::io::{self, Write};
 use std::path::Path;
 
 /// The same for a circuit, which is much slower.
@@ -11,10 +13,7 @@ const MOST_CYCLES: u64 = 1_000_000;
 /// A program that takes longer has most likely lost its way.
 const MOST_STEPS: u64 = 100_000_000;
 
-fn read(args: &Args) -> Result<(String, Program), String> {
-    let [file] = &args.files[..] else {
-        return Err(format!("{} needs one program, such as sum.s", args.command));
-    };
+fn read(file: &Path) -> Result<(String, Program), String> {
     let shown = file.display();
     let text = std::fs::read_to_string(file).map_err(|e| format!("{shown}: {e}"))?;
     match assemble(&text) {
@@ -26,9 +25,53 @@ fn read(args: &Args) -> Result<(String, Program), String> {
     }
 }
 
-/// Prints every instruction with its address and its bits.
+fn write_hex(input: &Path, path: &Path, hex: &str) -> io::Result<()> {
+    // Two paths can be hard links to one file. Check the open file before truncating it.
+    let source = Handle::from_path(input)?;
+    let file = std::fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    let mut output = Handle::from_file(file)?;
+    if source == output {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "choose a .hex file different from the program",
+        ));
+    }
+    output.as_file().set_len(0)?;
+    output.as_file_mut().write_all(hex.as_bytes())
+}
+
+/// Prints the instructions or writes their words for Verilog's `$readmemh`.
 pub fn asm(args: &Args) -> Result<(), String> {
-    let (text, program) = read(args)?;
+    let (input, output) = match &args.files[..] {
+        [input] => (input, None),
+        [_, _] if args.json => return Err("choose either --json or a .hex file".into()),
+        [input, output] => (input, Some(output)),
+        _ => return Err("asm needs one program and can take a .hex output file".into()),
+    };
+    let (text, program) = read(input)?;
+    if let Some(path) = output {
+        if path
+            .extension()
+            .is_none_or(|e| !e.eq_ignore_ascii_case("hex"))
+        {
+            return Err("asm can only write .hex files".into());
+        }
+        if !program.data.is_empty() {
+            return Err(".hex holds only instructions. Use --json to include the data".into());
+        }
+        let hex: String = program
+            .code
+            .iter()
+            .map(|p| format!("{:08x}\n", p.word))
+            .collect();
+        write_hex(input, path, &hex).map_err(|e| format!("{}: {e}", path.display()))?;
+        eprintln!("wrote {}", path.display());
+        return Ok(());
+    }
     if args.json {
         let words: Vec<String> = program.code.iter().map(|p| p.word.to_string()).collect();
         let data: Vec<String> = program.data.iter().map(u8::to_string).collect();
@@ -62,7 +105,10 @@ pub fn asm(args: &Args) -> Result<(), String> {
 
 /// Runs a program to its end. Returns false if it doesn't get there.
 pub fn run(args: &Args) -> Result<bool, String> {
-    let (_, program) = read(args)?;
+    let [file] = &args.files[..] else {
+        return Err("run needs one program, such as sum.s".into());
+    };
+    let (_, program) = read(file)?;
     if let Some(file) = &args.on {
         return run_on(args, file, &program);
     }

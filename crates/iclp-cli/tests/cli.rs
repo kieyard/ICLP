@@ -360,6 +360,93 @@ fn circuits_are_simulated_step_by_step() {
 }
 
 #[test]
+fn asm_writes_the_same_words_as_json() {
+    let program = repo("examples/programs/fibonacci.s");
+    let hex = scratch("fibonacci.hex");
+    std::fs::write(&hex, "previous\n".repeat(100)).unwrap();
+    let out = cli().arg("asm").arg(&program).arg(&hex).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stdout.is_empty());
+
+    let text = std::fs::read_to_string(hex).unwrap();
+    assert!(text.starts_with("00000413\n"));
+    assert!(text.ends_with('\n'));
+    let words: Vec<_> = text
+        .lines()
+        .map(|line| {
+            assert_eq!(line.len(), 8);
+            u32::from_str_radix(line, 16).unwrap().to_string()
+        })
+        .collect();
+    let json = cli().args(["asm", "--json"]).arg(program).output().unwrap();
+    assert!(json.status.success());
+    assert_eq!(
+        String::from_utf8(json.stdout).unwrap().trim(),
+        format!(r#"{{"code":[{}],"data":[]}}"#, words.join(","))
+    );
+}
+
+#[test]
+fn asm_rejects_data_and_conflicting_output_before_writing() {
+    let hex = scratch("existing.hex");
+    std::fs::write(&hex, "previous\n").unwrap();
+    for (file, flags, reason) in [
+        ("hello.s", &[][..], "data"),
+        ("fibonacci.s", &["--json"][..], "--json"),
+    ] {
+        let out = cli()
+            .arg("asm")
+            .arg(repo(&format!("examples/programs/{file}")))
+            .arg(&hex)
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        let errors = String::from_utf8(out.stderr).unwrap();
+        assert!(errors.contains(reason), "{errors}");
+        assert_eq!(std::fs::read_to_string(&hex).unwrap(), "previous\n");
+    }
+}
+
+#[test]
+fn asm_rejects_the_source_and_non_hex_destinations() {
+    let source = "addi a0, zero, 0\n";
+    let input = scratch("input.hex");
+    let other = scratch("other.s");
+    std::fs::write(&input, source).unwrap();
+    std::fs::write(&other, "previous\n").unwrap();
+    for (output, reason) in [(&input, "different"), (&other, "only write .hex")] {
+        let out = cli().arg("asm").arg(&input).arg(output).output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        let errors = String::from_utf8(out.stderr).unwrap();
+        assert!(errors.contains(reason), "{errors}");
+    }
+    assert_eq!(std::fs::read_to_string(input).unwrap(), source);
+    assert_eq!(std::fs::read_to_string(other).unwrap(), "previous\n");
+}
+
+#[test]
+fn asm_preserves_a_source_hard_linked_to_the_output() {
+    let source = "addi a0, zero, 0\n";
+    let input = scratch("linked.s");
+    let hex = scratch("linked.hex");
+    std::fs::write(&input, source).unwrap();
+    std::fs::hard_link(&input, &hex).unwrap();
+    let out = cli().arg("asm").arg(&input).arg(&hex).output().unwrap();
+    let linked = std::fs::read_to_string(&hex).unwrap();
+    std::fs::remove_file(hex).unwrap();
+    assert_eq!(std::fs::read_to_string(&input).unwrap(), source);
+    assert_eq!(linked, source);
+    assert_eq!(out.status.code(), Some(1));
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(errors.contains("different"), "{errors}");
+}
+
+#[test]
 fn programs_run_on_a_circuit() {
     let program = repo("examples/programs/sum.s");
     let run = |on: &Path, more: &[&str]| {
