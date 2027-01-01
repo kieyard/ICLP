@@ -43,20 +43,35 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
+      # Linux is built on an older Ubuntu on purpose: a program only starts on
+      # systems whose C library is at least as new as the one it was built with.
       matrix:
         include: >-
           ${{ fromJSON((inputs.all_platforms
           || (startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private))
-          && '[{"os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu"},
+          && '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"},
                {"os":"windows-latest","target":"x86_64-pc-windows-msvc"},
                {"os":"macos-latest","target":"aarch64-apple-darwin"}]'
-          || '[{"os":"ubuntu-latest","target":"x86_64-unknown-linux-gnu"}]') }}
+          || '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p iclp-app -p iclp-cli -p iclp-python
+      - name: Check that it starts on Linux systems from 2024 on
+        if: runner.os == 'Linux'
+        run: |
+          cd target/release
+          ./iclp --version
+          for f in iclp iclp-cli libiclp_python.so; do
+            newest=$(objdump -T "$f" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
+            echo "$f needs $newest"
+            if [ "$(printf '%s\n' "$newest" GLIBC_2.39 | sort -V | tail -n 1)" != GLIBC_2.39 ]; then
+              echo "::error::$f needs $newest, which is newer than glibc 2.39"
+              exit 1
+            fi
+          done
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about

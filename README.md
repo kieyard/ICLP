@@ -69,8 +69,8 @@ The packages aren't signed, so your system may warn you the first time:
 - **macOS** (Apple silicon): try to open it once, then choose **Open Anyway** in **System Settings >
   Privacy & Security**.
 - **Linux:** you need a Vulkan or OpenGL driver. Without a graphics card, Mesa's software driver works
-  (`mesa-vulkan-drivers` on Debian and Ubuntu). The package is built on a recent Ubuntu; on an older
-  system, build ICLP yourself.
+  (`mesa-vulkan-drivers` on Debian and Ubuntu). The package needs a system from 2024 or later (glibc 2.39),
+  such as Ubuntu 24.04 or Debian 13. On an older one, build ICLP yourself.
 
 ### Or build it yourself
 

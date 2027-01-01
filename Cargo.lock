@@ -1435,7 +1435,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "iclp-academy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-cpu",
  "iclp-db",
@@ -1455,7 +1455,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "eframe",
  "iclp-academy",
@@ -1480,7 +1480,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-academy",
  "iclp-cpu",
@@ -1498,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-cpu"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-extract",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-db"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-geom",
  "iclp-tech",
@@ -1525,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-drc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-geom",
@@ -1537,7 +1537,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-edit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-geom",
@@ -1548,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-extract"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-geom",
@@ -1559,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-gen"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-drc",
@@ -1571,14 +1571,14 @@ dependencies = [
 
 [[package]]
 name = "iclp-geom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "iclp-io"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-geom",
@@ -1593,7 +1593,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-python"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-drc",
@@ -1612,7 +1612,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "iclp-db",
@@ -1625,14 +1625,14 @@ dependencies = [
 
 [[package]]
 name = "iclp-riscv"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "iclp-schematic"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-drc",
@@ -1647,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-sim"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-extract",
@@ -1660,7 +1660,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-tech"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-geom",
  "serde",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "iclp-verilog"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iclp-db",
  "iclp-extract",
