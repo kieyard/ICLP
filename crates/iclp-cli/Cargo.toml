@@ -26,6 +26,7 @@ iclp-geom.workspace = true
 iclp-io.workspace = true
 iclp-tech.workspace = true
 iclp-verilog.workspace = true
+same-file.workspace = true
 
 [lints]
 workspace = true

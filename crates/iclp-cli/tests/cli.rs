@@ -363,6 +363,7 @@ fn circuits_are_simulated_step_by_step() {
 fn asm_writes_the_same_words_as_json() {
     let program = repo("examples/programs/fibonacci.s");
     let hex = scratch("fibonacci.hex");
+    std::fs::write(&hex, "previous\n".repeat(100)).unwrap();
     let out = cli().arg("asm").arg(&program).arg(&hex).output().unwrap();
     assert!(
         out.status.success(),
@@ -426,6 +427,23 @@ fn asm_rejects_the_source_and_non_hex_destinations() {
     }
     assert_eq!(std::fs::read_to_string(input).unwrap(), source);
     assert_eq!(std::fs::read_to_string(other).unwrap(), "previous\n");
+}
+
+#[test]
+fn asm_preserves_a_source_hard_linked_to_the_output() {
+    let source = "addi a0, zero, 0\n";
+    let input = scratch("linked.s");
+    let hex = scratch("linked.hex");
+    std::fs::write(&input, source).unwrap();
+    std::fs::hard_link(&input, &hex).unwrap();
+    let out = cli().arg("asm").arg(&input).arg(&hex).output().unwrap();
+    let linked = std::fs::read_to_string(&hex).unwrap();
+    std::fs::remove_file(hex).unwrap();
+    assert_eq!(std::fs::read_to_string(&input).unwrap(), source);
+    assert_eq!(linked, source);
+    assert_eq!(out.status.code(), Some(1));
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(errors.contains("different"), "{errors}");
 }
 
 #[test]

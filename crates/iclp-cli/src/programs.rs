@@ -4,6 +4,8 @@
 use crate::{Args, json_str, simulate};
 use iclp_cpu::{Cpu, Outcome};
 use iclp_riscv::{Instruction, Machine, Program, REGISTERS, Stop, assemble};
+use same_file::Handle;
+use std::io::{self, Write};
 use std::path::Path;
 
 /// The same for a circuit, which is much slower.
@@ -21,6 +23,25 @@ fn read(file: &Path) -> Result<(String, Program), String> {
             Err(format!("{shown}\n{}", all.join("\n")))
         }
     }
+}
+
+fn write_hex(input: &Path, path: &Path, hex: &str) -> io::Result<()> {
+    // Two paths can be hard links to one file. Check the open file before truncating it.
+    let source = Handle::from_path(input)?;
+    let file = std::fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    let mut output = Handle::from_file(file)?;
+    if source == output {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "choose a .hex file different from the program",
+        ));
+    }
+    output.as_file().set_len(0)?;
+    output.as_file_mut().write_all(hex.as_bytes())
 }
 
 /// Prints the instructions or writes their words for Verilog's `$readmemh`.
@@ -42,17 +63,12 @@ pub fn asm(args: &Args) -> Result<(), String> {
         if !program.data.is_empty() {
             return Err(".hex holds only instructions. Use --json to include the data".into());
         }
-        if let Ok(dest) = path.canonicalize()
-            && input.canonicalize().is_ok_and(|source| source == dest)
-        {
-            return Err("choose a .hex file different from the program".into());
-        }
         let hex: String = program
             .code
             .iter()
             .map(|p| format!("{:08x}\n", p.word))
             .collect();
-        std::fs::write(path, hex).map_err(|e| format!("{}: {e}", path.display()))?;
+        write_hex(input, path, &hex).map_err(|e| format!("{}: {e}", path.display()))?;
         eprintln!("wrote {}", path.display());
         return Ok(());
     }
