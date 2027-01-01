@@ -93,7 +93,7 @@ pub fn circuit(lib: &Library, cell: CellId, tech: &Technology) -> Circuit {
         Some(id) => lib.region(cell, id).ok(),
         None => Some(Region::new()),
     };
-    let named = |name: &str| tech.layer(name).and_then(&drawn);
+    let named = |name: &str| tech.layer(name).and_then(drawn);
     let mut done = Vec::new();
     for d in &tech.devices {
         // Several kinds can have the same two layers.
