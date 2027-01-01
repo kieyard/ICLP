@@ -66,15 +66,24 @@ The [roadmap](planning/07-roadmap.md) has the details.
 The packages aren't signed, so your system may warn you the first time:
 
 - **Windows:** choose **More info**, then **Run anyway**.
-- **macOS** (Apple silicon): try to open it once, then choose **Open Anyway** in **System Settings >
-  Privacy & Security**.
+- **macOS:** try to open it once, then choose **Open Anyway** in **System Settings > Privacy &
+  Security**. Macs with Apple silicon (M1 or later) need the `aarch64` package, and Intel Macs the
+  `x86_64` one.
 - **Linux:** you need a Vulkan or OpenGL driver. Without a graphics card, Mesa's software driver works
-  (`mesa-vulkan-drivers` on Debian and Ubuntu). The package is built on a recent Ubuntu; on an older
-  system, build ICLP yourself.
+  (`mesa-vulkan-drivers` on Debian and Ubuntu). The package needs a system from 2024 or later (glibc 2.39),
+  such as Ubuntu 24.04 or Debian 13. On an older one, build ICLP yourself.
 
 ### Or build it yourself
 
-You need [Rust](https://rustup.rs) (latest stable).
+You need [Git](https://git-scm.com) and [Rust](https://rustup.rs) (latest stable), plus your system's
+build tools:
+
+- **Windows:** the Visual Studio C++ Build Tools. The Rust installer offers to install them for you.
+- **macOS:** Apple's Command Line Tools. Run `xcode-select --install`.
+- **Linux:** a C compiler, such as `build-essential` on Debian and Ubuntu.
+
+The first build takes several minutes. A copy you build yourself normally opens without the warnings
+about unsigned programs.
 
 ```
 git clone https://github.com/kieyard/ICLP.git
