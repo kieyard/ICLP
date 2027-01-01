@@ -11,6 +11,7 @@ on:
       - "**.md"
       - "docs/**"
       - "planning/**"
+      - "site/**"
       - "lessons/**/*.png"
   # No tests here, only the `cache` job, and only when dependencies change.
   push:
@@ -26,6 +27,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always

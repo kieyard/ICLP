@@ -29,8 +29,8 @@ by side and their rails join up.
 The adders use a cell called `xor2_core`. It is the XOR without the metal2 wires that
 join its inputs, because the adder's own wiring does that job.
 
-The simple teaching process has no well or substrate taps yet, so these cells have none
-either; a real chip needs them. The `sky130` inverter does have them: they are the strips of
+The cells for the teaching process have no well or substrate taps, to keep them simple; a real chip
+needs them. The `sky130` inverter does have them: they are the strips of
 `tap` under its rails. In the `gf180mcu` one they are strips of `comp`, the layer that its
 transistors are on as well.
 

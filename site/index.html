@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICLP: learn chip design, from a transistor to a RISC-V CPU</title>
+<meta name="description" content="ICLP is a free, open-source integrated circuit layout program for beginners. Draw, check and simulate real chip designs, with 127 built-in lessons that lead to your own RISC-V CPU.">
+<link rel="canonical" href="https://kieyard.github.io/ICLP/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ICLP: learn chip design from your first transistor to your own RISC-V CPU">
+<meta property="og:description" content="A free, open-source chip layout program that explains every mistake. 127 lessons built in.">
+<meta property="og:url" content="https://kieyard.github.io/ICLP/">
+<meta property="og:image" content="https://kieyard.github.io/ICLP/media/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="in bar">
+  <strong><a href="#top">ICLP</a></strong>
+  <nav aria-label="Main">
+    <a href="#tour">Video</a>
+    <a href="#lessons">Lessons</a>
+    <a href="#download">Download</a>
+    <a href="#help">Help out</a>
+    <a href="https://github.com/kieyard/ICLP">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="in hero">
+    <h1>Learn chip design from your first transistor to your own RISC-V CPU</h1>
+    <p>ICLP is a free program for drawing integrated circuits. It checks your work as you draw, explains every mistake, and has 127 lessons built in. You don't need to know anything about electronics.</p>
+    <div class="do">
+      <a class="button" href="https://github.com/kieyard/ICLP/releases/latest">Download ICLP</a>
+      <a href="#tour">Watch the video (1 minute)</a>
+    </div>
+  </div>
+  <div class="die"><img src="media/full-adder.svg" width="800" height="354" alt="The layout of a full adder, drawn in ICLP: 32 transistors joined by blue and purple metal wires"></div>
+  <div class="in note"><p>A full adder, 32 transistors. It adds two bits and a carry. You draw one yourself in lesson D09.3.</p></div>
+
+  <section id="tour"><div class="in">
+    <h2>See it work</h2>
+    <p>From the lesson list to a program running on a processor. There is no sound.</p>
+    <video controls preload="metadata" width="1440" height="960" poster="media/simulate.png">
+      <source src="media/iclp-tour.mp4" type="video/mp4">
+      <a href="media/iclp-tour.mp4">Download the video</a>
+    </video>
+  </div></section>
+
+  <section><div class="in">
+    <h2>It teaches while you work</h2>
+    <div class="show">
+      <div><h3>Mistakes on purpose</h3><p>The lessons lead you into a mistake, show you what it would do to a real chip, and then let you fix it. That way you remember why the rule is there.</p></div>
+      <img src="media/lesson.png" width="1440" height="900" loading="lazy" alt="A lesson in which two wires are too close together. ICLP has marked the gap and explains why it matters">
+    </div>
+    <div class="show">
+      <div><h3>Your drawing is a circuit</h3><p>Switch an input, and the wires and transistors of your own layout show what happens. Click a wire to find out why it is 0 or 1.</p></div>
+      <img src="media/simulate.png" width="1440" height="900" loading="lazy" alt="A full adder being simulated: wires at 1 are orange, wires at 0 are blue, and each transistor says on or off">
+    </div>
+    <div class="show">
+      <div><h3>See it from the side</h3><p>A layout is a view from above. Draw a line through it, and see the layers that will be stacked on the silicon.</p></div>
+      <img src="media/side.png" width="1440" height="900" loading="lazy" alt="A cut through a transistor, showing the silicon, the gate, the contacts and the metal above">
+    </div>
+    <div class="show">
+      <div><h3>Run a program on your own CPU</h3><p>Write a program in RISC-V assembly, and take your processor through it one clock cycle at a time, forwards and backwards.</p></div>
+      <img src="media/cpu.png" width="1440" height="900" loading="lazy" alt="The schematic of a RISC-V processor after 33 clock cycles, with its registers and the program at the side">
+    </div>
+  </div></section>
+
+  <section id="lessons"><div class="in">
+    <h2>The way from sand to a CPU</h2>
+    <p>Each part uses what you made in the one before. The processor at the end consists of gates like the ones you draw by hand.</p>
+    <ul class="ladder">
+      <li><span class="swatch" style="--c:var(--nwell)"></span><h3>Foundations</h3><p>Electricity, silicon and the transistor</p><span class="state">20 lessons</span></li>
+      <li><span class="swatch" style="--c:var(--ndiff);--hatch:-45deg"></span><h3>Making chips</h3><p>How a factory prints a chip, and the design rules</p><span class="state">25 lessons</span></li>
+      <li><span class="swatch" style="--c:var(--pdiff)"></span><h3>Building blocks</h3><p>Transistors, logic gates, and checking them</p><span class="state">25 lessons</span></li>
+      <li><span class="swatch" style="--c:var(--poly);--hatch:-45deg"></span><h3>Abstraction</h3><p>Standard cells, and adders from 1 to 32 bits</p><span class="state">20 lessons</span></li>
+      <li><span class="swatch" style="--c:var(--metal)"></span><h3>Computing</h3><p>Flip-flops, the ALU, memory and RISC-V programs</p><span class="state">32 lessons</span></li>
+      <li><span class="swatch" style="--c:var(--metal2);--hatch:-45deg"></span><h3>The CPU</h3><p>A RISC-V processor that runs every RV32I instruction</p><span class="state">5 lessons, more on the way</span></li>
+      <li><span class="swatch" style="--c:#8b8f99"></span><h3>Real silicon</h3><p>Getting a design ready to be made</p><span class="state next">Planned</span></li>
+    </ul>
+  </div></section>
+
+  <section id="download"><div class="in">
+    <h2>Get ICLP</h2>
+    <p>For Windows, macOS (Apple silicon) and Linux. Unpack it, start <code>iclp</code> and press <strong>Academy</strong>. The <a href="https://github.com/kieyard/ICLP#download">README</a> says what to do if your system warns you about a program it doesn't know.</p>
+    <div class="do"><a class="button" href="https://github.com/kieyard/ICLP/releases/latest">Go to the latest release</a></div>
+    <pre><code># Or build it yourself, with Rust from rustup.rs
+git clone https://github.com/kieyard/ICLP.git
+cd ICLP
+cargo run --release -p iclp-app</code></pre>
+    <div class="warn">
+      <h3>ICLP is in early development</h3>
+      <p>It is ready for learning and for small designs. The processor works as a schematic, but not as a layout yet. The rules for real processes cover the most important checks, not all of them, so don't have a chip made on the strength of ICLP alone. The <a href="https://github.com/kieyard/ICLP/blob/master/planning/07-roadmap.md">roadmap</a> shows what comes next.</p>
+    </div>
+  </div></section>
+
+  <section><div class="in">
+    <h2>If you already design chips</h2>
+    <div class="cols">
+      <div><h3>Processes</h3><p>SkyWater SKY130, GlobalFoundries GF180MCU, or your own technology file</p></div>
+      <div><h3>Checks</h3><p>DRC as you draw, LVS against a schematic, SPICE or structural Verilog, and results compared with KLayout</p></div>
+      <div><h3>Files</h3><p>GDSII, OASIS, CIF, SPICE, Verilog, SVG and PNG</p></div>
+      <div><h3>Scripts</h3><p>A Python package, generators in Python, and a command-line tool</p></div>
+    </div>
+  </div></section>
+
+  <section id="help"><div class="in">
+    <h2>Help out</h2>
+    <div class="cols">
+      <div><h3>Try a lesson</h3><p>Tell us where you got stuck. You don't need to write code. <a href="https://github.com/kieyard/ICLP/issues">Open an issue</a></p></div>
+      <div><h3>Take a small task</h3><p>They say where to begin and how to tell that it works. <a href="https://github.com/kieyard/ICLP/labels/good%20first%20issue">Good first issues</a></p></div>
+      <div><h3>Write or improve a lesson</h3><p>Each one is a text file, and ICLP checks that it can be finished. <a href="https://github.com/kieyard/ICLP/blob/master/CONTRIBUTING.md">How to contribute</a></p></div>
+    </div>
+  </div></section>
+</main>
+
+<footer><div class="in">
+  <p>ICLP is free software under the <a href="https://github.com/kieyard/ICLP/blob/master/LICENSE">GPL, version 2 or later</a>. The lessons are under <a href="https://github.com/kieyard/ICLP/blob/master/lessons/LICENSE.md">CC BY-SA 4.0</a>.</p>
+</div></footer>
+</body>
+</html>

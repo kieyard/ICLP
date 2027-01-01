@@ -2,11 +2,10 @@
 
 **From "what is a chip?" to designing your own RISC-V processor.**
 
-This folder contains the lesson plans for the ICLP Academy. Each module folder
-starts as a `README.md` lesson plan. As the engine matures (see
-[`../planning/07-roadmap.md`](../planning/07-roadmap.md)), each lesson grows into a
-`lesson.toml` plus pages, a start design and a reference solution (format in
-[`../planning/03-academy.md`](../planning/03-academy.md)).
+This folder contains the lessons of the ICLP Academy. The easiest way to follow them is in the
+app: press **Academy**. Each module has a folder with its plan (`README.md`) and one `.toml` file for
+each lesson. Lessons that are ready have a ✅ in the plan. Modules A00 to E13 are complete, and F14 is
+being written (see the [roadmap](../planning/07-roadmap.md)).
 
 ## The abstraction ladder
 
