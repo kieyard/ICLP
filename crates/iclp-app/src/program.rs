@@ -603,7 +603,7 @@ impl Programs {
     /// Draws the buttons above it. Returns true if it should close.
     pub fn toolbar(&mut self, ui: &mut egui::Ui) -> bool {
         let mut close = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let tip = "Go back to the layout. Your program stays here.";
             if !self.lesson {
                 close = ui.button("Back to the Design").on_hover_text(tip).clicked();

@@ -2745,7 +2745,7 @@ impl IclpApp {
 
     fn toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
         if self.programs().is_some() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if self.programs().is_some_and(|p| p.toolbar(ui)) {
                     commands.push(Command::ToggleProgram);
                 }
@@ -4712,14 +4712,46 @@ mod tests {
             "in a wide window Academy should stay at the right edge: {wide_academy:?}"
         );
 
+        inside_every_window(&mut app, &["Academy"]);
+
+        // The Program screen has a toolbar of its own, in front of the Academy button.
+        let ctx = egui::Context::default();
+        app.run(Command::ToggleProgram, &ctx);
+        let (wide_panel, _, wide_texts) = toolbar_layout(&mut app, 1600.0);
+        assert!(
+            wide_panel.height() < 35.0,
+            "a wide window should keep the program toolbar in one row: {wide_panel:?}"
+        );
+        let reached = ["Back to the Design", "Test My CPU", "Examples", "Academy"];
+        for label in reached {
+            assert!(
+                wide_texts.iter().any(|(text, _)| text == label),
+                "the program toolbar should have {label}: {wide_texts:?}"
+            );
+        }
+        inside_every_window(&mut app, &reached);
+    }
+
+    /// Every button is inside the window, and on top of nothing, from a window
+    /// that is just wide enough to a wide one, and the buttons named in `reached`
+    /// can be reached at every width.
+    fn inside_every_window(app: &mut IclpApp, reached: &[&str]) {
         let mut widths: Vec<f32> = (1024..=1340).step_by(4).map(|w| w as f32).collect();
         widths.extend([1400.0, 1600.0]);
         for width in widths {
-            let (panel, rects, texts) = toolbar_layout(&mut app, width);
+            let (panel, rects, texts) = toolbar_layout(app, width);
             assert!(
                 panel.max.x <= width + 0.5,
                 "at width {width}, toolbar panel ({panel:?}) overflowed window"
             );
+            for label in reached {
+                assert!(
+                    texts
+                        .iter()
+                        .any(|(text, rect)| text == label && rect.max.x <= width),
+                    "at width {width}, {label:?} can't be reached: {texts:?}"
+                );
+            }
             for (label, rect) in &texts {
                 assert!(
                     rect.min.x >= 0.0 && rect.max.x <= width,
