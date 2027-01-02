@@ -2676,7 +2676,7 @@ impl IclpApp {
     }
 
     fn academy_button(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let mut draw = |ui: &mut egui::Ui| {
             if ui
                 .selectable_label(self.academy.open, "Academy")
                 .on_hover_text("Learn chip design from the beginning, by doing it.")
@@ -2684,7 +2684,23 @@ impl IclpApp {
             {
                 commands.push(Command::ToggleAcademy);
             }
-        });
+        };
+        let text_width = ui
+            .fonts_mut(|f| {
+                f.layout_no_wrap(
+                    "Academy".to_owned(),
+                    egui::TextStyle::Button.resolve(ui.style()),
+                    egui::Color32::WHITE,
+                )
+            })
+            .size()
+            .x;
+        let needed = text_width + ui.spacing().button_padding.x * 2.0;
+        if ui.available_rect_before_wrap().width() >= needed {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), draw);
+        } else {
+            draw(ui);
+        }
     }
 
     fn compare_button(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
@@ -2699,7 +2715,7 @@ impl IclpApp {
 
     fn schematic_toolbar(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
         use iclp_schematic::Tool as Symbols;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             self.view_buttons(ui, commands);
             for (tool, label, on, tip) in [
                 (
@@ -2744,7 +2760,7 @@ impl IclpApp {
             self.schematic_toolbar(ui, commands);
             return;
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             self.view_buttons(ui, commands);
             for (tool, label, tip) in [
                 (
@@ -4616,5 +4632,130 @@ mod tests {
         let why = app.own.draw(finder, "bad_one.bad", serde_json::json!({}));
         std::fs::remove_dir_all(folder).unwrap();
         assert!(why.unwrap_err().contains("Python has stopped"));
+    }
+
+    fn collect_widget_rects(
+        shape: &egui::epaint::Shape,
+        panel: egui::Rect,
+        rects: &mut Vec<egui::Rect>,
+        texts: &mut Vec<(String, egui::Rect)>,
+    ) {
+        match shape {
+            egui::epaint::Shape::Text(text) => {
+                texts.push((text.galley.text().to_owned(), text.visual_bounding_rect()));
+            }
+            egui::epaint::Shape::Rect(rect) => {
+                // Skip the toolbar panel background itself.
+                if (rect.rect.width() - panel.width()).abs() > 2.0 {
+                    rects.push(rect.rect);
+                }
+            }
+            egui::epaint::Shape::Vec(shapes) => {
+                for s in shapes {
+                    collect_widget_rects(s, panel, rects, texts);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn toolbar_layout(
+        app: &mut IclpApp,
+        width: f32,
+    ) -> (egui::Rect, Vec<egui::Rect>, Vec<(String, egui::Rect)>) {
+        let ctx = egui::Context::default();
+        let mut panel_rect = egui::Rect::NOTHING;
+        let mut rects = Vec::new();
+        let mut texts = Vec::new();
+        for _ in 0..2 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 800.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let mut commands = Vec::new();
+                panel_rect = egui::Panel::top("toolbar")
+                    .show(ui, |ui| app.toolbar(ui, &mut commands))
+                    .response
+                    .rect;
+            });
+            output.textures_delta.clear();
+            rects.clear();
+            texts.clear();
+            for clipped in &output.shapes {
+                collect_widget_rects(&clipped.shape, panel_rect, &mut rects, &mut texts);
+            }
+        }
+        (panel_rect, rects, texts)
+    }
+
+    #[test]
+    fn toolbar_items_do_not_overlap_and_stay_within_narrow_windows() {
+        let mut app = app();
+        // Open Academy so its button paints a background rect we can check for overlap too.
+        app.academy.open = true;
+        let (wide_panel, _, wide_texts) = toolbar_layout(&mut app, 1600.0);
+        let wide_academy = wide_texts
+            .iter()
+            .find(|(label, _)| label == "Academy")
+            .unwrap()
+            .1;
+        assert!(
+            wide_panel.height() < 35.0,
+            "wide toolbar should stay one row: {wide_panel:?}"
+        );
+        assert!(
+            wide_academy.max.x > 1500.0,
+            "in a wide window Academy should stay at the right edge: {wide_academy:?}"
+        );
+
+        let mut widths: Vec<f32> = (1024..=1340).step_by(4).map(|w| w as f32).collect();
+        widths.extend([1400.0, 1600.0]);
+        for width in widths {
+            let (panel, rects, texts) = toolbar_layout(&mut app, width);
+            assert!(
+                panel.max.x <= width + 0.5,
+                "at width {width}, toolbar panel ({panel:?}) overflowed window"
+            );
+            for (label, rect) in &texts {
+                assert!(
+                    rect.min.x >= 0.0 && rect.max.x <= width,
+                    "at width {width}, {label:?} ({rect:?}) extends outside [0..{width}]"
+                );
+            }
+            for rect in &rects {
+                assert!(
+                    rect.min.x >= 0.0 && rect.max.x <= width,
+                    "at width {width}, widget rect ({rect:?}) extends outside [0..{width}]"
+                );
+            }
+            for i in 0..texts.len() {
+                for j in (i + 1)..texts.len() {
+                    let (a, ra) = &texts[i];
+                    let (b, rb) = &texts[j];
+                    assert!(
+                        !ra.intersects(*rb),
+                        "at width {width}, {a:?} ({ra:?}) overlaps {b:?} ({rb:?})"
+                    );
+                }
+            }
+            for i in 0..rects.len() {
+                for j in (i + 1)..rects.len() {
+                    let ra = rects[i];
+                    let rb = rects[j];
+                    // Ignore nested rects (e.g. a border or inner indicator inside the same widget).
+                    if ra.contains_rect(rb) || rb.contains_rect(ra) {
+                        continue;
+                    }
+                    assert!(
+                        !ra.intersects(rb),
+                        "at width {width}, widget rect {ra:?} overlaps {rb:?}"
+                    );
+                }
+            }
+        }
     }
 }
