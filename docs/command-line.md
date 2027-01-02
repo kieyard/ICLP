@@ -53,6 +53,15 @@ iclp-cli truth examples/nand2.iclp --expect "Y = not (A and B)"
 iclp-cli flow examples/xor2.iclp xor2.svg --set A=1,B=0
 ```
 
+With `--json`, `truth` writes the table for a script to read: the names of the inputs and
+outputs, and the level of every one of them in every row. Inputs are 0 or 1, and an output
+that is neither is the letter the table prints, `X` or `Z`. A cell that is tested without a
+table, such as an adder, an ALU or a memory, is an error:
+
+```
+iclp-cli truth examples/nand2.iclp --json
+```
+
 To see how long the outputs take to change, install [ngspice](https://ngspice.sourceforge.io) and run:
 
 ```sh

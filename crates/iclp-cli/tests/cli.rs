@@ -204,6 +204,71 @@ fn truth_tables_and_flow_diagrams() {
 }
 
 #[test]
+fn truth_json_has_the_same_levels_as_the_table() {
+    let json = |file: &str, more: &[&str]| {
+        let out = cli()
+            .arg("truth")
+            .arg(repo(file))
+            .arg("--json")
+            .args(more)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let errors = String::from_utf8(out.stderr).unwrap();
+        (out.status.code(), text, errors)
+    };
+    let (code, text, _) = json("examples/nand2.iclp", &[]);
+    assert_eq!(code, Some(0), "{text}");
+    for part in [
+        "\"cell\": \"nand2\"",
+        "\"inputs\": [\"A\", \"B\"]",
+        "\"outputs\": [\"Y\"]",
+        "\"gates\": {\"Y\": \"NAND\"}",
+        // The four rows of the table, in its order.
+        "{\"inputs\": {\"A\": 0, \"B\": 0}, \"outputs\": {\"Y\": \"1\"}}",
+        "{\"inputs\": {\"A\": 0, \"B\": 1}, \"outputs\": {\"Y\": \"1\"}}",
+        "{\"inputs\": {\"A\": 1, \"B\": 0}, \"outputs\": {\"Y\": \"1\"}}",
+        "{\"inputs\": {\"A\": 1, \"B\": 1}, \"outputs\": {\"Y\": \"0\"}}",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+
+    // A level that is neither 0 nor 1 keeps the letter that the table prints.
+    let (code, text, _) = json("examples/nmos.iclp", &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("{\"inputs\": {\"G\": 1}, \"outputs\": {\"D\": \"Z\", \"S\": \"Z\"}}"),
+        "{text}"
+    );
+    let (code, text, _) = json("examples/counter4.iclp", &[]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("{\"inputs\": {\"CLK\": 1, \"RST\": 0}, \"outputs\": {\"Q0\": \"X\""),
+        "{text}"
+    );
+
+    // --expect says which outputs are wrong, and the exit code says so too.
+    let (code, text, _) = json("examples/nand2.iclp", &["--expect", "Y = not (A or B)"]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(text.contains("\"as_expected\": false"), "{text}");
+    assert!(
+        text.contains(
+            "{\"inputs\": {\"A\": 0, \"B\": 1}, \"outputs\": {\"Y\": \"1\"}, \"expected\": {\"Y\": 0}}"
+        ),
+        "{text}"
+    );
+    let (code, text, _) = json("examples/nand2.iclp", &["--expect", "Y = not (A and B)"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("\"as_expected\": true"), "{text}");
+
+    // A cell that is tested without a table can't be written as one.
+    let (code, text, errors) = json("examples/adder8.iclp", &[]);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(text.is_empty(), "{text}");
+    assert!(errors.contains("truth --json"), "{errors}");
+}
+
+#[test]
 fn a_circuit_can_be_written_for_ngspice() {
     let deck = scratch("inverter.cir");
     let spice = |file: &str, more: &[&str]| {
