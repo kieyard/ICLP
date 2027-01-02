@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Programs to start from.
-const EXAMPLES: [(&str, &str); 5] = [
+const EXAMPLES: [(&str, &str); 6] = [
     (
         "Add up 1 to 10",
         include_str!("../../../examples/programs/sum.s"),
@@ -41,6 +41,10 @@ const EXAMPLES: [(&str, &str); 5] = [
     (
         "Sort a list",
         include_str!("../../../examples/programs/sort.s"),
+    ),
+    (
+        "Greatest common divisor",
+        include_str!("../../../examples/programs/gcd.s"),
     ),
 ];
 
