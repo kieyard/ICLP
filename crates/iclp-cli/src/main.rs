@@ -35,7 +35,7 @@ USAGE:
     iclp-cli nets <FILE> [--tech <TECH>] [--json]
     iclp-cli netlist <FILE> [OUTPUT.sp|OUTPUT.v] [--tech <TECH>] [--cell <CELL>]
     iclp-cli lvs <FILE> [--netlist <NETLIST.sp|NETLIST.v>] [--tech <TECH>] [--cell <CELL>]
-    iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>]
+    iclp-cli truth <FILE> [--expect <FORMULA>]... [--tech <TECH>] [--cell <CELL>] [--json]
     iclp-cli speed <FILE> [--tech <TECH>] [--cell <CELL>]
     iclp-cli simulate <FILE> --steps <STEPS> [--tech <TECH>] [--cell <CELL>]
     iclp-cli flow <FILE> <OUTPUT.svg> --set <A=1,B=0> [--show <WIRE>]
@@ -70,7 +70,10 @@ If there are too many and it is an adder, with pins A0, B0, S0 and so on, it
 tries many sums instead, and exits with 1 if one is wrong. It does the same with
 a shifter or an ALU, with pins like those of the lessons E11.5 and E11.6. To a
 memory, with pins like those of the lessons in E12, it writes, and reads it back.
-With --expect it exits with 1 if an output is wrong anywhere.
+With --expect it exits with 1 if an output is wrong anywhere. With --json it
+writes the table for a program to read instead, with the names of the pins and
+the level of every one of them in every row; a cell that is tested without a
+table is an error there.
 
 `speed` tries many changes of the inputs, and estimates how long the slowest
 signal takes and how fast a clock can be. It doesn't need ngspice.
@@ -824,6 +827,83 @@ fn speed(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// What `truth --json` says for a cell that has no table to write.
+const NO_TABLE_JSON: &str = "truth --json writes a table of named inputs and outputs, and this cell \
+     is tested in another way. Run truth without --json to see it.";
+
+/// A truth table as JSON: the names of the pins, and the level of every one of
+/// them in every row. Returns the number of outputs that are not what `--expect`
+/// wanted, counted as [`truth`] counts them.
+fn table_json(
+    name: &str,
+    table: &iclp_sim::TruthTable,
+    wanted: &[Option<Vec<bool>>],
+) -> (String, usize) {
+    let names = |pins: &[iclp_sim::Pin]| -> String {
+        let names: Vec<String> = pins.iter().map(|p| json_str(&p.name)).collect();
+        format!("[{}]", names.join(", "))
+    };
+    // One object with a level for every pin, by name.
+    let levels = |pins: &[iclp_sim::Pin], values: Vec<String>| -> String {
+        let cells: Vec<String> = pins
+            .iter()
+            .zip(values)
+            .map(|(p, value)| format!("{}: {value}", json_str(&p.name)))
+            .collect();
+        format!("{{{}}}", cells.join(", "))
+    };
+    let outputs = &table.pins.outputs;
+    let mut wrong = 0;
+    let mut rows = Vec::new();
+    for (r, row) in table.rows.iter().enumerate() {
+        let inputs = row.inputs.iter().map(|b| u8::from(*b).to_string());
+        let levels_out = row.outputs.iter().map(|l| json_str(l.symbol()));
+        let mut text = format!(
+            "
+    {{\"inputs\": {}, \"outputs\": {}",
+            levels(&table.pins.inputs, inputs.collect()),
+            levels(outputs, levels_out.collect())
+        );
+        let mut expected = Vec::new();
+        for (i, want) in wanted.iter().enumerate() {
+            let Some(want) = want else { continue };
+            if row.outputs[i].bit() != Some(want[r]) {
+                wrong += 1;
+            }
+            let bit = u8::from(want[r]);
+            expected.push(format!("{}: {bit}", json_str(&outputs[i].name)));
+        }
+        if !expected.is_empty() {
+            let _ = write!(text, ", \"expected\": {{{}}}", expected.join(", "));
+        }
+        text.push('}');
+        rows.push(text);
+    }
+    let gates: Vec<String> = outputs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let gate = table.gate(i)?;
+            Some(format!("{}: {}", json_str(&p.name), json_str(gate)))
+        })
+        .collect();
+    let mut s = String::new();
+    let _ = write!(
+        s,
+        "{{\"cell\": {}, \"inputs\": {}, \"outputs\": {}, \"gates\": {{{}}}, \"rows\": [{}]",
+        json_str(name),
+        names(&table.pins.inputs),
+        names(outputs),
+        gates.join(", "),
+        rows.join(",")
+    );
+    if wanted.iter().any(|w| w.is_some()) {
+        let _ = write!(s, ", \"as_expected\": {}", wrong == 0);
+    }
+    s.push('}');
+    (s, wrong)
+}
+
 /// Prints a cell's truth table. Returns true if it is as expected.
 fn truth(args: &Args) -> Result<bool, String> {
     let [file] = &args.files[..] else {
@@ -831,11 +911,16 @@ fn truth(args: &Args) -> Result<bool, String> {
     };
     let (loaded, tech) = read(file, args.tech.as_deref())?;
     let lib = &loaded.library;
-    let circuit = iclp_schematic::laid_out(lib, one_cell(args, lib)?, &tech);
+    let id = one_cell(args, lib)?;
+    let name = lib.cell(id).map_or("", |c| c.name()).to_owned();
+    let circuit = iclp_schematic::laid_out(lib, id, &tech);
     let start = iclp_sim::Simulator::new(&circuit, &tech);
     let pins = iclp_sim::Pins::new(&circuit, &start);
     let transistors = circuit.transistors.len();
     if let Some(ram) = iclp_sim::Ram::new(&pins, &start).filter(|_| args.expect.is_empty()) {
+        if args.json {
+            return Err(NO_TABLE_JSON.into());
+        }
         let stored = ram.test(&start, &pins, transistors);
         println!(
             "memory with {} x {} bits: written {} times, read {} times, {} wrong",
@@ -854,6 +939,9 @@ fn truth(args: &Args) -> Result<bool, String> {
         Ok(table) => table,
         Err(problem) => {
             if let Some(alu) = iclp_sim::Alu::new(&pins).filter(|_| args.expect.is_empty()) {
+                if args.json {
+                    return Err(NO_TABLE_JSON.into());
+                }
                 let tested = alu.test(&start, &pins, transistors);
                 println!(
                     "{} calculations tried, {} wrong",
@@ -865,6 +953,7 @@ fn truth(args: &Args) -> Result<bool, String> {
                 return Ok(tested.wrong == 0);
             }
             return match iclp_sim::Adder::new(&pins) {
+                Some(_) if args.json => Err(NO_TABLE_JSON.into()),
                 Some(adder) if args.expect.is_empty() => {
                     let tested = adder.test(&start, &pins, transistors);
                     println!("{} sums tried, {} wrong", tested.tried, tested.wrong);
@@ -888,6 +977,11 @@ fn truth(args: &Args) -> Result<bool, String> {
             .position(same)
             .ok_or_else(|| format!("there is no output called {name}"))?;
         wanted[i] = Some(table.expected(&formula)?);
+    }
+    if args.json {
+        let (json, wrong) = table_json(&name, &table, &wanted);
+        println!("{json}");
+        return Ok(wrong == 0);
     }
 
     let header = table.header();
