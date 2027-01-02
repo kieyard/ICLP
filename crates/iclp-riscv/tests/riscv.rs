@@ -5,7 +5,7 @@
 use iclp_riscv::{DATA, Instruction, MEMORY, Machine, Op, Part, Stop, assemble, register};
 use proptest::prelude::*;
 
-const EXAMPLES: [(&str, &str, &str); 5] = [
+const EXAMPLES: [(&str, &str, &str); 6] = [
     ("sum", include_str!("../../../examples/programs/sum.s"), ""),
     (
         "hello",
@@ -26,6 +26,11 @@ const EXAMPLES: [(&str, &str, &str); 5] = [
         "sort",
         include_str!("../../../examples/programs/sort.s"),
         "-3 0 5 7 19 23 42 88 ",
+    ),
+    (
+        "gcd",
+        include_str!("../../../examples/programs/gcd.s"),
+        "21",
     ),
 ];
 
